@@ -29,6 +29,7 @@ import type { Element, IdleChannelKind, Rarity } from '../model/types.ts'
 import { ELEMENTS } from '../model/types.ts'
 import type { BattleResult } from '../model/types.ts'
 import { IDLE_CHANNEL_KINDS } from './idle.ts'
+import { TEAM_SIZE } from './team.ts'
 
 /** 动作请求体（客户端 → 服务端） */
 export interface ActionRequest {
@@ -147,6 +148,29 @@ function ladderSquads(raw: unknown): (string | null)[][] | null {
     out.push(slots)
   }
   return out
+}
+
+/**
+ * 编队 6 槽的负载（协议层量纲校验）。
+ *
+ * 形状固定：6 个槽位，每槽是「英灵 id 或 null」。
+ * 「英灵是否存在 / 是否已拥有」由 core 的动作层判定——协议层只管形状与长度。
+ *
+ * ⚠ 槽位数量取 core 的 `TEAM_SIZE`（**不写死 6**，铁律：禁硬编码）。
+ */
+function teamSlots(raw: unknown): (string | null)[] | null {
+  if (!Array.isArray(raw) || raw.length !== TEAM_SIZE) return null
+  const slots: (string | null)[] = []
+  for (const slot of raw) {
+    if (slot === null) {
+      slots.push(null)
+      continue
+    }
+    const id = str(slot)
+    if (!id || id.length > 64) return null
+    slots.push(id)
+  }
+  return slots
 }
 
 /**
@@ -344,6 +368,11 @@ export function parseGameAction(raw: unknown): GameAction | null {
       const heroId = nullableStr(raw.heroId)
       if (index === null || index < 0 || index > 16 || heroId === undefined) return null
       return { type: 'team.setSlot', index, heroId }
+    }
+    case 'team.setSlots': {
+      const slots = teamSlots(raw.slots)
+      if (!slots) return null
+      return { type: 'team.setSlots', slots }
     }
     case 'team.savePreset': {
       const name = str(raw.name)

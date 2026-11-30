@@ -1093,6 +1093,17 @@ export const useGameStore = defineStore('game', () => {
     return runAction({ type: 'team.setSlot', index, heroId })
   }
 
+  /**
+   * **整队覆盖**（一次动作写完 6 个槽）。
+   *
+   * ⚠ 换人 / 换位 / 一键编队都走这里：
+   *   「交换两个槽位」在逐槽增量语义下会丢人（先搬 A 再搬 B ⇒ A 空了），
+   *   整队覆盖天然原子（铁律 #11：改存档一律走服务端动作）。
+   */
+  async function setSlots(slots: (string | null)[]) {
+    return runAction({ type: 'team.setSlots', slots })
+  }
+
   async function savePreset(name: string) {
     return runAction({ type: 'team.savePreset', name })
   }
@@ -1384,6 +1395,7 @@ export const useGameStore = defineStore('game', () => {
     fetchRelic,
     fetchRelicAdvice,
     setSlot,
+    setSlots,
     savePreset,
     applyPreset,
     removePreset,

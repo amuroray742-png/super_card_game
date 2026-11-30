@@ -952,6 +952,166 @@ select {
   letter-spacing: -1px;
 }
 
+/* ── 阵位页（决策型：整页零滚动，6 槽 + 概览占满首屏） ───────────── */
+
+/**
+ * 阵位页的**概览行**（编队战力 + 上阵人数 + 羁绊入口）。
+ *
+ * ⚠ 阵位页是**决策型**页面（内容固定）⇒ 整页不许有纵向滚动（铁律 #68），
+ *   所以每一行的高度都要省：这里只有一行，不堆面板。
+ */
+.formation-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0 8px;
+}
+
+.formation-power {
+  flex: 0 0 auto;
+  line-height: 1.2;
+}
+
+.formation-power b {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--c-gold-2);
+}
+
+.formation-count {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/** 操作行（主操作都在这一行，不许沉到第二屏） */
+.formation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 6px;
+}
+
+/**
+ * 羁绊提示行：**离激活最近的那条 + 还差几个**。
+ *
+ * ⚠ 铁律 #27：养成规则必须在玩家眼前 —— 只写个数字玩家不知道要几个。
+ */
+.formation-hint {
+  padding-bottom: 6px;
+  color: var(--c-text-dim);
+  line-height: 1.5;
+}
+
+.formation-hint b {
+  color: var(--c-gold-2);
+}
+
+/** 一排槽位（前排 3 / 后排 3） */
+.formation-row {
+  margin-bottom: 8px;
+}
+
+.formation-row-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  color: var(--c-gold);
+}
+
+/** 3 列槽位网格 */
+.formation-slots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+/**
+ * 槽位格（3:4 卡面）。
+ *
+ * ⚠ 用 3:4 而不是方形缩略：阵位页是「看我的队伍」的主视觉页，
+ *   卡面完整比密度重要。
+ */
+.formation-slot {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: 8px;
+  border: 1px dashed var(--c-line-2);
+  background: var(--c-bg-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0;
+}
+
+.formation-slot.filled {
+  border-style: solid;
+  border-color: var(--c-gold);
+}
+
+.formation-slot-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: none;
+  border-radius: 0;
+}
+
+.formation-slot-empty {
+  font-size: 12px;
+  color: var(--c-text-mute);
+}
+
+/** 槽位名牌条（压在卡面底部） */
+.formation-slot-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 3px 5px;
+  font-size: 11px;
+  color: #fdf4dd;
+  background: rgba(20, 18, 15, 0.78);
+}
+
+.formation-slot-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.formation-slot-meta {
+  flex: 0 0 auto;
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+/** 空态（一个英灵都没有） */
+.formation-empty {
+  padding: 24px 0;
+}
+
+/**
+ * 选人抽屉里的**一行英灵**（立绘 + 信息 + 战力）。
+ *
+ * ⚠ 战力是这一行存在的理由（旧版列表根本不显示战力，玩家无从比较）。
+ */
+.formation-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-line);
+}
+
 /* ── 进度条 ─────────────────────────────────────────── */
 
 .bar {

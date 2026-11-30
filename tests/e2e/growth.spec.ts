@@ -116,17 +116,24 @@ async function pullHeroes(page: Page): Promise<void> {
   await expect(page.locator('.dialog')).toHaveCount(0)
 }
 
-/** 把第 index 位英灵放进指定槽位（阵位页的选择器） */
-async function placeHero(page: Page, slotText: string, index: number): Promise<void> {
-  await page.locator('.slot', { hasText: slotText }).click()
-  const dialog = page.locator('.dialog')
-  await expect(dialog).toBeVisible()
-  await dialog.locator('.pick-row').nth(index).click()
-  await expect(dialog).toHaveCount(0)
+/**
+ * 把第 index 位英灵放进指定槽位（阵位页的**选人抽屉**）。
+ *
+ * ⚠ 阵位页 v16：选人从「居中弹窗」改成「**底部抽屉**」，
+ *   脚本里的按钮 / 选择器必须跟着界面一起改（AGENTS.md 铁律 #13）。
+ * ⚠ 列表顺序与旧版**逐位一致**（默认排序 = 稀有度↓ → 等级↓，
+ *   与旧弹窗的 `store.ownedHeroes` 同序）⇒ 「第 index 位」的口径不变。
+ */
+async function placeHero(page: Page, slotIndex: number, index: number): Promise<void> {
+  await page.getByTestId(`formation-slot-${slotIndex}`).click()
+  const sheet = page.getByTestId('team-picker-sheet')
+  await expect(sheet).toBeVisible()
+  await sheet.locator('.formation-pick-row').nth(index).click()
+  await expect(sheet).toHaveCount(0)
 }
 
-/** 阵位的 6 个槽位文案（前 3 前排 / 后 3 后排） */
-const SLOT_TEXTS = ['空位 1', '空位 2', '空位 3', '空位 4', '空位 5', '空位 6'] as const
+/** 阵位的 6 个槽位号（前 3 前排 / 后 3 后排，真实槽位 0-5） */
+const SLOT_INDICES = [0, 1, 2, 3] as const
 
 /**
  * 编好队：默认前排 2 人、后排 2 人。
@@ -140,7 +147,7 @@ async function setupTeam(page: Page, count = 4): Promise<void> {
   await page.goto('/#/formation')
   await page.waitForLoadState('networkidle')
   for (let i = 0; i < count; i++) {
-    await placeHero(page, SLOT_TEXTS[i], i)
+    await placeHero(page, SLOT_INDICES[i], i)
   }
 }
 

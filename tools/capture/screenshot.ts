@@ -73,6 +73,12 @@
  *   --api http://127.0.0.1:8792 --url http://127.0.0.1:4188 \
  *   --out artifacts/art-preview/temple-one-screen-360x640.png
  *
+ * # 阵位页「整页零滚动」场景（阵位页交互优化 v16）
+ * #   导入前置（24 位英灵 / 满编 6 人 / 1 套预设）→ **量**内容区零滚动 + 概览/操作/6 槽的底边
+ * npx tsx tools/capture/screenshot.ts --formation-one-screen --viewport 360x640 \
+ *   --api http://127.0.0.1:8792 --url http://127.0.0.1:4188 \
+ *   --out artifacts/art-preview/formation-one-screen-360x640.png
+ *
  * # 浏览器兼容性测量（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏）
  * npx tsx tools/capture/screenshot.ts --compat --route /login \
  *   --url http://127.0.0.1:4188 --compat-out artifacts/baselines/browser-compat.json
@@ -84,6 +90,7 @@ import { dirname, resolve } from 'node:path'
 import { assertSafeOrigin, ISOLATED_PREVIEW_URL } from './origin-guard.ts'
 import { buildRelicFixture, buildBackpackFixture, importRelicFixture } from './relic-fixture.ts'
 import { buildTempleFixture, importTempleFixture } from './temple-fixture.ts'
+import { buildFormationFixture, importFormationFixture } from './formation-fixture.ts'
 import { buildDungeonFixture, importDungeonFixture } from './dungeon-fixture.ts'
 import { dungeonStageId, dungeonStagesOf } from '../../src/core/config/dungeons.ts'
 import { ITEM_BY_ELEMENT, RELIC_STONE_ITEM_BY_TIER } from '../../src/core/config/items.ts'
@@ -119,6 +126,8 @@ interface Options {
   backpackOneScreen: boolean
   /** 圣殿页首屏场景：导入前置 → **量**概览/筛选/主操作在不在首屏 + 首屏几件英灵 */
   templeOneScreen: boolean
+  /** 阵位页首屏场景：导入前置 → **量**整页零滚动 + 概览/操作/6 槽在不在首屏 */
+  formationOneScreen: boolean
   /** 浏览器兼容性测量模式（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏） */
   compat: boolean
   /** 兼容性报告的输出路径（JSON） */
@@ -157,6 +166,7 @@ function parseArgs(argv: string[]): Options {
     expeditionOneScreen: argv.includes('--expedition-one-screen'),
     backpackOneScreen: argv.includes('--backpack-one-screen'),
     templeOneScreen: argv.includes('--temple-one-screen'),
+    formationOneScreen: argv.includes('--formation-one-screen'),
     compat: argv.includes('--compat'),
     compatOut: get('--compat-out') ?? 'artifacts/baselines/browser-compat.json',
     api: get('--api') ?? '',
@@ -390,19 +400,7 @@ async function runHeroScenario(
   const base = await setupAccount(context, page, opts)
 
   // 编队（满编 6 人，保证推征打得赢）
-  await page.goto(`${base}/#/formation`, { waitUntil: 'networkidle' })
-  for (const [slotText, index] of [
-    ['空位 1', 0],
-    ['空位 2', 1],
-    ['空位 3', 2],
-    ['空位 4', 3],
-    ['空位 5', 4],
-    ['空位 6', 5],
-  ] as const) {
-    await page.locator('.slot', { hasText: slotText }).click()
-    await page.locator('.dialog .pick-row').nth(index).click()
-    await page.waitForTimeout(120)
-  }
+  await fillFormationSlots(page, base, 6)
 
   // ① 手动挑战第 1 关（v11：主线推进的唯一路径）⇒ 主线通道解锁（跟随模式 → 目标 = 第 1 关）
   await page.goto(`${base}/#/expedition`, { waitUntil: 'networkidle' })
@@ -474,21 +472,7 @@ async function runBattleScenario(
 
   // 2) 编队：**满编 6 人**（前排 3 + 后排 3），
   //    少编就看不到三排纵向排布，遮挡类问题会漏检
-  await page.goto(`${base}/#/formation`, { waitUntil: 'networkidle' })
-  for (const [slotText, index] of [
-    ['空位 1', 0],
-    ['空位 2', 1],
-    ['空位 3', 2],
-    ['空位 4', 3],
-    ['空位 5', 4],
-    ['空位 6', 5],
-  ] as const) {
-    await page.locator('.slot', { hasText: slotText }).click()
-    const dialog = page.locator('.dialog')
-    await dialog.waitFor({ state: 'visible' })
-    await dialog.locator('.pick-row').nth(index).click()
-    await dialog.waitFor({ state: 'detached' })
-  }
+  await fillFormationSlots(page, base, 6)
 
   // 3) 进战斗：
   //    - 指定 --stage → 走**关卡详情弹窗**的「战斗预览」（客户端本地预览，不发奖）
@@ -551,21 +535,7 @@ async function runExpeditionOneScreenScenario(
   const base = await setupAccount(context, page, opts)
 
   // 编队（满编 6 人：战力条与羁绊都要有内容）
-  await page.goto(`${base}/#/formation`, { waitUntil: 'networkidle' })
-  for (const [slotText, index] of [
-    ['空位 1', 0],
-    ['空位 2', 1],
-    ['空位 3', 2],
-    ['空位 4', 3],
-    ['空位 5', 4],
-    ['空位 6', 5],
-  ] as const) {
-    await page.locator('.slot', { hasText: slotText }).click()
-    const dialog = page.locator('.dialog')
-    await dialog.waitFor({ state: 'visible' })
-    await dialog.locator('.pick-row').nth(index).click()
-    await dialog.waitFor({ state: 'detached' })
-  }
+  await fillFormationSlots(page, base, 6)
 
   // 手动挑战第 1 关 ⇒ 主线推进 + 主线挂机通道有了目标
   await page.goto(`${base}/#/expedition`, { waitUntil: 'networkidle' })
@@ -736,6 +706,142 @@ async function runBackpackOneScreenScenario(
   await page.goto(`${base}/#/forge?tab=relics`, { waitUntil: 'networkidle' })
   await page.waitForTimeout(800)
   await page.screenshot({ path: outPath })
+  return ''
+}
+
+/**
+ * 在**阵位页**把槽位逐个填满。
+ *
+ * ⚠ 阵位页 v16：选人从「居中弹窗」改成了「**底部抽屉**」
+ *   ⇒ 脚本里的按钮 / 选择器必须跟着界面一起改（AGENTS.md 铁律 #13：
+ *   「脚本里的按钮必须跟着界面一起退役」）。
+ * ⚠ 第 N 槽放的是列表里的**第 N 位**英灵 —— 选人列表的默认排序
+ *   （稀有度↓ → 等级↓）与旧弹窗的 `store.ownedHeroes` **逐位一致**，
+ *   所以「第几位」的语义没变。
+ */
+async function fillFormationSlots(page: Page, base: string, count = 6): Promise<void> {
+  await page.goto(`${base}/#/formation`, { waitUntil: 'networkidle' })
+  for (let slot = 0; slot < count; slot++) {
+    await page.getByTestId(`formation-slot-${slot}`).click()
+    const sheet = page.getByTestId('team-picker-sheet')
+    await sheet.waitFor({ state: 'visible', timeout: 10_000 })
+    await sheet.locator('.formation-pick-row').nth(slot).click()
+    await sheet.waitFor({ state: 'detached', timeout: 10_000 })
+  }
+}
+
+/**
+ * **阵位页「整页零滚动」场景**（阵位页交互优化 v16）。
+ *
+ * ## 为什么阵位页也要量
+ *
+ * 阵位是**决策型**页面（内容固定）⇒ 口径是**整页不许有纵向滚动**
+ * （AGENTS.md 铁律 #68），与圣殿（列表型，主操作在首屏）不同。
+ *
+ * 旧版阵位页把「总览 / 前排 / 后排 / 羁绊（12 条全平铺）/ 预设」五块面板
+ * 纵向堆叠 ⇒ 页面被拉到三屏以上，编队主操作只在第一屏。
+ *
+ * ## 这个场景量什么
+ *
+ * - 内容区 `.body` 的 `scrollHeight` vs `clientHeight`（**零滚动**，超标报错）；
+ * - 概览行 / 操作行 / 6 个槽位的**底边**是否落在首屏内；
+ * - 顶栏资源条是否全可见（复用 `assertResourceBarFullyVisible`）。
+ *
+ * ⚠ 底栏是 `nav.tabs`（App.vue）；**阵位页自己也有 `.tabs` 同名类**的风险，
+ *   量首屏底边必须用 `nav.tabs`（v14 在背包页踩过：量到分类 pill 行，虚高 26px）。
+ *
+ * ⚠ 走**导入前置**（同圣殿场景）：24 位英灵 / 满编 6 人 / 1 套预设
+ *   —— 不依赖随机掉落。
+ */
+async function runFormationOneScreenScenario(
+  context: BrowserContext,
+  page: Page,
+  opts: Options,
+  outPath: string,
+): Promise<string> {
+  const session = await registerSession(opts.api)
+  await importFormationFixture(opts.api, session.accessToken, buildFormationFixture())
+  await injectSession(context, opts, session)
+  const base = opts.url.replace(/\/$/, '')
+
+  await page.goto(`${base}/#/formation`, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(900)
+
+  // ⚠ 首屏底边 = 视口高 − 底栏高（底栏是 `.body` 的 flex 兄弟节点，不叠内容）
+  const tabBar = await page
+    .locator('nav.tabs')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().height)
+  const limit = (await page.evaluate(() => window.innerHeight)) - Math.round(tabBar)
+  console.log(`[阵位一屏] 首屏底边 ${limit}px`)
+
+  // 决策型页面的硬指标：**整页零滚动**
+  const overflow = await page.evaluate(() => {
+    const el = document.querySelector('.body') as HTMLElement | null
+    if (!el) return null
+    return { scroll: el.scrollHeight, client: el.clientHeight }
+  })
+  if (!overflow) throw new Error('找不到内容区滚动容器 `.body`')
+  console.log(`[阵位一屏] 内容区 内容 ${overflow.scroll}px / 可视 ${overflow.client}px`)
+  if (overflow.scroll > overflow.client + 1) {
+    throw new Error(
+      `阵位页出现纵向滚动（内容 ${overflow.scroll}px > 可视 ${overflow.client}px）⇒ 决策型页面的版面契约破了`,
+    )
+  }
+
+  const ids = [
+    'formation-power',
+    'formation-team-count',
+    'formation-bond-open',
+    'formation-autofill',
+    'formation-preset-open',
+    'formation-expedition',
+    ...Array.from({ length: 6 }, (_, i) => `formation-slot-${i}`),
+  ]
+  const measured = await page.evaluate((testIds) => {
+    return testIds.map((id) => {
+      const el = document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
+      if (!el) return { id, bottom: -1, visible: false }
+      const r = el.getBoundingClientRect()
+      return { id, bottom: Math.round(r.bottom), visible: r.height > 0 }
+    })
+  }, ids)
+
+  for (const m of measured) {
+    if (!m.visible) throw new Error(`「${m.id}」在阵位页里找不到`)
+    console.log(`[阵位一屏] ${m.id} 底边 ${m.bottom}px`)
+    if (m.bottom > limit) {
+      throw new Error(`「${m.id}」不在首屏内（底边 ${m.bottom}px > 首屏底边 ${limit}px）`)
+    }
+  }
+
+  await assertResourceBarFullyVisible(page)
+  await page.screenshot({ path: outPath })
+
+  // 选人抽屉（有战力列 + 筛选 + 换位）
+  await page.getByTestId('formation-slot-0').click()
+  await page.getByTestId('team-picker-sheet').waitFor({ state: 'visible', timeout: 10_000 })
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-picker.png') })
+  await page.getByTestId('team-picker-close').click()
+  await page.waitForTimeout(300)
+
+  // 羁绊抽屉（写清「还差几个」）
+  await page.getByTestId('formation-bond-open').click()
+  await page.getByTestId('team-bond-sheet').waitFor({ state: 'visible', timeout: 10_000 })
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-bond.png') })
+  await page.getByTestId('team-bond-close').click()
+  await page.waitForTimeout(300)
+
+  // 预设抽屉（预设带战力）
+  await page.getByTestId('formation-preset-open').click()
+  await page.getByTestId('team-preset-sheet').waitFor({ state: 'visible', timeout: 10_000 })
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-preset.png') })
+  await page.getByTestId('team-preset-close').click()
+  await page.waitForTimeout(300)
+
   return ''
 }
 
@@ -1616,6 +1722,8 @@ async function main(): Promise<void> {
       await runBackpackOneScreenScenario(context, page, opts, outPath)
     } else if (opts.templeOneScreen) {
       await runTempleOneScreenScenario(context, page, opts, outPath)
+    } else if (opts.formationOneScreen) {
+      await runFormationOneScreenScenario(context, page, opts, outPath)
     } else if (opts.gachaTicket) {
       await runGachaTicketScenario(context, page, opts, outPath)
     } else if (opts.gachaReveal) {
@@ -1639,7 +1747,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(400)
     }
 
-    if (!opts.battle && !opts.hero && !opts.gachaTicket && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen) {
+    if (!opts.battle && !opts.hero && !opts.gachaTicket && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen) {
       await page.screenshot({ path: outPath, fullPage: opts.fullPage })
     }
     if (resultPath) {

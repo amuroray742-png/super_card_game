@@ -74,7 +74,10 @@ test.describe('《超级圣杯战争》核心链路', () => {
 
   test('阵位页可打开编队界面', async ({ page }) => {
     await gotoApp(page, '#/formation')
-    await expect(page.getByText('阵位').first()).toBeVisible()
+    // ⚠ 阵位页 v16：删掉了 `.page-title`「阵位」⇒ 不能再拿正文文案断言，
+    //   改用页面自己的 testid（底栏 tab 也有「阵位」两个字，会误命中）。
+    await expect(page.getByTestId('formation-power')).toBeVisible()
+    await expect(page.getByTestId('formation-team-count')).toBeVisible()
   })
 
   test('合规页包含竞技产出隔离与无付费声明', async ({ page }) => {

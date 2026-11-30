@@ -154,6 +154,7 @@ import {
 import { LADDER } from '../config/economy.ts'
 import { performRebirth, previewRebirth, type RebirthPreview } from './rebirth.ts'
 import { buildArenaSnapshot, buildHeroRuntime, buildTeam, buildPveContext } from './derive.ts'
+import { applyTeamSlots } from './team.ts'
 import { validateImportedSave } from '../save/import-validation.ts'
 import { createNewSave, normalizeSave } from '../save/schema.ts'
 
@@ -198,6 +199,7 @@ export type GameAction =
   | { type: 'relic.equip'; heroId: string; slot: number; relicId: string | null }
   | { type: 'relic.autoEquip'; heroId: string }
   | { type: 'team.setSlot'; index: number; heroId: string | null }
+  | { type: 'team.setSlots'; slots: (string | null)[] }
   | { type: 'team.savePreset'; name: string }
   | { type: 'team.applyPreset'; presetId: string }
   | { type: 'team.removePreset'; presetId: string }
@@ -411,6 +413,7 @@ export interface ActionResultMap {
   'relic.equip': true
   'relic.autoEquip': RelicAdvice
   'team.setSlot': true
+  'team.setSlots': true
   'team.savePreset': TeamPreset
   'team.applyPreset': true
   'team.removePreset': true
@@ -1520,13 +1523,40 @@ function actionSetSlot(
   }
   // ⚠ 挂机改版 v11：挂机**不跑战斗**，编队变化**不影响**已通关目标的挂机资格
   //   ⇒ 换人不需要结清挂机账本（旧实现里的「旧队积压转交新队」已随回放模型退场）。
-  const slots = save.team.slots
+  //
+  // ⚠ 语义：把英灵放到目标槽位，并**从它的旧槽位移除**（换人不是复制）。
+  //   校验与落库统一交给 `applyTeamSlots` —— 与 `team.setSlots` **同一份实现**
+  //   （两条路径都写 `save.team.slots`，各写一套必然对不上，铁律 #26）。
+  const slots = save.team.slots.slice()
   if (payload.heroId) {
     const existing = slots.indexOf(payload.heroId)
     if (existing >= 0) slots[existing] = null
   }
   slots[payload.index] = payload.heroId
+  const res = applyTeamSlots(save, slots)
+  if (!res.ok) return silentFail(GAME_ERROR_CODES.NOT_FOUND)
   return ok<true>(true)
+}
+
+/**
+ * 编队**整队覆盖**（一次动作写完 6 个槽）。
+ *
+ * ⚠ 为什么是「整队覆盖」而不是「逐槽增量」：
+ *   「交换两个槽位」在增量语义下会踩顺序坑 ——
+ *   `setSlot(A, B的人)` 把 B 的人搬到 A（B 空），
+ *   再 `setSlot(B, A的人)` 又把 A 的人搬到 B（A 空）⇒ **A 的人丢了**。
+ *   整队覆盖天然原子：客户端算好 6 槽一次发上来，服务端一次落库。
+ */
+function actionSetSlots(
+  save: SaveData,
+  payload: Extract<GameAction, { type: 'team.setSlots' }>,
+  _ctx: ActionContext,
+): ActionOutcome<true> {
+  const res = applyTeamSlots(save, payload.slots)
+  if (!res.ok) return silentFail(GAME_ERROR_CODES.NOT_FOUND)
+  return res.dropped > 0
+    ? ok<true>(true, `有 ${res.dropped} 处重复上阵已置空`)
+    : ok<true>(true)
 }
 
 /** 保存编队预设 */
@@ -1556,7 +1586,13 @@ function actionApplyPreset(
   const preset = save.team.presets.find((p) => p.id === payload.presetId)
   if (!preset) return silentFail(GAME_ERROR_CODES.NOT_FOUND)
   // ⚠ 挂机改版 v11：编队不影响挂机产出（挂机不跑战斗），不需要结清账本。
-  save.team.slots = [...preset.slots]
+  //
+  // ⚠ 落库走**同一份** `applyTeamSlots`（三条写 `save.team.slots` 的路径统一，
+  //   铁律 #26：同一件事写两套必然对不上）。
+  //   预设里的英灵一定**已拥有且不重复**——`save.import` 的校验就是这么卡的
+  //   （`import-validation.ts` 的 `slots()`），所以这里不会被拒。
+  const res = applyTeamSlots(save, preset.slots)
+  if (!res.ok) return silentFail(GAME_ERROR_CODES.NOT_FOUND)
   return ok<true>(true)
 }
 
@@ -2024,6 +2060,7 @@ const HANDLERS: { [K in GameActionType]: ActionHandler<K> } = {
   'relic.equip': actionRelicEquip,
   'relic.autoEquip': actionAutoEquip,
   'team.setSlot': actionSetSlot,
+  'team.setSlots': actionSetSlots,
   'team.savePreset': actionSavePreset,
   'team.applyPreset': actionApplyPreset,
   'team.removePreset': actionRemovePreset,

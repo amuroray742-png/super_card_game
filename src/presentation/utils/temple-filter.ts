@@ -114,8 +114,11 @@ export function templeRows(
  * - 条件之间是**交集**（定位 + 五行 + 稀有度 + 上阵状态）；
  * - 搜索命中**中文名**或**英灵 id**（72 个 id 全是无调拼音，如 `xiangyu`）；
  * - 排序用**稳定排序**（同键保持输入顺序）⇒ 默认排序与旧版逐位一致。
+ *
+ * ⚠ **泛型**：行类型原样带出去（`T extends TempleRow`）——
+ *   阵位页的选人抽屉在行上挂了 `power`（战力列），过滤后不能把它抹掉。
  */
-export function filterTempleRows(rows: TempleRow[], filters: TempleFilters): TempleRow[] {
+export function filterTempleRows<T extends TempleRow>(rows: T[], filters: TempleFilters): T[] {
   const kw = filters.keyword.trim().toLowerCase()
   const out = rows.filter((row) => {
     if (filters.role !== '全部' && row.role !== filters.role) return false

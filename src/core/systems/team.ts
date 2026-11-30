@@ -10,6 +10,7 @@ import type {
   Element,
   HeroRuntime,
   Role,
+  SaveData,
   StatMod,
 } from '../model/types.ts'
 import { BONDS } from '../config/bonds.ts'
@@ -170,4 +171,50 @@ export function breakdownTeamPower(
 /** 编队是否为空 */
 export function isTeamEmpty(slots: (string | null)[]): boolean {
   return slots.filter(Boolean).length === 0
+}
+
+/**
+ * 校验并落库**整队**槽位（编队动作共用的**唯一落库口**）。
+ *
+ * ⚠ **归属校验**：非 null 的 id 必须是玩家**已拥有**的英灵；
+ *   不满足时整队拒绝 —— 存档**一个字节都不改**（铁律 #29：先校验后修改）。
+ * ⚠ **去重规则**：同一个英灵只能占一个槽位 —— 重复出现时**保留最靠前的槽位**，
+ *   其余置空（`dropped` 回报给调用方做提示）。
+ *
+ * ## 为什么要有这一份
+ *
+ * `team.setSlot`（改一位）与 `team.setSlots`（整队覆盖）**两条动作路径都写
+ * `save.team.slots`** —— 两处各写一套必然对不上（铁律 #26 的教训）。
+ * 两者的**输入数组**不同（前者要先从旧槽位摘掉该英灵），但**校验与落库**是同一份。
+ */
+export function applyTeamSlots(
+  save: SaveData,
+  slots: (string | null)[],
+): { ok: true; dropped: number } | { ok: false; reason: string } {
+  const next: (string | null)[] = []
+  for (let i = 0; i < TEAM_SIZE; i++) next.push(slots[i] ?? null)
+
+  // 归属校验：必须是已拥有的英灵（协议层只管形状，"是否拥有"归这里判）
+  for (const id of next) {
+    if (id !== null && !save.heroes[id]) {
+      return { ok: false, reason: `英灵不存在：${id}` }
+    }
+  }
+
+  // 去重：同一个英灵只保留**最靠前**的槽位，其余置空
+  const seen = new Set<string>()
+  let dropped = 0
+  for (let i = 0; i < next.length; i++) {
+    const id = next[i]
+    if (id === null) continue
+    if (seen.has(id)) {
+      next[i] = null
+      dropped += 1
+      continue
+    }
+    seen.add(id)
+  }
+
+  save.team.slots = next
+  return { ok: true, dropped }
 }

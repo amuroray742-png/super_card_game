@@ -23,6 +23,13 @@ import {
   templeQuery,
   templeRows,
 } from '../../src/presentation/utils/temple-filter.ts'
+import {
+  bondProgressList,
+  formationSlotRows,
+  nearestBond,
+  slotLabel,
+  sortBondProgress,
+} from '../../src/presentation/utils/team-view.ts'
 import type { HeroState } from '../../src/core/model/types.ts'
 
 const EXPEDITION = fileURLToPath(
@@ -358,5 +365,194 @@ describe('圣殿页：筛选 / 排序口径（纯函数）', () => {
     expect(parsed.element).toBe('全部')
     expect(parsed.rarity).toBe('SSR')
     expect(parsed.sort).toBe('rarity')
+  })
+})
+
+/**
+ * **阵位页交互优化 v16** 的静态守护（AGENTS.md 铁律 #71）。
+ *
+ * ## 为什么阵位页的口径与圣殿页不同
+ *
+ * 圣殿是**列表型**页面（英灵随拥有量线性变长）⇒ 列表可滚，主操作在首屏。
+ * 阵位页是**决策型**页面（内容固定：6 槽 + 羁绊 + 预设）⇒
+ * **整页不许有纵向滚动**（铁律 #68 的口径）。
+ *
+ * 旧版阵位页把「总览 / 前排 / 后排 / 羁绊（12 条全平铺）/ 预设」五块面板
+ * 纵向堆叠 ⇒ 羁绊约 660px，页面被拉到三屏以上，而**编队这个主操作**
+ * 挤在第一屏。所以这里守**结构层面的因**：那些一长出来就必然把页面
+ * 撑出第二屏的块，不许回流。
+ */
+describe('阵位页：整页零滚动 + 三个抽屉（AGENTS.md 铁律 #71）', () => {
+  const FORMATION = fileURLToPath(
+    new URL('../../src/presentation/views/FormationView.vue', import.meta.url),
+  )
+  const PICKER = fileURLToPath(
+    new URL('../../src/presentation/components/TeamPickerSheet.vue', import.meta.url),
+  )
+  const BOND = fileURLToPath(
+    new URL('../../src/presentation/components/TeamBondSheet.vue', import.meta.url),
+  )
+  const PRESET = fileURLToPath(
+    new URL('../../src/presentation/components/TeamPresetSheet.vue', import.meta.url),
+  )
+
+  it('阵位页不得再渲染「五面板 + 平铺选人」的老结构', () => {
+    const tpl = templateTextOf(readFileSync(FORMATION, 'utf-8'))
+
+    expect(tpl, '阵位页又有 `.page-title` 了（底栏已经标明「阵位」）').not.toContain('page-title')
+    expect(
+      tpl,
+      '阵位页又用回 `<section class="panel">` 堆面板了 ⇒ 羁绊那 660px 会把页面拉到三屏',
+    ).not.toContain('<section class="panel">')
+    expect(
+      tpl,
+      '选人又变回「全部英灵平铺」了 ⇒ 满图鉴 72 行，玩家翻十几屏也找不到人',
+    ).not.toContain('v-for="hero in store.ownedHeroes"')
+  })
+
+  it('阵位页必须接上三个抽屉与共用口径工具', () => {
+    const src = readFileSync(FORMATION, 'utf-8')
+    expect(src, '选人抽屉没接线').toContain('TeamPickerSheet')
+    expect(src, '羁绊抽屉没接线').toContain('TeamBondSheet')
+    expect(src, '预设抽屉没接线').toContain('TeamPresetSheet')
+    expect(src, '槽位 / 羁绊口径没走纯函数工具').toContain('utils/team-view.ts')
+    expect(src, '自动编队方案没走 core 的纯函数').toContain('planAutoTeam')
+  })
+
+  it('选人抽屉必须复用**圣殿同一份**筛选口径与战力口径（不许各写一套）', () => {
+    const picker = readFileSync(PICKER, 'utf-8')
+    expect(picker, '选人抽屉没有引用共用的筛选口径').toContain("from '../utils/temple-filter.ts'")
+    expect(picker, '选人抽屉没有引用共用的战力口径').toContain("from '../utils/hero-view.ts'")
+  })
+
+  it('三个抽屉都要有**固定底栏**（主操作不许被内容顶出可视区）', () => {
+    expect(readFileSync(PICKER, 'utf-8'), '选人抽屉缺固定底栏').toContain('sheet-foot')
+    expect(readFileSync(BOND, 'utf-8'), '羁绊抽屉缺固定底栏').toContain('sheet-foot')
+    expect(readFileSync(PRESET, 'utf-8'), '预设抽屉缺固定底栏').toContain('sheet-foot')
+  })
+
+  it('全局样式里留着阵位页的底座，且 `.sheet` 仍是「整体滚动」版', () => {
+    const css = readFileSync(GLOBAL_CSS, 'utf-8')
+    for (const cls of [
+      '.formation-head',
+      '.formation-actions',
+      '.formation-slots',
+      '.formation-slot',
+      '.formation-hint',
+      '.formation-pick-row',
+    ]) {
+      expect(css, `全局样式里少了 ${cls}`).toContain(cls)
+    }
+    // ⚠ `.sheet` 不能被改成「固定底栏」版 —— 遗物抽屉依赖它整体滚动
+    const sheet = /\.sheet\s*\{([^}]*)\}/.exec(stripCssComments(css))
+    expect(sheet, 'global.css 里找不到 `.sheet` 规则').toBeTruthy()
+    expect(sheet![1], '`.sheet` 被改成列布局了 ⇒ 遗物抽屉会回归').not.toContain('flex-direction')
+  })
+})
+
+/**
+ * 阵位页的**槽位 / 羁绊口径**（纯函数）。
+ *
+ * ⚠ 这些是「战斗 / 编队事实」⇒ 只能由 core 产出，表现层不自己推导
+ *   （铁律 #2 / #4 / #16）。
+ */
+describe('阵位页：槽位与羁绊口径（纯函数）', () => {
+  const states = {
+    xiangyu: { ...createHeroState('xiangyu', 1), level: 40, star: 3 },
+    hanxin: { ...createHeroState('hanxin', 1), level: 40, star: 2 },
+    libai: { ...createHeroState('libai', 1), level: 55, star: 1 },
+  } as Record<string, HeroState>
+
+  it('槽位行按**真实槽位**排（空槽留在原位，前排不会被当成后排）', () => {
+    const save = {
+      team: { slots: ['xiangyu', null, null, 'libai', null, null], presets: [] },
+      heroes: states,
+    } as never
+
+    const rows = formationSlotRows(save)
+    expect(rows).toHaveLength(6)
+    expect(rows[0].kind).toBe('front')
+    expect(rows[1].heroId).toBe(null)
+    expect(rows[3].kind).toBe('back')
+    expect(rows[3].heroId).toBe('libai')
+    // 槽位文案：前排 1 / 后排 1
+    expect(slotLabel(0)).toBe('前排 1')
+    expect(slotLabel(3)).toBe('后排 1')
+  })
+
+  it('羁绊进度写清「还差几个」（铁律 #27：规则必须在玩家眼前）', () => {
+    const list = bondProgressList([
+      {
+        bond: {
+          id: 'b1',
+          name: '百战之师',
+          desc: '编入 4 名猛将，全队攻击提升',
+          condition: { type: 'role', role: '猛将', count: 4 },
+          effects: [],
+        },
+        count: 2,
+        active: false,
+      },
+      {
+        bond: {
+          id: 'b2',
+          name: '王者之师',
+          desc: '编入 2 名统帅',
+          condition: { type: 'role', role: '统帅', count: 2 },
+          effects: [],
+        },
+        count: 2,
+        active: true,
+      },
+    ])
+
+    expect(list[0].count).toBe(2)
+    expect(list[0].need).toBe(4)
+    expect(list[0].missing).toBe(2)
+    expect(list[1].missing).toBe(0)
+    expect(list[1].active).toBe(true)
+  })
+
+  it('「离激活最近」只认未激活的羁绊；已激活的排前面', () => {
+    const list = bondProgressList([
+      {
+        bond: {
+          id: 'b1',
+          name: '远',
+          desc: '',
+          condition: { type: 'role', role: '猛将', count: 4 },
+          effects: [],
+        },
+        count: 1,
+        active: false,
+      },
+      {
+        bond: {
+          id: 'b2',
+          name: '近',
+          desc: '',
+          condition: { type: 'role', role: '统帅', count: 2 },
+          effects: [],
+        },
+        count: 1,
+        active: false,
+      },
+      {
+        bond: {
+          id: 'b3',
+          name: '已激活',
+          desc: '',
+          condition: { type: 'rarity', rarity: 'N', count: 6 },
+          effects: [],
+        },
+        count: 6,
+        active: true,
+      },
+    ])
+
+    expect(nearestBond(list)?.id).toBe('b2')
+    // 已激活的排前面，其余按「还差得少的」排前面
+    expect(sortBondProgress(list).map((b) => b.id)).toEqual(['b3', 'b2', 'b1'])
+    expect(nearestBond(list.filter((b) => b.active))).toBeNull()
   })
 })

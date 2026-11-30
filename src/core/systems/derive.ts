@@ -15,14 +15,17 @@ import type {
   HeroRuntime,
   HeroState,
   RelicInstance,
+  Role,
   SaveData,
 } from '../model/types.ts'
-import { HERO_INDEX } from '../config/heroes/index.ts'
+import { HEROES, HERO_INDEX } from '../config/heroes/index.ts'
 import { getEquippedRelics } from './loadout.ts'
 import { buildArenaLoadout } from './arena.ts'
-import { getBondMods, getTeamPower } from './team.ts'
+import { FRONT_SLOTS, preferredSlotForRole, TEAM_SIZE, getBondMods, getTeamPower } from './team.ts'
+import { computePower, resolveStats } from './stats.ts'
+import { getHeroPassiveMods } from './growth.ts'
 import type { BattleContext, StatMod } from '../model/types.ts'
-import { RELIC_DEFS } from './relic.ts'
+import { RELIC_DEFS, getHeroSetMods } from './relic.ts'
 import '../config/relics.ts'
 
 /** 真实挂机、预览、战力共用的PVE上下文。竞技入口不得调用。 */
@@ -100,6 +103,143 @@ export function buildTeam(save: SaveData): HeroRuntime[] {
 /** 存档 → 编队战力（PVE 口径，与界面显示一致） */
 export function buildTeamPower(save: SaveData): number {
   return getTeamPower(buildTeam(save), buildPveContext(save))
+}
+
+/**
+ * 按**给定槽位**构造运行时列表（跳过空槽）。
+ *
+ * ⚠ 复用 `buildHeroRuntime`（遗物槽取自存档），只把 `slot` 覆盖成给定槽位号——
+ *   **不复制** runtime 的拼装逻辑（拼错遗物槽就会算出错的属性）。
+ */
+function runtimesOfSlots(save: SaveData, slots: (string | null)[]): HeroRuntime[] {
+  const out: HeroRuntime[] = []
+  for (let slot = 0; slot < slots.length; slot++) {
+    const id = slots[slot]
+    if (!id) continue
+    const rt = buildHeroRuntime(save, id)
+    if (!rt) continue
+    out.push({ ...rt, slot })
+  }
+  return out
+}
+
+/**
+ * 按**给定槽位**算编队战力（预设 / 自动编队方案预览用）。
+ *
+ * ⚠ 羁绊按**这组槽位自己的阵容**算（`getTeamPower` 内部按传入的阵容重算羁绊），
+ *   所以预设显示的战力 = 该预设自己的羁绊 + 战力，**不是**当前编队的羁绊。
+ */
+export function teamPowerOfSlots(save: SaveData, slots: (string | null)[]): number {
+  const heroes = runtimesOfSlots(save, slots)
+  return getTeamPower(heroes, buildPveContext(save))
+}
+
+/** 自动编队的候选英灵（已拥有 + 个人战力） */
+interface AutoTeamCandidate {
+  id: string
+  role: Role
+  /** 个人战力（**不含羁绊**——羁绊取决于最终阵容，方案算出前算不了） */
+  power: number
+}
+
+/**
+ * 候选英灵 = **已拥有**的英灵，按**个人战力**降序。
+ *
+ * ⚠ 战力口径与 `presentation/utils/hero-view.ts` 的 `heroFinalStats` **完全一致**
+ *   （`resolveStats` + 被动 + 遗物套装，**不含**羁绊与圣杯重启永久加成）——
+ *   选人抽屉里显示的战力与自动编队的排序依据必须是同一把尺。
+ * ⚠ 稳定排序：同战力保持名册顺序（不因排序抖动）。
+ */
+function autoTeamCandidates(save: SaveData): AutoTeamCandidate[] {
+  const list: AutoTeamCandidate[] = []
+  for (const def of HEROES) {
+    if (!save.heroes[def.id]) continue
+    const rt = buildHeroRuntime(save, def.id)
+    if (!rt) continue
+    const stats = resolveStats(
+      rt,
+      { mode: 'pve', seed: 0 },
+      { passives: getHeroPassiveMods(rt), setMods: getHeroSetMods(rt) },
+    )
+    list.push({ id: def.id, role: def.role, power: computePower(stats) })
+  }
+  list.sort((a, b) => b.power - a.power)
+  return list
+}
+
+/** 自动编队方案（纯函数） */
+export interface AutoTeamPlan {
+  /** 6 个真实槽位（0-5），null = 空 */
+  slots: (string | null)[]
+  /** 选中的英灵（按槽位顺序） */
+  heroIds: string[]
+  /** 方案战力（PVE 口径，含该方案自身激活的羁绊与永久加成） */
+  power: number
+}
+
+/**
+ * **一键编队**的方案（纯函数，可单测）。
+ *
+ * ## 规则（写死，不做「羁绊感知的贪心」——复杂、易漂移、难单测）
+ *
+ * 1. 候选 = 玩家**已拥有**的全部英灵，按**个人战力**降序；
+ * 2. 前排 3 槽取定位偏好为**前排**（猛将 / 统帅）里战力最高的 3 位；
+ * 3. 后排 3 槽取定位偏好为**后排**（谋士 / 医者 / 器者）里战力最高的 3 位；
+ * 4. 某一侧不足 3 人时，从**剩余候选**按战力补齐（不重复占用）；
+ * 5. 方案战力 = 用**这组槽位**算的编队战力（含方案自身激活的羁绊）。
+ *
+ * ⚠ 定位偏好取 core 的 `preferredSlotForRole`（唯一一份，铁律 #8）。
+ */
+export function planAutoTeam(save: SaveData): AutoTeamPlan {
+  const candidates = autoTeamCandidates(save)
+
+  const frontPicks: AutoTeamCandidate[] = []
+  const backPicks: AutoTeamCandidate[] = []
+  const used = new Set<string>()
+
+  // 前排：定位偏好为前排的候选里战力最高的
+  for (const c of candidates) {
+    if (frontPicks.length >= FRONT_SLOTS) break
+    if (preferredSlotForRole(c.role) !== 'front') continue
+    frontPicks.push(c)
+    used.add(c.id)
+  }
+
+  // 后排：定位偏好为后排的候选里战力最高的（跳过已进前排的）
+  for (const c of candidates) {
+    if (backPicks.length >= TEAM_SIZE - FRONT_SLOTS) break
+    if (used.has(c.id)) continue
+    if (preferredSlotForRole(c.role) !== 'back') continue
+    backPicks.push(c)
+    used.add(c.id)
+  }
+
+  // 某一侧不足：从剩余候选按战力补齐
+  const filler = candidates.filter((c) => !used.has(c.id))
+  while (frontPicks.length < FRONT_SLOTS && filler.length > 0) {
+    const c = filler.shift()!
+    frontPicks.push(c)
+    used.add(c.id)
+  }
+  while (backPicks.length < TEAM_SIZE - FRONT_SLOTS && filler.length > 0) {
+    const c = filler.shift()!
+    backPicks.push(c)
+    used.add(c.id)
+  }
+
+  const slots: (string | null)[] = new Array(TEAM_SIZE).fill(null)
+  frontPicks.forEach((c, i) => {
+    slots[i] = c.id
+  })
+  backPicks.forEach((c, i) => {
+    slots[FRONT_SLOTS + i] = c.id
+  })
+
+  return {
+    slots,
+    heroIds: slots.filter((id): id is string => id !== null),
+    power: teamPowerOfSlots(save, slots),
+  }
 }
 
 /**

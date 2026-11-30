@@ -1,317 +1,277 @@
 <script setup lang="ts">
 /**
  * 阵位：6 槽编队（前排 3 / 后排 3）、羁绊与预设编队。
- * 战力与羁绊状态一律取 store（core 计算），组件不自行判定。
+ *
+ * ## 版面契约（**决策型**页面 · 阵位页交互优化 v16）
+ *
+ * 阵位页是**决策型**页面（内容固定：6 个槽 + 羁绊 + 预设）⇒
+ * **整页不许有纵向滚动**（AGENTS.md 铁律 #68）。
+ * 旧版是「总览 / 前排 / 后排 / 羁绊（12 条全平铺）/ 预设」五块面板纵向堆叠
+ * ⇒ 羁绊约 660px，把页面拉到三屏以上，而**编队这个主操作**只在第一屏。
+ *
+ * 现在：
+ * - 一行**概览**（编队战力 + 上阵 n/6 + 羁绊入口）；
+ * - 一行**操作**（一键编队 / 预设 / 前往推征）；
+ * - 一行**羁绊提示**（离激活最近的那条 · 还差几个 —— 铁律 #27）；
+ * - **前排 3 格 + 后排 3 格**（3:4 卡面，紧凑）；
+ * - 羁绊与预设收进**底部抽屉**（不跳页、不加页面深度）。
+ *
+ * ## 口径
+ *
+ * - 槽位 / 羁绊进度一律取 `presentation/utils/team-view.ts`（纯函数，可单测）；
+ * - 自动编队方案取 core 的 `planAutoTeam`（纯函数，可单测）；
+ * - 战力取 store（core 计算），组件不自行判定；
+ * - 改存档**一律走服务端动作**（`team.setSlots` / `team.applyPreset` …），
+ *   客户端不直接改 `store.save.team.slots`（铁律 #11 / #29）。
  */
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
-import { FRONT_SLOTS, TEAM_SIZE, preferredSlotForRole, slotKind } from '../../core/systems/team.ts'
-import { formatPower } from '../utils/format'
-import type { HeroDef } from '../../core/model/types.ts'
+import { FRONT_SLOTS, TEAM_SIZE } from '../../core/systems/team.ts'
+import { planAutoTeam } from '../../core/systems/derive.ts'
+import {
+  bondProgressList,
+  filledSlotCount,
+  formationSlotRows,
+  nearestBond,
+} from '../utils/team-view.ts'
+import { formatNumber, formatPower } from '../utils/format'
+import TeamPickerSheet from '../components/TeamPickerSheet.vue'
+import TeamBondSheet from '../components/TeamBondSheet.vue'
+import TeamPresetSheet from '../components/TeamPresetSheet.vue'
 
 const store = useGameStore()
 const router = useRouter()
 
-/** 槽位下标 */
-const slots = computed(() => Array.from({ length: TEAM_SIZE }, (_, i) => i))
-const frontSlots = computed(() => slots.value.filter((i) => slotKind(i) === 'front'))
-const backSlots = computed(() => slots.value.filter((i) => slotKind(i) === 'back'))
+/** 槽位行（按真实槽位序：0-2 前排 / 3-5 后排） */
+const rows = computed(() => formationSlotRows(store.save))
+const frontRows = computed(() => rows.value.filter((r) => r.kind === 'front'))
+const backRows = computed(() => rows.value.filter((r) => r.kind === 'back'))
 
-/** 槽位内的英灵 */
-function heroOf(index: number): HeroDef | null {
-  const id = store.save.team.slots[index]
-  if (!id) return null
-  return store.ownedHeroes.find((h) => h.id === id) ?? null
+/** 已上阵人数 */
+const teamCount = computed(() => filledSlotCount(store.save))
+
+/** 羁绊进度（已激活数 / 总数 / 离激活最近的那条） */
+const bondProgress = computed(() => bondProgressList(store.bondStates))
+const activeBonds = computed(() => bondProgress.value.filter((b) => b.active).length)
+const nearest = computed(() => nearestBond(bondProgress.value))
+
+/** 自动编队方案（core 纯函数） */
+const autoPlan = computed(() => planAutoTeam(store.save))
+
+/** 一键编队方案里的人名（前排 / 后排） */
+function planNames(kind: 'front' | 'back'): string {
+  const ids = autoPlan.value.slots.filter(
+    (id, i) => id !== null && (kind === 'front' ? i < FRONT_SLOTS : i >= FRONT_SLOTS),
+  )
+  if (ids.length === 0) return '（无）'
+  return ids
+    .map((id) => store.ownedHeroes.find((h) => h.id === id)?.name ?? '未知')
+    .join(' · ')
 }
 
-/** 英灵选择器 */
-const pickerOpen = ref(false)
-const pickerSlot = ref(0)
+// ─────────────────────────── 抽屉状态 ───────────────────────────
 
-function openPicker(index: number) {
+/** 选人抽屉打开的槽位（null = 关闭） */
+const pickerSlot = ref<number | null>(null)
+const bondOpen = ref(false)
+const presetOpen = ref(false)
+/** 一键编队的确认框 */
+const autoConfirmOpen = ref(false)
+
+function openPicker(index: number): void {
   pickerSlot.value = index
-  pickerOpen.value = true
 }
 
-function place(heroId: string) {
-  store.setSlot(pickerSlot.value, heroId)
-  pickerOpen.value = false
-}
+// ─────────────────────────── 一键编队 ───────────────────────────
 
-function clearSlot(index: number) {
-  store.setSlot(index, null)
-}
-
-/** 预设编队 */
-const presetName = ref('')
-
-function savePreset() {
-  const name = presetName.value.trim()
-  if (!name) {
-    store.notify('请先填写预设名称', 'warn')
+function openAutoConfirm(): void {
+  if (autoPlan.value.heroIds.length === 0) {
+    store.notify('尚未拥有英灵', 'warn')
     return
   }
-  store.savePreset(name)
-  presetName.value = ''
+  autoConfirmOpen.value = true
 }
 
-function applyPreset(id: string) {
-  store.applyPreset(id)
-  store.notify('已应用预设', 'ok')
-}
-
-function removePreset(id: string) {
-  store.removePreset(id)
-}
-
-/** 该英灵当前是否已在编队中 */
-function placedIndex(heroId: string): number {
-  return store.save.team.slots.indexOf(heroId)
+/**
+ * 应用自动编队方案（**一次** `team.setSlots`，原子落库）。
+ *
+ * ⚠ 战力差 = 方案战力 − 当前战力，两者**同一口径**（都含羁绊与永久加成）。
+ */
+async function applyAuto(): Promise<void> {
+  const before = store.teamPower
+  const plan = autoPlan.value
+  const res = await store.setSlots(plan.slots)
+  autoConfirmOpen.value = false
+  if (!res) return
+  const delta = plan.power - before
+  store.notify(`已自动编队 · 战力 ${delta >= 0 ? '+' : ''}${formatNumber(delta)}`, 'ok')
 }
 </script>
 
 <template>
   <div class="page">
-    <div class="page-title">阵位</div>
+    <!-- 概览行：编队战力 + 上阵人数 + 羁绊入口 -->
+    <div class="formation-head">
+      <div class="formation-power">
+        <div class="tiny muted">编队战力</div>
+        <b data-testid="formation-power">{{ formatPower(store.teamPower) }}</b>
+      </div>
+      <div class="tiny muted formation-count" data-testid="formation-team-count">
+        上阵 {{ teamCount }} / {{ TEAM_SIZE }}
+      </div>
+      <button class="chip-sm" data-testid="formation-bond-open" @click="bondOpen = true">
+        羁绊 {{ activeBonds }}/{{ bondProgress.length }}
+      </button>
+    </div>
 
-    <!-- 总览 -->
-    <section class="panel">
-      <div class="row-between">
-        <div class="tiny muted">编队总战力</div>
-        <div class="power">{{ formatPower(store.teamPower) }}</div>
-      </div>
-      <div class="tiny muted" style="margin-top: 4px">
-        已上阵 {{ store.save.team.slots.filter(Boolean).length }} / {{ TEAM_SIZE }}
-      </div>
-    </section>
+    <!-- 操作行：主操作都在这里（不许沉到第二屏） -->
+    <div class="formation-actions">
+      <button class="chip-sm" data-testid="formation-autofill" @click="openAutoConfirm">
+        一键编队
+      </button>
+      <button class="chip-sm" data-testid="formation-preset-open" @click="presetOpen = true">
+        预设 {{ store.save.team.presets.length }} 套
+      </button>
+      <button class="chip-sm" data-testid="formation-expedition" @click="router.push('/expedition')">
+        前往推征
+      </button>
+    </div>
 
-    <!-- 前排 -->
-    <section class="panel">
-      <div class="panel-title">
-        <span>前排</span>
-        <span class="tiny muted">{{ FRONT_SLOTS }} 槽 · 承伤</span>
-      </div>
-      <div class="slot-grid">
-        <button v-for="i in frontSlots" :key="i" class="slot" :class="{ filled: !!heroOf(i) }" @click="openPicker(i)">
-          <img
-            v-if="heroOf(i)"
-            :src="heroOf(i)?.portrait"
-            class="portrait"
-            :class="`portrait-${heroOf(i)?.rarity.toLowerCase()}`"
-            width="100%"
-            height="100%"
-            loading="lazy"
-          />
-          <span v-else class="slot-empty">空位 {{ i + 1 }}</span>
-          <span v-if="heroOf(i)" class="slot-name">{{ heroOf(i)?.name }}</span>
-        </button>
-      </div>
-    </section>
+    <!-- 羁绊提示：离激活最近的那条（铁律 #27：养成规则必须在玩家眼前） -->
+    <div
+      v-if="bondProgress.length > 0"
+      class="tiny formation-hint"
+      data-testid="formation-bond-hint"
+    >
+      <template v-if="nearest">
+        离激活最近：<b>{{ nearest.name }}</b> · 还差 {{ nearest.missing }} 个
+        <span class="muted">（{{ nearest.desc }}）</span>
+      </template>
+      <span v-else class="muted">全部羁绊已激活</span>
+    </div>
 
-    <!-- 后排 -->
-    <section class="panel">
-      <div class="panel-title">
-        <span>后排</span>
-        <span class="tiny muted">{{ TEAM_SIZE - FRONT_SLOTS }} 槽 · 输出</span>
-      </div>
-      <div class="slot-grid">
-        <button v-for="i in backSlots" :key="i" class="slot" :class="{ filled: !!heroOf(i) }" @click="openPicker(i)">
-          <img
-            v-if="heroOf(i)"
-            :src="heroOf(i)?.portrait"
-            class="portrait"
-            :class="`portrait-${heroOf(i)?.rarity.toLowerCase()}`"
-            width="100%"
-            height="100%"
-            loading="lazy"
-          />
-          <span v-else class="slot-empty">空位 {{ i + 1 }}</span>
-          <span v-if="heroOf(i)" class="slot-name">{{ heroOf(i)?.name }}</span>
-        </button>
-      </div>
-    </section>
+    <!-- 一个英灵都没有：空态 + 核心循环入口（铁律 #10） -->
+    <div v-if="store.ownedHeroes.length === 0" class="empty formation-empty">
+      尚未拥有英灵<br />
+      <button class="btn btn-sm btn-primary" style="margin-top: 8px" @click="router.push('/gacha')">
+        前往召唤获取英灵
+      </button>
+    </div>
 
-    <!-- 羁绊 -->
-    <section class="panel">
-      <div class="panel-title">
-        <span>羁绊</span>
-        <span class="tiny muted">已激活 {{ store.bondStates.filter((b) => b.active).length }} / {{ store.bondStates.length }}</span>
+    <template v-else>
+      <!-- 前排 -->
+      <div class="formation-row">
+        <div class="formation-row-title tiny">
+          <span>前排</span>
+          <span class="muted">{{ FRONT_SLOTS }} 槽 · 承伤</span>
+        </div>
+        <div class="formation-slots">
+          <button
+            v-for="row in frontRows"
+            :key="row.index"
+            class="formation-slot"
+            :class="{ filled: !!row.heroId }"
+            :data-testid="`formation-slot-${row.index}`"
+            @click="openPicker(row.index)"
+          >
+            <img
+              v-if="row.heroId"
+              :src="row.portrait"
+              class="formation-slot-portrait"
+              :class="`portrait-${row.rarity.toLowerCase()}`"
+              alt=""
+            />
+            <span v-else class="formation-slot-empty">空位 {{ row.index + 1 }}</span>
+            <span v-if="row.heroId" class="formation-slot-name">
+              <span class="formation-slot-name-text">{{ row.name }}</span>
+              <span class="formation-slot-meta">Lv{{ row.level }}</span>
+            </span>
+          </button>
+        </div>
       </div>
-      <div v-if="store.bondStates.length === 0" class="empty" style="padding: 16px">暂无羁绊</div>
-      <div v-for="b in store.bondStates" :key="b.bond.id" class="bond">
-        <div class="row-between">
-          <b :class="{ dim: !b.active }">{{ b.bond.name }}</b>
-          <span class="tag" :class="b.active ? 'tag-sr' : ''">
-            {{ b.active ? '已激活' : `${b.count}` }}
+
+      <!-- 后排 -->
+      <div class="formation-row">
+        <div class="formation-row-title tiny">
+          <span>后排</span>
+          <span class="muted">{{ TEAM_SIZE - FRONT_SLOTS }} 槽 · 输出</span>
+        </div>
+        <div class="formation-slots">
+          <button
+            v-for="row in backRows"
+            :key="row.index"
+            class="formation-slot"
+            :class="{ filled: !!row.heroId }"
+            :data-testid="`formation-slot-${row.index}`"
+            @click="openPicker(row.index)"
+          >
+            <img
+              v-if="row.heroId"
+              :src="row.portrait"
+              class="formation-slot-portrait"
+              :class="`portrait-${row.rarity.toLowerCase()}`"
+              alt=""
+            />
+            <span v-else class="formation-slot-empty">空位 {{ row.index + 1 }}</span>
+            <span v-if="row.heroId" class="formation-slot-name">
+              <span class="formation-slot-name-text">{{ row.name }}</span>
+              <span class="formation-slot-meta">Lv{{ row.level }}</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <!-- 选人抽屉（点槽位升起） -->
+    <TeamPickerSheet
+      v-if="pickerSlot !== null"
+      :slot="pickerSlot"
+      @close="pickerSlot = null"
+    />
+
+    <!-- 羁绊抽屉 -->
+    <TeamBondSheet v-if="bondOpen" @close="bondOpen = false" />
+
+    <!-- 预设抽屉 -->
+    <TeamPresetSheet v-if="presetOpen" @close="presetOpen = false" />
+
+    <!-- 一键编队：确认框（覆盖玩家当前阵容，必须先看一眼） -->
+    <div v-if="autoConfirmOpen" class="mask" @click.self="autoConfirmOpen = false">
+      <div class="dialog" data-testid="formation-autofill-dialog">
+        <div class="panel-title">
+          <span>一键编队</span>
+          <button class="btn btn-sm btn-ghost" @click="autoConfirmOpen = false">关闭</button>
+        </div>
+        <p class="tiny muted" style="margin: 0 0 8px; line-height: 1.7">
+          按<b>定位偏好</b>与<b>个人战力</b>自动摆满 6 人；会覆盖当前阵容。
+        </p>
+        <div class="row-between tiny" style="margin-bottom: 4px">
+          <b>前排</b>
+          <span class="muted">{{ planNames('front') }}</span>
+        </div>
+        <div class="row-between tiny" style="margin-bottom: 4px">
+          <b>后排</b>
+          <span class="muted">{{ planNames('back') }}</span>
+        </div>
+        <div class="row-between tiny" style="margin-top: 8px">
+          <span class="muted">编队战力</span>
+          <span>
+            {{ formatNumber(store.teamPower) }} → <b>{{ formatNumber(autoPlan.power) }}</b>
           </span>
         </div>
-        <div class="tiny muted" style="margin-top: 3px">{{ b.bond.desc }}</div>
-        <div v-for="(e, i) in b.bond.effects" :key="i" class="tiny effect">· {{ e.desc }}</div>
-      </div>
-    </section>
-
-    <!-- 预设编队 -->
-    <section class="panel">
-      <div class="panel-title">
-        <span>预设编队</span>
-        <span class="tiny muted">{{ store.save.team.presets.length }} 套</span>
-      </div>
-      <div class="row" style="gap: 6px">
-        <input v-model="presetName" class="preset-input" placeholder="预设名称" />
-        <button class="btn btn-sm" @click="savePreset">保存</button>
-      </div>
-      <div v-if="store.save.team.presets.length === 0" class="tiny muted" style="margin-top: 8px">
-        尚未保存预设编队。
-      </div>
-      <div v-for="p in store.save.team.presets" :key="p.id" class="list-item" style="margin-top: 6px">
-        <div style="flex: 1; min-width: 0">
-          <div>{{ p.name }}</div>
-          <div class="tiny muted">
-            {{ p.slots.filter(Boolean).length }} / {{ TEAM_SIZE }} 槽
-          </div>
+        <div class="row" style="gap: 6px; margin-top: 12px">
+          <button class="btn btn-sm" style="flex: 1" @click="autoConfirmOpen = false">取消</button>
+          <button
+            class="btn btn-sm btn-primary"
+            style="flex: 1"
+            data-testid="formation-autofill-apply"
+            @click="applyAuto"
+          >
+            应用这套编队
+          </button>
         </div>
-        <button class="btn btn-sm" @click="applyPreset(p.id)">应用</button>
-        <button class="btn btn-sm btn-danger" @click="removePreset(p.id)">删除</button>
-      </div>
-    </section>
-
-    <button class="btn btn-block btn-ghost" @click="router.push('/expedition')">前往推征</button>
-
-    <!-- 英灵选择器 -->
-    <div v-if="pickerOpen" class="mask" @click.self="pickerOpen = false">
-      <div class="dialog">
-        <div class="panel-title">
-          <span>选择英灵 · 第 {{ pickerSlot + 1 }} 槽（{{ slotKind(pickerSlot) === 'front' ? '前排' : '后排' }}）</span>
-          <button class="btn btn-sm btn-ghost" @click="pickerOpen = false">关闭</button>
-        </div>
-        <div v-if="store.ownedHeroes.length === 0" class="empty">尚未拥有英灵</div>
-        <button v-for="hero in store.ownedHeroes" :key="hero.id" class="list-item pick-row" @click="place(hero.id)">
-          <img
-            :src="hero.portrait"
-            class="portrait"
-            :class="`portrait-${hero.rarity.toLowerCase()}`"
-            width="40"
-            height="40"
-            loading="lazy"
-          />
-          <div style="flex: 1; min-width: 0">
-            <div class="row" style="gap: 6px">
-              <b>{{ hero.name }}</b>
-              <span class="tiny muted">{{ hero.role }}</span>
-              <span class="tiny" :class="`el-${hero.element}`">{{ hero.element }}</span>
-            </div>
-            <div class="tiny muted">
-              Lv{{ store.save.heroes[hero.id]?.level ?? 1 }} · 推荐{{
-                preferredSlotForRole(hero.role) === 'front' ? '前排' : '后排'
-              }}
-            </div>
-          </div>
-          <span v-if="placedIndex(hero.id) >= 0" class="tiny muted">已上阵</span>
-        </button>
-        <button
-          v-if="heroOf(pickerSlot)"
-          class="btn btn-sm btn-danger btn-block"
-          style="margin-top: 8px"
-          @click="clearSlot(pickerSlot)"
-        >
-          清空第 {{ pickerSlot + 1 }} 槽（{{ heroOf(pickerSlot)?.name }}）
-        </button>
       </div>
     </div>
   </div>
 </template>
-
-<style scoped>
-.power {
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--c-gold-2);
-}
-
-.slot-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.slot {
-  position: relative;
-  aspect-ratio: 3 / 4;
-  border-radius: 10px;
-  border: 1px dashed var(--c-line-2);
-  background: var(--c-bg-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  padding: 0;
-}
-
-.slot.filled {
-  border-style: solid;
-  border-color: var(--c-gold);
-}
-
-.slot .portrait {
-  border-radius: 0;
-  border: none;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.slot-empty {
-  font-size: 12px;
-  color: var(--c-text-mute);
-}
-
-.slot-name {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 3px 0;
-  text-align: center;
-  font-size: 11px;
-  color: #fdf4dd;
-  background: rgba(20, 18, 15, 0.78);
-}
-
-.bond {
-  padding: 7px 0;
-  border-bottom: 1px solid var(--c-line);
-}
-
-.bond:last-child {
-  border-bottom: none;
-}
-
-.effect {
-  color: var(--c-text-mute);
-  margin-top: 2px;
-}
-
-.dim {
-  color: var(--c-text-mute);
-}
-
-.preset-input {
-  flex: 1;
-  min-width: 0;
-  padding: 9px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--c-line);
-  background: var(--c-bg-2);
-  outline: none;
-}
-
-.preset-input:focus {
-  border-color: var(--c-line-2);
-}
-
-.pick-row {
-  width: 100%;
-  text-align: left;
-}
-</style>
