@@ -19,6 +19,7 @@ import type { ActionResponse } from '../core/systems/action-protocol.ts'
 import type { OfflineSettlementResult } from '../core/systems/idle.ts'
 import type { RelicInstance } from '../core/model/types.ts'
 import type { RelicAdvice } from '../core/systems/relic-advice.ts'
+import type { RelicCleanupPreview } from '../core/systems/relic-cleanup.ts'
 
 /** 仓库分页回包 */
 export interface RelicPage {
@@ -392,6 +393,30 @@ export class AccountClient {
     const { status, body } = await this.request<RelicAdvice>(
       'GET',
       `/api/relics/advice?heroId=${encodeURIComponent(heroId)}`,
+      { token: accessToken },
+    )
+    if (status !== 200 || !body) this.fail(status, body)
+    return body
+  }
+
+  /**
+   * 遗物清理预览（**只读**）。
+   *
+   * ⚠ 与服务端执行 `relic.decomposeByFilter` 用**同一个 core 函数** → 预览 = 执行（铁律 #2 / #4）。
+   * ⚠ 客户端镜像里只有已装备遗物，仓库里几千件本地算不出来 ⇒ 预览必须问服务端。
+   */
+  async fetchRelicCleanupPreview(
+    accessToken: string,
+    query: { rarities?: string[]; setIds?: string[]; maxLevel?: number },
+  ): Promise<RelicCleanupPreview> {
+    const params = new URLSearchParams()
+    if (query.rarities && query.rarities.length > 0) params.set('rarities', query.rarities.join(','))
+    if (query.setIds && query.setIds.length > 0) params.set('setIds', query.setIds.join(','))
+    if (query.maxLevel !== undefined) params.set('maxLevel', String(query.maxLevel))
+    const suffix = params.toString()
+    const { status, body } = await this.request<RelicCleanupPreview>(
+      'GET',
+      `/api/relics/cleanup-preview${suffix ? `?${suffix}` : ''}`,
       { token: accessToken },
     )
     if (status !== 200 || !body) this.fail(status, body)

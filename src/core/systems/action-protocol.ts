@@ -26,7 +26,7 @@ import { LADDER, RELIC, RELIC_STONE_TIER_IDS, type RelicStoneTierId } from '../c
 import { isExpBook, type ItemId } from '../config/items.ts'
 import type { GameErrorCode } from '../config/game-errors.ts'
 import type { Element, IdleChannelKind, Rarity } from '../model/types.ts'
-import { ELEMENTS } from '../model/types.ts'
+import { ELEMENTS, RARITY_ORDER } from '../model/types.ts'
 import type { BattleResult } from '../model/types.ts'
 import { IDLE_CHANNEL_KINDS } from './idle.ts'
 import { TEAM_SIZE } from './team.ts'
@@ -120,6 +120,31 @@ function uidList(raw: unknown): string[] | null {
     const uid = str(item)
     if (!uid || uid.length > 64) return null
     out.push(uid)
+  }
+  return out
+}
+
+/**
+ * 字符串列表（协议层量纲校验）。
+ *
+ * ⚠ **任一元素非法 ⇒ 整条列表拒绝**（不静默丢元素）：
+ *   筛选条件被悄悄改掉比直接报错更危险 —— 玩家以为清的是 A，实际清的是 B。
+ *
+ * @param maxCount   最多几个（量纲护栏）
+ * @param maxLen     单个元素最长多少字符
+ * @param allowEmpty 空数组是否放行
+ *   ⚠ **筛选类字段放行空数组**（=「不限」，与 core 的筛选口径一致：
+ *     `normalizeCleanupFilter` 里「空 = 不限」）；
+ *     批量 uid 列表不放行（空批次是真错误）。
+ */
+function strList(raw: unknown, maxCount: number, maxLen: number, allowEmpty = false): string[] | null {
+  if (!Array.isArray(raw) || raw.length > maxCount) return null
+  if (!allowEmpty && raw.length === 0) return null
+  const out: string[] = []
+  for (const item of raw) {
+    const value = str(item)
+    if (!value || value.length > maxLen) return null
+    out.push(value)
   }
   return out
 }
@@ -332,8 +357,18 @@ export function parseGameAction(raw: unknown): GameAction | null {
       const out: Extract<GameAction, { type: 'relic.decomposeByFilter' }> = { type: 'relic.decomposeByFilter' }
       if (raw.rarity !== undefined) {
         const rarity = str(raw.rarity)
-        if (!rarity || !['SSR', 'SR', 'R', 'N'].includes(rarity)) return null
+        if (!rarity || !RARITY_ORDER.includes(rarity as Rarity)) return null
         out.rarity = rarity as Rarity
+      }
+      // ⚠ 多选稀有度：任一元素非法 ⇒ 整条动作拒绝（不静默丢元素）
+      //   空数组放行（=「不限」，与 core 的筛选口径一致）
+      if (raw.rarities !== undefined) {
+        const list = strList(raw.rarities, RARITY_ORDER.length, 8, true)
+        if (!list) return null
+        for (const r of list) {
+          if (!RARITY_ORDER.includes(r as Rarity)) return null
+        }
+        out.rarities = list as Rarity[]
       }
       if (raw.maxLevel !== undefined) {
         const maxLevel = int(raw.maxLevel)
@@ -345,10 +380,14 @@ export function parseGameAction(raw: unknown): GameAction | null {
         if (!setId || setId.length > 64) return null
         out.setId = setId
       }
-      if (raw.includeEquipped !== undefined) {
-        if (typeof raw.includeEquipped !== 'boolean') return null
-        out.includeEquipped = raw.includeEquipped
+      // ⚠ 多选套装 id：任一元素非法 ⇒ 整条动作拒绝（空数组 = 不限，放行）
+      if (raw.setIds !== undefined) {
+        const list = strList(raw.setIds, 32, 64, true)
+        if (!list) return null
+        out.setIds = list
       }
+      // ⚠ v17：**`includeEquipped` 已删除** —— 它是一条「能清掉玩家特意装上的遗物」
+      //   的旁路，界面从没用过。删掉后「永不清理已装备件」成为结构保证。
       return out
     }
     case 'relic.equip': {

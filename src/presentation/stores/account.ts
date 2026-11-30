@@ -35,6 +35,7 @@ import type { GameAction } from '../../core/systems/actions.ts'
 import type { ActionResponse } from '../../core/systems/action-protocol.ts'
 import type { RelicInstance } from '../../core/model/types.ts'
 import type { RelicAdvice } from '../../core/systems/relic-advice.ts'
+import type { RelicCleanupPreview } from '../../core/systems/relic-cleanup.ts'
 
 export type AccountStatus = 'unknown' | 'guest' | 'authenticated'
 
@@ -327,6 +328,15 @@ export const useAccountStore = defineStore('account', () => {
     return authorized((token) => accountClient.fetchRelicAdvice(token, heroId))
   }
 
+  /** 遗物清理预览（只读；与服务端执行同一函数） */
+  async function fetchRelicCleanupPreview(query: {
+    rarities?: string[]
+    setIds?: string[]
+    maxLevel?: number
+  }): Promise<RelicCleanupPreview> {
+    return authorized((token) => accountClient.fetchRelicCleanupPreview(token, query))
+  }
+
   /** 导出存档串（服务端产出，含全部遗物） */
   async function fetchSaveExport(): Promise<string> {
     return authorized((token) => accountClient.fetchSaveExport(token))
@@ -357,6 +367,7 @@ export const useAccountStore = defineStore('account', () => {
     fetchRelicStats,
     fetchRelicByUid,
     fetchRelicAdvice,
+    fetchRelicCleanupPreview,
     fetchSaveExport,
   }
 })

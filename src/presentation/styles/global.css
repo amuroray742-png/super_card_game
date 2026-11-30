@@ -597,6 +597,28 @@ select {
   padding: 12px 12px 16px;
 }
 
+/**
+ * **二次确认遮罩**（危险操作的最后一闸）。
+ *
+ * ⚠ z-index 取 **160**：必须高于 `.sheet-mask`（140）与 `.overlay`（150）——
+ *   「一键清理」的确认框是**开在抽屉里**的，用 `.mask`（100）会被抽屉盖住，
+ *   玩家点了「确认清理」却什么也没发生（按钮在遮罩下面，点不到）。
+ *   低于 `.toast`（200）—— 提示条仍能压在最上面。
+ *
+ * ⚠ `inset: 0`（不是 `.sheet-mask` 的内容区）：确认框是**危险操作**，
+ *   要把顶栏底栏一起盖住，避免玩家以为能直接导航走掉。
+ */
+.cleanup-confirm-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background: rgba(0, 0, 0, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
 /* ── 吸顶 / 吸底工具条 ───────────────────────────────────── */
 
 /**

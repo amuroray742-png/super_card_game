@@ -82,6 +82,11 @@
  * # 浏览器兼容性测量（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏）
  * npx tsx tools/capture/screenshot.ts --compat --route /login \
  *   --url http://127.0.0.1:4188 --compat-out artifacts/baselines/browser-compat.json
+ *
+ * # 遗物「一键清理」场景（背包页 · v17）：筛选抽屉 / 预览态 / 二次确认框三张
+ * npx tsx tools/capture/screenshot.ts --relic-cleanup --viewport 360x640 \
+ *   --api http://127.0.0.1:8792 --url http://127.0.0.1:4188 \
+ *   --out artifacts/art-preview/relic-cleanup-360x640.png
  * ```
  */
 import { chromium, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test'
@@ -128,6 +133,8 @@ interface Options {
   templeOneScreen: boolean
   /** 阵位页首屏场景：导入前置 → **量**整页零滚动 + 概览/操作/6 槽在不在首屏 */
   formationOneScreen: boolean
+  /** 遗物「一键清理」场景：导入前置 → 拍筛选抽屉 / 预览态 / 二次确认框三张 */
+  relicCleanup: boolean
   /** 浏览器兼容性测量模式（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏） */
   compat: boolean
   /** 兼容性报告的输出路径（JSON） */
@@ -167,6 +174,7 @@ function parseArgs(argv: string[]): Options {
     backpackOneScreen: argv.includes('--backpack-one-screen'),
     templeOneScreen: argv.includes('--temple-one-screen'),
     formationOneScreen: argv.includes('--formation-one-screen'),
+    relicCleanup: argv.includes('--relic-cleanup'),
     compat: argv.includes('--compat'),
     compatOut: get('--compat-out') ?? 'artifacts/baselines/browser-compat.json',
     api: get('--api') ?? '',
@@ -841,6 +849,119 @@ async function runFormationOneScreenScenario(
   await page.screenshot({ path: outPath.replace(/\.png$/, '-preset.png') })
   await page.getByTestId('team-preset-close').click()
   await page.waitForTimeout(300)
+
+  return ''
+}
+
+/**
+ * **遗物「一键清理」场景**（背包页 · v17）。
+ *
+ * ## 为什么这个场景要单独拍
+ *
+ * 「一键清理」是**危险操作**：旧版一点即删，v17 改成
+ * 「选条件 → 预览 → 二次确认」三段式。
+ * 截图要能一眼验出三件事：
+ *
+ * ① **筛选抽屉**：稀有度（多选）/ 套装（多选）/ 等级上限档位都摆出来了；
+ * ② **预览态**：件数、返还银两、稀有度构成、套装构成、样本清单、
+ *    以及「另有 N 件已锁定 / 已装备，不会被清理」；
+ * ③ **二次确认框**：件数 + 银两 + 构成 + 「已锁定与已装备的遗物不会被清理」。
+ *
+ * ## 走导入前置
+ *
+ * 用 `buildRelicFixture()`（12 套 × 5 件 = 60 件、等级错开、每 7 件锁 1 件）——
+ * 一次就能同时看到多个稀有度 / 套装 / 等级档位，不依赖随机掉落。
+ */
+async function runRelicCleanupScenario(
+  context: BrowserContext,
+  page: Page,
+  opts: Options,
+  outPath: string,
+): Promise<string> {
+  const session = await registerSession(opts.api)
+  await importRelicFixture(opts.api, session.accessToken, buildRelicFixture())
+  await injectSession(context, opts, session)
+  const base = opts.url.replace(/\/$/, '')
+
+  await page.goto(`${base}/#/forge?tab=relics`, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(900)
+
+  // ① 筛选抽屉（未预览：「清理 N 件」是禁用的）
+  await page.getByTestId('relic-cleanup-open').click()
+  await page.getByTestId('relic-cleanup-sheet').waitFor({ state: 'visible', timeout: 10_000 })
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-filter.png') })
+
+  // 等级上限放到 ≤10 ⇒ 命中数够多，预览区才看得出构成与样本清单
+  await page.getByTestId('relic-cleanup-level-10').click()
+  await page.getByTestId('relic-cleanup-preview').click()
+  await page.getByTestId('relic-cleanup-result').waitFor({ state: 'visible', timeout: 10_000 })
+  await page.waitForTimeout(500)
+  const summary = await page.evaluate(() => {
+    const count = document.querySelector('[data-testid="relic-cleanup-count"]')?.textContent ?? ''
+    const silver = document.querySelector('[data-testid="relic-cleanup-silver"]')?.textContent ?? ''
+    const skipped = document.querySelector('[data-testid="relic-cleanup-skipped"]')?.textContent ?? ''
+    return { count: count.trim(), silver: silver.trim(), skipped: skipped.trim() }
+  })
+  console.log(`[清理预览] 命中 ${summary.count} 件 · 银两 ${summary.silver} · ${summary.skipped}`)
+  if (!summary.count || summary.count === '0') {
+    throw new Error('清理预览命中 0 件 ⇒ 前置存档或筛选口径有问题')
+  }
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-preview.png') })
+
+  // ③ 二次确认框（危险操作的最后一道闸门）
+  await page.getByTestId('relic-cleanup-run').click()
+  await page.getByTestId('relic-cleanup-confirm').waitFor({ state: 'visible', timeout: 10_000 })
+  await page.waitForTimeout(400)
+
+  // ⚠ **实测**确认遮罩真的盖住整个视口（含顶栏与底栏）：
+  //   顶栏底栏本身是 92% 不透明 + 背景模糊 ⇒ 叠上 62% 黑也「看着没变暗」，
+  //   肉眼看截图会误判成「没盖住」。这里用几何 + 命中测试各量一次。
+  const cover = await page.evaluate(() => {
+    const mask = document.querySelector('.cleanup-confirm-mask') as HTMLElement | null
+    const r = mask?.getBoundingClientRect()
+    const elTop = document.elementFromPoint(180, 24) as HTMLElement | null
+    const elTabs = document.elementFromPoint(180, 620) as HTMLElement | null
+    return {
+      rect: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null,
+      viewport: { w: window.innerWidth, h: window.innerHeight },
+      hitTop: elTop?.className ?? '',
+      hitTabs: elTabs?.className ?? '',
+    }
+  })
+  console.log(`[清理预览] 确认遮罩 ${JSON.stringify(cover.rect)} / 视口 ${JSON.stringify(cover.viewport)}`)
+  if (!cover.rect) throw new Error('找不到二次确认遮罩')
+  if (
+    cover.rect.x !== 0 ||
+    cover.rect.y !== 0 ||
+    cover.rect.w < cover.viewport.w ||
+    cover.rect.h < cover.viewport.h
+  ) {
+    throw new Error(
+      `二次确认遮罩没盖住整个视口（${JSON.stringify(cover.rect)}）⇒ 顶栏/底栏还能点，玩家可能在确认途中导航走`,
+    )
+  }
+  if (!String(cover.hitTop).includes('cleanup-confirm-mask') || !String(cover.hitTabs).includes('cleanup-confirm-mask')) {
+    throw new Error(
+      `二次确认遮罩没有盖住顶栏 / 底栏（命中：${cover.hitTop} / ${cover.hitTabs}）`,
+    )
+  }
+
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-confirm.png') })
+
+  // 取消 ⇒ 仓库一件都没少（截图脚本也要守住「取消不动手」）
+  const before = await fetch(`${opts.api.replace(/\/$/, '')}/api/relics?page=1&size=1`, {
+    headers: { authorization: `Bearer ${session.accessToken}` },
+  }).then((r) => r.json() as Promise<{ total: number }>)
+  await page.getByTestId('relic-cleanup-confirm-cancel').click()
+  await page.waitForTimeout(300)
+  const after = await fetch(`${opts.api.replace(/\/$/, '')}/api/relics?page=1&size=1`, {
+    headers: { authorization: `Bearer ${session.accessToken}` },
+  }).then((r) => r.json() as Promise<{ total: number }>)
+  if (after.total !== before.total) {
+    throw new Error(`二次确认点「取消」后仓库件数变了（${before.total} → ${after.total}）`)
+  }
+  console.log(`[清理预览] 取消后仓库仍为 ${after.total} 件`)
 
   return ''
 }
@@ -1724,6 +1845,8 @@ async function main(): Promise<void> {
       await runTempleOneScreenScenario(context, page, opts, outPath)
     } else if (opts.formationOneScreen) {
       await runFormationOneScreenScenario(context, page, opts, outPath)
+    } else if (opts.relicCleanup) {
+      await runRelicCleanupScenario(context, page, opts, outPath)
     } else if (opts.gachaTicket) {
       await runGachaTicketScenario(context, page, opts, outPath)
     } else if (opts.gachaReveal) {
@@ -1747,7 +1870,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(400)
     }
 
-    if (!opts.battle && !opts.hero && !opts.gachaTicket && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen) {
+    if (!opts.battle && !opts.hero && !opts.gachaTicket && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup) {
       await page.screenshot({ path: outPath, fullPage: opts.fullPage })
     }
     if (resultPath) {

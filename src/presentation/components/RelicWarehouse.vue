@@ -40,6 +40,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import RelicDetailSheet from './RelicDetailSheet.vue'
+import RelicCleanupSheet from './RelicCleanupSheet.vue'
 import { RELIC_DEFS, RELIC_SETS, relicQuotaLeft } from '../../core/systems/relic.ts'
 import {
   DUNGEON_INDEX,
@@ -271,14 +272,15 @@ async function batchUpgrade() {
   }
 }
 
-/** 一键分解：清掉 1 级的未锁定未装备件 */
-async function decomposeJunk() {
-  const res = await store.decomposeByFilter({ maxLevel: RELIC.MIN_LEVEL })
-  if (res) {
-    store.notify(`已清理 ${res.decomposed} 件低等级遗物`, 'ok')
-    clearChecked()
-  }
-}
+/**
+ * 「一键清理」抽屉是否打开。
+ *
+ * ⚠ v17：旧版这里有个**一点即执行**的「一键清理 1 级」按钮
+ *   （条件写死、没有预览、没有确认）—— 误触即损失遗物，
+ *   而仓库上限 3000 件，玩家真正需要的是「按稀有度 / 套装 / 等级批量清垃圾」。
+ *   现在改成**三段式**（选条件 → 预览 → 二次确认），见 `RelicCleanupSheet.vue`。
+ */
+const cleanupOpen = ref(false)
 </script>
 
 <template>
@@ -305,8 +307,8 @@ async function decomposeJunk() {
         <span class="tiny muted" data-testid="relic-daily-quota">
           今日额度 {{ quotaLeft }} 件 · 手动挑战不受限
         </span>
-        <button class="btn btn-sm btn-ghost" data-testid="relic-decompose-junk" @click="decomposeJunk">
-          一键清理 1 级
+        <button class="btn btn-sm btn-ghost" data-testid="relic-cleanup-open" @click="cleanupOpen = true">
+          一键清理
         </button>
       </div>
     </div>
@@ -447,6 +449,9 @@ async function decomposeJunk() {
 
     <!-- ⑦ 遗物详情（底部抽屉：点一下就升起来，操作就在手指底下） -->
     <RelicDetailSheet :uid="selectedUid" :prefetched="selectedFallback" @close="closeDetail" />
+
+    <!-- ⑧ 一键清理（v17：选条件 → 预览 → 二次确认，三段式） -->
+    <RelicCleanupSheet v-if="cleanupOpen" @close="cleanupOpen = false" />
   </div>
 </template>
 

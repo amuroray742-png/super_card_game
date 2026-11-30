@@ -53,6 +53,7 @@ import {
   RELIC_SETS,
 } from '../../core/systems/relic.ts'
 import { type RelicAdvice } from '../../core/systems/relic-advice.ts'
+import type { RelicCleanupFilter } from '../../core/systems/relic-cleanup.ts'
 import {
   applyExp,
   applySkillUp,
@@ -1059,12 +1060,16 @@ export const useGameStore = defineStore('game', () => {
    * ⚠ 单次动作上限 `RELIC.BATCH_MAX`（服务端同步执行，不能让事务长时间持锁），
    *   所以「一键清理」要**循环到清完**——否则仓库里几千件低等级遗物
    *   要点十几次才能清干净。
+   *
+   * ⚠ v17：负载支持**多选**（`rarities` / `setIds`），旧的单选字段
+   *   （`rarity` / `setId`）仍可用；`includeEquipped` 已删除 —— 已装备件永不清理。
    */
   async function decomposeByFilter(filter: {
     rarity?: Rarity
+    rarities?: Rarity[]
     maxLevel?: number
     setId?: string
-    includeEquipped?: boolean
+    setIds?: string[]
   }) {
     let decomposed = 0
     let silver = 0
@@ -1085,6 +1090,29 @@ export const useGameStore = defineStore('game', () => {
     }
     // ⚠ 分解**只返银两**（不再返强化石，设计稿 §2）
     return { decomposed, silver, rounds }
+  }
+
+  /**
+   * 遗物清理**预览**（只读，服务端权威）。
+   *
+   * ⚠ 客户端镜像里只有**已装备**遗物（存档分包），仓库里几千件本地看不见
+   *   ⇒ 预览必须问服务端（铁律 #8 / #16）。
+   * ⚠ 服务端与动作 `relic.decomposeByFilter` **共用同一个 core 判定**
+   *   ⇒ 预览 = 执行（铁律 #2 / #4）。
+   */
+  async function previewRelicCleanup(filter: RelicCleanupFilter) {
+    const account = useAccountStore()
+    if (offline.value || account.offline || !account.isAuthenticated) return null
+    try {
+      return await account.fetchRelicCleanupPreview({
+        rarities: filter.rarities,
+        setIds: filter.setIds,
+        maxLevel: filter.maxLevel,
+      })
+    } catch (err) {
+      if (isNetworkFailure(err)) offline.value = true
+      return null
+    }
   }
 
   // ─────────────────────────── 编队 ───────────────────────────
@@ -1389,6 +1417,7 @@ export const useGameStore = defineStore('game', () => {
     decomposeRelics,
     upgradeRelics,
     decomposeByFilter,
+    previewRelicCleanup,
     loadRelicPage,
     loadRelicStats,
     queryRelics,

@@ -550,4 +550,71 @@ describe('遗物批量操作与锁定', () => {
     const left = (await serverRelics()).map((r) => r.uid)
     expect(left.sort()).toEqual([kept.uid, locked.uid].sort())
   })
+
+  /**
+   * **预览 = 执行**（真实链路：走服务端只读接口 + 服务端动作）。
+   *
+   * ⚠ 这条守的是「界面看到的预览数字」与「真删掉的件数」一致：
+   *   预览走 `GET /api/relics/cleanup-preview`（服务端），
+   *   执行走 `POST /api/action` 的 `relic.decomposeByFilter`（服务端）——
+   *   两边必须用**同一个 core 判定**，否则玩家会看到「预览 2 件，实际删了 1 件」。
+   */
+  it('一键清理：预览的件数与执行掉的件数一致，锁定件与已装备件都不动', async () => {
+    const store = useGameStore()
+    const rng = new Rng(3434)
+    const ssr = makeTestRelic('set_zhanshen_1', rng, 1) // SSR 级 1
+    const sr = makeTestRelic('set_zhanshen_2', rng, 1) // SR 级 1
+    const locked = makeTestRelic('set_zhanshen_3', rng, 1) // R 级 1（锁定）
+    const equipped = makeTestRelic('set_zhanshen_5', rng, 1) // N 级 1（已装备）
+    await seedSave((save) => {
+      save.relics = [ssr, sr, locked, equipped]
+      save.equipped['xiangyu#0'] = { heroId: 'xiangyu', relicId: equipped.uid }
+    })
+    await store.lockRelic(locked.uid, true)
+
+    const preview = await store.previewRelicCleanup({ rarities: [], setIds: [], maxLevel: 1 })
+    expect(preview).not.toBeNull()
+    expect(preview!.total).toBe(2)
+    expect(preview!.skipped).toBe(2)
+    expect(preview!.byRarity.SSR).toBe(1)
+    expect(preview!.byRarity.SR).toBe(1)
+
+    const res = await store.decomposeByFilter({ rarities: [], setIds: [], maxLevel: 1 })
+    expect(res).not.toBeNull()
+    expect(res!.decomposed).toBe(preview!.total)
+    expect(res!.silver).toBe(preview!.silver)
+
+    const left = (await serverRelics()).map((r) => r.uid)
+    expect(left.sort()).toEqual([locked.uid, equipped.uid].sort())
+  })
+
+  it('一键清理：多选筛选（稀有度 + 套装）真的只命中选中的那些', async () => {
+    const store = useGameStore()
+    const rng = new Rng(5656)
+    const ssrZhanshen = makeTestRelic('set_zhanshen_1', rng, 1) // SSR · 战神
+    const rBingjie = makeTestRelic('set_bingjie_3', rng, 1) // R · 冰界
+    const ssrBingjie = makeTestRelic('set_bingjie_1', rng, 1) // SSR · 冰界
+    await seedSave((save) => {
+      save.relics = [ssrZhanshen, rBingjie, ssrBingjie]
+    })
+
+    const preview = await store.previewRelicCleanup({
+      rarities: ['SSR'],
+      setIds: ['set_bingjie'],
+      maxLevel: 1,
+    })
+    expect(preview).not.toBeNull()
+    expect(preview!.total).toBe(1)
+    expect(preview!.samples[0].defId).toBe(ssrBingjie.defId)
+
+    const res = await store.decomposeByFilter({
+      rarities: ['SSR'],
+      setIds: ['set_bingjie'],
+      maxLevel: 1,
+    })
+    expect(res).not.toBeNull()
+    expect(res!.decomposed).toBe(1)
+    const left = (await serverRelics()).map((r) => r.uid)
+    expect(left.sort()).toEqual([ssrZhanshen.uid, rBingjie.uid].sort())
+  })
 })

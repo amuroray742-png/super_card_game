@@ -100,7 +100,6 @@ import {
   relicCostDelta,
   relicUpgradeCost,
   type RelicStoneCosts,
-  RELIC_DEFS,
   RELIC_SETS,
   rollRelicDrop,
 } from './relic.ts'
@@ -112,6 +111,7 @@ import {
   unequipRelic,
 } from './loadout.ts'
 import { recommendRelicLoadout, type RelicAdvice } from './relic-advice.ts'
+import { cleanupFilterOfPayload, selectCleanupCandidates } from './relic-cleanup.ts'
 import {
   InsufficientFundsError,
   executePull,
@@ -133,7 +133,6 @@ import { advanceTasks, rollTasks, taskRewardBundle, taskView } from './tasks.ts'
 import {
   emptyOverflow,
   enforceInventoryCap,
-  equippedRelicIds,
   type InventoryOverflowResult,
 } from './inventory.ts'
 import {
@@ -195,7 +194,19 @@ export type GameAction =
   | { type: 'relic.lock'; uid: string; locked: boolean }
   | { type: 'relic.decomposeBatch'; uids: string[] }
   | { type: 'relic.upgradeBatch'; uids: string[]; targetLevel?: number }
-  | { type: 'relic.decomposeByFilter'; rarity?: Rarity; maxLevel?: number; setId?: string; includeEquipped?: boolean }
+  | {
+      type: 'relic.decomposeByFilter'
+      /** 单选稀有度（**旧字段**，保留兼容；`rarities` 非空时以多选为准） */
+      rarity?: Rarity
+      /** 多选稀有度（空 = 不限） */
+      rarities?: Rarity[]
+      /** 单选套装 id（**旧字段**，保留兼容；`setIds` 非空时以多选为准） */
+      setId?: string
+      /** 多选套装 id（空 = 不限） */
+      setIds?: string[]
+      /** 等级上限（缺省 = 1 级；`RELIC.MAX_LEVEL` = 不限） */
+      maxLevel?: number
+    }
   | { type: 'relic.equip'; heroId: string; slot: number; relicId: string | null }
   | { type: 'relic.autoEquip'; heroId: string }
   | { type: 'team.setSlot'; index: number; heroId: string | null }
@@ -1345,8 +1356,15 @@ function actionDecomposeRelicBatch(
 /**
  * 一键分解（按筛选条件）。
  *
+ * ⚠ **判定走 core 的唯一口径** `selectCleanupCandidates`
+ *   （`core/systems/relic-cleanup.ts`）—— 与服务端回给界面的**预览是同一个函数**
+ *   ⇒ 预览 = 执行（铁律 #2 / #4 / #26）。
+ *   旧版在这里内联过一份自己的过滤谓词，那正是「预览与执行各写一套」的老毛病。
+ *
  * 默认只清理**最低等级**（1 级）的未锁定、未装备遗物 —— 一步到位的「清垃圾」。
  * 想清更多就在请求里显式给 `maxLevel`。
+ *
+ * ⚠ **锁定件与已装备件永不进入候选集**（结构保证，见 `relic-cleanup.ts`）。
  */
 function actionDecomposeRelicByFilter(
   save: SaveData,
@@ -1357,19 +1375,8 @@ function actionDecomposeRelicByFilter(
   if (!Number.isSafeInteger(maxLevel) || maxLevel < RELIC.MIN_LEVEL || maxLevel > RELIC.MAX_LEVEL) {
     return fail(GAME_ERROR_CODES.NOT_FOUND, '强化等级不合法')
   }
-  const equipped = equippedRelicIds(save)
-  const candidates = save.relics.filter((relic) => {
-    if (relic.locked) return false
-    if (!payload.includeEquipped && equipped.has(relic.uid)) return false
-    if (relic.level > maxLevel) return false
-    if (payload.rarity) {
-      if ((RELIC_DEFS.get(relic.defId)?.rarity ?? 'N') !== payload.rarity) return false
-    }
-    if (payload.setId) {
-      if ((RELIC_DEFS.get(relic.defId)?.setId ?? '') !== payload.setId) return false
-    }
-    return true
-  })
+  const filter = cleanupFilterOfPayload(payload)
+  const { candidates } = selectCleanupCandidates(save, filter)
 
   if (candidates.length === 0) {
     return ok<DecomposeBatchResult>(
@@ -1381,7 +1388,7 @@ function actionDecomposeRelicByFilter(
   const capped = candidates.slice(0, RELIC.BATCH_MAX)
   const outcome = actionDecomposeRelicBatch(
     save,
-    { type: 'relic.decomposeBatch', uids: capped.map((r) => r.uid) },
+    { type: 'relic.decomposeBatch', uids: capped.map((c) => c.uid) },
     _ctx,
   )
   if (!outcome.ok) return outcome

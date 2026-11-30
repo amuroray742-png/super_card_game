@@ -11,6 +11,8 @@
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify'
 import { ApiError, ERROR_CODES } from '../errors.ts'
 import type { GameService } from '../game/service.ts'
+import { RELIC } from '../../../src/core/config/economy.ts'
+import { normalizeCleanupFilter } from '../../../src/core/systems/relic-cleanup.ts'
 
 export interface RelicContext {
   /** 鉴权 preHandler */
@@ -22,6 +24,19 @@ export interface RelicContext {
 function intParam(raw: unknown, fallback: number): number {
   const value = Number(raw)
   return Number.isFinite(value) ? Math.trunc(value) : fallback
+}
+
+/**
+ * 逗号分隔的查询串 → 字符串数组。
+ *
+ * ⚠ 空 / 缺省 = **空数组 = 不限**（筛选条件里「空 = 不限」是同一口径）。
+ */
+function splitList(raw: string | undefined): string[] {
+  if (!raw) return []
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
 }
 
 export function registerRelicRoutes(app: FastifyInstance, ctx: RelicContext): void {
@@ -51,6 +66,24 @@ export function registerRelicRoutes(app: FastifyInstance, ctx: RelicContext): vo
     const advice = await ctx.service.relicAdvice(auth.sub, heroId)
     if (!advice) throw new ApiError(404, ERROR_CODES.NOT_FOUND, '找不到该英灵')
     return reply.code(200).send(advice)
+  })
+
+  // 遗物清理预览（**只读**；与服务端执行同一 core 函数 → 预览 = 执行）
+  //
+  // ⚠ 必须注册在 `/api/relics/:uid` **之前**：静态段优先于参数段，
+  //   否则 `cleanup-preview` 会被当成 uid 解析。
+  app.get('/api/relics/cleanup-preview', { preHandler: ctx.authGuard }, async (req, reply) => {
+    const auth = req.auth
+    if (!auth) throw new ApiError(401, ERROR_CODES.UNAUTHORIZED, '请先登录')
+    const query = req.query as Record<string, string | undefined>
+    const filter = normalizeCleanupFilter({
+      rarities: splitList(query.rarities),
+      setIds: splitList(query.setIds),
+      // ⚠ 缺省 = 1 级（保守默认，与动作 `relic.decomposeByFilter` 的缺省行为一致）
+      maxLevel: query.maxLevel === undefined ? undefined : intParam(query.maxLevel, RELIC.MIN_LEVEL),
+    })
+    const preview = await ctx.service.relicCleanupPreview(auth.sub, filter)
+    return reply.code(200).send(preview)
   })
 
   // 遗物统计（仓库总数 + 按定义 id 分组）

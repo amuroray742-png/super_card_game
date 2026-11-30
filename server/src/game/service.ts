@@ -46,6 +46,13 @@ import type { BattleResult } from '../../../src/core/model/types.ts'
 import { rollLadderPeriods } from '../../../src/core/systems/ladder.ts'
 import { computeRelicAdvice } from '../../../src/core/systems/actions.ts'
 import type { RelicAdvice } from '../../../src/core/systems/relic-advice.ts'
+import {
+  CLEANUP_PREVIEW_SAMPLE_LIMIT,
+  emptyCleanupPreview,
+  previewCleanup,
+  type RelicCleanupFilter,
+  type RelicCleanupPreview,
+} from '../../../src/core/systems/relic-cleanup.ts'
 import type { ActionRequest, ActionResponse, SaveSnapshot } from '../../../src/core/systems/action-protocol.ts'
 import type { Db } from '../db.ts'
 import { UserLock } from './lock.ts'
@@ -588,6 +595,26 @@ export class GameService {
       const loaded = this.readSaveForUser(userId)
       if (!loaded) return null
       return computeRelicAdvice(loaded.save, heroId)
+    })
+  }
+
+  /**
+   * 遗物清理预览（**只读**）。
+   *
+   * ⚠ 预览与执行 `relic.decomposeByFilter` **共用 core 的 `previewCleanup`**
+   *   ⇒ 预览 = 执行（铁律 #2 / #4）。
+   *   旧版没有预览，是因为客户端镜像里只有已装备遗物、仓库里的几千件本地看不见
+   *   （铁律 #8 / #16）——所以预览必须由服务端算。
+   *
+   * ⚠ **只读**：不改存档。写存档的唯一入口仍是 `POST /api/action`（铁律 #11）。
+   * ⚠ 这里载入**全量**遗物（`readSaveForUser` 默认如此）：候选判定需要看到每一件。
+   *   实测 3000 件仓库的一次全量载入约 **2.5 ms**（本机 SQLite），不比一次普通动作贵。
+   */
+  async relicCleanupPreview(userId: number, filter: RelicCleanupFilter): Promise<RelicCleanupPreview> {
+    return this.lock.run(userId, () => {
+      const loaded = this.readSaveForUser(userId)
+      if (!loaded) return emptyCleanupPreview()
+      return previewCleanup(loaded.save, filter, CLEANUP_PREVIEW_SAMPLE_LIMIT)
     })
   }
 

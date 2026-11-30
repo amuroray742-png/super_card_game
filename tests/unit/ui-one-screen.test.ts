@@ -556,3 +556,92 @@ describe('阵位页：槽位与羁绊口径（纯函数）', () => {
     expect(nearestBond(list.filter((b) => b.active))).toBeNull()
   })
 })
+
+/**
+ * **遗物「一键清理」重构 v17** 的静态守护（AGENTS.md 铁律 #72）。
+ *
+ * ## 为什么守「危险操作三段式」
+ *
+ * 旧版那个「一键清理 1 级」是**一点即执行**：条件写死、没有预览、没有确认
+ * ⇒ 误触即损失遗物。而仓库上限 3000 件，玩家真正需要的是
+ * 「按稀有度 / 套装 / 等级批量清垃圾」——所以它必须变成三段式：
+ *
+ * ```
+ * ① 选条件（草稿）→ ② 预览（服务端算）→ ③ 二次确认 → 才执行
+ * ```
+ *
+ * 这里守**因**（那些「一长出来就必然能一点即删」的结构），
+ * 「果」由 `tests/e2e/relic-cleanup.spec.ts` 在真实界面上量。
+ */
+describe('遗物一键清理：条件 → 预览 → 二次确认（AGENTS.md 铁律 #72）', () => {
+  const WAREHOUSE = fileURLToPath(
+    new URL('../../src/presentation/components/RelicWarehouse.vue', import.meta.url),
+  )
+  const CLEANUP = fileURLToPath(
+    new URL('../../src/presentation/components/RelicCleanupSheet.vue', import.meta.url),
+  )
+
+  it('仓库页不许再出现「一点即执行」的一键清理入口', () => {
+    const source = readFileSync(WAREHOUSE, 'utf-8')
+    // ⚠ 只看**模板**：脚本里的注释会提到「旧版那个一键清理 1 级」，
+    //   那是留痕，不是界面上的入口。
+    const tpl = templateTextOf(source)
+    expect(
+      tpl,
+      '「一键清理 1 级」这种一点即执行的入口又回来了 ⇒ 误触即损失遗物',
+    ).not.toContain('一键清理 1 级')
+    expect(
+      tpl,
+      '旧的一键清理按钮（relic-decompose-junk）还在 ⇒ 旧路径没退役',
+    ).not.toContain('relic-decompose-junk')
+    // 新的入口必须是**开抽屉**，不是直接执行
+    expect(tpl, '仓库页找不到「一键清理」抽屉入口').toContain('relic-cleanup-open')
+    expect(tpl, '仓库页没有接线清理抽屉').toContain('RelicCleanupSheet')
+    // 执行路径只存在于抽屉里：仓库组件自己不许直接调清理动作
+    expect(
+      source,
+      '仓库组件直接调了清理动作 ⇒ 又变回「一点即执行」',
+    ).not.toContain('decomposeByFilter')
+  })
+
+  it('清理抽屉必须走 `.sheet-col`（主体滚动 + 底栏固定）', () => {
+    const source = readFileSync(CLEANUP, 'utf-8')
+    expect(source, '清理抽屉没用 `.sheet-col`').toContain('sheet-col')
+    expect(source, '清理抽屉没有固定底栏（主操作会被内容顶出可视区）').toContain('sheet-foot')
+    expect(source, '清理抽屉没有打开时锁滚动').toContain('lockBodyScroll')
+  })
+
+  it('清理抽屉必须有「预览」与「二次确认」两道闸门', () => {
+    const source = readFileSync(CLEANUP, 'utf-8')
+    // ① 预览：必须问服务端（客户端镜像里只有已装备遗物）
+    expect(source, '清理抽屉没有预览按钮').toContain('relic-cleanup-preview')
+    expect(source, '清理抽屉没调用服务端的预览接口').toContain('previewRelicCleanup')
+    // ② 二次确认：必须用 `.dialog`，且确认按钮另起一个 testid
+    expect(source, '清理抽屉没有二次确认框').toContain('relic-cleanup-confirm')
+    expect(source, '清理抽屉没有「确认清理」按钮').toContain('relic-cleanup-confirm-run')
+    expect(source, '二次确认框没有用 `.dialog` 底座').toContain('class="dialog"')
+    // 执行前必须先经过确认框
+    expect(source, '执行动作没有挂在二次确认上').toContain('runCleanup')
+  })
+
+  it('改条件 ⇒ 预览作废（预览与执行必须是同一批条件）', () => {
+    const source = readFileSync(CLEANUP, 'utf-8')
+    expect(source, '找不到「预览作废」的逻辑').toContain('invalidate')
+    expect(source, '改条件没有让预览失效 ⇒ 可能「预览 A 条件、执行 B 条件」').toContain(
+      'preview.value = null',
+    )
+  })
+
+  it('二次确认遮罩的 z-index 必须高于抽屉遮罩（否则按钮点不到）', () => {
+    const css = stripCssComments(readFileSync(GLOBAL_CSS, 'utf-8'))
+    const block = /\.cleanup-confirm-mask\s*\{[^}]*\}/.exec(css)?.[0] ?? ''
+    expect(block, '全局样式里少了 `.cleanup-confirm-mask`').not.toBe('')
+    const z = Number(/z-index:\s*(\d+)/.exec(block)?.[1] ?? 0)
+    const sheetZ = Number(/\.sheet-mask\s*\{[^}]*z-index:\s*(\d+)/.exec(css)?.[1] ?? 0)
+    expect(sheetZ, '读不到 `.sheet-mask` 的 z-index').toBeGreaterThan(0)
+    expect(
+      z,
+      `二次确认遮罩的 z-index（${z}）必须高于抽屉遮罩（${sheetZ}）`,
+    ).toBeGreaterThan(sheetZ)
+  })
+})
