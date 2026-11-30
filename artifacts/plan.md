@@ -3471,13 +3471,29 @@ relicDaily: { date: string; count: number }
 | Q3 | 预览展示深度 | ✅ **件数 + 银两 + 稀有度构成 + 套装构成 + 前 24 件样本** |
 | Q4 | 预览数据来源 | ✅ **新增服务端只读接口** `GET /api/relics/cleanup-preview`：与执行共用同一个 core 过滤函数 ⇒ 预览 = 执行 |
 
+> **v17.1 修订（2026-11-30，用户追加指令：「稀有度筛选条件应该也是小于等于逻辑」）**：
+>
+> **稀有度从「精确多选」改成「≤ 阈值」（单选）**，与「等级上限」**完全同构**：
+> `≤N` 只清 N、`≤R` 清 **R + N**、`≤SR` 清 **SR + R + N**、「不限」= 全清。
+>
+> - **为什么**：Q1 的「稀有度多选」要求玩家表达「R 和 N」时得**手动勾两档**，
+>   而「清垃圾」的真实意图是「**不要高于某个档次**」⇒ `≤` 才是那个自然的口径
+>   （等级上限已经是 `≤`，两处口径不一致本身也是一处「同一件事两种写法」）。
+> - **旧字段 `rarities: Rarity[]` 移除**：它是 v17 刚引入的字段、**无任何外部使用者**，
+>   留着会让「空 = 不限」在协议层与 core 层有两种含义（铁律 #4）。
+>   动作负载的 `rarity` 字段**复用**（语义由「精确匹配」改为「上限」）。
+> - **套装仍多选**：套装**没有天然顺序**（战神 / 冰界 / 壤土…），`≤` 对它没有意义 ⇒ 保持多选。
+> - **档位数值只此一份**：`CLEANUP_RARITY_OPTIONS = ['N','R','SR','SSR']`
+>   （core），界面负责把 `SSR` 写成「不限」、把 `null` 当作不限。
+> - **默认条件不变**：稀有度不限（`null`）+ 套装不限 + 等级 ≤1 ⇒ 仍等价旧「一键清理 1 级」。
+
 ### 12.17.2 新交互（三步 + 一个状态机）
 
 ```
 [背包页 · 遗物]  顶栏工具条 ──「一键清理」──▶
 ┌─ 抽屉 RelicCleanupSheet（.sheet-mask + .sheet-col）────────┐
 │ 筛选区（草稿）                                               │
-│   稀有度：SSR / SR / R / N   （多选 chip）                   │
+│   稀有度：≤N ≤R ≤SR 不限   （**单选阈值** chip，≤ 语义）      │
 │   套装  ：12 个套装名        （多选 chip + 全选 / 清空）      │
 │   等级  ：≤1 ≤5 ≤10 ≤20 ≤50 ≤100 不限（单选档位 chip）        │
 │ ─────────────────────────────────────────────────────────── │
@@ -3504,7 +3520,7 @@ relicDaily: { date: string; count: number }
 
 | 导出 | 作用 |
 |---|---|
-| `RelicCleanupFilter` | 筛选条件：`rarities: Rarity[]` / `setIds: string[]` / `maxLevel: number`（**空数组 = 不限**；`maxLevel = RELIC.MAX_LEVEL` = 不限） |
+| `RelicCleanupFilter` | 筛选条件：`maxRarity: Rarity \| null`（**上限**语义，`null` = 不限）/ `setIds: string[]`（**空数组 = 不限**）/ `maxLevel: number`（`RELIC.MAX_LEVEL` = 不限） |
 | `selectCleanupCandidates(save, filter)` | **唯一**的「哪些会被清理」判定：排除 `locked` 与**已装备**，按 `save.relics` 原序返回，并回报「跳过 N 件」 |
 | `previewCleanup(save, filter, sampleLimit)` | 件数 / 返还银两 / 稀有度构成 / 套装构成 / 跳过件数 / 样本清单 |
 | `cleanupFilterOfPayload(payload)` | 把动作负载翻译成 filter（**兼容旧的单选字段**） |
@@ -3512,6 +3528,7 @@ relicDaily: { date: string; count: number }
 | `emptyCleanupFilter()` | 空筛选（等级 ≤1，保守默认） |
 | `CLEANUP_PREVIEW_SAMPLE_LIMIT` | 样本条数上限（**24**，服务端与界面共用一份） |
 | `CLEANUP_LEVEL_OPTIONS` | 等级上限档位（**数值只此一份**；界面只负责写成「≤10 / 不限」的文案） |
+| `CLEANUP_RARITY_OPTIONS` | 稀有度上限档位（`['N','R','SR','SSR']`，**只此一份**；界面把 `SSR` 写成「不限」） |
 
 - ⚠ **`actionDecomposeRelicByFilter` 内联的那段过滤谓词必须删掉**，
   改为调用 `selectCleanupCandidates` ⇒ 预览与执行**共用同一份判定**（铁律 #2 / #4 / #26）。
@@ -3528,9 +3545,9 @@ relicDaily: { date: string; count: number }
 | 项 | 内容 |
 |---|---|
 | 动作 | `relic.decomposeByFilter`（**沿用**，不新增动作） |
-| 负载 | 旧：`rarity?: Rarity`、`setId?: string`、`maxLevel?: number`；新：`rarities?: Rarity[]`、`setIds?: string[]` |
-| 兼容 | 多选字段**非空时以它为准**，为空时回落到单选字段（旧客户端行为不变） |
-| 协议校验 | `action-protocol.ts` 逐个校验数组元素：稀有度 ∈ {SSR,SR,R,N} 且 ≤4 个；套装 id 长度 ≤64 且 ≤32 个；**任一元素非法 ⇒ 整条动作拒绝**（不静默丢字段） |
+| 负载 | `rarity?: Rarity`（**上限**语义：`'R'` 命中 R + N）、`setId?: string`（旧字段）、`setIds?: string[]`、`maxLevel?: number` |
+| 兼容 | 套装**多选字段非空时以它为准**，为空时回落到单选字段（旧客户端行为不变）；稀有度**只有一种写法**（`rarity`） |
+| 协议校验 | `action-protocol.ts`：`rarity` 必须是 `RARITY_ORDER` 里的值（否则整条动作拒绝）；套装 id 数组逐个校验：长度 ≤64 且 ≤32 个；**任一元素非法 ⇒ 整条动作拒绝**（不静默丢字段） |
 | 空数组 | ⚠ **放行**（=「不限」）：core 的筛选口径就是「空 = 不限」，协议层若把空数组判成非法 ⇒ 同一个「空」在两层有两种含义（铁律 #4） |
 | 服务端 | **零改动** —— `applyAction` 泛化分发，core 注册即生效 |
 
@@ -3538,7 +3555,7 @@ relicDaily: { date: string; count: number }
 
 | 项 | 内容 |
 |---|---|
-| 路由 | `GET /api/relics/cleanup-preview?rarities=SSR,SR&setIds=set_zhanshen&maxLevel=10` |
+| 路由 | `GET /api/relics/cleanup-preview?rarity=R&setIds=set_zhanshen&maxLevel=10`（`rarity` = **上限**；不传 = 不限） |
 | service | `relicCleanupPreview(userId, filter)`：**载入完整存档** → 调 core 的 `previewCleanup`（与 `relicAdvice` 同一套路：预览 = 执行） |
 | 只读 | **不改存档**（铁律 #11：写存档的唯一入口仍是 `POST /api/action`） |
 | 平台层 | `src/platform/account.ts` 加 `fetchRelicCleanupPreview()`；store 加 `previewRelicCleanup(filter)`（表现层不得直连，铁律 #14） |
@@ -3566,8 +3583,9 @@ relicDaily: { date: string; count: number }
 
 ### 12.17.7 守护
 
-- `tests/unit/relic-cleanup.test.ts`（**新增，26 例**）：
+- `tests/unit/relic-cleanup.test.ts`（**新增，v17.1 后 28 例**）：
   过滤三维度各自生效 + 组合；空筛选 = 不限（仍排除锁定 / 已装备）；
+  **稀有度是「≤ 阈值」**（`≤N` / `≤R` 命中 R+N / `≤SR` 命中 SR+R+N / 不限 = 全清）；
   锁定件与已装备件**永不**进候选（且只有「命中条件但被保护」才计入 `skipped`）；
   `previewCleanup` 的件数 / 银两 / 构成与候选集**逐位一致**；样本 = 候选集前 N 件；
   **预览 = 执行**（预览件数 == 实际分解件数、且被删的正是候选集那几件）；
@@ -3576,9 +3594,10 @@ relicDaily: { date: string; count: number }
   协议层多选字段的合法 / 非法形状（含空数组放行）。
 - `tests/unit/store-relic.test.ts`（**扩充 +2 例**，走**真实后端**）：
   预览 → 执行 → 服务端仓库真的少了那些件（锁定件与已装备件还在）；
-  多选筛选（稀有度 + 套装）真的只命中选中的那些。
-- `tests/e2e/relic-cleanup.spec.ts`（**新增，360×640，6 例**）：
+  **「≤R」真的命中 R 与 N**（真实链路）。
+- `tests/e2e/relic-cleanup.spec.ts`（**新增，360×640，v17.1 后 7 例**）：
   抽屉能开；**无预览时「清理」禁用**；预览给出件数 / 银两 / 构成 / 跳过提示；
+  **稀有度「≤R」命中 R 与 N**（≤N / ≤R / ≤SR / 不限 四档逐一核对件数与构成）；
   改条件 ⇒ 预览立即作废（按钮回到禁用）；二次确认**取消 ⇒ 仓库一个字节都没变**；
   二次确认**确认 ⇒ 仓库真的少了**（且锁定件 / 已装备件还在）。
 - `tests/unit/ui-one-screen.test.ts`（**扩充，30 → 35 例**）：
@@ -3588,13 +3607,14 @@ relicDaily: { date: string; count: number }
   必须有「预览」与「二次确认」两道闸门；改条件必须让预览作废；
   二次确认遮罩的 z-index **必须高于** `.sheet-mask`。
 - `tools/capture/screenshot.ts --relic-cleanup`（**新增**）：导入前置（60 件遗物）
-  → 拍**筛选抽屉 / 预览态 / 二次确认框**三张
-  → **实测**确认遮罩盖住整个视口（含顶栏 / 底栏）+ 「取消」后仓库件数不变。
+  → 拍**筛选抽屉 / 预览态 / 稀有度 ≤ 阈值态 / 二次确认框**四张
+  → **实测**确认遮罩盖住整个视口（含顶栏 / 底栏）+ 「取消」后仓库件数不变
+  → **实测**「≤R」真的把命中数挡少（且切回「不限」必须变回原数）。
 
 ### 12.17.8 验收命令
 
 ```powershell
-npm run check                                              # 861 单测 / vue-tsc / 构建
+npm run check                                              # 870 单测 / vue-tsc / 构建
 npx vitest run tests/unit/relic-cleanup.test.ts tests/unit/store-relic.test.ts
 npx playwright test tests/e2e/relic-cleanup.spec.ts
 npx playwright test                                        # 全量
