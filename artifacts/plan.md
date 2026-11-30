@@ -3449,6 +3449,167 @@ relicDaily: { date: string; count: number }
 
 ---
 
+## 12.17 遗物「一键清理」重构 v17（**先预览、再二次确认**）
+
+> **动因**：背包页「遗物」分类顶栏那个按钮是「**一键清理 1 级**」——
+> 条件写死（`maxLevel: 1`）、**点一下直接分解**、没有筛选、没有预览、没有确认。
+> 误触即损失；而仓库上限 **3000 件**（`RELIC.INVENTORY_CAP`），
+> 玩家真正要的是「按**稀有度 / 套装 / 等级**批量清垃圾」，现在的按钮给不了。
+>
+> 顺带查出的缺口：底层动作 `relic.decomposeByFilter` 其实**已支持**
+> `rarity` / `setId` / `maxLevel`，但①界面一个都没暴露；②稀有度与套装都**只能单选**；
+> ③`includeEquipped` 是条**能清掉已装备遗物**的旁路（界面虽没用，协议却开着）。
+>
+> **四项用户拍板**（2026-11-30）：见 §12.17.1。
+
+### 12.17.1 四项拍板（**已定**）
+
+| # | 决策点 | 结论 |
+|---|---|---|
+| Q1 | 筛选形态（稀有度 / 套装 / 等级） | ✅ **多选 + 等级上限档位**：稀有度可多勾、套装可多勾；等级用 ≤1/≤5/≤10/≤20/≤50/≤100/不限 的档位 chip |
+| Q2 | 旧「一键清理 1 级」入口 | ✅ **替换成一个「一键清理」抽屉入口**：默认预填「等级 ≤1、其余不限」，等价旧行为但必经预览 + 二次确认；旧按钮退役（`relic-decompose-junk`） |
+| Q3 | 预览展示深度 | ✅ **件数 + 银两 + 稀有度构成 + 套装构成 + 前 24 件样本** |
+| Q4 | 预览数据来源 | ✅ **新增服务端只读接口** `GET /api/relics/cleanup-preview`：与执行共用同一个 core 过滤函数 ⇒ 预览 = 执行 |
+
+### 12.17.2 新交互（三步 + 一个状态机）
+
+```
+[背包页 · 遗物]  顶栏工具条 ──「一键清理」──▶
+┌─ 抽屉 RelicCleanupSheet（.sheet-mask + .sheet-col）────────┐
+│ 筛选区（草稿）                                               │
+│   稀有度：SSR / SR / R / N   （多选 chip）                   │
+│   套装  ：12 个套装名        （多选 chip + 全选 / 清空）      │
+│   等级  ：≤1 ≤5 ≤10 ≤20 ≤50 ≤100 不限（单选档位 chip）        │
+│ ─────────────────────────────────────────────────────────── │
+│ [预览清理结果]  ← 改任一条件 ⇒ 预览作废（必须重新预览）      │
+│ 预览区：命中 N 件 · 返还银两 X · 稀有度构成 · 套装构成       │
+│         样本清单（≤24 行：图标 / 名称 / 等级 / 套装）         │
+│         「跳过 N 件（已锁定 / 已装备）」                     │
+│ ─────────────────────────────────────────────────────────── │
+│ 底栏：[清理 N 件]（无预览时禁用）        [取消]              │
+└─────────────────────────────────────────────────────────────┘
+        └─「清理 N 件」──▶ 二次确认 .mask + .dialog
+                              「将清理 N 件遗物，返还银两 X。
+                                构成：SSR a · SR b · R c · N d
+                                已锁定与已装备的遗物不会被清理。」
+                              [取消]        [确认清理]
+```
+
+- **条件是草稿、预览是显式动作**：改任一筛选条件 ⇒ 预览立即作废（`preview = null`），
+  「清理 N 件」回到禁用。⇒ 结构上杜绝「**预览的是 A 条件、执行的是 B 条件**」。
+- **二次确认是硬闸门**：没有它就等于没防误触（铁律 #10 的同款思路：扣费前先校验）。
+- ⚠ **抽屉内不自动预览**：每次预览是一次服务端请求；自动触发会让「拉开抽屉就发一堆请求」。
+
+### 12.17.3 core：唯一口径 `core/systems/relic-cleanup.ts`（**新增**）
+
+| 导出 | 作用 |
+|---|---|
+| `RelicCleanupFilter` | 筛选条件：`rarities: Rarity[]` / `setIds: string[]` / `maxLevel: number`（**空数组 = 不限**；`maxLevel = RELIC.MAX_LEVEL` = 不限） |
+| `selectCleanupCandidates(save, filter)` | **唯一**的「哪些会被清理」判定：排除 `locked` 与**已装备**，按 `save.relics` 原序返回，并回报「跳过 N 件」 |
+| `previewCleanup(save, filter, sampleLimit)` | 件数 / 返还银两 / 稀有度构成 / 套装构成 / 跳过件数 / 样本清单 |
+| `cleanupFilterOfPayload(payload)` | 把动作负载翻译成 filter（**兼容旧的单选字段**） |
+| `normalizeCleanupFilter(raw)` | 去重 + 丢弃非法值 + 把等级夹到 `[RELIC.MIN_LEVEL, RELIC.MAX_LEVEL]` |
+| `emptyCleanupFilter()` | 空筛选（等级 ≤1，保守默认） |
+| `CLEANUP_PREVIEW_SAMPLE_LIMIT` | 样本条数上限（**24**，服务端与界面共用一份） |
+| `CLEANUP_LEVEL_OPTIONS` | 等级上限档位（**数值只此一份**；界面只负责写成「≤10 / 不限」的文案） |
+
+- ⚠ **`actionDecomposeRelicByFilter` 内联的那段过滤谓词必须删掉**，
+  改为调用 `selectCleanupCandidates` ⇒ 预览与执行**共用同一份判定**（铁律 #2 / #4 / #26）。
+  这正是 v16 的教训同款：「同一件事写两条路径必然对不上」。
+- ⚠ **`includeEquipped` 从协议里删掉**：它是一条「能清掉玩家特意装上的遗物」的旁路，
+  界面从没用过。删掉后「**永不清理已装备件**」从「默认行为」升级为**结构保证**
+  （老客户端即使还在发这个字段，也会被协议层**忽略** ⇒ 依然不会清已装备件）。
+- 返还银两一律走 `decomposeValue(relic)`（与手动分解同一口径，**不另算一套**）。
+- ⚠ **判定顺序 = 先筛后保护**：这样 `skipped` 统计的是「本来会清、但被保护挡住」的件数，
+  玩家才知道数字为什么和仓库总数对不上；**不匹配条件**的件不计入 `skipped`（那是没命中，不是被保护）。
+
+### 12.17.4 动作负载扩展与协议校验
+
+| 项 | 内容 |
+|---|---|
+| 动作 | `relic.decomposeByFilter`（**沿用**，不新增动作） |
+| 负载 | 旧：`rarity?: Rarity`、`setId?: string`、`maxLevel?: number`；新：`rarities?: Rarity[]`、`setIds?: string[]` |
+| 兼容 | 多选字段**非空时以它为准**，为空时回落到单选字段（旧客户端行为不变） |
+| 协议校验 | `action-protocol.ts` 逐个校验数组元素：稀有度 ∈ {SSR,SR,R,N} 且 ≤4 个；套装 id 长度 ≤64 且 ≤32 个；**任一元素非法 ⇒ 整条动作拒绝**（不静默丢字段） |
+| 空数组 | ⚠ **放行**（=「不限」）：core 的筛选口径就是「空 = 不限」，协议层若把空数组判成非法 ⇒ 同一个「空」在两层有两种含义（铁律 #4） |
+| 服务端 | **零改动** —— `applyAction` 泛化分发，core 注册即生效 |
+
+### 12.17.5 服务端只读预览接口
+
+| 项 | 内容 |
+|---|---|
+| 路由 | `GET /api/relics/cleanup-preview?rarities=SSR,SR&setIds=set_zhanshen&maxLevel=10` |
+| service | `relicCleanupPreview(userId, filter)`：**载入完整存档** → 调 core 的 `previewCleanup`（与 `relicAdvice` 同一套路：预览 = 执行） |
+| 只读 | **不改存档**（铁律 #11：写存档的唯一入口仍是 `POST /api/action`） |
+| 平台层 | `src/platform/account.ts` 加 `fetchRelicCleanupPreview()`；store 加 `previewRelicCleanup(filter)`（表现层不得直连，铁律 #14） |
+
+> ⚠ **不能拿 `GET /api/relics` 分页接口当预览口径**：它**不排除锁定件与已装备件**，
+> 预览数字会与实际清理量对不上（铁律 #4 的红线）。
+>
+> **性能实测（2026-11-30，本机 SQLite）**：3000 件仓库的全量载入
+> `readRelics` 平均 **2.48 ms / 次**（20 次均值，单件 0.825 µs）
+> ⇒ 一次预览请求的服务端成本**比一次普通动作还便宜**，无性能风险。
+
+### 12.17.6 表现层：抽屉 + 二次确认框
+
+| 文件 | 变更 |
+|---|---|
+| `src/presentation/components/RelicCleanupSheet.vue` | **新增**。外壳 `.sheet-mask` + **`.sheet-col`**（主体滚动 + 底栏固定，铁律 #68/#69）；打开时 `lockBodyScroll()` |
+| `src/presentation/components/RelicWarehouse.vue` | 按钮改名「一键清理」（`data-testid="relic-cleanup-open"`）；旧 `relic-decompose-junk` **退役**（无测试引用它）；接抽屉 + 二次确认 `.dialog` |
+| `src/presentation/styles/global.css` | `.cleanup-*` 底座（**不动 `.sheet` / `.sheet-col`**，遗物抽屉依赖它们） |
+| `src/presentation/stores/game.ts` | `previewRelicCleanup(filter)` |
+
+- 样本清单每行：**图标（`relicIconPath(defId)`，铁律 #8）+ 名称 + 稀有度 + 等级 + 套装名**；
+  套装名取 `RELIC_SETS.get(id)?.name`，**禁止就地写中文名**（铁律 #8）。
+- 预览样本顺序 = `save.relics` 原序（服务端 = **等级高→低**），
+  与仓库列表默认排序**一致** ⇒ 玩家看到的顺序与自己点进去的仓库一致。
+
+### 12.17.7 守护
+
+- `tests/unit/relic-cleanup.test.ts`（**新增，26 例**）：
+  过滤三维度各自生效 + 组合；空筛选 = 不限（仍排除锁定 / 已装备）；
+  锁定件与已装备件**永不**进候选（且只有「命中条件但被保护」才计入 `skipped`）；
+  `previewCleanup` 的件数 / 银两 / 构成与候选集**逐位一致**；样本 = 候选集前 N 件；
+  **预览 = 执行**（预览件数 == 实际分解件数、且被删的正是候选集那几件）；
+  多选负载与单选负载命中同一批；执行**不动**锁定件与已装备件；
+  老负载带 `includeEquipped` 也**不会**清掉已装备件；
+  协议层多选字段的合法 / 非法形状（含空数组放行）。
+- `tests/unit/store-relic.test.ts`（**扩充 +2 例**，走**真实后端**）：
+  预览 → 执行 → 服务端仓库真的少了那些件（锁定件与已装备件还在）；
+  多选筛选（稀有度 + 套装）真的只命中选中的那些。
+- `tests/e2e/relic-cleanup.spec.ts`（**新增，360×640，6 例**）：
+  抽屉能开；**无预览时「清理」禁用**；预览给出件数 / 银两 / 构成 / 跳过提示；
+  改条件 ⇒ 预览立即作废（按钮回到禁用）；二次确认**取消 ⇒ 仓库一个字节都没变**；
+  二次确认**确认 ⇒ 仓库真的少了**（且锁定件 / 已装备件还在）。
+- `tests/unit/ui-one-screen.test.ts`（**扩充，30 → 35 例**）：
+  背包页**不得再出现「一键清理 1 级」**那种一点即执行的入口；
+  仓库组件**不许直接调**清理动作（执行路径只存在于抽屉里）；
+  抽屉必须走 `.sheet-col` + `.sheet-foot` + `lockBodyScroll`；
+  必须有「预览」与「二次确认」两道闸门；改条件必须让预览作废；
+  二次确认遮罩的 z-index **必须高于** `.sheet-mask`。
+- `tools/capture/screenshot.ts --relic-cleanup`（**新增**）：导入前置（60 件遗物）
+  → 拍**筛选抽屉 / 预览态 / 二次确认框**三张
+  → **实测**确认遮罩盖住整个视口（含顶栏 / 底栏）+ 「取消」后仓库件数不变。
+
+### 12.17.8 验收命令
+
+```powershell
+npm run check                                              # 861 单测 / vue-tsc / 构建
+npx vitest run tests/unit/relic-cleanup.test.ts tests/unit/store-relic.test.ts
+npx playwright test tests/e2e/relic-cleanup.spec.ts
+npx playwright test                                        # 全量
+```
+
+### 12.17.9 遗留
+
+- 英灵详情页的遗物选择器仍是居中弹窗（遗物数量少，优先级低）；
+- 副本页（42 关）长滚动；图鉴页 `/codex` 同款重排；
+- 遗物仓库的**批量强化**目前只能勾选当前页，没有筛选态（与本轮清理口径可复用）；
+- ⚠ **同类危险操作待排查**：还有没有别的「一点即执行」入口（批量分解有勾选预览、
+  批量强化有勾选，但**批量分解本身没有二次确认** —— 它至少要求玩家逐个勾选，风险等级低一档）。
+
+---
+
 ## 13. 后端（原二期计划与首发实现）
 
 | 模块 | 职责 | 优先级 |
