@@ -909,6 +909,41 @@ async function runRelicCleanupScenario(
   }
   await page.screenshot({ path: outPath.replace(/\.png$/, '-preview.png') })
 
+  // ⚠ **稀有度是「≤ 阈值」**（v17.1）：界面上的 `≤R` 必须真的把 SSR/SR 挡掉。
+  //   脚本顺手守住这两个界面不变量（AGENTS.md 铁律 #13）：
+  //     ① 改条件 ⇒ 预览**立即作废**（结果区消失，必须重新预览）；
+  //     ② 「不限」命中数 → 切 `≤R` → 必须**变少** → 切回「不限」→ 必须**变回原数**
+  //        （否则「不限」被污染成了某个阈值，玩家会误清）。
+  const readCount = async (): Promise<number> =>
+    page.evaluate(
+      () => Number(document.querySelector('[data-testid="relic-cleanup-count"]')?.textContent ?? '0'),
+    )
+  const allCount = await readCount()
+
+  await page.getByTestId('relic-cleanup-rarity-R').click()
+  // 改条件 ⇒ 预览作废（结果区被移除）
+  await page.getByTestId('relic-cleanup-result').waitFor({ state: 'detached', timeout: 5_000 })
+  await page.getByTestId('relic-cleanup-preview').click()
+  await page.getByTestId('relic-cleanup-result').waitFor({ state: 'visible', timeout: 10_000 })
+  const rCount = await readCount()
+  if (!(rCount > 0 && rCount < allCount)) {
+    throw new Error(
+      `稀有度「≤R」没生效（不限 ${allCount} 件 → ≤R ${rCount} 件）⇒ 阈值语义或筛选接线有问题`,
+    )
+  }
+  console.log(`[清理预览] 稀有度 ≤R ⇒ ${rCount} 件（不限时 ${allCount} 件）`)
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-rarity.png') })
+
+  // 切回「不限」⇒ 命中数必须变回原数
+  await page.getByTestId('relic-cleanup-rarity-all').click()
+  await page.getByTestId('relic-cleanup-result').waitFor({ state: 'detached', timeout: 5_000 })
+  await page.getByTestId('relic-cleanup-preview').click()
+  await page.getByTestId('relic-cleanup-result').waitFor({ state: 'visible', timeout: 10_000 })
+  const backCount = await readCount()
+  if (backCount !== allCount) {
+    throw new Error(`切回「不限」后命中数没变回来（${allCount} → ${backCount} 件）`)
+  }
+
   // ③ 二次确认框（危险操作的最后一道闸门）
   await page.getByTestId('relic-cleanup-run').click()
   await page.getByTestId('relic-cleanup-confirm').waitFor({ state: 'visible', timeout: 10_000 })
