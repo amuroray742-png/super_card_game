@@ -27,6 +27,7 @@ import { applyAction, type ActionContext } from '../../src/core/systems/actions.
 import { parseActionRequest } from '../../src/core/systems/action-protocol.ts'
 import {
   CLEANUP_LEVEL_OPTIONS,
+  CLEANUP_RARITY_OPTIONS,
   cleanupFilterOfPayload,
   emptyCleanupFilter,
   normalizeCleanupFilter,
@@ -91,15 +92,39 @@ describe('清理筛选：三个维度各自生效', () => {
     expect(filter.maxLevel).toBe(RELIC.MIN_LEVEL)
   })
 
-  it('稀有度：多选时命中其中任意一种', () => {
-    const one = selectCleanupCandidates(save, normalizeCleanupFilter({ rarities: ['SSR'], maxLevel: RELIC.MAX_LEVEL }))
-    expect(one.candidates.map((c) => c.rarity)).toEqual(['SSR'])
-
-    const two = selectCleanupCandidates(
+  it('稀有度：**上限**语义（≤R 命中 R + N），与「等级上限」同构', () => {
+    // ≤N ⇒ 只命中 N
+    const n = selectCleanupCandidates(
       save,
-      normalizeCleanupFilter({ rarities: ['SSR', 'N'], maxLevel: RELIC.MAX_LEVEL }),
+      normalizeCleanupFilter({ maxRarity: 'N', maxLevel: RELIC.MAX_LEVEL }),
     )
-    expect(two.candidates.map((c) => c.rarity).sort()).toEqual(['N', 'SSR'])
+    expect(n.candidates.map((c) => c.rarity)).toEqual(['N'])
+
+    // ≤R ⇒ 命中 R 与 N（不必手动勾两档）
+    const r = selectCleanupCandidates(
+      save,
+      normalizeCleanupFilter({ maxRarity: 'R', maxLevel: RELIC.MAX_LEVEL }),
+    )
+    expect(r.candidates.map((c) => c.rarity).sort()).toEqual(['N', 'R', 'R'])
+
+    // ≤SR ⇒ 加上 SR
+    const sr = selectCleanupCandidates(
+      save,
+      normalizeCleanupFilter({ maxRarity: 'SR', maxLevel: RELIC.MAX_LEVEL }),
+    )
+    expect(sr.candidates).toHaveLength(4)
+
+    // ≤SSR 与「不限」等价
+    const ssr = selectCleanupCandidates(
+      save,
+      normalizeCleanupFilter({ maxRarity: 'SSR', maxLevel: RELIC.MAX_LEVEL }),
+    )
+    expect(ssr.candidates).toHaveLength(5)
+    const all = selectCleanupCandidates(
+      save,
+      normalizeCleanupFilter({ maxRarity: null, maxLevel: RELIC.MAX_LEVEL }),
+    )
+    expect(all.candidates).toHaveLength(5)
   })
 
   it('套装：多选时命中其中任意一个套装', () => {
@@ -135,14 +160,14 @@ describe('清理筛选：三个维度各自生效', () => {
     const selection = selectCleanupCandidates(
       save,
       normalizeCleanupFilter({
-        rarities: ['R'],
+        maxRarity: 'R',
         setIds: ['set_zhanshen'],
         maxLevel: RELIC.MAX_LEVEL,
       }),
     )
-    // 战神套的 R 件只有 `_3`（`_4` 没造）
-    expect(selection.candidates).toHaveLength(1)
-    expect(selection.candidates[0].defId).toBe(R_DEF)
+    // 战神套里 ≤R 的 = R 那件 + N 那件
+    expect(selection.candidates).toHaveLength(2)
+    expect(selection.candidates.map((c) => c.defId).sort()).toEqual([N_DEF, R_DEF].sort())
   })
 })
 
@@ -173,8 +198,12 @@ describe('清理筛选：保护件永不进候选', () => {
 
   it('保护件**不匹配**筛选条件时，不计入「跳过」（那是没命中，不是被保护）', () => {
     save.relics[0].locked = true // SSR
-    const selection = selectCleanupCandidates(save, normalizeCleanupFilter({ rarities: ['R'], maxLevel: RELIC.MAX_LEVEL }))
-    expect(selection.candidates).toHaveLength(2)
+    // ≤R 命不中 SSR ⇒ 它既不进候选、也不计入「跳过」
+    const selection = selectCleanupCandidates(
+      save,
+      normalizeCleanupFilter({ maxRarity: 'R', maxLevel: RELIC.MAX_LEVEL }),
+    )
+    expect(selection.candidates).toHaveLength(3)
     expect(selection.skipped).toBe(0)
   })
 })
@@ -231,14 +260,14 @@ describe('预览 = 执行（铁律 #2 / #4）', () => {
   })
 
   it('预览的件数 = 实际分解的件数，且被分解的正是候选集', () => {
-    const filter = normalizeCleanupFilter({ rarities: ['SSR', 'R'], maxLevel: RELIC.MAX_LEVEL })
+    const filter = normalizeCleanupFilter({ maxRarity: 'R', maxLevel: RELIC.MAX_LEVEL })
     const preview = previewCleanup(save, filter)
     const candidates = selectCleanupCandidates(save, filter).candidates.map((c) => c.uid)
 
     const before = new Set(save.relics.map((r) => r.uid))
     const outcome = applyAction(
       save,
-      { type: 'relic.decomposeByFilter', rarities: ['SSR', 'R'], maxLevel: RELIC.MAX_LEVEL },
+      { type: 'relic.decomposeByFilter', rarity: 'R', maxLevel: RELIC.MAX_LEVEL },
       makeCtx(save),
     )
     expect(outcome.ok).toBe(true)
@@ -251,33 +280,32 @@ describe('预览 = 执行（铁律 #2 / #4）', () => {
     expect(removed.sort()).toEqual(candidates.sort())
   })
 
-  it('多选负载与单选负载命中同一批（协议字段不改变判定口径）', () => {
-    // ⚠ 两次动作要**各自独立的存档** —— 第一次已经把 SSR 那件删了，
+  it('阈值负载与「不带 rarity」的负载互不干扰（字段名不改变判定口径）', () => {
+    // ⚠ 两次动作要**各自独立的存档** —— 第一次已经把件删了，
     //   第二次再跑当然命中 0 件（这不是口径问题，是测试自己写错了）。
-    const singleSave = makeSave()
-    seedFive(singleSave)
-    const single = applyAction(
-      singleSave,
-      { type: 'relic.decomposeByFilter', rarity: 'SSR', maxLevel: RELIC.MAX_LEVEL },
-      makeCtx(singleSave),
+    const cappedSave = makeSave()
+    seedFive(cappedSave)
+    const capped = applyAction(
+      cappedSave,
+      { type: 'relic.decomposeByFilter', rarity: 'R', maxLevel: RELIC.MAX_LEVEL },
+      makeCtx(cappedSave),
     )
-    expect(single.ok).toBe(true)
-    if (!single.ok) return
-    expect(single.result.decomposed).toBe(1)
+    expect(capped.ok).toBe(true)
+    if (!capped.ok) return
+    // ≤R ⇒ R + N + R 三件
+    expect(capped.result.decomposed).toBe(3)
 
-    const multiSave = makeSave()
-    seedFive(multiSave)
-    const multi = applyAction(
-      multiSave,
-      { type: 'relic.decomposeByFilter', rarities: ['SSR'], maxLevel: RELIC.MAX_LEVEL },
-      makeCtx(multiSave),
+    // 不带 rarity（= 不限）⇒ 全部五件
+    const allSave = makeSave()
+    seedFive(allSave)
+    const all = applyAction(
+      allSave,
+      { type: 'relic.decomposeByFilter', maxLevel: RELIC.MAX_LEVEL },
+      makeCtx(allSave),
     )
-    expect(multi.ok).toBe(true)
-    if (!multi.ok) return
-    expect(multi.result.decomposed).toBe(1)
-    // 两边的存档结果也必须一致（删的是同一件）
-    // ⚠ 比 **defId** 不比 uid：测试遗物的 uid 来自全局自增计数器，两份存档天然不同
-    expect(multiSave.relics.map((r) => r.defId)).toEqual(singleSave.relics.map((r) => r.defId))
+    expect(all.ok).toBe(true)
+    if (!all.ok) return
+    expect(all.result.decomposed).toBe(5)
   })
 
   it('执行**不会**动锁定件与已装备件', () => {
@@ -314,10 +342,10 @@ describe('协议层：多选字段的形状校验', () => {
     return parseActionRequest({ actionId: 'a1', action })
   }
 
-  it('合法的多选字段通过', () => {
+  it('合法的阈值字段通过', () => {
     const res = parse({
       type: 'relic.decomposeByFilter',
-      rarities: ['SSR', 'SR'],
+      rarity: 'R',
       setIds: ['set_zhanshen'],
       maxLevel: 10,
     })
@@ -325,21 +353,21 @@ describe('协议层：多选字段的形状校验', () => {
     if (!res.ok) return
     expect(res.request.action).toEqual({
       type: 'relic.decomposeByFilter',
-      rarities: ['SSR', 'SR'],
+      rarity: 'R',
       setIds: ['set_zhanshen'],
       maxLevel: 10,
     })
   })
 
-  it('稀有度数组含非法值 ⇒ 整条拒绝（不静默丢元素）', () => {
-    expect(parse({ type: 'relic.decomposeByFilter', rarities: ['SSR', 'X'] }).ok).toBe(false)
+  it('稀有度非法值 ⇒ 整条拒绝', () => {
+    expect(parse({ type: 'relic.decomposeByFilter', rarity: 'X' }).ok).toBe(false)
   })
 
-  it('稀有度数组为空 ⇒ 放行（=「不限」，与 core 的筛选口径一致）', () => {
-    const res = parse({ type: 'relic.decomposeByFilter', rarities: [] })
+  it('稀有度缺省 ⇒ 放行（= 不限）', () => {
+    const res = parse({ type: 'relic.decomposeByFilter', maxLevel: 5 })
     expect(res.ok).toBe(true)
     if (!res.ok) return
-    expect(res.request.action).toEqual({ type: 'relic.decomposeByFilter', rarities: [] })
+    expect(res.request.action).toEqual({ type: 'relic.decomposeByFilter', maxLevel: 5 })
   })
 
   it('套装数组为空 ⇒ 放行（=「不限」）', () => {
@@ -370,13 +398,13 @@ describe('协议层：多选字段的形状校验', () => {
 })
 
 describe('筛选条件的归一化', () => {
-  it('去重 + 丢弃非法稀有度 + 夹紧等级', () => {
+  it('丢弃非法稀有度（⇒ 不限）+ 套装去重 + 夹紧等级', () => {
     const filter = normalizeCleanupFilter({
-      rarities: ['SSR', 'SSR', 'X' as never],
+      maxRarity: 'X' as never,
       setIds: ['set_zhanshen', 'set_zhanshen', ''],
       maxLevel: 9999,
     })
-    expect(filter.rarities).toEqual(['SSR'])
+    expect(filter.maxRarity).toBeNull()
     expect(filter.setIds).toEqual(['set_zhanshen'])
     expect(filter.maxLevel).toBe(RELIC.MAX_LEVEL)
   })
@@ -386,12 +414,9 @@ describe('筛选条件的归一化', () => {
     expect(cleanupFilterOfPayload({}).maxLevel).toBe(RELIC.MIN_LEVEL)
   })
 
-  it('动作负载翻译：多选非空时以多选为准，为空时回落到单选', () => {
-    const multi = cleanupFilterOfPayload({ rarity: 'SSR', rarities: ['SR', 'R'] })
-    expect(multi.rarities).toEqual(['SR', 'R'])
-
-    const fallback = cleanupFilterOfPayload({ rarity: 'SSR' })
-    expect(fallback.rarities).toEqual(['SSR'])
+  it('动作负载翻译：`rarity` = 稀有度上限；套装多选优先于单选', () => {
+    expect(cleanupFilterOfPayload({ rarity: 'R' }).maxRarity).toBe('R')
+    expect(cleanupFilterOfPayload({}).maxRarity).toBeNull()
 
     const sets = cleanupFilterOfPayload({ setId: 'set_a', setIds: ['set_b'] })
     expect(sets.setIds).toEqual(['set_b'])
@@ -403,6 +428,10 @@ describe('筛选条件的归一化', () => {
   it('等级档位最后一项 = 强化上限（= 不限）', () => {
     expect(CLEANUP_LEVEL_OPTIONS[CLEANUP_LEVEL_OPTIONS.length - 1]).toBe(RELIC.MAX_LEVEL)
     expect(CLEANUP_LEVEL_OPTIONS[0]).toBe(RELIC.MIN_LEVEL)
+  })
+
+  it('稀有度档位：从最保守到最激进（N → R → SR → SSR）', () => {
+    expect([...CLEANUP_RARITY_OPTIONS]).toEqual(['N', 'R', 'SR', 'SSR'])
   })
 
   it('遗物定义的稀有度与套装登记齐全（筛选维度有东西可筛）', () => {

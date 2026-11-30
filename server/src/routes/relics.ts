@@ -13,6 +13,7 @@ import { ApiError, ERROR_CODES } from '../errors.ts'
 import type { GameService } from '../game/service.ts'
 import { RELIC } from '../../../src/core/config/economy.ts'
 import { normalizeCleanupFilter } from '../../../src/core/systems/relic-cleanup.ts'
+import type { Rarity } from '../../../src/core/model/types.ts'
 
 export interface RelicContext {
   /** 鉴权 preHandler */
@@ -77,7 +78,9 @@ export function registerRelicRoutes(app: FastifyInstance, ctx: RelicContext): vo
     if (!auth) throw new ApiError(401, ERROR_CODES.UNAUTHORIZED, '请先登录')
     const query = req.query as Record<string, string | undefined>
     const filter = normalizeCleanupFilter({
-      rarities: splitList(query.rarities),
+      // ⚠ `rarity` 是**稀有度上限**（`≤` 语义）：`rarity=R` 命中 R + N。
+      //   非法值由 `normalizeCleanupFilter` 兜底（丢弃 ⇒ 不限）。
+      maxRarity: (query.rarity as Rarity | undefined) ?? null,
       setIds: splitList(query.setIds),
       // ⚠ 缺省 = 1 级（保守默认，与动作 `relic.decomposeByFilter` 的缺省行为一致）
       maxLevel: query.maxLevel === undefined ? undefined : intParam(query.maxLevel, RELIC.MIN_LEVEL),

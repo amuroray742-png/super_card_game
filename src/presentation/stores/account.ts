@@ -330,7 +330,7 @@ export const useAccountStore = defineStore('account', () => {
 
   /** 遗物清理预览（只读；与服务端执行同一函数） */
   async function fetchRelicCleanupPreview(query: {
-    rarities?: string[]
+    rarity?: string
     setIds?: string[]
     maxLevel?: number
   }): Promise<RelicCleanupPreview> {

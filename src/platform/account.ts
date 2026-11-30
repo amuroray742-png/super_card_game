@@ -407,10 +407,11 @@ export class AccountClient {
    */
   async fetchRelicCleanupPreview(
     accessToken: string,
-    query: { rarities?: string[]; setIds?: string[]; maxLevel?: number },
+    query: { rarity?: string; setIds?: string[]; maxLevel?: number },
   ): Promise<RelicCleanupPreview> {
     const params = new URLSearchParams()
-    if (query.rarities && query.rarities.length > 0) params.set('rarities', query.rarities.join(','))
+    // ⚠ `rarity` 是**稀有度上限**（`≤` 语义）：`'R'` 命中 R + N。
+    if (query.rarity) params.set('rarity', query.rarity)
     if (query.setIds && query.setIds.length > 0) params.set('setIds', query.setIds.join(','))
     if (query.maxLevel !== undefined) params.set('maxLevel', String(query.maxLevel))
     const suffix = params.toString()

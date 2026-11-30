@@ -196,14 +196,17 @@ export type GameAction =
   | { type: 'relic.upgradeBatch'; uids: string[]; targetLevel?: number }
   | {
       type: 'relic.decomposeByFilter'
-      /** 单选稀有度（**旧字段**，保留兼容；`rarities` 非空时以多选为准） */
+      /**
+       * **稀有度上限**（`≤` 语义）：`'R'` 命中 **R + N**。
+       *
+       * ⚠ v17.1：这里从「精确匹配」改成「上限」，与 `maxLevel` 同构 ——
+       *   「清垃圾」才是一句话说得清的条件（「等级 ≤5 且稀有度 ≤R」）。
+       */
       rarity?: Rarity
-      /** 多选稀有度（空 = 不限） */
-      rarities?: Rarity[]
-      /** 单选套装 id（**旧字段**，保留兼容；`setIds` 非空时以多选为准） */
-      setId?: string
       /** 多选套装 id（空 = 不限） */
       setIds?: string[]
+      /** 单选套装 id（旧字段，保留兼容；`setIds` 非空时以多选为准） */
+      setId?: string
       /** 等级上限（缺省 = 1 级；`RELIC.MAX_LEVEL` = 不限） */
       maxLevel?: number
     }

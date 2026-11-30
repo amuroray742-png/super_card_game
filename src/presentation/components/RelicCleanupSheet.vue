@@ -7,9 +7,12 @@
  * 旧版那个「一键清理 1 级」是**一点即执行**（条件写死、没有预览、没有确认），
  * 误触即损失。v17 把它拆成三步：
  *
- *   ① 选条件（稀有度多选 / 套装多选 / 等级上限档位）—— **草稿**语义；
+ *   ① 选条件（稀有度上限 / 套装多选 / 等级上限档位）—— **草稿**语义；
  *   ② 点「预览清理结果」→ 服务端算出会清哪些（件数 / 银两 / 构成 / 样本清单）；
  *   ③ 点「清理 N 件」→ **二次确认框** → 才真的执行。
+ *
+ * ⚠ **稀有度是「≤ 阈值」**（`≤R` 命中 R + N），与「等级上限」同构 ——
+ *   玩家要表达「R 和 N」不必手动勾两档，「清垃圾」是一句话说得清的条件。
  *
  * ⚠ **改任一条件 ⇒ 预览立即作废**（「清理 N 件」回到禁用）——
  *   结构上杜绝「预览的是 A 条件、执行的是 B 条件」。
@@ -33,22 +36,34 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../stores/game'
 import { RELIC_SETS } from '../../core/systems/relic.ts'
 import { RELIC } from '../../core/config/economy.ts'
-import { RARITY_ORDER, type Rarity } from '../../core/model/types.ts'
 import { relicIconPath } from '../../core/config/art.ts'
 import {
   CLEANUP_LEVEL_OPTIONS,
+  CLEANUP_RARITY_OPTIONS,
   type RelicCleanupFilter,
   type RelicCleanupPreview,
 } from '../../core/systems/relic-cleanup.ts'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock.ts'
 import { formatNumber } from '../utils/format'
+import { type Rarity } from '../../core/model/types.ts'
 
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const store = useGameStore()
 
-/** 稀有度档位（展示序：SSR → N；**唯一一份**在 core 的 `RARITY_ORDER`） */
-const RARITIES = [...RARITY_ORDER].reverse()
+/**
+ * 稀有度上限档位（**`≤` 语义**，与「等级上限」完全同构）。
+ *
+ * ⚠ 档位取 core 的 `CLEANUP_RARITY_OPTIONS`（唯一一份）；
+ *   `≤SSR` 等价于「不限」⇒ 界面上写成「不限」、内部用 `null` 表示
+ *   （core 的口径：`null` = 不限）。
+ */
+const RARITY_OPTIONS: { key: string; value: Rarity | null; label: string }[] =
+  CLEANUP_RARITY_OPTIONS.map((r) => ({
+    key: r === 'SSR' ? 'all' : r,
+    value: r === 'SSR' ? null : r,
+    label: r === 'SSR' ? '不限' : `≤${r}`,
+  }))
 
 /**
  * 等级上限档位。
@@ -65,13 +80,13 @@ const LEVELS = CLEANUP_LEVEL_OPTIONS.map((value) => ({
 const SETS = [...RELIC_SETS.values()]
 
 /** 筛选条件（**草稿**：改动会让预览作废） */
-const rarities = ref<Rarity[]>([])
+const maxRarity = ref<Rarity | null>(null)
 const setIds = ref<string[]>([])
 const maxLevel = ref<number>(RELIC.MIN_LEVEL)
 
 /** 当前筛选条件（送服务端 / 送动作的那一份） */
 const filter = computed<RelicCleanupFilter>(() => ({
-  rarities: rarities.value,
+  maxRarity: maxRarity.value,
   setIds: setIds.value,
   maxLevel: maxLevel.value,
 }))
@@ -98,14 +113,6 @@ function invalidate() {
   confirmOpen.value = false
 }
 
-function toggleRarity(rarity: Rarity) {
-  const next = rarities.value.includes(rarity)
-    ? rarities.value.filter((r) => r !== rarity)
-    : [...rarities.value, rarity]
-  rarities.value = next
-  invalidate()
-}
-
 function toggleSet(setId: string) {
   const next = setIds.value.includes(setId)
     ? setIds.value.filter((s) => s !== setId)
@@ -114,12 +121,13 @@ function toggleSet(setId: string) {
   invalidate()
 }
 
-/** 「全部」= 空数组 = 不限（core 的筛选口径：空 = 不限） */
-function selectAllRarities() {
-  rarities.value = []
+/** 稀有度上限（`≤` 语义；`null` = 不限） */
+function setMaxRarity(value: Rarity | null) {
+  maxRarity.value = value
   invalidate()
 }
 
+/** 「全部套装」= 空数组 = 不限（core 的筛选口径：空 = 不限） */
 function selectAllSets() {
   setIds.value = []
   invalidate()
@@ -149,7 +157,8 @@ async function runCleanup() {
   cleaning.value = true
   try {
     const res = await store.decomposeByFilter({
-      rarities: rarities.value,
+      // ⚠ `rarity` 是**稀有度上限**（`≤` 语义）；`null` = 不限（不传）
+      rarity: maxRarity.value ?? undefined,
       setIds: setIds.value,
       maxLevel: maxLevel.value,
     })
@@ -202,25 +211,17 @@ onBeforeUnmount(() => unlockBodyScroll())
       <div class="sheet-body">
         <!-- ① 筛选区（草稿：改动 ⇒ 预览作废） -->
         <div class="filter-seg">
-          <div class="tiny muted">稀有度（可多选）</div>
+          <div class="tiny muted">稀有度（不高于）</div>
           <div class="filter-chips">
             <button
+              v-for="opt in RARITY_OPTIONS"
+              :key="opt.key"
               class="chip-sm"
-              :class="{ on: rarities.length === 0 }"
-              data-testid="relic-cleanup-rarity-all"
-              @click="selectAllRarities"
+              :class="{ on: maxRarity === opt.value }"
+              :data-testid="`relic-cleanup-rarity-${opt.key}`"
+              @click="setMaxRarity(opt.value)"
             >
-              全部
-            </button>
-            <button
-              v-for="r in RARITIES"
-              :key="r"
-              class="chip-sm"
-              :class="{ on: rarities.includes(r) }"
-              :data-testid="`relic-cleanup-rarity-${r}`"
-              @click="toggleRarity(r)"
-            >
-              {{ r }}
+              {{ opt.label }}
             </button>
           </div>
         </div>

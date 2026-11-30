@@ -572,14 +572,14 @@ describe('遗物批量操作与锁定', () => {
     })
     await store.lockRelic(locked.uid, true)
 
-    const preview = await store.previewRelicCleanup({ rarities: [], setIds: [], maxLevel: 1 })
+    const preview = await store.previewRelicCleanup({ maxRarity: null, setIds: [], maxLevel: 1 })
     expect(preview).not.toBeNull()
     expect(preview!.total).toBe(2)
     expect(preview!.skipped).toBe(2)
     expect(preview!.byRarity.SSR).toBe(1)
     expect(preview!.byRarity.SR).toBe(1)
 
-    const res = await store.decomposeByFilter({ rarities: [], setIds: [], maxLevel: 1 })
+    const res = await store.decomposeByFilter({ setIds: [], maxLevel: 1 })
     expect(res).not.toBeNull()
     expect(res!.decomposed).toBe(preview!.total)
     expect(res!.silver).toBe(preview!.silver)
@@ -588,33 +588,35 @@ describe('遗物批量操作与锁定', () => {
     expect(left.sort()).toEqual([locked.uid, equipped.uid].sort())
   })
 
-  it('一键清理：多选筛选（稀有度 + 套装）真的只命中选中的那些', async () => {
+  it('一键清理：稀有度**上限**真的按 ≤ 生效（≤R 命中 R 与 N）', async () => {
     const store = useGameStore()
     const rng = new Rng(5656)
     const ssrZhanshen = makeTestRelic('set_zhanshen_1', rng, 1) // SSR · 战神
     const rBingjie = makeTestRelic('set_bingjie_3', rng, 1) // R · 冰界
-    const ssrBingjie = makeTestRelic('set_bingjie_1', rng, 1) // SSR · 冰界
+    const nBingjie = makeTestRelic('set_bingjie_5', rng, 1) // N · 冰界
     await seedSave((save) => {
-      save.relics = [ssrZhanshen, rBingjie, ssrBingjie]
+      save.relics = [ssrZhanshen, rBingjie, nBingjie]
     })
 
+    // ≤R ⇒ 冰界里命中 R 与 N 两件（SSR 那件在战神套，被套装条件挡掉）
     const preview = await store.previewRelicCleanup({
-      rarities: ['SSR'],
+      maxRarity: 'R',
       setIds: ['set_bingjie'],
       maxLevel: 1,
     })
     expect(preview).not.toBeNull()
-    expect(preview!.total).toBe(1)
-    expect(preview!.samples[0].defId).toBe(ssrBingjie.defId)
+    expect(preview!.total).toBe(2)
+    expect(preview!.byRarity.R).toBe(1)
+    expect(preview!.byRarity.N).toBe(1)
 
     const res = await store.decomposeByFilter({
-      rarities: ['SSR'],
+      rarity: 'R',
       setIds: ['set_bingjie'],
       maxLevel: 1,
     })
     expect(res).not.toBeNull()
-    expect(res!.decomposed).toBe(1)
+    expect(res!.decomposed).toBe(2)
     const left = (await serverRelics()).map((r) => r.uid)
-    expect(left.sort()).toEqual([ssrZhanshen.uid, rBingjie.uid].sort())
+    expect(left.sort()).toEqual([ssrZhanshen.uid].sort())
   })
 })

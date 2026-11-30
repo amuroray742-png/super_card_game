@@ -26,7 +26,7 @@
  */
 import type { Rarity, RelicInstance, SaveData } from '../model/types.ts'
 import { RARITY_ORDER } from '../model/types.ts'
-import { RELIC } from '../config/economy.ts'
+import { RARITY_RANK, RELIC } from '../config/economy.ts'
 import { RELIC_DEFS, decomposeValue } from './relic.ts'
 import { equippedRelicIds } from './inventory.ts'
 
@@ -54,10 +54,28 @@ export const CLEANUP_LEVEL_OPTIONS: readonly number[] = [
   RELIC.MAX_LEVEL,
 ]
 
+/**
+ * 界面用的**稀有度上限档位**（**`≤` 语义**，与等级上限同构）。
+ *
+ * ⚠ 顺序 = 从**最保守**到最激进（N → R → SR → SSR）：
+ *   `≤N` 只清 N、`≤R` 清 R+N、`≤SR` 清 SR+R+N、`≤SSR` 全清。
+ * ⚠ 档位只此一份；界面负责把 `SSR` 写成「不限」（`≤SSR` 等价于不限）。
+ */
+export const CLEANUP_RARITY_OPTIONS: readonly Rarity[] = ['N', 'R', 'SR', 'SSR']
+
 /** 遗物清理的筛选条件（**多选**）。 */
 export interface RelicCleanupFilter {
-  /** 命中的稀有度（**空数组 = 不限**） */
-  rarities: Rarity[]
+  /**
+   * **稀有度上限**（`≤` 语义）。
+   *
+   * ⚠ `null` = **不限**（所有稀有度）。
+   * ⚠ 阈值语义：`≤R` 命中 **R + N**、`≤SR` 命中 **SR + R + N**、
+   *   `≤SSR` 命中全部 —— 与「等级上限」**完全同构**，
+   *   于是「清垃圾」是一句话说得清的条件（「等级 ≤5 且稀有度 ≤R」）。
+   *   （旧版是「精确匹配」的多选：勾 R 只清 R，勾 R+N 才清两档 ——
+   *   玩家要表达「R 和 N」得手动勾两档。）
+   */
+  maxRarity: Rarity | null
   /** 命中的套装 id（**空数组 = 不限**） */
   setIds: string[]
   /**
@@ -121,26 +139,23 @@ export function emptyCleanupPreview(): RelicCleanupPreview {
 
 /** 空筛选条件（稀有度不限 / 套装不限 / 等级 ≤1 级）。 */
 export function emptyCleanupFilter(): RelicCleanupFilter {
-  return { rarities: [], setIds: [], maxLevel: RELIC.MIN_LEVEL }
+  return { maxRarity: null, setIds: [], maxLevel: RELIC.MIN_LEVEL }
 }
 
 /**
  * 归一化筛选条件：去重、丢弃非法值、把等级夹到合法区间。
  *
  * ⚠ **非法值不报错、直接丢弃**：筛选条件来自界面与查询串，
- *   丢一个非法稀有度不该让整次清理失败（那反而更危险 —— 玩家以为清的是 A）。
+ *   丢一个非法套装 id 不该让整次清理失败（那反而更危险 —— 玩家以为清的是 A）。
  */
 export function normalizeCleanupFilter(raw: {
-  rarities?: readonly (string | Rarity)[]
+  maxRarity?: Rarity | null
   setIds?: readonly (string | undefined)[]
   maxLevel?: number | null
 }): RelicCleanupFilter {
-  const valid = new Set<string>(RARITY_ORDER)
-  const rarities: Rarity[] = []
-  for (const r of raw.rarities ?? []) {
-    if (typeof r !== 'string' || !valid.has(r)) continue
-    if (!rarities.includes(r as Rarity)) rarities.push(r as Rarity)
-  }
+  const rarity = raw.maxRarity
+  const maxRarity =
+    typeof rarity === 'string' && RARITY_ORDER.includes(rarity) ? rarity : null
   const setIds: string[] = []
   for (const s of raw.setIds ?? []) {
     if (!s || s.length > 64) continue
@@ -151,7 +166,7 @@ export function normalizeCleanupFilter(raw: {
     typeof level === 'number' && Number.isSafeInteger(level)
       ? Math.max(RELIC.MIN_LEVEL, Math.min(RELIC.MAX_LEVEL, level))
       : RELIC.MIN_LEVEL
-  return { rarities, setIds, maxLevel }
+  return { maxRarity, setIds, maxLevel }
 }
 
 /**
@@ -172,7 +187,7 @@ export function selectCleanupCandidates(
   filter: RelicCleanupFilter,
 ): RelicCleanupSelection {
   const equipped = equippedRelicIds(save)
-  const raritySet = new Set(filter.rarities)
+  const maxRank = filter.maxRarity === null ? Infinity : RARITY_RANK[filter.maxRarity]
   const setIdSet = new Set(filter.setIds)
   const candidates: RelicCleanupCandidate[] = []
   let skipped = 0
@@ -182,7 +197,8 @@ export function selectCleanupCandidates(
     const rarity = def?.rarity ?? 'N'
     const setId = def?.setId ?? ''
     // ① 筛选维度
-    if (raritySet.size > 0 && !raritySet.has(rarity)) continue
+    // ⚠ 稀有度是**上限**（`≤`）语义：`≤R` 命中 R 与 N。
+    if (maxRank !== Infinity && RARITY_RANK[rarity] > maxRank) continue
     if (setIdSet.size > 0 && !setIdSet.has(setId)) continue
     if (relic.level > filter.maxLevel) continue
     // ② 保护规则
@@ -233,31 +249,31 @@ export function previewCleanup(
 }
 
 /**
- * 动作负载 → 筛选条件（**兼容旧的单选字段**）。
+ * 动作负载 → 筛选条件。
  *
- * ⚠ 多选字段**非空时以它为准**，为空时回落到单选字段
- *   （`rarity` / `setId`）—— 旧客户端与旧脚本的行为不变。
+ * ⚠ `rarity` 是**稀有度上限**（`≤` 语义）：`rarity: 'R'` 命中 **R + N**。
+ *   （旧版的 `rarity` 是「精确匹配」，v17.1 起改成上限语义 ——
+ *   与 `maxLevel` 同构，「清垃圾」才是一句话说得清的条件。）
+ * ⚠ 旧的 `rarities[]`（多选精确匹配）已**移除**：它是 v17 刚引入的字段、
+ *   没有任何外部使用者，留着只会让「空 = 不限」在两层有两种含义（铁律 #4）。
  */
 export function cleanupFilterOfPayload(payload: {
   rarity?: Rarity
-  rarities?: readonly Rarity[]
   setId?: string
   setIds?: readonly string[]
   maxLevel?: number
 }): RelicCleanupFilter {
-  const rarities =
-    payload.rarities && payload.rarities.length > 0
-      ? payload.rarities
-      : payload.rarity
-        ? [payload.rarity]
-        : []
   const setIds =
     payload.setIds && payload.setIds.length > 0
       ? payload.setIds
       : payload.setId
         ? [payload.setId]
         : []
-  return normalizeCleanupFilter({ rarities, setIds, maxLevel: payload.maxLevel })
+  return normalizeCleanupFilter({
+    maxRarity: payload.rarity ?? null,
+    setIds,
+    maxLevel: payload.maxLevel,
+  })
 }
 
 /** 候选集里有没有东西（界面用它决定「清理」按钮要不要给）。 */

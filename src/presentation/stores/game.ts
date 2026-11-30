@@ -1061,12 +1061,12 @@ export const useGameStore = defineStore('game', () => {
    *   所以「一键清理」要**循环到清完**——否则仓库里几千件低等级遗物
    *   要点十几次才能清干净。
    *
-   * ⚠ v17：负载支持**多选**（`rarities` / `setIds`），旧的单选字段
-   *   （`rarity` / `setId`）仍可用；`includeEquipped` 已删除 —— 已装备件永不清理。
+   * ⚠ v17：负载支持**多选套装**（`setIds`），旧的单选 `setId` 仍可用；
+   *   `rarity` 是**稀有度上限**（`≤` 语义）；`includeEquipped` 已删除 ——
+   *   已装备件永不清理。
    */
   async function decomposeByFilter(filter: {
     rarity?: Rarity
-    rarities?: Rarity[]
     maxLevel?: number
     setId?: string
     setIds?: string[]
@@ -1105,7 +1105,8 @@ export const useGameStore = defineStore('game', () => {
     if (offline.value || account.offline || !account.isAuthenticated) return null
     try {
       return await account.fetchRelicCleanupPreview({
-        rarities: filter.rarities,
+        // ⚠ `maxRarity` 是**上限**（`≤`）；`null` = 不限（不传这个参数）
+        rarity: filter.maxRarity ?? undefined,
         setIds: filter.setIds,
         maxLevel: filter.maxLevel,
       })

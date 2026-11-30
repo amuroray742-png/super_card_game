@@ -355,20 +355,12 @@ export function parseGameAction(raw: unknown): GameAction | null {
     }
     case 'relic.decomposeByFilter': {
       const out: Extract<GameAction, { type: 'relic.decomposeByFilter' }> = { type: 'relic.decomposeByFilter' }
+      // ⚠ `rarity` 是**稀有度上限**（`≤` 语义）：`'R'` 命中 **R + N**。
+      //   （v17.1 起由「精确匹配」改成上限语义，与 `maxLevel` 同构。）
       if (raw.rarity !== undefined) {
         const rarity = str(raw.rarity)
         if (!rarity || !RARITY_ORDER.includes(rarity as Rarity)) return null
         out.rarity = rarity as Rarity
-      }
-      // ⚠ 多选稀有度：任一元素非法 ⇒ 整条动作拒绝（不静默丢元素）
-      //   空数组放行（=「不限」，与 core 的筛选口径一致）
-      if (raw.rarities !== undefined) {
-        const list = strList(raw.rarities, RARITY_ORDER.length, 8, true)
-        if (!list) return null
-        for (const r of list) {
-          if (!RARITY_ORDER.includes(r as Rarity)) return null
-        }
-        out.rarities = list as Rarity[]
       }
       if (raw.maxLevel !== undefined) {
         const maxLevel = int(raw.maxLevel)

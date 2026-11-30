@@ -10,6 +10,10 @@
  * ① 选条件（草稿）→ ② 预览（服务端算）→ ③ 二次确认 → 才执行
  * ```
  *
+ * ⚠ **稀有度是「≤ 阈值」**（与等级上限同构）：`≤R` 命中 **R + N**，
+ *   `≤SR` 命中 SR + R + N，「不限」= 全清。
+ *   （旧版是「精确匹配」的多选：勾 R 只清 R，要清 R+N 得手动勾两档。）
+ *
  * 这里守的是**三道闸门都真的在**：
  *   ① 没有预览时，「清理 N 件」是**禁用**的；
  *   ② 改任一筛选条件 ⇒ **预览立即作废**（防止「预览 A 条件、执行 B 条件」）；
@@ -138,6 +142,36 @@ test.describe('遗物一键清理：条件 → 预览 → 二次确认', () => {
     await expect(page.getByTestId('relic-cleanup-run')).toContainText('清理 4 件')
   })
 
+  test('稀有度是「≤ 阈值」：≤R 命中 R 与 N（不是只命中 R）', async ({ page }) => {
+    await importFixture(page, 'clnrty', seedCleanupFixture)
+    await openCleanupSheet(page)
+
+    // ≤N ⇒ 只剩战神那件 N，但它**被锁定** ⇒ 命中 0 件、跳过 1 件
+    await page.getByTestId('relic-cleanup-rarity-N').click()
+    await page.getByTestId('relic-cleanup-preview').click()
+    await expect(page.getByTestId('relic-cleanup-count')).toHaveText('0')
+    await expect(page.getByTestId('relic-cleanup-skipped')).toContainText('1')
+
+    // ≤R ⇒ **R 与 N 都命中**（N 那件被锁 ⇒ 不进候选，但计入跳过）
+    await page.getByTestId('relic-cleanup-rarity-R').click()
+    await page.getByTestId('relic-cleanup-preview').click()
+    await expect(page.getByTestId('relic-cleanup-count')).toHaveText('2')
+    // 冰界那件 R 已装备 + 战神那件 N 已锁定 ⇒ 两件都被保护跳过
+    await expect(page.getByTestId('relic-cleanup-skipped')).toContainText('2')
+    // 构成里只有 R（**没有 N**：N 那件被保护，不进候选）
+    await expect(page.getByTestId('relic-cleanup-rarity-breakdown')).toContainText('R 2')
+
+    // ≤SR ⇒ SR 也进来 ⇒ 3 件
+    await page.getByTestId('relic-cleanup-rarity-SR').click()
+    await page.getByTestId('relic-cleanup-preview').click()
+    await expect(page.getByTestId('relic-cleanup-count')).toHaveText('3')
+
+    // 「不限」⇒ 回到 4 件
+    await page.getByTestId('relic-cleanup-rarity-all').click()
+    await page.getByTestId('relic-cleanup-preview').click()
+    await expect(page.getByTestId('relic-cleanup-count')).toHaveText('4')
+  })
+
   test('改任一筛选条件 ⇒ 预览立即作废（必须重新预览）', async ({ page }) => {
     await importFixture(page, 'clninv', seedCleanupFixture)
     await openCleanupSheet(page)
@@ -145,14 +179,14 @@ test.describe('遗物一键清理：条件 → 预览 → 二次确认', () => {
     await page.getByTestId('relic-cleanup-preview').click()
     await expect(page.getByTestId('relic-cleanup-count')).toHaveText('4')
 
-    // 改成「只要 SSR」⇒ 预览作废
-    await page.getByTestId('relic-cleanup-rarity-SSR').click()
+    // 改成「稀有度 ≤R」⇒ 预览作废
+    await page.getByTestId('relic-cleanup-rarity-R').click()
     await expect(page.getByTestId('relic-cleanup-result')).toHaveCount(0)
     await expect(page.getByTestId('relic-cleanup-run')).toBeDisabled()
 
-    // 重新预览 ⇒ 件数变成 1（SSR 的那件 Lv1；Lv20 那件被等级上限挡住）
+    // 重新预览 ⇒ 件数变成 2（战神那两件 R；Lv20 那件被等级上限挡住）
     await page.getByTestId('relic-cleanup-preview').click()
-    await expect(page.getByTestId('relic-cleanup-count')).toHaveText('1')
+    await expect(page.getByTestId('relic-cleanup-count')).toHaveText('2')
 
     // 改等级上限（不限）⇒ 预览再次作废
     await page.getByTestId(`relic-cleanup-level-${RELIC.MAX_LEVEL}`).click()
