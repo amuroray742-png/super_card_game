@@ -21,6 +21,7 @@ import {
   skipGachaReveal,
   uniqueUsername,
   waitForAction,
+  openHeroDetailFromTemple,
   type CachedSave,
 } from './helpers'
 
@@ -174,8 +175,8 @@ async function openHeroDetail(page: Page, heroId: string): Promise<void> {
 async function openFirstHeroDetail(page: Page): Promise<void> {
   await page.goto('/#/temple')
   await page.waitForLoadState('networkidle')
-  await page.locator('.hero-cell').first().click()
-  await expect(page).toHaveURL(/#\/hero\//)
+  // ⚠ 圣殿页 v15：点卡片先开速览抽屉，再点「查看详情」进详情页
+  await openHeroDetailFromTemple(page)
   await expect(page.locator('[data-stat="atk"]')).toBeVisible()
 }
 

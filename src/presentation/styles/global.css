@@ -743,6 +743,215 @@ select {
   letter-spacing: 0.05em;
 }
 
+/* ── 底部抽屉（列变体：主体滚动 + 底栏固定） ─────────────────────── */
+
+/**
+ * `.sheet` 的**列变体**：抽屉里既有可滚内容、又有必须一直看得见的底栏
+ * （「查看 N 位英灵」「查看详情 ›」这类主操作）。
+ *
+ * ⚠ **不要改 `.sheet` 本身**：遗物详情抽屉（`RelicDetailSheet`）依赖它
+ *   「整体滚动」的行为，改了会回归。要固定底栏就另起一个类（列变体）。
+ * ⚠ 主体滚动 + 底栏固定 ⇒ 底栏的操作键**永远不会被内容顶出可视区**。
+ */
+.sheet-col {
+  width: 100%;
+  max-height: 76vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--c-panel);
+  border: 1px solid var(--c-line-2);
+  border-bottom: none;
+  border-radius: 14px 14px 0 0;
+  padding: 12px 12px 0;
+}
+
+/** 抽屉主体（可滚） */
+.sheet-col .sheet-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 8px;
+}
+
+/** 抽屉底栏（固定，主操作放这里） */
+.sheet-col .sheet-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 12px;
+  border-top: 1px solid var(--c-line-2);
+  background: var(--c-panel);
+}
+
+/* ── 圣殿页（列表型：概览 + 筛选吸顶，卡片 3 列） ───────────────── */
+
+/**
+ * 圣殿页顶部的**概览行**。
+ *
+ * ⚠ 这一行里必须有「前往召唤」与「每日」两个核心入口（铁律 #10）：
+ *   召唤是核心循环，入口不许只剩一句纯文案。
+ */
+.temple-overview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.temple-count {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/** 概览行里的进度条（吃掉剩余宽度） */
+.temple-bar {
+  flex: 1 1 auto;
+  min-width: 36px;
+}
+
+.temple-daily {
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+/** 收藏分布行（**已拥有**口径，不是名册规模） */
+.temple-dist {
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/** 筛选行（搜索框 + 筛选按钮，360px 下排成一行） */
+.temple-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.temple-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--c-line);
+  background: var(--c-bg-2);
+  outline: none;
+  font-size: 12px;
+}
+
+.temple-search:focus {
+  border-color: var(--c-line-2);
+}
+
+.temple-filter-btn {
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+/** 筛选按钮上的角标（有几个条件生效） */
+.temple-badge {
+  display: inline-block;
+  min-width: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: var(--c-gold);
+  color: #1a160f;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* ── 英灵网格（3 列紧凑卡片） ────────────────────────────────────── */
+
+/**
+ * 圣殿页的英灵网格（紧凑 3 列）。
+ *
+ * ⚠ **不复用 `.tabs`**：底部导航栏也叫 `.tabs` —— v14 的量测脚本用 `.tabs`
+ *   选到了背包分类行，首屏底边虚高 26px。
+ * ⚠ 格子压到 3 行（头像 / 名字+星级 / 等级+定位）⇒ 首屏能放下 3 行 9 件。
+ */
+.hero-grid-tight {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 6px;
+}
+
+.hero-cell-tight {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--c-line);
+  background: var(--c-panel);
+  text-align: center;
+}
+
+.hero-cell-tight .portrait {
+  width: 72px;
+  height: 72px;
+}
+
+/** 稀有度角标（贴图标右上角，不单独占一行） */
+.hero-rarity {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 9px;
+  line-height: 14px;
+}
+
+/** 「上阵中」徽标（贴图标左上角） */
+.hero-team {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--c-gold);
+  background: #2a2419;
+  color: var(--c-gold-2);
+  font-size: 9px;
+  line-height: 14px;
+}
+
+.hero-cell-tight .hero-name {
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/** 卡片副行（等级 / 定位 / 五行） */
+.hero-line {
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/** 星级（跟名字同行） */
+.hero-stars {
+  color: var(--c-gold);
+  font-size: 10px;
+  letter-spacing: -1px;
+}
+
 /* ── 进度条 ─────────────────────────────────────────── */
 
 .bar {

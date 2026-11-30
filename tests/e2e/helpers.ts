@@ -268,6 +268,23 @@ export async function importFixture(
 }
 
 /**
+ * 从**圣殿页**打开某位英灵的详情页。
+ *
+ * ⚠ **圣殿页 v15**：点卡片**不再直接跳页**，而是先开**速览抽屉**
+ *   （横向比较多名英灵时不离开列表）；要进详情页得点抽屉底栏的「查看详情 ›」。
+ *   ⇒ 凡是「点圣殿第一个英灵进详情页」的用例都要走这一段，
+ *   否则会停在速览抽屉上（**脚本里的按钮必须跟着界面一起改**）。
+ *
+ * @param index 列表里的第几位英灵（默认第一个）
+ */
+export async function openHeroDetailFromTemple(page: Page, index = 0): Promise<void> {
+  await page.locator('.hero-cell').nth(index).click()
+  await expect(page.getByTestId('temple-peek-sheet')).toBeVisible()
+  await page.getByTestId('temple-peek-detail').click()
+  await expect(page).toHaveURL(/#\/hero\//)
+}
+
+/**
  * 给存档塞一支队伍（按槽位顺序）。
  *
  * ⚠ `save.import` 的校验要求队里的英灵**都在 `save.heroes` 里**，

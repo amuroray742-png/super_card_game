@@ -64,7 +64,10 @@ test.describe('《超级圣杯战争》核心链路', () => {
     await gotoApp(page, '#/temple')
     const firstHero = page.locator('.hero-cell').first()
     if (await firstHero.count()) {
+      // ⚠ 圣殿页 v15：点卡片先开**速览抽屉**，再点「查看详情」进详情页
       await firstHero.click()
+      await expect(page.getByTestId('temple-peek-sheet')).toBeVisible()
+      await page.getByTestId('temple-peek-detail').click()
       await expect(page).toHaveURL(/#\/hero\//)
     }
   })

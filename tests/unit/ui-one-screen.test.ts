@@ -14,6 +14,16 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { HEROES } from '../../src/core/config/heroes/index.ts'
+import { createHeroState } from '../../src/core/systems/growth.ts'
+import {
+  DEFAULT_TEMPLE_FILTERS,
+  filterTempleRows,
+  parseTempleQuery,
+  templeQuery,
+  templeRows,
+} from '../../src/presentation/utils/temple-filter.ts'
+import type { HeroState } from '../../src/core/model/types.ts'
 
 const EXPEDITION = fileURLToPath(
   new URL('../../src/presentation/views/ExpeditionView.vue', import.meta.url),
@@ -181,5 +191,172 @@ describe('背包页：主操作在首屏（AGENTS.md 铁律 #69）', () => {
     for (const cls of ['.sticky-top', '.sticky-bar', '.picker-row', '.scroll-row']) {
       expect(css, `全局样式里少了 ${cls}`).toContain(cls)
     }
+  })
+})
+
+/**
+ * **圣殿页交互优化 v15** 的静态守护（AGENTS.md 铁律 #70）。
+ *
+ * ## 为什么圣殿页也要守
+ *
+ * 圣殿是**列表型**页面（英灵随拥有量线性变长），口径同铁律 #69：
+ * 列表可滚，但**主操作必须在首屏**。
+ *
+ * 旧版圣殿页是「收藏概览 / 每日 / 筛选」三块面板纵向堆叠在英灵网格上方
+ * ⇒ 页面叫「圣殿」，**首屏却看不到英灵**。
+ * 所以这里守**结构层面的因**：那些一长出来就把网格挤到首屏之外的块，不许回流。
+ */
+describe('圣殿页：主操作在首屏 + 速览抽屉（AGENTS.md 铁律 #70）', () => {
+  const TEMPLE = fileURLToPath(
+    new URL('../../src/presentation/views/TempleView.vue', import.meta.url),
+  )
+  const PEEK = fileURLToPath(
+    new URL('../../src/presentation/components/HeroPeekSheet.vue', import.meta.url),
+  )
+  const FILTER = fileURLToPath(
+    new URL('../../src/presentation/components/TempleFilterSheet.vue', import.meta.url),
+  )
+  const DETAIL = fileURLToPath(
+    new URL('../../src/presentation/views/HeroDetailView.vue', import.meta.url),
+  )
+
+  it('圣殿页不得再渲染「三面板 + 页内筛选」的老结构', () => {
+    const tpl = templateTextOf(readFileSync(TEMPLE, 'utf-8'))
+
+    expect(tpl, '圣殿页又有 `.page-title` 了（底栏已经标明「圣殿」）').not.toContain('page-title')
+    expect(
+      tpl,
+      '筛选又回到页内了 ⇒ 17 个 chip 会把英灵网格挤到首屏之外',
+    ).not.toContain('class="chips"')
+    expect(tpl, '搜索框又回到页内了').not.toContain('class="search"')
+    expect(
+      tpl,
+      '老版的三块面板（收藏概览 / 每日 / 筛选）又回来了',
+    ).not.toContain('<section class="panel">')
+  })
+
+  it('圣殿页必须接上两个抽屉、共用口径工具与滚动位置记忆', () => {
+    const src = readFileSync(TEMPLE, 'utf-8')
+    expect(src, '筛选抽屉没接线').toContain('TempleFilterSheet')
+    expect(src, '速览抽屉没接线').toContain('HeroPeekSheet')
+    expect(src, '筛选/排序没走纯函数工具').toContain('utils/temple-filter.ts')
+    expect(src, '返回时没恢复滚动位置').toContain('utils/scroll-memory.ts')
+  })
+
+  it('速览抽屉与英灵详情页共用**同一份**属性口径（不许各写一套）', () => {
+    // v14 的教训：遗物详情曾有两套 UI（页面有分解没装备、仓库有装备没分解）
+    expect(readFileSync(PEEK, 'utf-8'), '速览抽屉没有引用共用的口径工具').toContain(
+      "from '../utils/hero-view.ts'",
+    )
+    expect(
+      readFileSync(DETAIL, 'utf-8'),
+      '英灵详情页没有引用共用的口径工具 ⇒ 又写出第二套属性算法',
+    ).toContain("from '../utils/hero-view.ts'")
+  })
+
+  it('两个抽屉都要有**固定底栏**（主操作不许被内容顶出可视区）', () => {
+    expect(readFileSync(FILTER, 'utf-8'), '筛选抽屉缺固定底栏').toContain('sheet-foot')
+    expect(readFileSync(PEEK, 'utf-8'), '速览抽屉缺固定底栏').toContain('sheet-foot')
+    // 「查看详情」是速览抽屉的主操作，必须在底栏里
+    expect(readFileSync(PEEK, 'utf-8')).toContain('temple-peek-detail')
+  })
+
+  it('全局样式里留着抽屉「列变体」与圣殿页的底座', () => {
+    const css = readFileSync(GLOBAL_CSS, 'utf-8')
+    for (const cls of ['.sheet-col', '.sheet-body', '.sheet-foot', '.hero-grid-tight']) {
+      expect(css, `全局样式里少了 ${cls}`).toContain(cls)
+    }
+    // ⚠ `.sheet` 不能被改成「固定底栏」版 —— 遗物抽屉依赖它整体滚动
+    const sheet = /\.sheet\s*\{([^}]*)\}/.exec(stripCssComments(css))
+    expect(sheet, 'global.css 里找不到 `.sheet` 规则').toBeTruthy()
+    expect(sheet![1], '`.sheet` 被改成列布局了 ⇒ 遗物抽屉会回归').not.toContain('flex-direction')
+  })
+})
+
+/**
+ * 圣殿页**筛选 / 排序口径**的纯函数测试（AGENTS.md 铁律 #70）。
+ *
+ * 过滤与排序全在 `presentation/utils/temple-filter.ts`（纯函数，可单测）——
+ * 组件只负责摆 chip 与渲染，不自己写过滤逻辑。
+ */
+describe('圣殿页：筛选 / 排序口径（纯函数）', () => {
+  const rows = templeRows(
+    HEROES.filter((h) => ['xiangyu', 'hanxin', 'libai', 'zhugeliang', 'sunwu', 'tesla'].includes(h.id)),
+    {
+      xiangyu: { ...createHeroState('xiangyu', 1), level: 40, star: 3 },
+      hanxin: { ...createHeroState('hanxin', 1), level: 40, star: 2 },
+      libai: { ...createHeroState('libai', 1), level: 55, star: 1 },
+      zhugeliang: { ...createHeroState('zhugeliang', 1), level: 20, star: 4 },
+      sunwu: { ...createHeroState('sunwu', 1), level: 55, star: 2 },
+      tesla: { ...createHeroState('tesla', 1), level: 10, star: 6 },
+    } as Record<string, HeroState>,
+    ['xiangyu', 'hanxin'],
+  )
+
+  it('多条件之间是**交集**', () => {
+    const out = filterTempleRows(rows, {
+      ...DEFAULT_TEMPLE_FILTERS,
+      role: '猛将',
+      rarity: 'SSR',
+    })
+    // 项羽（猛将 / SSR）、李白（猛将 / SSR）⇒ 命中 2 位；韩信是统帅 ⇒ 不命中
+    // ⚠ 顺序按默认排序（稀有度↓ → 等级↓）：李白 Lv55 在项羽 Lv40 之前
+    expect(out.map((r) => r.id)).toEqual(['libai', 'xiangyu'])
+  })
+
+  it('搜索命中**中文名**或**拼音 id**（id 就是无调拼音）', () => {
+    expect(filterTempleRows(rows, { ...DEFAULT_TEMPLE_FILTERS, keyword: 'xiangyu' }).map((r) => r.id)).toEqual([
+      'xiangyu',
+    ])
+    expect(filterTempleRows(rows, { ...DEFAULT_TEMPLE_FILTERS, keyword: '项羽' }).map((r) => r.id)).toEqual([
+      'xiangyu',
+    ])
+    expect(filterTempleRows(rows, { ...DEFAULT_TEMPLE_FILTERS, keyword: 'tesla' }).map((r) => r.id)).toEqual([
+      'tesla',
+    ])
+  })
+
+  it('默认排序 = 稀有度↓ + 等级↓（与旧版逐位一致，既有 E2E 依赖它）', () => {
+    const out = filterTempleRows(rows, DEFAULT_TEMPLE_FILTERS)
+    const ranks = out.map((r) => r.rarity)
+    // 稀有度必须单调不增
+    const order = ['SSR', 'SR', 'R', 'N']
+    for (let i = 1; i < ranks.length; i++) {
+      expect(order.indexOf(ranks[i - 1])).toBeLessThanOrEqual(order.indexOf(ranks[i]))
+    }
+  })
+
+  it('排序稳定：同键的行保持输入顺序（不因排序而抖动）', () => {
+    const out = filterTempleRows(rows, { ...DEFAULT_TEMPLE_FILTERS, sort: 'level' })
+    // 等级 55 的两位（李白 / 孙武）必须保持输入顺序
+    const lv55 = out.filter((r) => r.level === 55).map((r) => r.id)
+    expect(lv55).toEqual(['libai', 'sunwu'])
+  })
+
+  it('「上阵优先」把编队里的人排在前面', () => {
+    const out = filterTempleRows(rows, { ...DEFAULT_TEMPLE_FILTERS, sort: 'team' })
+    expect(out[0].id).toBe('xiangyu')
+    expect(out[1].id).toBe('hanxin')
+    expect(out.filter((r) => r.onTeam).length).toBe(2)
+  })
+
+  it('上阵状态筛选（上阵中 / 未上阵）', () => {
+    const on = filterTempleRows(rows, { ...DEFAULT_TEMPLE_FILTERS, status: 'onTeam' })
+    expect(on.map((r) => r.id)).toEqual(['xiangyu', 'hanxin'])
+    const off = filterTempleRows(rows, { ...DEFAULT_TEMPLE_FILTERS, status: 'offTeam' })
+    expect(off.length).toBe(4)
+  })
+
+  it('URL query：只输出非默认值；非法值回落默认', () => {
+    expect(templeQuery(DEFAULT_TEMPLE_FILTERS)).toEqual({})
+    expect(templeQuery({ ...DEFAULT_TEMPLE_FILTERS, role: '猛将', sort: 'level' })).toEqual({
+      role: '猛将',
+      sort: 'level',
+    })
+    const parsed = parseTempleQuery({ role: '猛将', element: '???', rarity: 'SSR', sort: 'nope' })
+    expect(parsed.role).toBe('猛将')
+    expect(parsed.element).toBe('全部')
+    expect(parsed.rarity).toBe('SSR')
+    expect(parsed.sort).toBe('rarity')
   })
 })

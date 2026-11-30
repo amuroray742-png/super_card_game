@@ -1,248 +1,289 @@
 <script setup lang="ts">
 /**
- * 圣殿：英灵收藏与筛选。
+ * 圣殿：英灵收藏与筛选（**列表型页面 · v15 交互优化**）。
+ *
+ * ## 版面契约
+ *
+ * 旧版是「收藏概览 / 每日 / 筛选」三块面板纵向堆叠在英灵网格上方
+ * ⇒ 页面叫「圣殿」，**首屏却看不到英灵**（360×640 的首屏底边只有 582px）。
+ *
+ * 现在：
+ * - 顶部**吸顶**一行概览（已收藏 + 进度条 + 每日入口 + 前往召唤）
+ *   与一行收藏分布（**已拥有**口径）+ 一行筛选（搜索框 + 筛选按钮）；
+ * - 英灵网格**从第一屏就开始**（3 列紧凑卡片）；
+ * - 筛选 / 排序 / 搜索收进**底部抽屉**（`TempleFilterSheet`）；
+ * - 点英灵先开**速览抽屉**（`HeroPeekSheet`），确认要细看再进 `/hero/:id`。
+ *
+ * ## 口径
+ *
+ * - 筛选与排序全在 `presentation/utils/temple-filter.ts`（纯函数，可单测），
+ *   组件只负责取行与渲染；
+ * - 条件放 **URL query** ⇒ 从详情页返回时条件还在（组件会重建）；
+ * - 收藏数字取**已拥有**口径（旧版写的是名册规模，属实说谎）。
  */
-import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { HEROES } from '../../core/config/heroes/index.ts'
-import { formatNumber } from '../utils/format'
-import type { Element, Rarity, Role } from '../../core/model/types.ts'
+import {
+  DEFAULT_TEMPLE_FILTERS,
+  activeFilterCount,
+  filterTempleRows,
+  parseTempleQuery,
+  templeQuery,
+  templeRows,
+  type TempleFilters,
+} from '../utils/temple-filter.ts'
+import { bodyScrollTop, rememberScroll, restoreScrollWhenReady } from '../utils/scroll-memory.ts'
+import TempleFilterSheet from '../components/TempleFilterSheet.vue'
+import HeroPeekSheet from '../components/HeroPeekSheet.vue'
+import type { Rarity } from '../../core/model/types.ts'
 
 const store = useGameStore()
+const route = useRoute()
 const router = useRouter()
 
-const roleFilter = ref<Role | '全部'>('全部')
-const elementFilter = ref<Element | '全部'>('全部')
-const rarityFilter = ref<Rarity | '全部'>('全部')
-const keyword = ref('')
+/**
+ * 筛选条件的**本地镜像**（初始化自 URL）。
+ *
+ * ⚠ 为什么不是「每次都从 URL 读」：
+ *   打字是即时生效的，而 `router.replace` 是**异步**的 ⇒
+ *   「打字写 URL」与「筛选抽屉写 URL」两条路径会互相覆盖
+ *   （后写的把先写的条件冲掉）。所以本地先记一份，写 URL 时**同步**更新它。
+ *
+ * ⚠ 为什么**不从 URL 回读**：
+ *   回读会把「自己刚写进去的旧值」当成外部变化 ⇒ 输入框内容来回跳。
+ *   页面组件在每次路由变化时都会重建 ⇒ 返回时按 URL 初始化就足够了。
+ */
+const current = ref<TempleFilters>(parseTempleQuery(route.query as Record<string, unknown>))
 
-const ROLES: Role[] = ['猛将', '统帅', '谋士', '医者', '器者']
-const ELEMENTS: Element[] = ['金', '木', '土', '水', '火']
-const RARITIES: Rarity[] = ['SSR', 'SR', 'R', 'N']
+/** 实时搜索词（打字即时生效） */
+const keyword = ref(current.value.keyword)
 
-const owned = computed(() => store.ownedHeroes)
+/** 生效中的条件（搜索词取实时值） */
+const filters = computed<TempleFilters>(() => ({ ...current.value, keyword: keyword.value }))
 
-const filtered = computed(() =>
-  owned.value.filter((h) => {
-    if (roleFilter.value !== '全部' && h.role !== roleFilter.value) return false
-    if (elementFilter.value !== '全部' && h.element !== elementFilter.value) return false
-    if (rarityFilter.value !== '全部' && h.rarity !== rarityFilter.value) return false
-    if (keyword.value.trim() && !h.name.includes(keyword.value.trim())) return false
-    return true
-  }),
+/**
+ * 写回 URL。
+ *
+ * ⚠ 用 `replace` 而不是 `push`：否则玩家每点一次筛选就多一条历史记录，
+ *   手机上要退半天才退得回列表。
+ */
+function writeQuery(next: TempleFilters): void {
+  current.value = next
+  void router.replace({ path: route.path, query: templeQuery(next) })
+}
+
+/** 输入框变化 → 写回 URL（打字即时生效） */
+watch(keyword, (v) => {
+  writeQuery({ ...current.value, keyword: v })
+})
+
+/** 全部已拥有英灵 → 列表行 */
+const rows = computed(() => templeRows(store.ownedHeroes, store.save.heroes, store.save.team.slots))
+
+/** 过滤 + 排序后的结果 */
+const visible = computed(() => filterTempleRows(rows.value, filters.value))
+
+/** 已拥有数 / 名册总数 */
+const ownedCount = computed(() => rows.value.length)
+const totalCount = HEROES.length
+
+/** 收藏进度（百分比） */
+const progressPct = computed(() =>
+  totalCount <= 0 ? 0 : Math.min(100, (ownedCount.value / totalCount) * 100),
 )
 
-const counts = computed(() => {
-  const map: Record<string, number> = {}
-  for (const h of HEROES) map[h.rarity] = (map[h.rarity] ?? 0) + 1
+/** 已拥有的稀有度分布（**已拥有**口径，不是名册规模） */
+const distribution = computed(() => {
+  const map: Record<Rarity, number> = { SSR: 0, SR: 0, R: 0, N: 0 }
+  for (const row of rows.value) map[row.rarity] += 1
   return map
 })
 
-function levelOf(id: string): number {
-  return store.save.heroes[id]?.level ?? 1
+/** 上阵人数 */
+const teamCount = computed(() => store.save.team.slots.filter(Boolean).length)
+
+/** 生效中的筛选维度数（筛选按钮上的角标） */
+const activeCount = computed(() => activeFilterCount(filters.value))
+
+/** 速览抽屉当前打开的英灵 */
+const peekId = ref<string | null>(null)
+
+/** 筛选抽屉是否打开 */
+const filterOpen = ref(false)
+
+/** 应用筛选抽屉的草稿 */
+function applyFilters(next: TempleFilters) {
+  // ⚠ 先同步本地镜像，再写 URL ⇒ 打字与筛选两条路径不会互相覆盖
+  current.value = { ...next }
+  keyword.value = next.keyword
+  writeQuery({ ...current.value, keyword: keyword.value })
 }
-function starOf(id: string): number {
-  return store.save.heroes[id]?.star ?? 1
+
+/** 搜索词即时生效 */
+function setKeyword(value: string) {
+  keyword.value = value
 }
+
+/** 清除全部筛选（回到默认条件） */
+function clearFilters() {
+  // ⚠ 先把本地镜像恢复默认，再改搜索框 ⇒ 搜索框引发的 URL 回写不会把旧条件带回来
+  current.value = { ...DEFAULT_TEMPLE_FILTERS }
+  keyword.value = ''
+  writeQuery({ ...current.value })
+}
+
+// ─────────────────────────── 滚动位置记忆 ───────────────────────────
+//
+// ⚠ 滚动容器是 `.body`（不是 window）⇒ Vue Router 的 `savedPosition` 天然无效
+//   （`router.ts` 的 `scrollBehavior` 返回 `{ top: 0 }`）。
+//   这里自己记 `.body` 的 `scrollTop`，返回时复原。
+//
+// 离开时记：按 `route.fullPath` 存（筛选条件不同 = 不同的列表）。
+onBeforeRouteLeave(() => {
+  rememberScroll(route.fullPath, bodyScrollTop())
+})
+
+// 回来时复原：等列表真的渲染出来再设（列表是异步的）。
+onMounted(() => {
+  void restoreScrollWhenReady(
+    route.fullPath,
+    () => document.querySelector('.hero-grid-tight') !== null,
+  )
+})
 </script>
 
 <template>
   <div class="page">
-    <div class="page-title">圣殿</div>
-
-    <!-- 收藏概览 -->
-    <section class="panel">
-      <div class="row-between">
-        <div class="tiny muted">已收藏</div>
-        <div class="tiny muted">
-          SSR {{ counts.SSR }} · SR {{ counts.SR }} · R {{ counts.R }} · N {{ counts.N }}
+    <!-- 吸顶：概览 + 收藏分布 + 筛选 -->
+    <div class="sticky-top">
+      <!-- 概览行：收藏进度 + 每日入口 + 召唤入口（核心循环入口不许只剩纯文案） -->
+      <div class="temple-overview">
+        <span class="temple-count" data-testid="temple-owned-count">
+          {{ ownedCount }}<span class="muted"> / {{ totalCount }}</span>
+        </span>
+        <div class="bar temple-bar">
+          <i :style="{ width: `${progressPct}%` }"></i>
         </div>
-      </div>
-      <div style="font-size: 26px; font-weight: 700; margin-top: 2px">
-        {{ owned.length }}
-        <span class="tiny muted">/ {{ HEROES.length }}</span>
-      </div>
-      <div class="bar" style="margin-top: 6px">
-        <i :style="{ width: `${(owned.length / HEROES.length) * 100}%` }"></i>
-      </div>
-      <button class="btn btn-sm btn-primary btn-block" style="margin-top: 10px" @click="router.push('/gacha')">
-        前往召唤
-      </button>
-    </section>
-
-    <!-- 每日入口（签到 / 日常任务） -->
-    <section class="panel">
-      <div class="row-between">
-        <div class="row" style="gap: 6px; align-items: center">
-          <span>每日</span>
+        <button class="chip-sm temple-daily" data-testid="daily-entry" @click="router.push('/daily')">
+          每日
           <span v-if="!store.dailyStatus.signedToday" class="dot" data-testid="daily-dot" />
-        </div>
-        <span class="tiny muted">签到 · 日常任务</span>
+        </button>
+        <button class="btn btn-sm btn-primary" @click="router.push('/gacha')">前往召唤</button>
       </div>
-      <p class="tiny muted" style="margin: 6px 0 8px">
-        {{ store.dailyStatus.signedToday ? '今日已签到' : '今日尚未签到' }}
-      </p>
-      <button class="btn btn-sm btn-block" data-testid="daily-entry" @click="router.push('/daily')">
-        前往每日
-      </button>
-    </section>
 
-    <!-- 筛选 -->
-    <section class="panel">
-      <input v-model="keyword" class="search" placeholder="搜索英灵名" />
-      <div class="chips">
-        <button class="chip" :class="{ on: roleFilter === '全部' }" @click="roleFilter = '全部'">定位</button>
-        <button
-          v-for="r in ROLES"
-          :key="r"
-          class="chip"
-          :class="{ on: roleFilter === r }"
-          @click="roleFilter = r"
-        >
-          {{ r }}
-        </button>
+      <!-- 收藏分布：**已拥有**口径 -->
+      <div class="temple-dist tiny muted" data-testid="temple-distribution">
+        <span>SSR {{ distribution.SSR }}</span>
+        <span>SR {{ distribution.SR }}</span>
+        <span>R {{ distribution.R }}</span>
+        <span>N {{ distribution.N }}</span>
+        <span>上阵 {{ teamCount }}/6</span>
       </div>
-      <div class="chips">
-        <button class="chip" :class="{ on: elementFilter === '全部' }" @click="elementFilter = '全部'">五行</button>
-        <button
-          v-for="e in ELEMENTS"
-          :key="e"
-          class="chip"
-          :class="{ on: elementFilter === e }"
-          @click="elementFilter = e"
-        >
-          <span :class="`el-${e}`">{{ e }}</span>
-        </button>
-      </div>
-      <div class="chips">
-        <button class="chip" :class="{ on: rarityFilter === '全部' }" @click="rarityFilter = '全部'">稀有度</button>
-        <button
-          v-for="r in RARITIES"
-          :key="r"
-          class="chip"
-          :class="{ on: rarityFilter === r }"
-          @click="rarityFilter = r"
-        >
-          {{ r }}
-        </button>
-      </div>
-    </section>
 
-    <!-- 列表 -->
-    <div v-if="filtered.length === 0" class="empty">
-      暂无符合条件的英灵<br />
+      <!-- 筛选行：搜索框 + 筛选按钮（其余维度收进抽屉） -->
+      <div class="temple-filter-row">
+        <input
+          v-model="keyword"
+          class="temple-search"
+          placeholder="搜索英灵名或拼音"
+          data-testid="temple-search"
+        />
+        <button class="chip-sm temple-filter-btn" data-testid="temple-filter-open" @click="filterOpen = true">
+          筛选
+          <span v-if="activeCount > 0" class="temple-badge" data-testid="temple-filter-badge">{{ activeCount }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 一个英灵都没有 -->
+    <div v-if="ownedCount === 0" class="empty">
+      尚未拥有英灵<br />
       <button class="btn btn-sm btn-primary" style="margin-top: 8px" @click="router.push('/gacha')">
         前往召唤获取英灵
       </button>
     </div>
-    <div v-else class="hero-grid">
+
+    <!-- 筛选后一个都不剩 -->
+    <div v-else-if="visible.length === 0" class="empty">
+      没有符合当前条件的英灵<br />
+      <button class="btn btn-sm" style="margin-top: 8px" data-testid="temple-clear-filters" @click="clearFilters">
+        清除筛选条件
+      </button>
+    </div>
+
+    <!-- 英灵网格 -->
+    <div v-else class="hero-grid-tight">
       <button
-        v-for="h in filtered"
-        :key="h.id"
-        class="hero-cell"
-        @click="router.push(`/hero/${h.id}`)"
+        v-for="row in visible"
+        :key="row.id"
+        class="hero-cell hero-cell-tight"
+        :data-testid="`temple-hero-${row.id}`"
+        @click="peekId = row.id"
       >
         <img
-          :src="h.portrait"
+          :src="row.portrait"
           class="portrait"
-          :class="`portrait-${h.rarity.toLowerCase()}`"
+          :class="`portrait-${row.rarity.toLowerCase()}`"
           width="72"
           height="72"
           loading="lazy"
         />
-        <div class="hero-name">{{ h.name }}</div>
-        <div class="tiny muted">{{ h.role }} · <span :class="`el-${h.element}`">{{ h.element }}</span></div>
-        <div class="tiny">
-          <span class="tag" :class="`tag-${h.rarity.toLowerCase()}`">{{ h.rarity }}</span>
-          <span class="lv">Lv{{ levelOf(h.id) }}</span>
-        </div>
-        <div class="stars">{{ '★'.repeat(starOf(h.id)) }}<span class="dim">{{ '★'.repeat(6 - starOf(h.id)) }}</span></div>
+        <span class="tag hero-rarity" :class="`tag-${row.rarity.toLowerCase()}`">{{ row.rarity }}</span>
+        <span v-if="row.onTeam" class="hero-team" data-testid="temple-hero-onteam">上阵</span>
+        <span class="hero-name-row">
+          <span class="hero-name">{{ row.name }}</span>
+          <span class="hero-stars">{{ '★'.repeat(row.star) }}</span>
+        </span>
+        <span class="hero-line">
+          Lv{{ row.level }} · {{ row.role }}·<span :class="`el-${row.element}`">{{ row.element }}</span>
+        </span>
       </button>
     </div>
+
+    <!-- 筛选抽屉 -->
+    <TempleFilterSheet
+      v-if="filterOpen"
+      :rows="rows"
+      :filters="filters"
+      :keyword="keyword"
+      @update="applyFilters"
+      @update-keyword="setKeyword"
+      @close="filterOpen = false"
+    />
+
+    <!-- 英灵速览抽屉（点卡片先看摘要，再决定要不要进详情页） -->
+    <HeroPeekSheet v-if="peekId" :hero-id="peekId" @close="peekId = null" />
   </div>
 </template>
 
 <style scoped>
-.search {
-  width: 100%;
-  padding: 9px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--c-line);
-  background: var(--c-bg-2);
-  margin-bottom: 8px;
-  outline: none;
-}
-
-.search:focus {
-  border-color: var(--c-line-2);
-}
-
-.chips {
+/** 名字 + 星级同行（名字过长时省略，星级不被挤掉） */
+.hero-name-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.chip {
-  padding: 4px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--c-line);
-  background: var(--c-bg-2);
-  font-size: 12px;
-  color: var(--c-text-dim);
-}
-
-.chip.on {
-  border-color: var(--c-gold);
-  color: var(--c-gold-2);
-  background: #2a2419;
-}
-
-.hero-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 8px;
-}
-
-.hero-cell {
-  display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 10px 4px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--c-line);
-  background: var(--c-panel);
-  text-align: center;
+  max-width: 100%;
+  min-width: 0;
 }
 
-.hero-name {
-  font-size: 13px;
-  font-weight: 600;
+.hero-cell-tight .hero-name {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
-.lv {
-  color: var(--c-text-dim);
-  margin-left: 4px;
+.hero-stars {
+  flex: 0 0 auto;
 }
 
-.stars {
-  font-size: 10px;
-  color: var(--c-gold);
-  letter-spacing: -1px;
-}
-
-.dim {
-  color: #4a4438;
-}
-
+/** 「每日」旁边的未签到红点 */
 .dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--c-gold);
   display: inline-block;
+  flex: none;
 }
 </style>

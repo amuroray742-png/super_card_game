@@ -62,9 +62,16 @@
  *
  * # 背包页「主操作在首屏」场景（背包页一屏化 v14）
  * #   导入前置 → 5 个分类逐个**量**主操作按钮的底边，超出首屏直接报错
+ * #   ⚠ 预览端口必须 4188（CORS 白名单只放行它，用别的端口会落离线模式）
  * npx tsx tools/capture/screenshot.ts --backpack-one-screen --viewport 360x640 \
- *   --api http://127.0.0.1:8792 --url http://127.0.0.1:4189 \
+ *   --api http://127.0.0.1:8792 --url http://127.0.0.1:4188 \
  *   --out artifacts/art-preview/backpack-one-screen-360x640.png
+ *
+ * # 圣殿页「主操作在首屏」场景（圣殿页交互优化 v15）
+ * #   导入前置（24 位英灵）→ **量**概览/每日/筛选的底边 + 首屏完整可见的英灵件数
+ * npx tsx tools/capture/screenshot.ts --temple-one-screen --viewport 360x640 \
+ *   --api http://127.0.0.1:8792 --url http://127.0.0.1:4188 \
+ *   --out artifacts/art-preview/temple-one-screen-360x640.png
  *
  * # 浏览器兼容性测量（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏）
  * npx tsx tools/capture/screenshot.ts --compat --route /login \
@@ -76,6 +83,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { assertSafeOrigin, ISOLATED_PREVIEW_URL } from './origin-guard.ts'
 import { buildRelicFixture, buildBackpackFixture, importRelicFixture } from './relic-fixture.ts'
+import { buildTempleFixture, importTempleFixture } from './temple-fixture.ts'
 import { buildDungeonFixture, importDungeonFixture } from './dungeon-fixture.ts'
 import { dungeonStageId, dungeonStagesOf } from '../../src/core/config/dungeons.ts'
 import { ITEM_BY_ELEMENT, RELIC_STONE_ITEM_BY_TIER } from '../../src/core/config/items.ts'
@@ -109,6 +117,8 @@ interface Options {
   expeditionOneScreen: boolean
   /** 背包页首屏场景：导入前置 → 5 个分类逐个**量**主操作在不在首屏 */
   backpackOneScreen: boolean
+  /** 圣殿页首屏场景：导入前置 → **量**概览/筛选/主操作在不在首屏 + 首屏几件英灵 */
+  templeOneScreen: boolean
   /** 浏览器兼容性测量模式（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏） */
   compat: boolean
   /** 兼容性报告的输出路径（JSON） */
@@ -146,6 +156,7 @@ function parseArgs(argv: string[]): Options {
     dungeonChallenge: argv.includes('--dungeon-challenge'),
     expeditionOneScreen: argv.includes('--expedition-one-screen'),
     backpackOneScreen: argv.includes('--backpack-one-screen'),
+    templeOneScreen: argv.includes('--temple-one-screen'),
     compat: argv.includes('--compat'),
     compatOut: get('--compat-out') ?? 'artifacts/baselines/browser-compat.json',
     api: get('--api') ?? '',
@@ -433,7 +444,8 @@ async function runHeroScenario(
 
   // ④ 喂经验书：经验池已退役，英灵的经验只能靠书喂进去
   await page.goto(`${base}/#/temple`, { waitUntil: 'networkidle' })
-  await page.locator('.hero-cell').first().click()
+  // ⚠ 圣殿页 v15：点卡片先开速览抽屉，再点「查看详情」进详情页
+  await openHeroDetailFromTemple(page)
   const feed = page.getByTestId('feed-books')
   await feed.waitFor({ state: 'visible', timeout: 10_000 })
   if (await feed.isEnabled()) {
@@ -728,6 +740,109 @@ async function runBackpackOneScreenScenario(
 }
 
 /**
+ * 从**圣殿页**打开英灵详情页。
+ *
+ * ⚠ 圣殿页 v15：点卡片**不再直接跳页**，而是先开**速览抽屉**；
+ *   要进详情页得点抽屉底栏的「查看详情 ›」。
+ *   ⇒ 脚本里的按钮必须跟着界面一起改（AGENTS.md 铁律 #13）。
+ */
+async function openHeroDetailFromTemple(page: Page): Promise<void> {
+  await page.locator('.hero-cell').first().click()
+  await page.getByTestId('temple-peek-sheet').waitFor({ state: 'visible', timeout: 10_000 })
+  await page.getByTestId('temple-peek-detail').click()
+  await page.waitForTimeout(400)
+}
+
+/**
+ * **圣殿页「主操作在首屏」场景**（圣殿页交互优化 v15）。
+ *
+ * ## 为什么圣殿页也要量
+ *
+ * 旧版圣殿页是「收藏概览 / 每日 / 筛选」三块面板压在英灵网格上方
+ * ⇒ 页面叫「圣殿」，**首屏却看不到英灵**。
+ *
+ * ## 这个场景量什么
+ *
+ * - 概览行 / 每日入口 / 筛选按钮的**底边**是否落在首屏内；
+ * - 首屏**完整可见**的英灵卡片件数（至少 6 件）。
+ *
+ * ⚠ 底栏是 `nav.tabs`（App.vue）；**圣殿页自己也有 `.tabs` 同名类**的风险，
+ *   量首屏底边必须用 `nav.tabs`（v14 在背包页踩过：量到分类 pill 行，虚高 26px）。
+ *
+ * ⚠ 走**导入前置**（同背包场景）：24 位英灵、稀有度 6/6/6/6、等级错开 —— 不依赖随机掉落。
+ */
+async function runTempleOneScreenScenario(
+  context: BrowserContext,
+  page: Page,
+  opts: Options,
+  outPath: string,
+): Promise<string> {
+  const session = await registerSession(opts.api)
+  await importTempleFixture(opts.api, session.accessToken, buildTempleFixture())
+  await injectSession(context, opts, session)
+  const base = opts.url.replace(/\/$/, '')
+
+  await page.goto(`${base}/#/temple`, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(900)
+
+  // ⚠ 首屏底边 = 视口高 − 底栏高（底栏是 `.body` 的 flex 兄弟节点，不叠内容）
+  const tabBar = await page
+    .locator('nav.tabs')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().height)
+  const limit = (await page.evaluate(() => window.innerHeight)) - Math.round(tabBar)
+  console.log(`[圣殿一屏] 首屏底边 ${limit}px`)
+
+  const measured = await page.evaluate((ids) => {
+    return ids.map((id) => {
+      const el = document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
+      if (!el) return { id, bottom: -1, visible: false }
+      const r = el.getBoundingClientRect()
+      return { id, bottom: Math.round(r.bottom), visible: r.height > 0 }
+    })
+  }, ['temple-owned-count', 'daily-entry', 'temple-filter-open'])
+
+  for (const m of measured) {
+    if (!m.visible) throw new Error(`「${m.id}」在圣殿页里找不到`)
+    console.log(`[圣殿一屏] ${m.id} 底边 ${m.bottom}px`)
+    if (m.bottom > limit) {
+      throw new Error(`「${m.id}」不在首屏内（底边 ${m.bottom}px > 首屏底边 ${limit}px）`)
+    }
+  }
+
+  // 首屏完整可见的英灵件数（列表可滚，但首屏必须看得到东西）
+  const visibleCards = await page.evaluate((bottom) => {
+    const cells = Array.from(document.querySelectorAll('.hero-cell')) as HTMLElement[]
+    return cells.filter((c) => c.getBoundingClientRect().bottom <= bottom).length
+  }, limit)
+  console.log(`[圣殿一屏] 首屏完整可见的英灵 ${visibleCards} 件`)
+  if (visibleCards < 6) {
+    throw new Error(`首屏只露得出 ${visibleCards} 件英灵（至少要 6 件）`)
+  }
+
+  await assertResourceBarFullyVisible(page)
+  await page.screenshot({ path: outPath })
+
+  // 速览抽屉（点卡片升起，不跳页）
+  await page.locator('.hero-cell').first().click()
+  await page.getByTestId('temple-peek-sheet').waitFor({ state: 'visible', timeout: 10_000 })
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-peek.png') })
+  await page.getByTestId('temple-peek-close').click()
+  await page.waitForTimeout(300)
+
+  // 筛选抽屉（定位 / 五行 / 稀有度 / 状态 / 排序全在里面）
+  await page.getByTestId('temple-filter-open').click()
+  await page.getByTestId('temple-filter-sheet').waitFor({ state: 'visible', timeout: 10_000 })
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-filter.png') })
+  await page.getByTestId('temple-filter-close').click()
+  await page.waitForTimeout(300)
+
+  return ''
+}
+
+/**
  * 顶栏资源条：**6 项资源必须全部可见**（一项都不能被裁掉）。
  *
  * ⚠ 为什么把它做成断言：
@@ -863,7 +978,8 @@ async function runRelicScenario(
   // ⚠ 页面是**内部滚动容器**（.body），不是整页滚动 → fullPage 拍不到下半部分，
   //   必须先把「遗物槽」滚进视口再拍。
   await page.goto(`${base}/#/temple`, { waitUntil: 'networkidle' })
-  await page.locator('.hero-cell').first().click()
+  // ⚠ 圣殿页 v15：点卡片先开速览抽屉，再点「查看详情」进详情页
+  await openHeroDetailFromTemple(page)
   await page.waitForTimeout(2600)
   await page.getByTestId('relic-recommend').scrollIntoViewIfNeeded()
   await page.waitForTimeout(400)
@@ -1498,6 +1614,8 @@ async function main(): Promise<void> {
       await runExpeditionOneScreenScenario(context, page, opts, outPath)
     } else if (opts.backpackOneScreen) {
       await runBackpackOneScreenScenario(context, page, opts, outPath)
+    } else if (opts.templeOneScreen) {
+      await runTempleOneScreenScenario(context, page, opts, outPath)
     } else if (opts.gachaTicket) {
       await runGachaTicketScenario(context, page, opts, outPath)
     } else if (opts.gachaReveal) {
@@ -1521,7 +1639,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(400)
     }
 
-    if (!opts.battle && !opts.hero && !opts.gachaTicket && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen) {
+    if (!opts.battle && !opts.hero && !opts.gachaTicket && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen) {
       await page.screenshot({ path: outPath, fullPage: opts.fullPage })
     }
     if (resultPath) {

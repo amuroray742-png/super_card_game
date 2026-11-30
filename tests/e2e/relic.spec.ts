@@ -15,6 +15,7 @@ import {
   relicTotal,
   serverRelics,
   waitForAction,
+  openHeroDetailFromTemple,
 } from './helpers'
 
 /**
@@ -617,8 +618,8 @@ test.describe('一键推荐装备与套装效果', () => {
     // 进英灵详情页
     await page.goto('/#/temple')
     await page.waitForLoadState('networkidle')
-    await page.locator('.hero-cell').first().click()
-    await expect(page).toHaveURL(/#\/hero\//)
+    // ⚠ 圣殿页 v15：点卡片先开速览抽屉，再点「查看详情」进详情页
+    await openHeroDetailFromTemple(page)
 
     // 一键推荐按钮在，且给出了战力增量
     const btn = page.getByTestId('relic-recommend')
@@ -663,8 +664,8 @@ test.describe('一键推荐装备与套装效果', () => {
 
     await page.goto('/#/temple')
     await page.waitForLoadState('networkidle')
-    await page.locator('.hero-cell').first().click()
-    await expect(page).toHaveURL(/#\/hero\//)
+    // ⚠ 圣殿页 v15：点卡片先开速览抽屉，再点「查看详情」进详情页
+    await openHeroDetailFromTemple(page)
     await page.getByTestId('relic-recommend').scrollIntoViewIfNeeded()
     await page.getByTestId('relic-recommend').click()
     await expect(page.locator('.relic-slot.filled')).toHaveCount(6, { timeout: 10_000 })

@@ -21,18 +21,18 @@ import {
   starUpCost,
   applyExp,
   previewFeed,
-  getHeroPassiveMods,
   skillLevelCap,
   skillUpCost,
   realmBreakCost,
   atRealmGate,
 } from '../../core/systems/growth.ts'
 import { findDungeonVariant, dungeonDropAmount } from '../../core/config/dungeons.ts'
-import { RELIC_DEFS, RELIC_SETS, getHeroSetMods, relicUpgradeCost } from '../../core/systems/relic.ts'
+import { RELIC_DEFS, RELIC_SETS, relicUpgradeCost } from '../../core/systems/relic.ts'
 import type { RelicAdvice } from '../../core/systems/relic-advice.ts'
 import { relicIconPath, resourceIconPath } from '../../core/config/art.ts'
-import { resolveStats, computePower, getRealm, nextRealm } from '../../core/systems/stats.ts'
+import { computePower, getRealm, nextRealm } from '../../core/systems/stats.ts'
 import { RELIC_SLOT_COUNT } from '../../core/systems/loadout.ts'
+import { heroFinalStats, heroRuntime } from '../utils/hero-view.ts'
 import { formatNumber } from '../utils/format'
 import type { RelicInstance, HeroRuntime, FinalStats } from '../../core/model/types.ts'
 
@@ -160,23 +160,16 @@ const heroBonds = computed(() => {
 /**
  * 该英灵的运行时对象。
  *
- * 属性一律经 core 的唯一入口 `resolveStats` 取（AGENTS.md 铁律 #2），
- * 表现层不自己算「基础属性 × 成长」——那会与战斗里的算法分叉。
+ * ⚠ 经 `presentation/utils/hero-view.ts` 取（内部是 core 的 `buildHeroRuntime`），
+ *   **不自己拼** `HeroRuntime`（遗物槽拼错就会算出错的属性）。
+ * ⚠ 该工具**同时被圣殿页的速览抽屉使用** ⇒ 两处显示的四维 / 战力必然一致
+ *   （v14 的教训：同一份内容写两遍必然对不上）。
  */
-const runtime = computed<HeroRuntime | null>(() => {
-  const d = def.value
-  const s = state.value
-  if (!d || !s) return null
-  return { def: d, state: s, relics: relicSlots.value, slot: 0 }
-})
+const runtime = computed<HeroRuntime | null>(() => heroRuntime(store.save, heroId.value))
 
 /** 取属性（PVE 路径，含境界 / 遗物 / 星级被动 / 遗物套装；不含羁绊） */
 function statsOf(rt: HeroRuntime): FinalStats {
-  return resolveStats(
-    rt,
-    { mode: 'pve', seed: 0 },
-    { passives: getHeroPassiveMods(rt), setMods: getHeroSetMods(rt) },
-  )
+  return heroFinalStats(rt)
 }
 
 /** 当前属性 */
