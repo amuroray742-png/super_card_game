@@ -5,6 +5,7 @@
 | 文件 | 说明 |
 |---|---|
 | [plan.md](plan.md) | 《超级圣杯战争》完整设计方案（19 章）及实施修正。工程约束同步记录在 [AGENTS.md](../AGENTS.md)。 |
+| [自动战斗与英灵卡牌重设计 v0.3](battle-card-redesign.md) | 待评审设计稿。含六维成长、五职业七张原型卡、五行相生相克、自动施法与主线战斗验收。 |
 | [资源、背包与材料副本设计](resource-backpack-design.md) | 下一版玩法设计。含逐项产出与用途、三档强化石、主线首通、两类副本和背包操作。 |
 | [资源、背包与材料副本实现计划](resource-backpack-implementation.md) | 待实施的开发顺序、旧档迁移、数值标定和验收场景。 |
 | [art-style.md](art-style.md) | 英灵卡面的画风、生产和校验规范。 |
