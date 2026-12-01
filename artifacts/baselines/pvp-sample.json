@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-18T12:25:11.313Z",
+  "generatedAt": "2026-12-01T03:10:05.944Z",
   "trials": 240,
   "thresholds": {
     "NORMALIZED_POWER_GAP": 0.15,
@@ -50,14 +50,14 @@
     }
   },
   "e1": {
-    "pvePowerHigh": 14844820,
-    "pvePowerLow": 6072,
-    "pveGap": 0.9995909624300506,
+    "pvePowerHigh": 14229354,
+    "pvePowerLow": 5783,
+    "pveGap": 0.9995936189197814,
     "arenaMaxGap": 0,
-    "attackerWinRate": 0.45,
-    "firstMoveWinRate": 0.8833333333333333,
-    "secondMoveWinRate": 0.1166666666666667,
-    "avgRounds": 26.095833333333335,
+    "attackerWinRate": 0.5,
+    "firstMoveWinRate": 0.7,
+    "secondMoveWinRate": 0.30000000000000004,
+    "avgRounds": 5.495833333333334,
     "checks": [
       {
         "id": "sample-size",
@@ -80,20 +80,20 @@
       {
         "id": "win-rate-bias",
         "label": "进攻方胜率偏差",
-        "value": 0.04999999999999999,
+        "value": 0,
         "threshold": 0.05,
         "comparison": "<=",
         "passed": true,
-        "detail": "进攻方胜率 45.00%，偏差 5.00pp"
+        "detail": "进攻方胜率 50.00%，偏差 0.00pp"
       },
       {
         "id": "first-move-bias",
         "label": "先手偏差",
-        "value": 0.7666666666666666,
+        "value": 0.3999999999999999,
         "threshold": 0.05,
         "comparison": "<=",
         "passed": false,
-        "detail": "先手方胜率 88.33%，后手方胜率 11.67%，差 76.67pp"
+        "detail": "先手方胜率 70.00%，后手方胜率 30.00%，差 40.00pp"
       }
     ],
     "passed": false
@@ -101,8 +101,8 @@
   "e2": {
     "arenaPowerA": 4718,
     "arenaPowerB": 4827,
-    "aWinRateWhenAttacking": 0.0375,
-    "bWinRateWhenAttacking": 0.9791666666666666,
+    "aWinRateWhenAttacking": 0.5166666666666667,
+    "bWinRateWhenAttacking": 0.55,
     "powerGap": 0.022541119767153773
   },
   "e3": {
