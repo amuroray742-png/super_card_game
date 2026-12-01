@@ -33,7 +33,7 @@ import { relicIconPath, resourceIconPath } from '../../core/config/art.ts'
 import { computePower, getRealm, nextRealm } from '../../core/systems/stats.ts'
 import { RELIC_SLOT_COUNT } from '../../core/systems/loadout.ts'
 import { heroFinalStats, heroRuntime } from '../utils/hero-view.ts'
-import { formatNumber } from '../utils/format'
+import { formatNumber, formatPercent } from '../utils/format'
 import type { RelicInstance, HeroRuntime, FinalStats } from '../../core/model/types.ts'
 
 const store = useGameStore()
@@ -177,25 +177,42 @@ const currentStats = computed(() => (runtime.value ? statsOf(runtime.value) : nu
 /** 当前战力 */
 const currentPower = computed(() => (currentStats.value ? computePower(currentStats.value) : 0))
 
-/** 四项主属性（展示用） */
+/**
+ * **六项主属性**（展示用）：攻 / 防 / 血 / 速 + **暴击 / 暴伤**。
+ *
+ * ⚠ `crit` / `cdmg` 在 `Stats` 里是**小数**（0.07 / 0.6），
+ *   必须走 `formatPercent` —— `formatNumber` 会 `Math.floor` 成 "0"（暴击率显示成 0）。
+ * ⚠ 数值一律取 `resolveStats` 的结果（`heroFinalStats`），**表现层不自己算**（铁律 #2）。
+ */
 const statRows = computed(() => {
   const s = currentStats.value
   if (!s) return []
   return [
-    { key: 'atk' as const, label: '攻击', value: s.atk },
-    { key: 'def' as const, label: '防御', value: s.def },
-    { key: 'hp' as const, label: '生命', value: s.hp },
-    { key: 'spd' as const, label: '速度', value: s.spd },
+    { key: 'atk' as const, label: '攻击', text: formatNumber(s.atk) },
+    { key: 'def' as const, label: '防御', text: formatNumber(s.def) },
+    { key: 'hp' as const, label: '生命', text: formatNumber(s.hp) },
+    { key: 'spd' as const, label: '速度', text: formatNumber(s.spd) },
+    { key: 'crit' as const, label: '暴击', text: formatPercent(s.crit) },
+    { key: 'cdmg' as const, label: '暴伤', text: formatPercent(s.cdmg) },
   ]
 })
 
-/** 属性差值（预览 - 当前） */
+/**
+ * 属性差值（预览 - 当前）。
+ *
+ * ⚠ `crit` / `cdmg` 返回的是**百分点差**（`(pre.crit - cur.crit) * 100`），
+ *   不是小数差 —— 展示层直接拼 "+4.0%"，不要再乘一次 100。
+ * ⚠ `power` 已含暴击乘区（`computePower` = 主战 × (1 + crit×cdmg) × 速度乘区），
+ *   所以暴击行是**分解展示**，**不是**在战力之外额外加算。
+ */
 function gainOf(pre: FinalStats, cur: FinalStats) {
   return {
     atk: Math.round(pre.atk - cur.atk),
     def: Math.round(pre.def - cur.def),
     hp: Math.round(pre.hp - cur.hp),
     spd: Math.round(pre.spd - cur.spd),
+    crit: (pre.crit - cur.crit) * 100,
+    cdmg: (pre.cdmg - cur.cdmg) * 100,
     power: Math.round(computePower(pre) - computePower(cur)),
   }
 }
@@ -568,10 +585,10 @@ const skillDungeon = computed(() => {
               <span class="muted">属性</span>
               <span class="tiny muted">不含羁绊加成</span>
             </div>
-            <div class="stat-grid">
+            <div class="stat-grid" data-testid="hero-stat-grid">
               <div v-for="row in statRows" :key="row.key" class="stat-cell" :data-stat="row.key">
                 <div class="tiny muted">{{ row.label }}</div>
-                <b>{{ formatNumber(row.value) }}</b>
+                <b>{{ row.text }}</b>
               </div>
             </div>
             <div class="row-between tiny" style="margin-top: 6px">
@@ -581,6 +598,14 @@ const skillDungeon = computed(() => {
           </div>
 
           <!-- 提升预览：让「升级 / 升星」有明确的收益 -->
+          <!--
+            ⚠ 暴击 / 暴伤行**有变化才显示**：
+              喂经验不成长 crit/cdmg（等级乘区只作用于攻/防/血/速，
+              且喂经验**不跨境界**）⇒ 恒不出现；
+              升星到 4★ 会解锁被动「洞隙」（描述写「暴击提升 4%」，
+              实际是**乘区百分比**：0.07 → 0.0728）⇒ 必须报出来，否则漏报收益。
+            ⚠ 战力已含暴击乘区 ⇒ 暴击行是**分解展示**，不是额外加算。
+          -->
           <div v-if="levelPreviews.length > 0 || starGain" class="preview-box">
             <div v-for="p in levelPreviews" :key="p.feed" class="tiny">
               喂 {{ formatNumber(p.feed) }} 经验（升 {{ p.levels }} 级）→
@@ -593,7 +618,11 @@ const skillDungeon = computed(() => {
               升星 →
               <span class="ok-text">
                 攻 +{{ starGain.gain.atk }} · 防 +{{ starGain.gain.def }} · 生命
-                +{{ starGain.gain.hp }} · 战力 +{{ formatNumber(starGain.gain.power) }}
+                +{{ starGain.gain.hp }}<template v-if="starGain.gain.crit !== 0">
+                  · 暴击 +{{ starGain.gain.crit.toFixed(1) }}%</template
+                ><template v-if="starGain.gain.cdmg !== 0">
+                  · 暴伤 +{{ starGain.gain.cdmg.toFixed(1) }}%</template
+                > · 战力 +{{ formatNumber(starGain.gain.power) }}
               </span>
             </div>
             <div v-if="levelPreviews.length === 0 && !starGain && !realmGate" class="tiny muted">
@@ -707,7 +736,7 @@ const skillDungeon = computed(() => {
       </section>
 
       <!-- 技能 -->
-      <section class="panel">
+      <section class="panel" data-testid="hero-skills">
         <div class="panel-title"><span>技能</span></div>
         <div v-for="(skill, i) in def.skills" :key="skill.id" class="skill">
           <div class="row-between">
@@ -718,9 +747,17 @@ const skillDungeon = computed(() => {
             <span v-if="state" class="tag tag-sr">Lv{{ state.skillLevels[i] }}</span>
           </div>
           <div class="tiny muted" style="margin-top: 3px">{{ skill.desc }}</div>
+          <!--
+            ⚠ 技能**不再有解锁门槛**（2026-12：星级与等级门槛全部取消）⇒
+              不再显示「解锁：X★ · LvY」——那行现在是误导。
+              改显**等级上限**：那才是真正会挡住玩家升级的东西（随境界推进 11 → 20）。
+            ⚠ 终结技 `cooldown = 0`（以蓄满为释放间隔），
+              写「冷却 0 回合」不友好 ⇒ 分支成「无冷却 · 蓄满释放」。
+          -->
           <div class="row-between tiny muted" style="margin-top: 3px">
-            <span>冷却 {{ skill.cooldown }} 回合</span>
-            <span>解锁：{{ skill.unlockStar }}★ · Lv{{ skill.unlockLevel }}</span>
+            <span v-if="skill.cooldown > 0">冷却 {{ skill.cooldown }} 回合</span>
+            <span v-else>无冷却 · 蓄满释放</span>
+            <span v-if="state">等级上限 Lv{{ skillLevelCap(state.level) }}</span>
           </div>
           <button
             v-if="state"
@@ -1019,10 +1056,11 @@ const skillDungeon = computed(() => {
   gap: 4px;
 }
 
-/* 属性四宫格 */
+/* 属性六宫格（攻 / 防 / 血 / 速 / 暴击 / 暴伤）
+   ⚠ 3 列 × 2 行：4 列排 6 项会留半行空格；360px 窄机型下每格约 105px，放得下「暴击 5.0%」。 */
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   margin-top: 4px;
 }

@@ -452,6 +452,23 @@ async function runHeroScenario(
   await page.goto(`${base}/#/temple`, { waitUntil: 'networkidle' })
   // ⚠ 圣殿页 v15：点卡片先开速览抽屉，再点「查看详情」进详情页
   await openHeroDetailFromTemple(page)
+
+  // ★ **属性六宫格**单独截一张（2026-12-01 卡面扩到六维）。
+  //   ⚠ 为什么必须单独截：本场景的主截图落在**喂经验 / 技能区**（页面被滚下去了），
+  //     属性面板根本不在视野里 ⇒ 「六项能不能全放下」在窄机型上就看不到。
+  //   窄机型（360px）才是布局的真考场（比默认机型少 70px）。
+  const statGrid = page.locator('[data-testid="hero-stat-grid"]')
+  if (await statGrid.count()) {
+    await statGrid.waitFor({ state: 'visible', timeout: 10_000 })
+    await statGrid.scrollIntoViewIfNeeded()
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: outPath.replace(/\.png$/, '-stats.png') })
+    // 量一次：六宫格横向不能溢出（超宽内容会把格子挤出视口）
+    const overflow = await statGrid.evaluate((el) => el.scrollWidth - el.clientWidth)
+    console.log(`[属性] 六宫格横向溢出 ${overflow}px`)
+    if (overflow > 1) throw new Error(`属性六宫格横向溢出 ${overflow}px`)
+  }
+
   const feed = page.getByTestId('feed-books')
   await feed.waitFor({ state: 'visible', timeout: 10_000 })
   if (await feed.isEnabled()) {

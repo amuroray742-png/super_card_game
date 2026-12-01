@@ -16,6 +16,7 @@ import {
   runBattle,
   simulateBattle,
   registerEnemyTemplates,
+  buildEnemyUnits,
 } from '../../src/core/systems/battle.ts'
 import { getEnemy } from '../../src/core/config/enemies.ts'
 import { BATTLE } from '../../src/core/config/economy.ts'
@@ -98,7 +99,27 @@ const TEST_BOSS_NO_SUMMON = makeEnemy(
   {},
   { type: 'regen', ratio: 0.01 },
 )
-registerEnemyTemplates([TEST_MINION, TEST_BOSS, TEST_BOSS_FLOOD, TEST_BOSS_NO_SUMMON])
+/**
+ * 带真实攻击力的同款小怪（专门用来比「单次伤害」）。
+ *
+ * ⚠ `TEST_MINION` 的 atk 是 **1**（攻低到打不死人）⇒ 单次伤害恒为 1，
+ *   比不出「召唤物被削弱」⇒ 另建一对。
+ */
+const TEST_MINION_HIT = makeEnemy('test_minion_hit', '测试小怪(有攻击)', { atk: 100 })
+const TEST_BOSS_HIT = makeEnemy(
+  'test_boss_hit',
+  '测试召唤者(有攻击)',
+  {},
+  { type: 'summon', everyTurns: 1, enemyId: 'test_minion_hit', count: 2 },
+)
+registerEnemyTemplates([
+  TEST_MINION,
+  TEST_BOSS,
+  TEST_BOSS_FLOOD,
+  TEST_BOSS_NO_SUMMON,
+  TEST_MINION_HIT,
+  TEST_BOSS_HIT,
+])
 
 describe('BOSS 召唤机制（§6.5）', () => {
   it('召唤真的发生：日志出现 summon 事件，每波数量取配置 count', () => {
@@ -166,32 +187,42 @@ describe('BOSS 召唤机制（§6.5）', () => {
     expect(rounds.size).toBe(1)
   })
 
-  it('召唤物属性被削弱：血量与伤害都低于同模板的普通怪', () => {
-    // 对照组：同一个小怪直接作为敌人出场
-    const plain = runBattle({
+  it('召唤物属性被削弱：攻防血一起折算，单次伤害也低于同模板的普通怪', () => {
+    // ⚠ 这里比的是**单位属性**与**单次伤害**，不是「整场累计伤害」。
+    //   累计伤害是**战斗节奏**的代理指标，不是「召唤物被削弱」本身：
+    //   技能门槛取消后我方输出结构变了，同一个小怪在两场战斗里的死法不同
+    //   ⇒ 累计伤害不再可比（实测召唤物 29 > 普通怪 23）。
+    //   属性在**装配期**就定了（不受战斗节奏影响），单次伤害只比一次攻击 ⇒ 稳。
+    const plain = buildEnemyUnits([TEST_MINION], 1, 0)[0]
+    const summoned = buildEnemyUnits([TEST_MINION], 1, 1, { summoned: true, appearRound: 2 })[0]
+
+    // 攻防血一起按 SUMMON_STAT_RATIO 折算（只砍血会造出「满攻玻璃炮」）
+    expect(summoned.stats.atk).toBeCloseTo(plain.stats.atk * BATTLE.SUMMON_STAT_RATIO, 6)
+    expect(summoned.stats.def).toBeCloseTo(plain.stats.def * BATTLE.SUMMON_STAT_RATIO, 6)
+    expect(summoned.stats.hp).toBeCloseTo(plain.stats.hp * BATTLE.SUMMON_STAT_RATIO, 6)
+    expect(summoned.maxHp).toBeCloseTo(plain.maxHp * BATTLE.SUMMON_STAT_RATIO, 6)
+    expect(summoned.summoned).toBe(true)
+
+    // 落到实战：召唤物的**单次**伤害必须低于同模板的普通怪
+    const plainBattle = runBattle({
       allies: team(),
-      enemies: [TEST_MINION],
+      enemies: [TEST_MINION_HIT],
       enemyScale: 1,
       ctx: { mode: 'pve', seed: 9 },
     })
-    const summoned = runBattle({
+    const summonBattle = runBattle({
       allies: team(),
-      enemies: [TEST_BOSS],
+      enemies: [TEST_BOSS_HIT],
       enemyScale: 1,
       ctx: { mode: 'pve', seed: 9 },
     })
-
-    const plainUnit = plain.roster.find((u) => u.id === 'test_minion#0')!
-    const summonUnit = summoned.roster.find((u) => u.id === 'test_minion#1')!
-    // 血量按 SUMMON_STAT_RATIO 折算
-    expect(summonUnit.maxHp).toBeCloseTo(plainUnit.maxHp * BATTLE.SUMMON_STAT_RATIO, 6)
-
-    // 伤害也一起折算（只砍血会造出「满攻玻璃炮」，直接把队伍秒了）
-    const plainDmg = plain.damageById['test_minion#0'] ?? 0
-    const summonDmg = summoned.damageById['test_minion#1'] ?? 0
-    expect(plainDmg).toBeGreaterThan(0)
-    expect(summonDmg).toBeGreaterThan(0)
-    expect(summonDmg).toBeLessThan(plainDmg)
+    const maxHit = (result: { log: { kind: string; actorId: string; amount: number }[] }, id: string) =>
+      Math.max(0, ...result.log.filter((e) => e.kind === 'damage' && e.actorId === id).map((e) => e.amount))
+    const plainHit = maxHit(plainBattle, 'test_minion_hit#0')
+    const summonHit = maxHit(summonBattle, 'test_minion_hit#1')
+    expect(plainHit).toBeGreaterThan(0)
+    expect(summonHit).toBeGreaterThan(0)
+    expect(summonHit).toBeLessThan(plainHit)
   })
 
   it('没有召唤机制的 BOSS 不会产生 summon 日志', () => {

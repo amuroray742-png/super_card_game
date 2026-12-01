@@ -122,13 +122,15 @@ test.describe('圣殿页：首屏可达 + 速览抽屉', () => {
     await expect(page).toHaveURL(/#\/hero\//)
   })
 
-  test('速览抽屉与详情页的四维 / 战力**逐位一致**（同一份口径）', async ({ page }) => {
+  test('速览抽屉与详情页的六维 / 战力**逐位一致**（同一份口径）', async ({ page }) => {
     await importTempleFixture(page, 'tmpsame')
     await gotoTemple(page)
 
     await page.locator('.hero-cell').first().click()
     await expect(page.getByTestId('temple-peek-sheet')).toBeVisible()
     const peekAtk = (await page.locator('[data-stat="atk"] b').first().innerText()).trim()
+    const peekCrit = (await page.locator('[data-stat="crit"] b').first().innerText()).trim()
+    const peekCdmg = (await page.locator('[data-stat="cdmg"] b').first().innerText()).trim()
     const peekPower = (await page.getByTestId('temple-peek-power').innerText()).trim()
 
     await page.getByTestId('temple-peek-detail').click()
@@ -137,6 +139,12 @@ test.describe('圣殿页：首屏可达 + 速览抽屉', () => {
 
     const detailAtk = (await page.locator('[data-stat="atk"] b').first().innerText()).trim()
     expect(detailAtk, '速览与详情页的攻击对不上 ⇒ 两处各算了一套').toBe(peekAtk)
+
+    // ⚠ 暴击 / 暴伤也必须一致（2026-12-01 起卡面是**六维**）
+    const detailCrit = (await page.locator('[data-stat="crit"] b').first().innerText()).trim()
+    const detailCdmg = (await page.locator('[data-stat="cdmg"] b').first().innerText()).trim()
+    expect(detailCrit, '速览与详情页的暴击对不上').toBe(peekCrit)
+    expect(detailCdmg, '速览与详情页的暴伤对不上').toBe(peekCdmg)
 
     // 战力也要一致（详情页的战力在属性块的最后一行）
     const detailPower = (await page.locator('.stat-row').last().innerText()).trim()

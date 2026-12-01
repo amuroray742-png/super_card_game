@@ -19,9 +19,9 @@
     240
   ],
   "minWinnableLadder": [
-    12,
-    30,
-    53,
+    11,
+    29,
+    52,
     69,
     105,
     121,
@@ -31,11 +31,11 @@
     221
   ],
   "scaleAnchors": [
-    3.9453613014273956,
-    7.925091058149125,
-    12.149658617178925,
-    25.674518511147845,
-    43.88436674700572,
+    4.763261310575876,
+    8.741919439453612,
+    14.652475341361155,
+    28.590695480768293,
+    48.86886449244267,
     83.69237677239113,
     168.39756363623286,
     288.97707559284754,
@@ -43,9 +43,9 @@
     1123.2152754761494
   ],
   "powerAnchors": [
-    14736,
-    33263,
-    73447,
+    14024,
+    32210,
+    71297,
     135579,
     372664,
     728245,
@@ -76,7 +76,7 @@
     28,
     31,
     35,
-    40
+    39
   ],
   "chapterDays": [
     4,
@@ -88,7 +88,7 @@
     4,
     3,
     4,
-    5
+    4
   ],
   "velocity": [
     {
@@ -491,49 +491,49 @@
     },
     {
       "chapter": 10,
-      "days": 5,
+      "days": 4,
       "produced": {
-        "silver": 3814094424,
-        "exp": 12238966000,
-        "skillMats": 27468,
-        "relicStones": 51117,
+        "silver": 3447336839,
+        "exp": 11041332000,
+        "skillMats": 21930,
+        "relicStones": 41033,
         "shards": 0,
-        "relics": 85,
+        "relics": 68,
         "items": {
-          "expBookLarge": 611814,
-          "expBookSmall": 6120826,
-          "skillMatFire": 27468,
-          "relicStoneTier3": 51117
+          "expBookLarge": 551910,
+          "expBookSmall": 5522232,
+          "skillMatFire": 21930,
+          "relicStoneTier3": 41033
         }
       },
       "spent": {
-        "silver": 294184854,
+        "silver": 230861148,
         "exp": 0,
         "skillMats": 0,
-        "relicStones": 51188,
+        "relicStones": 40946,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier3": 51188
+          "relicStoneTier3": 40946
         }
       },
       "cumNet": {
-        "exp": 14033716278,
-        "silver": 4486917614,
-        "skillMats": 210212,
-        "relicStones": 145118,
+        "exp": 12836082278,
+        "silver": 4183483735,
+        "skillMats": 204674,
+        "relicStones": 145276,
         "shards": 6
       },
       "steps": {
         "exp": 1000,
-        "silver": 2247200127,
+        "silver": 2272903452,
         "skillMats": 5595,
         "relicStones": 10386,
         "shards": 20
       }
     }
   ],
-  "daysToClear": 40,
+  "daysToClear": 39,
   "clearedAll": true,
   "curve": [
     {
@@ -2432,31 +2432,31 @@
     },
     {
       "day": 39,
-      "clearedStage": 309,
+      "clearedStage": 310,
       "chapter": 10,
       "chapterAtStart": 10,
       "level": 240,
       "power": 15656962.498806488,
-      "exp": 6606078000,
-      "silver": 2303041193,
+      "exp": 12836078000,
+      "silver": 4183483735,
       "relics": 647,
       "relicLevel": 145.6,
       "skillLevel": 20,
       "starLevel": 1,
       "rolls": 4725,
-      "blockedAtStage": 310,
-      "manualWins": 5,
+      "blockedAtStage": null,
+      "manualWins": 6,
       "target": "主线 / 强化 · 高阶强化石 · 普通 · 沉渊环廊 / 遗物 · 锋锐 · 简易 · 断兵坑",
       "produced": {
-        "silver": 392460910,
-        "exp": 1201494000,
+        "silver": 2272903452,
+        "exp": 7431494000,
         "skillMats": 5502,
         "relicStones": 10386,
         "shards": 0,
         "relics": 17,
         "items": {
-          "expBookLarge": 60099,
-          "expBookSmall": 600504,
+          "expBookLarge": 371574,
+          "expBookSmall": 3715754,
           "skillMatFire": 5502,
           "relicStoneTier3": 10386
         }
@@ -2476,56 +2476,6 @@
       "maxAction": {
         "silver": 1814433,
         "relicStones": 300,
-        "skillMats": 0,
-        "shards": 0
-      }
-    },
-    {
-      "day": 40,
-      "clearedStage": 310,
-      "chapter": 10,
-      "chapterAtStart": 10,
-      "level": 240,
-      "power": 15665585.327750353,
-      "exp": 14033712000,
-      "silver": 4486917614,
-      "relics": 664,
-      "relicLevel": 146.5,
-      "skillLevel": 20,
-      "starLevel": 1,
-      "rolls": 4725,
-      "blockedAtStage": null,
-      "manualWins": 1,
-      "target": "主线 / 强化 · 高阶强化石 · 普通 · 沉渊环廊 / 遗物 · 锋锐 · 简易 · 断兵坑",
-      "produced": {
-        "silver": 2247200127,
-        "exp": 7427634000,
-        "skillMats": 5538,
-        "relicStones": 10084,
-        "shards": 0,
-        "relics": 17,
-        "items": {
-          "expBookLarge": 371379,
-          "expBookSmall": 3713844,
-          "skillMatFire": 5538,
-          "relicStoneTier3": 10084
-        }
-      },
-      "spent": {
-        "silver": 63323706,
-        "exp": 0,
-        "skillMats": 0,
-        "relicStones": 10242,
-        "shards": 0,
-        "relics": 0,
-        "items": {
-          "relicStoneTier3": 10242
-        }
-      },
-      "expInFlight": 4278,
-      "maxAction": {
-        "silver": 1995876,
-        "relicStones": 318,
         "skillMats": 0,
         "shards": 0
       }

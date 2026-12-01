@@ -38,7 +38,7 @@ import {
 import { RELIC } from '../../core/config/economy.ts'
 import { ITEM_DEFS, type ItemId } from '../../core/config/items.ts'
 import { parseEquipKey } from '../../core/systems/loadout.ts'
-import { formatNumber } from '../utils/format'
+import { formatNumber, formatPercent } from '../utils/format'
 import { relicTemperRuleHint } from '../utils/relic-hint.ts'
 import type { RelicInstance, StatMod } from '../../core/model/types.ts'
 
@@ -183,7 +183,9 @@ function statName(key: string): string {
 }
 
 function statText(mod: StatMod): string {
-  return mod.kind === 'pct' ? `${(mod.value * 100).toFixed(1)}%` : formatNumber(mod.value)
+  // ⚠ 百分比走 `formatPercent`（core 的唯一口径），**不就地写 `(v*100).toFixed(1)`**
+  //   ——两处各写一套必然会漂移（铁律 #4 / #8）。
+  return mod.kind === 'pct' ? formatPercent(mod.value) : formatNumber(mod.value)
 }
 
 // ─────────────────────────── 动作 ───────────────────────────

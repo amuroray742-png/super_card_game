@@ -32,8 +32,11 @@ const TEAM = ['napoleon', 'xiangyu', 'libai', 'hanxin', 'zhugeliang', 'jeannedar
 /**
  * 造一支**能放出战技**的队伍。
  *
- * ⚠ 战技要 2★ 解锁（`skill.unlockStar`）⇒ 默认的 1★ 队伍**永远放不出战技**，
+ * ⚠ 战技曾要 2★ 解锁（`skill.unlockStar`）⇒ 默认的 1★ 队伍永远放不出战技，
  *   也就永远没有「受益者明细」可展开（测试会空过）。
+ *   **2026-12-01 起解锁门槛全部取消**（战技 / 终结技 1★ Lv1 即用）⇒
+ *   这支队伍现在**即使不升星也放得出战技**；这里仍然升到 4★，
+ *   是为了让「受益者明细」这类用例有稳定的战斗形态（满级战技的增益更明显）。
  */
 function giveStrongTeam(save: Parameters<typeof giveTeam>[0]): void {
   giveTeam(save, TEAM, 60)

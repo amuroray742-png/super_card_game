@@ -8,6 +8,7 @@
 export {
   formatNumber,
   formatRate,
+  formatPercent,
   formatPower,
   percent,
   formatDuration,

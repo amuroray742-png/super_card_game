@@ -3,6 +3,18 @@
  *
  * 数据驱动的关键：英灵不逐个手写技能，而是由「定位 + 宝具效果类型」组合生成，
  * 宝具（固有技能）名称与描述来自名册，保证每个角色的标志性能力可辨识。
+ *
+ * ## 技能解锁门槛：**全部取消**（2026-12 卡牌功能优化）
+ *
+ * 三个技能的 `unlockStar` / `unlockLevel` 一律为 **1 / 1** ⇒
+ * 任何英灵 1★ Lv1 即拥有普攻 / 战技 / 终结技。
+ *
+ * ⚠ 判定逻辑（`core/systems/battle.ts` 的 `skillUnlocked`）**没有改**，
+ *   它仍然只读这里的配置 ⇒ 将来要恢复门槛，**只改这两个数字**即可，
+ *   不要去改判定函数（资格位必须在单位构建期算好，铁律 #73）。
+ *
+ * ⚠ **星级被动（`buildPassives`）的 2★–6★ 门槛不变** ——
+ *   那是「养成深度」的锚点，与「技能能不能用」是两件事。
  */
 import type { PassiveDef, Role, SkillDef, SkillEffect, SkillTarget, StatMod } from '../model/types.ts'
 import type { UltimateEffect, Tier } from './heroes/roster.ts'
@@ -90,8 +102,8 @@ function buildBattle(role: Role, p: number): SkillDef {
         target: 'allEnemies',
         effects: [damage(1.5, 'allEnemies')],
         cooldown: 3,
-        unlockStar: 2,
-        unlockLevel: 10,
+        unlockStar: 1,
+        unlockLevel: 1,
       }
     case '统帅':
       return {
@@ -103,8 +115,8 @@ function buildBattle(role: Role, p: number): SkillDef {
         target: 'allAllies',
         effects: [buff('atk', 0.15, 2, 'allAllies')],
         cooldown: 3,
-        unlockStar: 2,
-        unlockLevel: 10,
+        unlockStar: 1,
+        unlockLevel: 1,
       }
     case '谋士':
       return {
@@ -116,8 +128,8 @@ function buildBattle(role: Role, p: number): SkillDef {
         target: 'allEnemies',
         effects: [debuff('def', 0.2, 2, 'allEnemies')],
         cooldown: 3,
-        unlockStar: 2,
-        unlockLevel: 10,
+        unlockStar: 1,
+        unlockLevel: 1,
       }
     case '医者':
       return {
@@ -129,8 +141,8 @@ function buildBattle(role: Role, p: number): SkillDef {
         target: 'ally',
         effects: [heal(0.15, 'ally')],
         cooldown: 3,
-        unlockStar: 2,
-        unlockLevel: 10,
+        unlockStar: 1,
+        unlockLevel: 1,
       }
     case '器者':
       return {
@@ -142,8 +154,8 @@ function buildBattle(role: Role, p: number): SkillDef {
         target: 'allEnemies',
         effects: [dot('poison', 0.08, 3, 'allEnemies')],
         cooldown: 3,
-        unlockStar: 2,
-        unlockLevel: 10,
+        unlockStar: 1,
+        unlockLevel: 1,
       }
   }
 }
@@ -167,8 +179,8 @@ function buildUltimate(
      *   「首轮宝具以蓄满作为释放间隔」）。产格规则见 `battle.ts`。
      */
     cooldown: 0,
-    unlockStar: 4,
-    unlockLevel: 30,
+    unlockStar: 1,
+    unlockLevel: 1,
   }
 
   switch (effect) {

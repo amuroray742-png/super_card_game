@@ -106,6 +106,12 @@ function scaleEnemyStats(def: EnemyDef, scale: number, ratio = 1): FinalStats {
  *
  * - PvE：`star ≥ unlockStar` **且** `level ≥ unlockLevel`；
  * - 竞技：只用 `star`（等级被归一化掉了，用等级会让竞技里永远放不出宝具）。
+ *
+ * ⚠ **当前配置下三个技能的门槛都是 1★ / Lv1**（`core/config/skills.ts`）
+ *   ⇒ 判定恒为真，任何英灵 1★ Lv1 即拥有全部三个技能。
+ *   本函数**刻意保留**这套判定：**门槛是配置，不是逻辑**——
+ *   将来要恢复门槛只改 `skills.ts` 的两个数字，不要动这里
+ *   （资格位必须在单位构建期算好，铁律 #73）。
  */
 export function skillUnlocked(
   skill: SkillDef,
@@ -154,7 +160,14 @@ export function buildAllyUnits(heroes: HeroRuntime[], ctx: BattleContext): Battl
   })
 }
 
-function buildEnemyUnits(
+/**
+ * 装配敌方单位（导出供测试钉住「敌人技能等级」的语义）。
+ *
+ * ⚠ 敌人的**技能等级**取 `BATTLE.ENEMY_SKILL_LEVEL`（强度档位），
+ *   **不再取 `skill.unlockLevel`**（解锁条件）——
+ *   两个语义不同的字段共用一个值会让「改解锁线」静默改变敌人强度。
+ */
+export function buildEnemyUnits(
   enemies: EnemyDef[],
   scale: number,
   offset: number,
@@ -172,7 +185,7 @@ function buildEnemyUnits(
       role: def.role,
       stats,
       skills: def.skills,
-      skillLevels: def.skills.map((s) => s.unlockLevel),
+      skillLevels: def.skills.map(() => BATTLE.ENEMY_SKILL_LEVEL),
       alive: true,
       hp: stats.hp,
       maxHp: stats.hp,

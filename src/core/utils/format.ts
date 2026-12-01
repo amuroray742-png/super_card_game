@@ -18,6 +18,22 @@ export function formatRate(v: number): string {
   return `${(v * 100).toFixed(2)}%`
 }
 
+/**
+ * **属性百分比**，保留一位小数。
+ *
+ * 用于**以小数存储的属性**的展示：`crit`（暴击率）/ `cdmg`（暴击伤害）等
+ * （`Stats` 里存的是 0.05 / 0.5 这种小数，不是 5 / 50）。
+ *
+ * ⚠ **百分比绝不能走 `formatNumber`**：它内部 `Math.floor`，
+ *   `formatNumber(0.05)` 会得到 `"0"` ⇒ 暴击率会显示成 0。
+ *
+ * 与 `formatRate` 的分工：`formatRate` = **概率公示**（两位小数）；
+ * `formatPercent` = **属性展示**（一位小数）。
+ */
+export function formatPercent(v: number): string {
+  return `${(v * 100).toFixed(1)}%`
+}
+
 /** 战力简写 */
 export function formatPower(n: number): string {
   return formatNumber(n)

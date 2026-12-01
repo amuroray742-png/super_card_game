@@ -5,13 +5,13 @@
  * ## 它是什么
  *
  * 点圣殿页的英灵卡片**不再直接跳页**，而是先升起这个底部抽屉：
- * 立绘 / 星级 / 等级 / 四维 / 战力 / 技能等级一眼看完，
+ * 立绘 / 星级 / 等级 / 六维 / 战力 / 技能等级一眼看完，
  * 玩家可以**横向比较**几名英灵而不必离开列表；
  * 确认要细看再点底栏的「查看详情 ›」进 `/hero/:id` 整页。
  *
  * ## 口径只有一份
  *
- * ⚠ 四维与战力一律经 `presentation/utils/hero-view.ts`
+ * ⚠ 六维与战力一律经 `presentation/utils/hero-view.ts`
  *   （内部走 core 的 `resolveStats` / `computePower`）——
  *   **与英灵详情页共用同一份**（v14 的教训：同一份内容写两遍必然对不上）。
  * ⚠ 名字 / 定位 / 五行 / 稀有度 / 时代地域全取 core 的 `HeroDef`，
@@ -26,7 +26,7 @@ import { HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { slotKind } from '../../core/systems/team.ts'
 import { heroExpProgress, heroFinalStats, heroPower, heroRuntime } from '../utils/hero-view.ts'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock.ts'
-import { formatNumber } from '../utils/format'
+import { formatNumber, formatPercent } from '../utils/format'
 
 const props = defineProps<{ heroId: string }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -52,15 +52,24 @@ const power = computed(() => (runtime.value ? heroPower(runtime.value) : 0))
 /** 经验进度 */
 const expProgress = computed(() => (state.value ? heroExpProgress(state.value) : null))
 
-/** 四维（展示用） */
+/**
+ * **六项主属性**（展示用）：攻 / 防 / 血 / 速 + **暴击 / 暴伤**。
+ *
+ * ⚠ 与英灵详情页**共用同一份**口径（`heroFinalStats` → core 的 `resolveStats`），
+ *   两处显示的六维必然一致（v14 的教训：同一份内容写两遍必然对不上）。
+ * ⚠ `crit` / `cdmg` 是小数（0.07 / 0.6）⇒ 必须走 `formatPercent`，
+ *   `formatNumber` 会 `Math.floor` 成 "0"。
+ */
 const statRows = computed(() => {
   const s = stats.value
   if (!s) return []
   return [
-    { key: 'atk' as const, label: '攻击', value: s.atk },
-    { key: 'def' as const, label: '防御', value: s.def },
-    { key: 'hp' as const, label: '生命', value: s.hp },
-    { key: 'spd' as const, label: '速度', value: s.spd },
+    { key: 'atk' as const, label: '攻击', text: formatNumber(s.atk) },
+    { key: 'def' as const, label: '防御', text: formatNumber(s.def) },
+    { key: 'hp' as const, label: '生命', text: formatNumber(s.hp) },
+    { key: 'spd' as const, label: '速度', text: formatNumber(s.spd) },
+    { key: 'crit' as const, label: '暴击', text: formatPercent(s.crit) },
+    { key: 'cdmg' as const, label: '暴伤', text: formatPercent(s.cdmg) },
   ]
 })
 
@@ -147,10 +156,10 @@ function goDetail() {
             <span class="muted">属性</span>
             <span class="tiny muted">不含羁绊加成</span>
           </div>
-          <div class="peek-stats">
+          <div class="peek-stats" data-testid="peek-stat-grid">
             <div v-for="row in statRows" :key="row.key" class="peek-stat" :data-stat="row.key">
               <div class="tiny muted">{{ row.label }}</div>
-              <b>{{ formatNumber(row.value) }}</b>
+              <b>{{ row.text }}</b>
             </div>
           </div>
           <div class="row-between tiny" style="margin-top: 6px">
@@ -226,9 +235,12 @@ function goDetail() {
   border-top: 1px solid var(--c-line);
 }
 
+/* 属性六宫格（3 列 × 2 行）
+   ⚠ 与详情页 `.stat-grid` 同口径：4 列排 6 项会留半行空格，
+   360px 窄机型下每格约 105px，放得下「暴击 5.0%」。 */
 .peek-stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   margin-top: 4px;
 }
