@@ -177,3 +177,59 @@ flowchart TD
 | 归一化竞技场使用镜像阵容，互换攻守，分别改变 PvE 养成 | 竞技属性依旧经 `resolveStats` 和现行封顶规则计算。用对称样本检查先手、胜率与养成隔离；新增 PvE 相生和面板差异的竞技应用另行标定。[竞技实现](../src/core/systems/arena.ts) · [已有采样基线](pvp-sampling.md) |
 
 扩展至全卡池前，请体验者看过一次失败战报，自行选择换卡、换位、调速或改变施法偏好，并指出预期改变的回合。能从下一场实际事件核对这个判断，且不同关卡支持不同合理选择，再决定全卡池成长值、技能系数和章节难度。
+
+---
+
+## 8. 实施记录（v0.3 已落地）
+
+本节记录**实现时的取舍与踩坑**，供后续调参与扩展时对照。
+
+### 8.1 落地范围
+
+| 设计点 | 落点 | 守护 |
+|---|---|---|
+| 技能资格（星级 + 等级 / 竞技只用星级） | `core/systems/battle.ts` 的 `skillUnlocked` + `BattleUnit.unlocked` | `tests/unit/battle-unlock.test.ts` |
+| 逐效果目标解析 + BOSS 锁定 | 同上 `selectTargets` | `tests/unit/battle-target.test.ts` |
+| 伤害公式（防御只结算一次） | 同上 `dealDamage` | `tests/unit/battle-damage.test.ts` |
+| 个人面板偏向（7 绝对 + 65 推导） | `core/config/heroes/panels.ts` + `tiers.ts`，装配期烘焙 | `tests/unit/hero-panels.test.ts` |
+| 终极技蓄力（三格）+ 施法优先级 | `core/systems/battle.ts` 的 `decideAction` / `performSkill` | `tests/unit/battle-charge.test.ts` |
+| 五行相生（支援侧 ×1.2） | `core/systems/stats.ts` 的 `supportFactor` | `tests/unit/battle-generate.test.ts` |
+| 七条个人特长 | `core/config/traits.ts` + `core/systems/traits.ts` | `tests/unit/traits.test.ts` |
+| 敌方蓄力 / 预告 / 打断 | `SkillDef.windUp` + `core/systems/mechanics.ts` | `tests/unit/telegraph.test.ts` |
+| 战术偏好（存档 v13） | `core/config/tactics.ts` + `core/systems/actions.ts` 的 `team.setTactics` | `tests/unit/tactics.test.ts` + `tests/unit/migration-v13.test.ts` |
+| 四个玩家可见入口 | 阵位页（偏好 + 出手顺序）/ 关卡详情（机制规则）/ 战报（受益者明细）/ 英灵页（个人特长） | `tests/e2e/tactics.spec.ts` |
+
+### 8.2 实现时才发现的四个问题
+
+1. **蓄力条永远看不到「3/3」**：战报里的蓄力值写的是**产格之前**的值
+   ⇒ 玩家只看到 0/3、1/3、2/3，然后终极技释放变成 0/3。
+   改成「本次行动**结束后**的值」，并把「保留满格」的判定改用**产格前**的值
+   （刚蓄满的那次行动不是「保留」，它是在蓄力还没满时做的决策）。
+2. **两条特长引擎从未读取**：拿破仑「整军续接」与诸葛亮「八阵破势」配置齐全却没有行为
+   ⇒ 「配置齐全 ≠ 功能可用」。补齐后：
+   - 「续接」= 同源同属性效果仍在持续 ⇒ 保留效果量 + 刷新时长（+`keepTurns`）+ 战报标记；
+   - 「破势」= 敌人**至少蓄力了 `minWindUpTurns` 回合**才值得浪费控制技。
+   ⚠ 默认路径**不许改成「叠加」**：冷却为 0 的终极技反复施放时自己叠自己，平衡直接崩。
+3. **「为打断保留控制技」没有真的保留**：控制技在「战技」分支会被当普通战技放掉
+   ⇒ 打断分支永远没有牌可打。战技分支现在会让开控制类技能。
+4. **相生与「直接伤害」是两回事**：相克（`ELEMENT_BEATS`）作用于攻击侧，
+   相生（`ELEMENT_GENERATES`）作用于支援侧，**两张表禁止合并**（铁律 #4）。
+
+### 8.3 数值重标定
+
+面板偏向改动直接改写参考队伍战力 ⇒ 关卡难度锚点必须**重跑标定**：
+
+```bash
+npm run balance:recalibrate              # 主线 SCALE_ANCHORS / POWER_ANCHORS
+npm run balance:ladder -- --calibrate    # 天梯 LADDER.SCALE_ANCHORS（24 个）
+npm run balance:pvp                      # 竞技场采样（先手偏差是**既有**待办）
+npm run balance:newplayer                # 新手曲线
+npm run balance:battle                   # 各章 BOSS 实战通关率
+```
+
+⚠ 锚点与引擎改动**必须同提交落地** —— 引擎改了而锚点没重标，
+`stage-balance` 的「门槛放行不早于打得赢」会当场失配。
+
+⚠ 竞技场的**先手偏差**（镜像对局先手方胜率 − 后手方胜率）是**既有的已知待办**
+（`artifacts/phase11-gate.md` 的 G4）：本次重设计把它从 76.67pp 降到 40.00pp
+（平均回合 26.1 → 5.5，先手滚雪球被削弱），**不是回归**，但也没有解决。

@@ -48,6 +48,7 @@ import {
   hasShieldSkill,
   healThresholdOf,
   inheritedMarks,
+  isRetained,
   lowestAlly,
   needsHealing,
   resolveGuardTarget,
@@ -315,14 +316,6 @@ export function simulateBattle(
         damageById,
         healById,
       }, plan.forcedTarget)
-
-      // 产格：只有「普攻 / 战技」产格（追击 / 援护 / dot / 召唤 / 震慑跳过都不产）
-      if (plan.skill.kind === 'normal' || plan.skill.kind === 'battle') {
-        const ultimateIndex = unit.skills.findIndex((s) => s.kind === 'ultimate')
-        if (ultimateIndex >= 0 && unit.unlocked[ultimateIndex]) {
-          unit.charge = Math.min(unit.chargeMax, unit.charge + 1)
-        }
-      }
     }
 
     // 回合末：持续伤害、冷却、状态、蓄力倒数
@@ -592,9 +585,13 @@ function decideAction(
   }
 
   // ── 3. 打断：把控制技留给「正在蓄力」的敌人 ──
+  //
+  // ⚠ 「值不值得打断」由**个人特长**决定（诸葛亮的 `interrupt` 特长带
+  //   `minWindUpTurns`：敌人至少蓄力了这么多回合才值得浪费控制技）。
+  //   没有这个特长 ⇒ 有蓄力中的敌人就打断。
   if (prefs.interrupt && hasControlSkill(unit)) {
     const charging = chargingEnemy(unit, all)
-    if (charging) {
+    if (charging && worthInterrupting(unit, charging)) {
       const controlUltimate =
         ultimateReady && ultimate && ultimate.skill.effects.some((e) => e.type === 'control')
           ? ultimate
@@ -609,8 +606,12 @@ function decideAction(
   if (ultimateReady && ultimate) return { skill: ultimate.skill }
 
   // ── 5. 战技（群攻时机受战术偏好约束） ──
+  //
+  // ⚠ 开了「为打断保留控制技」偏好时，**控制类战技在这里要让开**——
+  //   否则它会当普通战技放掉，打断分支就永远没有牌可打（设计稿 §6）。
   const enemyCount = all.filter((u) => u.side !== unit.side && u.alive).length
   const usable = battleSkills.filter((c) => {
+    if (prefs.interrupt && c.skill.effects.some((e) => e.type === 'control')) return false
     if (!isAoeSkill(c.skill)) return true
     if (prefs.aoe === 'atLeastTwo') return enemyCount >= 2
     return true
@@ -629,6 +630,27 @@ function decideAction(
 function isAoeSkill(skill: SkillDef): boolean {
   if (skill.target === 'allEnemies') return true
   return skill.effects.some((e) => e.target === 'allEnemies')
+}
+
+/**
+ * **这个蓄力中的敌人值不值得打断**（个人特长的门槛）。
+ *
+ * ⚠ 诸葛亮的 `interrupt` 特长带 `minWindUpTurns`：
+ *   敌人**至少已经蓄力了这么多回合**才值得浪费控制技——
+ *   刚开始蓄力的威胁还小，先削防更划算。
+ *
+ * ⚠ 没有这个特长的英灵 ⇒ 有蓄力中的敌人就打断（通用规则）。
+ */
+function worthInterrupting(unit: BattleUnit, charging: BattleUnit): boolean {
+  const trait = unit.trait
+  if (!trait || trait.kind !== 'interrupt') return true
+  const minTurns = trait.params.minWindUpTurns ?? 0
+  if (minTurns <= 0) return true
+  const skill = charging.skills[charging.chargingSkillIndex]
+  const windUp = skill?.windUp ?? 1
+  // 蓄力是**倒数**的 ⇒ 已蓄力回合数 = 总时长 − 剩余回合
+  const elapsed = windUp - charging.chargeTurns
+  return elapsed >= minTurns
 }
 
 /**
@@ -678,7 +700,8 @@ function releaseChargedSkill(
   const skill = unit.skills[index]
   if (!skill) return
   const ratio = effectiveRatio(skill, unit.skillLevels[index] ?? 1, ctx)
-  performSkill(unit, skill, index, ratio, all, ctx, rng, hooks, undefined)
+  // ⚠ 蓄力技的「发动回合」不额外产格（那回合单位在等待，不是主动行动）
+  performSkill(unit, skill, index, ratio, all, ctx, rng, hooks, undefined, { produceCharge: false })
   void tactics
 }
 
@@ -775,6 +798,11 @@ interface EffectHooks {
  *
  * ⚠ 战报的「施法」条目会带上**受益者明细**（来源 → 受益者 → 标称量 → 实际量 → 相生系数），
  *   展开一次施法就能核对玩家的战术决策（设计稿 §6）。
+ *
+ * ⚠ 蓄力记账在**这里**完成（不再由主循环代劳）——战报要显示的是
+ *   「这次行动**结束后**的蓄力值」：普攻 / 战技产一格 ⇒ 写 1/3、2/3、3/3；
+ *   释放终极技 ⇒ 写 0/3。写在产格之前的话，玩家永远看不到「3/3」，
+ *   设计稿 §6 的「蓄力记账」示例也就对不上。
  */
 function performSkill(
   source: BattleUnit,
@@ -786,6 +814,7 @@ function performSkill(
   rng: Rng,
   hooks: EffectHooks,
   forcedTarget?: BattleUnit,
+  options?: { produceCharge?: boolean },
 ): void {
   const entry: BattleLogEntry = {
     round: hooks.round,
@@ -825,14 +854,28 @@ function performSkill(
     source.cooldowns[skillIndex] = skill.cooldown
   }
 
-  // 释放宝具 ⇒ 蓄力清零
-  if (skill.kind === 'ultimate') source.charge = 0
+  // **产格前**的蓄力值（「满格却没放」的判定用它，见下）
+  const chargeBefore = source.charge
+
+  // 释放终极技 ⇒ 蓄力清零
+  if (skill.kind === 'ultimate') {
+    source.charge = 0
+  } else if (options?.produceCharge !== false) {
+    // 产格：只有「普攻 / 战技」产格（追击 / 援护 / dot / 召唤 / 震慑跳过都不产）
+    const ultimateIndex = source.skills.findIndex((s) => s.kind === 'ultimate')
+    if (ultimateIndex >= 0 && source.unlocked[ultimateIndex]) {
+      source.charge = Math.min(source.chargeMax, source.charge + 1)
+    }
+  }
 
   if (beneficiaries.length > 0) entry.beneficiaries = beneficiaries
   entry.charge = { cur: source.charge, max: source.chargeMax }
 
-  // 保留满格宝具 ⇒ 写明原因（设计稿 §6「保留满格的原因定位到实际回合」）
-  if (source.charge >= source.chargeMax && skill.kind !== 'ultimate') {
+  // 保留满格终极技 ⇒ 写明原因（设计稿 §6「保留满格的原因定位到实际回合」）
+  //
+  // ⚠ 判定用**产格前**的蓄力值：刚蓄满的那一次行动不是「保留」，
+  //   它是在蓄力还没满时做的决策；「保留」指**已经满格却仍没用**。
+  if (chargeBefore >= source.chargeMax && skill.kind !== 'ultimate') {
     const reason = holdReason(source, all)
     if (reason) {
       entry.held = reason
@@ -956,13 +999,41 @@ function applyEffect(
       case 'buff': {
         const factor = supportFactorFor(source, target, ctx)
         const value = effect.value * factor
-        addStatus(target, {
-          kind: 'buff',
-          stat: effect.stat,
-          value,
-          turns: effect.turns,
-          sourceId: source.id,
-        })
+        // 拿破仑 · 整军续接：已有**同源同属性**效果且仍在持续 ⇒ **续接**
+        // （保留既有效果量，刷新持续时间并额外保留 keepTurns 回合），而不是叠加。
+        //
+        // ⚠ 没有这个特长时走默认路径（同源刷新，不叠加）——
+        //   默认路径刻意**不叠加**：改成叠加会让韩信「多路奇袭」（冷却 0）
+        //   反复施放时自己叠自己，平衡直接崩。
+        const trait = source.trait
+        const retained =
+          trait?.kind === 'buffRetain' && isRetained(target, 'buff', effect.stat, source.id)
+        if (retained && trait) {
+          const existing = target.statuses.find(
+            (s) => s.kind === 'buff' && s.sourceId === source.id && s.stat === effect.stat,
+          )
+          if (existing) {
+            const keep = trait.params.keepTurns ?? 0
+            existing.value = Math.max(existing.value, value)
+            existing.turns = Math.max(existing.turns, effect.turns + keep)
+            hooks.push({
+              round: hooks.round,
+              kind: 'buff',
+              actorId: source.id,
+              targetId: target.id,
+              amount: 0,
+              text: `${target.name} 的${effect.stat === 'atk' ? '加攻' : '增益'}续接（${existing.turns} 回合）`,
+            })
+          }
+        } else {
+          addStatus(target, {
+            kind: 'buff',
+            stat: effect.stat,
+            value,
+            turns: effect.turns,
+            sourceId: source.id,
+          })
+        }
         options.beneficiaries.push({
           id: target.id,
           baseAmount: effect.value,

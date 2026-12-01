@@ -95,6 +95,7 @@ test.describe('阵位页：整页零滚动 + 三个抽屉', () => {
       'formation-bond-open',
       'formation-autofill',
       'formation-preset-open',
+      'formation-order-open',
       'formation-expedition',
     ]) {
       expect(await inFirstScreen(page, id), `「${id}」落在首屏之外`).toBe(true)

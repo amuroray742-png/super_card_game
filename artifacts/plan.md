@@ -1405,6 +1405,95 @@ PvP 产出**只进竞技专属池**，与 PVE 经济完全隔离：
 
 ---
 
+### 6.13 自动战斗与英灵卡牌重设计 v0.3（已实施 · 2026-11）
+
+> **设计稿**：`artifacts/battle-card-redesign.md` v0.3（逐条设计细节与数值口径以设计稿为准）。
+> 本节只记录**落地范围、阶段划分与实测结论**。
+
+#### 6.13.1 为什么改
+
+原战斗系统有三个结构性问题，它们共同导致「战斗全自动，但玩家看不懂也管不了」：
+
+1. **技能资格没有单一入口** —— 战技的解锁条件散落在多处各自判断，星级与等级口径不一致。
+2. **目标选择与伤害结算混在一起** —— 防御被重复结算；BOSS 会被血量更低的援军抢走集火。
+3. **玩家没有战术表达口** —— 战斗全自动，玩家无法表达「留控制技用于打断」「群攻等蓄满再放」这类决策。
+
+#### 6.13.2 core 侧落点
+
+| 设计点 | 落点 | 关键约束 |
+|---|---|---|
+| 技能资格（星级 + 等级；竞技只用星级） | `core/systems/battle.ts` 的 `skillUnlocked`，单位构建期算好写入 `BattleUnit.unlocked` | 战斗循环不再读养成数据（铁律 #73） |
+| 逐效果目标解析 + BOSS 锁定 | 同上 `selectTargets`，每个效果自带 `target` | 单体攻击只要 BOSS 存活即锁定 BOSS（铁律 #74 / #18） |
+| 伤害公式（防御只结算一次） | 同上 `dealDamage` | 防御、相生、相克各自只生效一次（铁律 #75） |
+| 个人面板偏向（7 绝对 + 65 推导） | `core/config/heroes/panels.ts` + `tiers.ts`，装配期烘焙 | 竞技归一化分支不受面板偏向影响（铁律 #2） |
+| 终极技蓄力（三格）+ 施法优先级 | `core/systems/battle.ts` 的 `decideAction` / `performSkill` | 产格与显示口径必须一致（铁律 #76） |
+| 五行相生（支援侧 ×1.2） | `core/systems/stats.ts` 的 `supportFactor` | 相生（支援侧）与相克（攻击侧）两张表禁止合并（铁律 #4） |
+| 七条个人特长 | `core/config/traits.ts` + `core/systems/traits.ts`，按 `kind` 分派 | 每条特长都必须被引擎读到，禁止硬编码英灵 id（铁律 #3 / #78） |
+| 敌方蓄力 / 预告 / 打断 | `SkillDef.windUp` + `core/systems/mechanics.ts` | 预告必须写清「作用范围 + 执行时点」（铁律 #79） |
+| 战术偏好（存档 v13） | `core/config/tactics.ts` + `core/systems/actions.ts` 的 `team.setTactics` | 偏好是存档权威数据，改动一律走服务端动作（铁律 #11 / #80） |
+| 出手顺序预览 | `core/systems/formation-preview.ts` | 预览与实战必须用同一个 `buildPveContext`，否则速度差一格、出手顺序就不同 |
+
+#### 6.13.3 表现层四个玩家可见入口
+
+| 入口 | 页面 | 落点 |
+|---|---|---|
+| 战术偏好 + 出手顺序 | 阵位页（**抽屉内**，守 §12.16 零纵向滚动） | `TeamOrderSheet.vue`；`TeamPresetSheet.vue` 的 `team-tactics` 区块 |
+| 关卡机制规则 | 关卡详情弹窗 | `StageDetailModal.vue` 的 `stage-mechanics` 区块，文案由 core `describeStageMechanics` 独家生成 |
+| 战报受益者明细 | 战斗回放战报面板 | `BattleLogPanel.vue` 的 `roster` prop + `log-benefits-*` 展开行 |
+| 个人特长 | 英灵详情页 | `HeroDetailView.vue` 的 `hero-trait` 面板 |
+
+#### 6.13.4 阶段划分与提交
+
+原计划把引擎改动拆成 P0–P10 共 11 个阶段，但 `core/systems/battle.ts` 一个文件横跨 P1/P3/P4/P5/P6，
+按原计划逐阶段还原中间态并不成立（任何中间态都跑不过验收）。改为按**可独立通过检查的边界**拆成 4 笔：
+
+| 提交 | 覆盖阶段 | 内容 |
+|---|---|---|
+| `376f2d6` | P0–P6 | 战斗引擎重设计（技能资格 / 逐效果目标 / 伤害公式 / 面板偏向 / 蓄力 / 相生 / 特长 / 预告） |
+| `5288f34` | P7 | 存档 v13 与战术偏好协议 |
+| `2d54c44` | P8 | 表现层四处入口 + 英灵页特长面板 |
+| `223c227` | P9 | 刷新 PvP / 天梯 / 新手 / 重标定机读基线 |
+
+⚠ **难度锚点与引擎改动必须同提交落地**：锚点是 `balance:recalibrate` 的**派生量**而非手调值，
+引擎改了不重标会让 `stage-balance` 的「门槛放行不早于打得赢」当场失配。
+
+#### 6.13.5 实现期才发现的四个缺陷
+
+1. **蓄力条永远看不到「3/3」** —— 战报里写的是产格**之前**的值 ⇒ 玩家只看到 0/3、1/3、2/3，然后终极技释放又变回 0/3。
+   改为写「本次行动**结束后**的值」，且「保留满格」判定改用产格前的值。
+2. **两条特长引擎从未读取** —— 拿破仑「整军续接」与诸葛亮「八阵破势」配置齐全却没有行为
+   ⇒ 「配置齐全 ≠ 功能可用」（同铁律 #18 / #22）。补齐后：**续接** = 同源同属性效果仍在持续 ⇒ 保留效果量 + 刷新时长；**破势** = 敌人至少蓄力 `minWindUpTurns` 回合才值得浪费控制技。
+   ⚠ 默认路径**不许改成「叠加」**：冷却为 0 的终极技反复施放会自己叠自己。
+3. **「为打断保留控制技」没有真的保留** —— 控制技在「战技」分支会被当普通战技放掉 ⇒ 打断分支永远没有牌可打。
+4. **相生与「直接伤害」是两回事** —— 相生作用于支援侧，相克作用于攻击侧，**两张表禁止合并**。
+
+#### 6.13.6 数值重标定与实测结论
+
+```bash
+npm run balance:recalibrate              # 主线 SCALE_ANCHORS / POWER_ANCHORS
+npm run balance:ladder -- --calibrate    # 天梯 LADDER.SCALE_ANCHORS（24 个）
+npm run balance:pvp                      # 竞技场采样
+npm run balance:newplayer                # 新手曲线
+npm run balance:battle                   # 各章 BOSS 实战通关率
+npm run balance                          # 汇总校验
+```
+
+实测结论：
+
+- 主线门槛全部重标，各章 BOSS 通关率 100%，满养成可通第 310 关。
+- **竞技场先手偏差**：镜像对局先手方胜率 − 后手方胜率 = **40.00pp**（阈值 5pp）。
+  这是 `artifacts/phase11-gate.md` 的 G4 **既有待办**，本次由 76.67pp 改善（平均回合 26.1 → 5.5，先手滚雪球被削弱），**不是回归**，但没有解决。
+- 7 张原型卡的绝对面板偏离档位基准（项羽 atk 比率 1.127），由 P9 的重标定吸收；
+  `tests/unit/hero-panels.test.ts` 把推导面板的偏移硬边界放宽到 ≤15%（含战力守恒校正）。
+
+#### 6.13.7 守护
+
+- 单测：新增 10 个文件（`battle-unlock` / `battle-target` / `battle-damage` / `battle-charge` / `battle-generate` / `traits` / `telegraph` / `hero-panels` / `turn-order` / `tactics`）+ `migration-v13`，全量 **67 文件 / 988 例**。
+- E2E：新增 `tests/e2e/tactics.spec.ts`（6 例，覆盖四个入口）；`formation-one-screen.spec.ts` 的首屏断言补入 `formation-order-open`。
+- 铁律：`AGENTS.md` 第 73–80 条。
+
+---
+
 ## 7. 抽卡系统
 
 ### 7.1 卡池

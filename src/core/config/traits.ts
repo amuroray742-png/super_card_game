@@ -59,7 +59,7 @@ export const HERO_TRAITS: Record<string, TraitDef> = {
       '已有同源效果且受益者仍能吃到本轮加成时，续接而不是叠加。',
     params: {
       /** 续接时额外保留的回合数（0 = 只刷新到配置时长） */
-      keepTurns: 0,
+      keepTurns: 1,
     },
   },
 

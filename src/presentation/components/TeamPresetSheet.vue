@@ -180,7 +180,7 @@ onBeforeUnmount(() => unlockBodyScroll())
           ⚠ 这不是「预设」的一部分，而是**当前队伍**的施法决策项；
           预设里的那份由「保存当前编队」时抓快照（形状与 slots 同构）。
         -->
-        <div class="panel-title" style="margin-top: 14px">
+        <div class="panel-title" style="margin-top: 14px" data-testid="team-tactics">
           <span>战术偏好</span>
           <span class="tiny muted">影响自动战斗的施法取舍</span>
         </div>
