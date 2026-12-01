@@ -489,6 +489,27 @@ export interface ServerRelicPage {
 }
 
 /**
+ * 离开铸造页，并**等阵位页真的渲染出来**。
+ *
+ * ⚠ **为什么必须等渲染（2026-12-01 定位到的真实竞态，不是玄学）**：
+ *   `page.goto('/#/formation')` 与随后的 `page.goto('/#/forge')` 只隔几毫秒，
+ *   而阵位页的路由 chunk **首次进入时要从网络下载** ⇒ 这次导航是**异步**的。
+ *   第二次 hash 变更到来时，Vue Router 会**取消**未完成的导航，
+ *   而此时当前路由仍然是 /forge ⇒ 随后的 /forge 被判为「冗余导航」直接放弃
+ *   ⇒ 铸造页**没有重新挂载** ⇒ 不会发出 `GET /api/relics`
+ *   ⇒ `waitForResponse` 干等到 30s 超时。
+ *   （trace 实锤：整场只有**第一次**进铸造页的那条 `/api/relics`，
+ *     页面快照里铸造页数据却是旧的 —— 说明请求没发出去，不是慢。）
+ *
+ *   ⇒ 离开后必须等目标页**渲染出来**（AGENTS.md：E2E 断言前必须等目标「渲染出来」），
+ *     口径与 `tactics.spec.ts` / `formation-one-screen.spec.ts` 的 `gotoFormation` 一致。
+ */
+async function leaveForge(page: Page): Promise<void> {
+  await page.goto('/#/formation')
+  await page.getByTestId('formation-power').waitFor({ state: 'visible', timeout: 10_000 })
+}
+
+/**
  * 仓库总件数（铸造页上显示的是**服务端**统计）。
  *
  * ⚠ 存档分包后，客户端镜像里**只有已装备遗物**（≤36 件），
@@ -503,7 +524,8 @@ export async function relicTotal(page: Page): Promise<number> {
   const onForge = page.url().includes('/#/forge')
   if (onForge) {
     // 已经在铸造页：先离开再回来，逼页面重新拉一次服务端统计
-    await page.goto('/#/formation')
+    // ⚠ 必须等阵位页**渲染完**再回来，否则这次「离开」可能被路由取消（见 leaveForge）
+    await leaveForge(page)
   }
   // ⚠ **读服务端回包，不要从 DOM 上刮数字**：
   //   `relic-total` 一进页面就渲染（先是 0），只等「可见」会读到**还没刷新的 0**
@@ -531,7 +553,7 @@ export async function relicTotal(page: Page): Promise<number> {
  *   改成「先离开铸造页 → 再进铸造页」，让页面自然发出那个请求。
  */
 export async function serverRelics(page: Page): Promise<ServerRelicPage> {
-  await page.goto('/#/formation')
+  await leaveForge(page)
   const [response] = await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === '/api/relics'),
     page.goto('/#/forge'),

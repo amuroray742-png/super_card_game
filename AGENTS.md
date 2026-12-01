@@ -113,6 +113,22 @@
       > 排查这类失败要看 **trace**（`test-results/**/trace.zip`）：
       > 里面有 `Navigate` → `Query count` → `expect` 的毫秒级时间线，
       > 能直接看出「查询发在渲染之前」，而不是靠猜。
+    - **「先离开再回来」也要等离开的那页渲染完**（上面那条的加强版）：
+      `tests/e2e/helpers.ts` 的 `relicTotal()` / `serverRelics()` 要读**服务端**仓库统计，
+      办法是「导航去别的路由 → 再回来」，靠**重新挂载**触发 `GET /api/relics`。
+      但两次 hash 导航只隔几毫秒时，第一次导航（首进阵位页还要下载路由 chunk）
+      **还没完成**就被第二次**取消** ⇒ 当前路由仍是原页 ⇒ 随后的「回来」被判为
+      **冗余导航**直接放弃 ⇒ 组件**没有重新挂载** ⇒ 请求根本没发出 ⇒
+      `waitForResponse` 干等到 30s 超时（页面快照里数据却是旧的 ⇒ 请求没发，不是慢）。
+      ⇒ 离开后必须 `await expect(page.getByTestId('formation-power')).toBeVisible()`
+      等目标页渲染完再回来（口径与 `tactics.spec.ts` / `formation-one-screen.spec.ts`
+      的 `gotoFormation` 一致）。
+      > 教训：这类失败**不是**「后端慢」也**不是**「随机波动」。
+      > 判据是 trace 的网络日志里那条请求**有没有发出**
+      > （解包 `trace.zip` 读 `*-trace.network` 一搜即知），
+      > 加上页面快照上的数据是旧的还是新的。
+      > ⚠ 归因前先做**对照实验**：把改动 stash 掉在改动前的代码上跑同一条用例，
+      > 否则「偶发」很容易被误判成「本次改动引入的」。
 14. **表现层不得直连后端接口**：所有认证 / 云存档请求一律经 `src/platform/account.ts`，
     `src/presentation/` 里禁止出现 `fetch('http…')` 这类直连（否则会出现两套令牌与错误处理）。
     令牌轮换、401 自动续期、会话落盘统一由 `presentation/stores/account.ts` 负责。
