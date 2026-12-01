@@ -20,7 +20,7 @@ import {
   seedSession,
   skipGachaReveal,
   uniqueUsername,
-} from './helpers.ts'
+ buyPack, } from './helpers.ts'
 
 /** 直接调后端接口发一个动作（绕过界面，验服务端判定） */
 async function postAction(
@@ -88,7 +88,7 @@ test.describe('每日任务与周目标', () => {
     //   （router 守卫：无英灵 + 从主入口落地 → 进 /guide）。
     await page.goto('/#/gacha')
     await page.waitForLoadState('networkidle')
-    await page.locator('button', { hasText: '十连' }).first().click()
+    await buyPack(page)
     await skipGachaReveal(page)
     await page.getByRole('button', { name: '收下' }).click()
 
@@ -137,7 +137,7 @@ test.describe('每日任务与周目标', () => {
     await page.goto('/#/gacha')
     await page.waitForLoadState('networkidle')
 
-    await page.locator('button', { hasText: '十连' }).first().click()
+    await buyPack(page)
     await skipGachaReveal(page)
     await page.getByRole('button', { name: '收下' }).click()
 
@@ -151,7 +151,7 @@ test.describe('每日任务与周目标', () => {
     const session = await registerAccount(uniqueUsername('daily'))
     const accessToken = await accessTokenOf(session.refreshToken)
     await postAction(accessToken, 'e-create', { type: 'save.create' })
-    const pulled = await postAction(accessToken, 'e-pull', { type: 'gacha.pull', poolId: 'standard', count: 1 })
+    const pulled = await postAction(accessToken, 'e-pull', { type: 'gacha.openPack', packId: 'pack_standard_single' })
     expect(pulled.ok).toBe(true)
 
     const first = await postAction(accessToken, 'e-claim-1', { type: 'daily.claimTask', taskId: 'd_pull' })
@@ -189,7 +189,7 @@ test.describe('每日任务与周目标', () => {
     await seedSession(pageA, session)
     await pageA.goto('/#/gacha')
     await pageA.waitForLoadState('networkidle')
-    await pageA.locator('button', { hasText: '十连' }).first().click()
+    await buyPack(pageA)
     await skipGachaReveal(pageA)
     await pageA.getByRole('button', { name: '收下' }).click()
 

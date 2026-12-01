@@ -23,7 +23,7 @@ import { ACCOUNT, FIRST_CLEAR_COMPENSATED_FLAG, LEGACY_MIGRATED_FLAG } from '../
 import { deserialize, serialize, exportSave, SAVE_VERSION } from '../../../src/core/save/serialize.ts'
 import { GACHA, START_RESOURCES } from '../../../src/core/config/economy.ts'
 import { grantHero } from '../../../src/core/systems/actions.ts'
-import type { PullActionResult } from '../../../src/core/systems/actions.ts'
+import type { PackOpenResult } from '../../../src/core/systems/actions.ts'
 import type { ActionResponse } from '../../../src/core/systems/action-protocol.ts'
 
 let bundle: AppBundle
@@ -80,9 +80,9 @@ async function pullSave(token: string) {
   return { ...JSON.parse(body.payload), savedAt: body.savedAt, offline: body.offline }
 }
 
-/** 取抽卡结果（响应里的 result 是所有动作结果的联合类型） */
-function pullResult(body: ActionResponse): PullActionResult {
-  return body.result as PullActionResult
+/** 取开包结果（响应里的 result 是所有动作结果的联合类型） */
+function pullResult(body: ActionResponse): PackOpenResult {
+  return body.result as PackOpenResult
 }
 
 /** 建档并返回令牌 */
@@ -157,9 +157,8 @@ describe('动作接口：扣费与幂等', () => {
   it('十连抽卡：服务端扣结晶（6000 → 3000），且不产生负数', async () => {
     const acc = await withSave('alice')
     const res = await post(acc.accessToken, 'pull-1', {
-      type: 'gacha.pull',
-      poolId: 'standard',
-      count: 10,
+      type: 'gacha.openPack',
+      packId: 'pack_standard_ten',
     })
     expect(res.body.ok).toBe(true)
     expect(pullResult(res.body).items).toHaveLength(10)
@@ -173,17 +172,15 @@ describe('动作接口：扣费与幂等', () => {
   it('同一个 actionId 重放 → 结果一致且**只扣一次费**', async () => {
     const acc = await withSave('alice')
     const first = await post(acc.accessToken, 'same-id', {
-      type: 'gacha.pull',
-      poolId: 'standard',
-      count: 10,
+      type: 'gacha.openPack',
+      packId: 'pack_standard_ten',
     })
     expect(first.body.ok).toBe(true)
     expect(first.body.replayed).toBeUndefined()
 
     const second = await post(acc.accessToken, 'same-id', {
-      type: 'gacha.pull',
-      poolId: 'standard',
-      count: 10,
+      type: 'gacha.openPack',
+      packId: 'pack_standard_ten',
     })
     expect(second.status).toBe(200)
     expect(second.body.ok).toBe(true)
@@ -199,7 +196,7 @@ describe('动作接口：扣费与幂等', () => {
   it('心跳和大量后续动作不淘汰抽卡结果，逾期重试也不再扣费', async () => {
     const acc = await withSave('alice')
     const actionId = 'interrupted-ten-pull'
-    const pull = { type: 'gacha.pull', poolId: 'standard', count: 10 }
+    const pull = { type: 'gacha.openPack', packId: 'pack_standard_ten' }
     const first = await post(acc.accessToken, actionId, pull)
     expect(first.body.ok).toBe(true)
 
@@ -228,11 +225,10 @@ describe('动作接口：扣费与幂等', () => {
 
   it('不同 actionId → 各自扣费（结晶见底后拒绝，不产生负数）', async () => {
     const acc = await withSave('alice')
-    await post(acc.accessToken, 'pull-1', { type: 'gacha.pull', poolId: 'standard', count: 10 })
+    await post(acc.accessToken, 'pull-1', { type: 'gacha.openPack', packId: 'pack_standard_ten' })
     const res = await post(acc.accessToken, 'pull-2', {
-      type: 'gacha.pull',
-      poolId: 'standard',
-      count: 10,
+      type: 'gacha.openPack',
+      packId: 'pack_standard_ten',
     })
     expect(res.body.ok).toBe(true)
     expect(res.body.result).toMatchObject({ crystalsUsed: GACHA.COST_SINGLE * 10 })
@@ -243,14 +239,13 @@ describe('动作接口：扣费与幂等', () => {
 
   it('余额不足 → ok:false INSUFFICIENT_FUNDS，且存档一字节未变', async () => {
     const acc = await withSave('alice')
-    await post(acc.accessToken, 'pull-1', { type: 'gacha.pull', poolId: 'standard', count: 10 })
-    await post(acc.accessToken, 'pull-2', { type: 'gacha.pull', poolId: 'standard', count: 10 })
+    await post(acc.accessToken, 'pull-1', { type: 'gacha.openPack', packId: 'pack_standard_ten' })
+    await post(acc.accessToken, 'pull-2', { type: 'gacha.openPack', packId: 'pack_standard_ten' })
 
     const before = await pullSave(acc.accessToken)
     const res = await post(acc.accessToken, 'pull-3', {
-      type: 'gacha.pull',
-      poolId: 'standard',
-      count: 10,
+      type: 'gacha.openPack',
+      packId: 'pack_standard_ten',
     })
     expect(res.status).toBe(200)
     expect(res.body.ok).toBe(false)
@@ -265,13 +260,12 @@ describe('动作接口：扣费与幂等', () => {
   it('失败的 actionId 不写幂等日志 → 可以重试', async () => {
     const acc = await withSave('alice')
     // 先把结晶花光，下一次召唤才会失败
-    await post(acc.accessToken, 'pull-1', { type: 'gacha.pull', poolId: 'standard', count: 10 })
-    await post(acc.accessToken, 'pull-2', { type: 'gacha.pull', poolId: 'standard', count: 10 })
+    await post(acc.accessToken, 'pull-1', { type: 'gacha.openPack', packId: 'pack_standard_ten' })
+    await post(acc.accessToken, 'pull-2', { type: 'gacha.openPack', packId: 'pack_standard_ten' })
 
     const fail = await post(acc.accessToken, 'retry-id', {
-      type: 'gacha.pull',
-      poolId: 'standard',
-      count: 10,
+      type: 'gacha.openPack',
+      packId: 'pack_standard_ten',
     })
     expect(fail.body.ok).toBe(false)
     const rows = bundle.db
@@ -285,8 +279,8 @@ describe('动作接口：串行与幂等', () => {
   it('同账号并发两个不同 actionId → 串行执行，进度不丢', async () => {
     const acc = await withSave('alice')
     const [a, b] = await Promise.all([
-      post(acc.accessToken, 'c-1', { type: 'gacha.pull', poolId: 'standard', count: 10 }),
-      post(acc.accessToken, 'c-2', { type: 'gacha.pull', poolId: 'standard', count: 10 }),
+      post(acc.accessToken, 'c-1', { type: 'gacha.openPack', packId: 'pack_standard_ten' }),
+      post(acc.accessToken, 'c-2', { type: 'gacha.openPack', packId: 'pack_standard_ten' }),
     ])
     expect(a.body.ok).toBe(true)
     expect(b.body.ok).toBe(true)
@@ -299,8 +293,8 @@ describe('动作接口：串行与幂等', () => {
   it('同账号并发同一个 actionId → 只扣一次费', async () => {
     const acc = await withSave('alice')
     const [a, b] = await Promise.all([
-      post(acc.accessToken, 'same', { type: 'gacha.pull', poolId: 'standard', count: 10 }),
-      post(acc.accessToken, 'same', { type: 'gacha.pull', poolId: 'standard', count: 10 }),
+      post(acc.accessToken, 'same', { type: 'gacha.openPack', packId: 'pack_standard_ten' }),
+      post(acc.accessToken, 'same', { type: 'gacha.openPack', packId: 'pack_standard_ten' }),
     ])
     expect(a.body.ok).toBe(true)
     expect(b.body.ok).toBe(true)

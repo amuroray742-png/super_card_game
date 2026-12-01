@@ -2,14 +2,32 @@
  * 抽卡演出音效（**WebAudio 合成**：零素材、零依赖）。
  *
  * 合规说明：项目红线是「不做**配音**」——本模块只合成**无语音音效**
- * （蓄力嗡鸣 / 翻牌轻响 / 光效铃音 / 爆点轰鸣），不含任何人声与语音文本。
+ * （蓄力嗡鸣 / 翻牌轻响 / 光效铃音 / 爆点轰鸣 / 撕封脆响 / 镭射扫频），
+ * 不含任何人声与语音文本。
  *
  * 自动播放策略：移动端浏览器要求音频上下文必须在**用户手势**中创建或恢复，
- * 因此首次点击「单抽 / 十连」时同步调用 `unlockAudio()`（此时仍在手势调用栈内）。
+ * 因此首次点击「购买并开包」时同步调用 `unlockAudio()`（此时仍在手势调用栈内）。
  * 解锁失败或环境不支持时全部静默降级，绝不影响抽卡流程。
  */
+import type { Rarity } from '../../core/model/types.ts'
 
-export type RevealSound = 'charge' | 'flip' | 'glow' | 'burst' | 'skip'
+export type RevealSound =
+  /** 卡包待机垫音 */
+  | 'pack'
+  /** 封口撕开（撕纸脆响） */
+  | 'tear'
+  /** 光柱升起的蓄力重音 */
+  | 'pillar'
+  /** 光爆 */
+  | 'flash'
+  | 'flip'
+  | 'glow'
+  /** 稀有度上行音阶 */
+  | 'rarity'
+  /** foil 镭射 */
+  | 'foil'
+  | 'burst'
+  | 'skip'
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -139,8 +157,11 @@ function playNoise(c: AudioContext, out: GainNode, o: NoiseOptions): void {
  * 播放一次演出音效。
  *
  * 全部包在 try/catch 里——音效失败绝不能影响抽卡与演出。
+ *
+ * @param kind 音效种类
+ * @param tier 稀有度（只有 `'rarity'` 用得上：SR 奏三音、SSR 奏五音 + 低频重音）
  */
-export function playRevealSound(kind: RevealSound): void {
+export function playRevealSound(kind: RevealSound, tier?: Rarity): void {
   if (!enabled) return
   if (!ctx || !master) {
     unlockAudio()
@@ -151,11 +172,39 @@ export function playRevealSound(kind: RevealSound): void {
   try {
     if (c.state === 'suspended') void c.resume()
     switch (kind) {
-      case 'charge': {
-        // 蓄力：低频嗡鸣向上收束
-        playTone(c, out, { type: 'sawtooth', from: 150, to: 620, duration: 0.62, gain: 0.05 })
-        playTone(c, out, { type: 'sine', from: 300, to: 1240, duration: 0.6, gain: 0.035, delay: 0.04 })
-        playNoise(c, out, { duration: 0.6, gain: 0.03, freq: 400, sweepTo: 3200, type: 'bandpass' })
+      case 'pack': {
+        // 卡包待机：极轻的低频垫音（让序幕不至于全静音）
+        playTone(c, out, { type: 'sine', from: 90, duration: 0.9, gain: 0.02 })
+        playTone(c, out, { type: 'sine', from: 135, duration: 0.7, gain: 0.012, delay: 0.08 })
+        break
+      }
+      case 'tear': {
+        // 撕封：带通噪声上扫 + 三段短促脆响（模拟齿孔被撕开）
+        playNoise(c, out, { duration: 0.26, gain: 0.1, freq: 1800, sweepTo: 5200, type: 'bandpass' })
+        for (let i = 0; i < 3; i++) {
+          playNoise(c, out, {
+            duration: 0.05,
+            gain: 0.085,
+            freq: 2600 + i * 900,
+            type: 'bandpass',
+            delay: 0.04 + i * 0.075,
+          })
+        }
+        break
+      }
+      case 'pillar': {
+        // 光柱升起：低频锯齿上行 + 泛音，末端一记重音
+        playTone(c, out, { type: 'sawtooth', from: 120, to: 780, duration: 0.5, gain: 0.05 })
+        playTone(c, out, { type: 'sine', from: 240, to: 1560, duration: 0.46, gain: 0.03, delay: 0.05 })
+        playNoise(c, out, { duration: 0.48, gain: 0.035, freq: 600, sweepTo: 4200, type: 'bandpass' })
+        playTone(c, out, { type: 'sine', from: 196, to: 92, duration: 0.2, gain: 0.11, delay: 0.44 })
+        break
+      }
+      case 'flash': {
+        // 光爆：低频轰鸣 + 宽频爆炸 + 高频泛光
+        playTone(c, out, { type: 'sine', from: 190, to: 38, duration: 0.9, gain: 0.2 })
+        playNoise(c, out, { duration: 0.7, gain: 0.14, freq: 5200, sweepTo: 260, type: 'lowpass' })
+        playTone(c, out, { type: 'triangle', from: 3136, duration: 0.4, gain: 0.035, delay: 0.02 })
         break
       }
       case 'flip': {
@@ -171,13 +220,48 @@ export function playRevealSound(kind: RevealSound): void {
         playTone(c, out, { type: 'triangle', from: 2350, duration: 0.3, gain: 0.025, delay: 0.02 })
         break
       }
+      case 'rarity': {
+        // 稀有度上行音阶：SR 三音、SSR 五音 + 低频重音
+        const isSsr = tier === 'SSR'
+        const notes = isSsr ? [784, 1046, 1318, 1568, 2093] : [784, 1046, 1318]
+        for (let i = 0; i < notes.length; i++) {
+          playTone(c, out, {
+            type: 'sine',
+            from: notes[i],
+            duration: isSsr ? 0.5 : 0.36,
+            gain: isSsr ? 0.075 : 0.06,
+            delay: i * (isSsr ? 0.075 : 0.09),
+          })
+        }
+        if (isSsr) {
+          playTone(c, out, { type: 'sine', from: 196, to: 98, duration: 0.34, gain: 0.12, delay: 0.06 })
+        }
+        break
+      }
+      case 'foil': {
+        // foil 镭射：四个失谐正弦上行扫频 + 噪声镭射扫
+        const partials = [2200, 3100, 4700, 6300]
+        for (let i = 0; i < partials.length; i++) {
+          playTone(c, out, {
+            type: 'sine',
+            from: partials[i] * 0.72,
+            to: partials[i] * 1.35,
+            duration: 0.42,
+            gain: 0.032,
+            delay: i * 0.035,
+          })
+        }
+        playNoise(c, out, { duration: 0.4, gain: 0.04, freq: 3400, sweepTo: 8800, type: 'bandpass' })
+        break
+      }
       case 'burst': {
-        // SSR 爆点：低频轰鸣 + 宽频爆炸 + 高频泛光
+        // SSR 爆点：低频轰鸣 + 宽频爆炸 + 高频泛光（分层叠加镭射）
         playTone(c, out, { type: 'sine', from: 190, to: 38, duration: 1.0, gain: 0.22 })
         playNoise(c, out, { duration: 0.85, gain: 0.16, freq: 5200, sweepTo: 260, type: 'lowpass' })
         playTone(c, out, { type: 'sine', from: 1568, duration: 0.62, gain: 0.07, delay: 0.03 })
         playTone(c, out, { type: 'sine', from: 2093, duration: 0.55, gain: 0.05, delay: 0.08 })
         playTone(c, out, { type: 'triangle', from: 3136, duration: 0.4, gain: 0.03, delay: 0.12 })
+        playNoise(c, out, { duration: 0.5, gain: 0.045, freq: 4200, sweepTo: 9000, type: 'bandpass', delay: 0.05 })
         break
       }
       case 'skip': {

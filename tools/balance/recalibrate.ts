@@ -41,7 +41,6 @@ import { computePower } from '../../src/core/systems/stats.ts'
 import { STAGES, stageEnemyScaleFor, stagePowerRequiredFor } from '../../src/core/config/stages.ts'
 import { getEnemy } from '../../src/core/config/enemies.ts'
 import { HERO_INDEX } from '../../src/core/config/heroes/index.ts'
-import { POOL_NEWBIE } from '../../src/core/config/pools.ts'
 import { referenceTeam } from './reference-build.ts'
 import { judgeRecycle } from './recycle-verdict.ts'
 import { feedBooks, itemsToExp, materialTotals, storedExp } from './item-flow.ts'
@@ -404,7 +403,7 @@ function obtainStartTeam(
   save: SaveData,
   ctx: ActionContext,
 ): { teamIds: string[]; gachaFlow: ResourceFlow } {
-  const pulled = applyAction(save, { type: 'gacha.pull', poolId: POOL_NEWBIE.id, count: 10 }, ctx)
+  const pulled = applyAction(save, { type: 'gacha.openPack', packId: 'pack_newbie_ten' }, ctx)
   if (!pulled.ok) throw new Error(`新手十连失败：${pulled.message}`)
 
   const owned = Object.keys(save.heroes)

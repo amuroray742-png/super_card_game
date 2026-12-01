@@ -4,7 +4,7 @@
  * 随机部分完全由 `gachaRates.drawRarity` 决定——与概率公示同源（合规硬要求）。
  * 本模块只负责：选人、判重、转化、扣费、记账。
  */
-import type { HeroState, PoolDef, Rarity } from '../model/types.ts'
+import type { HeroState, PackDef, PoolDef, Rarity } from '../model/types.ts'
 import { GACHA } from '../config/economy.ts'
 import { getPool, groupByRarity, resolvePoolHeroIds } from '../config/pools.ts'
 import { HERO_INDEX } from '../config/heroes/index.ts'
@@ -92,6 +92,31 @@ export function pullCost(count: 1 | 10): { crystals: number } {
 /** 抽卡次数 → 实际抽数（单抽 1 抽，十连 `GACHA.TEN_PULL_COUNT` 抽） */
 function pullCount(count: 1 | 10): number {
   return count === GACHA.TEN_PULL_COUNT ? GACHA.TEN_PULL_COUNT : 1
+}
+
+// ─────────────────────────── 卡包（§7.7） ───────────────────────────
+
+/**
+ * 卡包价格（**逐抽计价**，与直抽同一口径）。
+ *
+ * ⚠ 这里**不另立一套价格**：直接复用 `pullCost`，
+ *   卡包价 = 每抽价 × 包内张数 ⇒ 单包 300 / 十连包 3000，
+ *   与改造前的直抽**数值完全相同**（`npm run balance` 曲线不动）。
+ */
+export function packCost(pack: PackDef): { crystals: number } {
+  return pullCost(pack.count)
+}
+
+/**
+ * 结算一次开包的**实际扣费**（余额校验）。
+ *
+ * ⚠ **复用 `resolvePayment`**（铁律 #4：扣费口径只有一份）——
+ *   表现层算价格、服务端算价格、结算算价格，三处必须同一个函数。
+ *
+ * @returns 实际扣费明细；余额不足时返回 `null`（调用方必须拒绝本次开包）
+ */
+export function resolvePackPayment(pack: PackDef, crystals: number): { crystals: number } | null {
+  return resolvePayment(pack.count, crystals)
 }
 
 /**

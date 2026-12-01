@@ -580,3 +580,29 @@ export async function skipGachaReveal(page: Page): Promise<void> {
   if (!shown) return
   await skip.click({ timeout: 3000 }).catch(() => {})
 }
+
+/**
+ * 购买并开一个卡包（**唯一的付费入口**）。
+ *
+ * ⚠ 卡包 id 是 data-testid 的一部分（`gacha-buy-<packId>`），
+ *   新手保底资格用掉后新手包会从货架消失 —— 用例要固定用哪个包就写死 id。
+ *
+ * @param packId 卡包 id；省略则优先新手十连包，没有则用常驻十连包
+ */
+export async function buyPack(page: Page, packId?: string): Promise<void> {
+  let id = packId
+  if (!id) {
+    const newbie = page.getByTestId('gacha-buy-pack_newbie_ten')
+    id = (await newbie.isVisible().catch(() => false)) ? 'pack_newbie_ten' : 'pack_standard_ten'
+  }
+  await page.getByTestId(`gacha-buy-${id}`).click()
+}
+
+/** 买一个卡包 → 跳过演出 → 收下结算（最常见的「拿一批英灵」流程） */
+export async function buyPackAndCollect(page: Page, packId?: string): Promise<void> {
+  await buyPack(page, packId)
+  await skipGachaReveal(page)
+  const collect = page.getByRole('button', { name: '收下' })
+  await collect.waitFor({ state: 'visible', timeout: 15_000 })
+  await collect.click()
+}

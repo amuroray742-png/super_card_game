@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { registerAccount, seedSession, skipGachaReveal, uniqueUsername } from './helpers'
+import { registerAccount, seedSession, skipGachaReveal, uniqueUsername , buyPack, } from './helpers'
 
 /**
  * 端到端冒烟用例（§15.2）。
@@ -213,10 +213,10 @@ test.describe('新手保底（§7.3 第 3 条）', () => {
     await page.goto('/#/gacha')
     const ssrRate = page.locator('.rate-table tbody tr').first().locator('td').nth(2)
     await expect(ssrRate).toHaveText('100.00%')
-    // 资格未消耗时，新手池「初临之赐」可见
-    await expect(page.getByRole('button', { name: '初临之赐' })).toBeVisible()
+    // 资格未消耗时，新手包「初临之赐」在货架上可见
+    await expect(page.getByTestId('gacha-shelf-newbie')).toBeVisible()
 
-    await page.locator('button', { hasText: '十连' }).first().click()
+    await buyPack(page)
     // 演出会停在 SSR 爆点等玩家点击 → 这里直接跳过演出拿结算
     await skipGachaReveal(page)
 
@@ -230,8 +230,8 @@ test.describe('新手保底（§7.3 第 3 条）', () => {
     // 召唤历史出现 SSR 记录
     await expect(page.locator('.hist-row .tag-ssr').first()).toBeVisible()
 
-    // 资格消耗后新手池隐藏
-    await expect(page.getByRole('button', { name: '初临之赐' })).toHaveCount(0)
+    // 资格消耗后新手包从货架消失
+    await expect(page.getByTestId('gacha-shelf-newbie')).toHaveCount(0)
     await expect(ssrRate).toHaveText('11.69%')
     await page.goto('/#/compliance')
     await expect(standard.locator('tbody tr').first().locator('td').nth(2)).toHaveText('11.69%')
@@ -239,24 +239,24 @@ test.describe('新手保底（§7.3 第 3 条）', () => {
 })
 
 test.describe('抽卡只扣圣杯结晶（逐抽计价）', () => {
-  test('结晶耗尽后十连被拒，余额不会被扣成负数', async ({ page }) => {
+  test('结晶耗尽后开包被拒，余额不会被扣成负数', async ({ page }) => {
     await gotoApp(page, '#/gacha')
 
-    const tenBtn = page.getByTestId('pull-ten')
+    const tenBtn = page.getByTestId('gacha-buy-pack_standard_ten')
     const crystals = page.getByTestId('gacha-crystals')
 
     // ⚠ 资源/背包版本 v10：抽卡券退役 → 新手资源只有结晶（6,000 = 20 抽）
-    await expect(tenBtn).toContainText('圣杯结晶 3000')
+    await expect(tenBtn).toContainText('3,000')
     await expect(crystals).toHaveText('6,000')
 
-    // 第一次十连：扣 3000 结晶
+    // 第一次十连包：扣 3000 结晶
     await tenBtn.click()
     await skipGachaReveal(page)
     await page.getByRole('button', { name: '收下' }).click()
     await expect(page.locator('.dialog')).toHaveCount(0)
     await expect(crystals).toHaveText('3,000')
 
-    // 第二次十连：再扣 3000
+    // 第二次十连包：再扣 3000
     await tenBtn.click()
     await skipGachaReveal(page)
     await page.getByRole('button', { name: '收下' }).click()
@@ -268,17 +268,18 @@ test.describe('抽卡只扣圣杯结晶（逐抽计价）', () => {
     await expect(crystals).toHaveText('0')
   })
 
-  test('十连按钮文案写的是实际要扣的结晶数', async ({ page }) => {
+  test('卡包按钮文案写的是实际要扣的结晶数', async ({ page }) => {
     await gotoApp(page, '#/gacha')
 
-    const singleBtn = page.getByTestId('pull-single')
-    const tenBtn = page.getByTestId('pull-ten')
+    const singleBtn = page.getByTestId('gacha-buy-pack_standard_single')
+    const tenBtn = page.getByTestId('gacha-buy-pack_standard_ten')
     const crystals = page.getByTestId('gacha-crystals')
 
     await expect(crystals).toHaveText('6,000')
-    await expect(tenBtn).toContainText('圣杯结晶 3000')
+    await expect(tenBtn).toContainText('3,000')
+    await expect(singleBtn).toContainText('300')
 
-    // 先单抽一次（扣 300 结晶）
+    // 先开一个单包（扣 300 结晶）
     await singleBtn.click()
     await skipGachaReveal(page)
     await page.getByRole('button', { name: '收下' }).click()
@@ -295,7 +296,7 @@ test.describe('抽卡演出（分级演出）', () => {
     // 还没抽：没有结算弹窗
     await expect(page.locator('.dialog')).toHaveCount(0)
 
-    await page.getByTestId('pull-ten').click()
+    await buyPack(page)
 
     // 演出层出现，且带「跳过」
     const reveal = page.getByTestId('gacha-reveal')
@@ -338,7 +339,7 @@ test.describe('抽卡演出（分级演出）', () => {
 
   test('「跳过」立即结束演出并进入结算', async ({ page }) => {
     await gotoApp(page, '#/gacha')
-    await page.getByTestId('pull-ten').click()
+    await buyPack(page)
 
     const reveal = page.getByTestId('gacha-reveal')
     await expect(reveal).toBeVisible()
@@ -368,7 +369,7 @@ async function dismissOfflineIfAny(page: Page): Promise<void> {
 /** 抽一次十连并走完演出 → 结算 */
 async function pullTen(page: Page): Promise<string[]> {
   await dismissOfflineIfAny(page)
-  await page.getByTestId('pull-ten').click()
+  await buyPack(page)
   // 演出可跳过（这里只为提速，跳过失败不影响断言）
   await skipGachaReveal(page)
   await page.getByRole('button', { name: '收下' }).click()
@@ -404,7 +405,7 @@ test.describe('抽卡随机性（铁律 #24）', () => {
 test.describe('卡面展示（Phase 8b · 3:4 完整卡面）', () => {
   test('抽卡结果以 3:4 完整卡面展示新获得英灵', async ({ page }) => {
     await gotoApp(page, '#/gacha')
-    await page.locator('button', { hasText: '十连' }).first().click()
+    await buyPack(page)
     // 演出会停在 SSR 爆点等玩家点击 → 这里直接跳过演出拿结算
     await skipGachaReveal(page)
 

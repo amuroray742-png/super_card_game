@@ -17,7 +17,9 @@
  * 退出码：0 = 全通过；1 = 有 ERROR。
  */
 import { HEROES } from '../src/core/config/heroes/index.ts'
-import { POOLS, resolvePoolHeroIds } from '../src/core/config/pools.ts'
+import { POOLS, POOL_INDEX, resolvePoolHeroIds } from '../src/core/config/pools.ts'
+import { PACKS, PACK_ART, PACK_ART_INDEX } from '../src/core/config/packs.ts'
+import { packCost, resolvePackPayment } from '../src/core/systems/gacha.ts'
 import { STAGES, stageMonotonicityIssues } from '../src/core/config/stages.ts'
 import { RELIC_DEFS, RELIC_SETS } from '../src/core/systems/relic.ts'
 import { ENEMY_INDEX, getEnemy } from '../src/core/config/enemies.ts'
@@ -116,6 +118,8 @@ checkUnique('羁绊', BONDS.map((b) => b.id))
 checkUnique('敌人', [...ENEMY_DEFS.keys()])
 checkUnique('BOSS', [...BOSS_DEFS.keys()])
 checkUnique('关卡', STAGES.map((s) => String(s.id)))
+checkUnique('卡包', PACKS.map((p) => p.id))
+checkUnique('卡包封面', PACK_ART.map((a) => a.id))
 
 // ─────────────────────────── B. 引用完整性 ───────────────────────────
 
@@ -207,6 +211,59 @@ for (const pool of POOLS) {
     if (!pool.rates[def.rarity]) {
       err('B/REF', `卡池 ${pool.id} 含 ${def.rarity} 英灵 ${heroId}，但该稀有度概率为 0`)
     }
+  }
+}
+
+// ─────────────────────────── B2. 卡包（§7.7） ───────────────────────────
+//
+// 卡包 = 卡池的实体化。付费入口只有卡包一个（铁律 #4），
+// 所以「卡包配置写错」必须在打包前就被挡住，而不是运行时才炸。
+
+for (const pack of PACKS) {
+  if (!POOL_INDEX.has(pack.poolId)) {
+    err('B/REF', `卡包 ${pack.id} 绑定的卡池 ${pack.poolId} 不存在`)
+  }
+  if (!PACK_ART_INDEX.has(pack.artId)) {
+    err('B/REF', `卡包 ${pack.id} 的封面 ${pack.artId} 未在 PACK_ART 登记`)
+  }
+  if (pack.count !== 1 && pack.count !== GACHA.TEN_PULL_COUNT) {
+    err('C/NUM', `卡包 ${pack.id} 的张数为 ${pack.count}，只能是 1 或 ${GACHA.TEN_PULL_COUNT}`)
+  }
+  // 价格口径：卡包价 = 每抽价 × 张数（与直抽同一份口径，数值不得漂移）
+  const cost = packCost(pack)
+  const expect = GACHA.COST_SINGLE * pack.count
+  if (cost.crystals !== expect) {
+    err('C/NUM', `卡包 ${pack.id} 的价格为 ${cost.crystals}，应为 ${expect}（每抽价 × 张数）`)
+  }
+  // 余额校验：不足必须拒绝（铁律 #10），且绝不能扣成负数
+  if (resolvePackPayment(pack, cost.crystals - 1) !== null) {
+    err('C/NUM', `卡包 ${pack.id} 的价格 ${cost.crystals} 未做余额校验`)
+  }
+  if (resolvePackPayment(pack, cost.crystals) === null) {
+    err('C/NUM', `卡包 ${pack.id} 在余额刚好够时仍被拒绝`)
+  }
+}
+
+// 每个卡池至少要有一个卡包（否则该池在货架上无法购买）
+for (const pool of POOLS) {
+  if (!PACKS.some((p) => p.poolId === pool.id)) {
+    err('B/REF', `卡池 ${pool.id} 没有任何卡包，货架上买不到`)
+  }
+  // 同一卡池的多个规格必须共用一张封面（货架按卡池分组，封面是卡池的属性）
+  const arts = new Set(PACKS.filter((p) => p.poolId === pool.id).map((p) => p.artId))
+  if (arts.size > 1) {
+    err('B/REF', `卡池 ${pool.id} 的卡包用了不同封面：${[...arts].join(', ')}`)
+  }
+}
+
+// 新手池只能有十连包：新手保底只绑定十连（`gacha.ts` 的 TEN_PULL_COUNT 判定），
+// 做单包会让「新手包」的保底语义含混。
+for (const pack of PACKS.filter((p) => p.poolId === 'newbie')) {
+  if (pack.count !== GACHA.TEN_PULL_COUNT) {
+    err('B/REF', `新手池只能有十连包，但卡包 ${pack.id} 的张数为 ${pack.count}`)
+  }
+  if (!pack.newbieOnly) {
+    err('B/REF', `新手包 ${pack.id} 未标记 newbieOnly，资格用掉后仍会出现在货架上`)
   }
 }
 

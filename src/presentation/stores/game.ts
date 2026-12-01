@@ -803,9 +803,14 @@ export const useGameStore = defineStore('game', () => {
 
   // ─────────────────────────── 英灵 ───────────────────────────
 
-  /** 抽卡 */
-  async function pull(poolId: string, count: 1 | 10) {
-    return runAction({ type: 'gacha.pull', poolId, count }, true)
+  /**
+   * 开包（**唯一的付费入口**）。
+   *
+   * ⚠ 客户端只报 `packId`；卡池、张数、价格一律由服务端按配置反查
+   *   （铁律 #4：付费入口只有一条，扣费口径只有一份）。
+   */
+  async function openPack(packId: string) {
+    return runAction({ type: 'gacha.openPack', packId }, true)
   }
 
   /**
@@ -1418,7 +1423,7 @@ export const useGameStore = defineStore('game', () => {
     challengeStage,
     challengeDungeon,
     clearChallengeReplay,
-    pull,
+    openPack,
     nextBattleSeed,
     feedBooks,
     breakRealm,

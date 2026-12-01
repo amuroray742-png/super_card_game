@@ -109,7 +109,7 @@ describe('槽位按账号隔离', () => {
 describe('多设备一致', () => {
   it('一端抽卡，另一端重新载入看到同样的进度', async () => {
     const store = await registerAndLoad('sync_user')
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
     expect(store.save.stats.totalPulls).toBe(10)
 
     // 模拟「另一台设备」：重新载入 → 拉服务端权威版本
@@ -122,7 +122,7 @@ describe('多设备一致', () => {
 
   it('存档在服务端落库（本地缓存删掉也能恢复）', async () => {
     const store = await registerAndLoad('sync_user')
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
 
     // 清掉本地缓存（模拟换设备 / 清缓存）
     mem.clear()
@@ -177,19 +177,19 @@ describe('恢复连接', () => {
     const store = await registerAndLoad('sync_user')
     const realFetch = globalThis.fetch
     vi.stubGlobal('fetch', async () => { throw new TypeError('offline') })
-    await store.pull('standard', 1)
+    await store.openPack('pack_standard_single')
     expect(store.offline).toBe(true)
     expect(store.loaded).toBe(true)
     vi.stubGlobal('fetch', realFetch)
     expect(await store.reconnect()).toBe(true)
     expect(store.offline).toBe(false)
     expect(useAccountStore().offline).toBe(false)
-    expect(await store.pull('standard', 1)).not.toBeNull()
+    expect(await store.openPack('pack_standard_single')).not.toBeNull()
   })
 
   it('换号后旧load响应不能覆盖新账号镜像', async () => {
     const store = await registerAndLoad('sync_user')
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
     const realFetch = globalThis.fetch
     let release!: () => void
     let entered!: () => void
@@ -223,10 +223,10 @@ describe('恢复连接', () => {
     const started = new Promise<void>(r => { entered = r })
     vi.stubGlobal('fetch', async (input: any, init: any) => {
       const response = await realFetch(input, init)
-      if (init?.body && JSON.parse(init.body).action?.type === 'gacha.pull') { entered(); await gate }
+      if (init?.body && JSON.parse(init.body).action?.type === 'gacha.openPack') { entered(); await gate }
       return response
     })
-    const pending = store.pull('standard', 1)
+    const pending = store.openPack('pack_standard_single')
     await started
     store.invalidate()
     await useAccountStore().register('sync_other', TEST_PASSWORD)

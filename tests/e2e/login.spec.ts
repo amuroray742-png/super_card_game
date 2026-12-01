@@ -10,7 +10,7 @@ import {
   seedSession,
   skipGachaReveal,
   uniqueUsername,
-} from './helpers'
+ buyPack, } from './helpers'
 
 /**
  * 登录系统端到端用例。
@@ -80,7 +80,7 @@ test.describe('登录系统', () => {
     await seedSession(pageA, session)
     await pageA.goto('/#/gacha')
     await pageA.waitForLoadState('networkidle')
-    await pageA.locator('button', { hasText: '十连' }).first().click()
+    await buyPack(pageA)
     // 演出会停在 SSR 爆点等玩家点击 → 这里直接跳过演出拿结算
     await skipGachaReveal(pageA)
     await pageA.getByRole('button', { name: '收下' }).click()

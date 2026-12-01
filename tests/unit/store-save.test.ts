@@ -97,7 +97,7 @@ describe('服务端权威：载入', () => {
 
   it('十连：服务端扣费 + 记录 10 条历史（镜像可见）', async () => {
     const store = await registerAndLoad('saver')
-    const summary = await store.pull('standard', 10)
+    const summary = await store.openPack('pack_standard_ten')
     expect(summary).not.toBeNull()
     expect(store.save.player.crystals).toBe(START_RESOURCES.crystals - GACHA.COST_SINGLE * 10)
     expect(store.save.gacha.history).toHaveLength(10)
@@ -109,7 +109,7 @@ describe('服务端权威：载入', () => {
 describe('服务端权威：本地缓存不是权威', () => {
   it('本地缓存被别的标签页改过 → 下一次响应以服务端为准', async () => {
     const store = await registerAndLoad('saver')
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
 
     // 模拟「另一个标签页」把本地缓存改了（缓存不是权威，改了也没用）
     const raw = JSON.parse(mem.get(cachedSlot()) ?? '{}') as { player: { crystals: number } }
@@ -167,12 +167,12 @@ describe('服务端权威：失败即原子', () => {
   it('余额不足 → 动作失败，存档一字节未变', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.now())
     const store = await registerAndLoad('saver')
-    await store.pull('standard', 10)
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
+    await store.openPack('pack_standard_ten')
 
     // 固定服务端时钟，排除入口正常计量挂机时间；只检验失败动作原子性。
     const before = JSON.stringify(store.save)
-    const res = await store.pull('standard', 10)
+    const res = await store.openPack('pack_standard_ten')
     expect(res).toBeNull()
     expect(JSON.stringify(store.save)).toBe(before)
   })
@@ -181,7 +181,7 @@ describe('服务端权威：失败即原子', () => {
 describe('服务端权威：重置与离线', () => {
   it('重置进度 → 服务端换一份新档（本地缓存也跟着换）', async () => {
     const store = await registerAndLoad('saver')
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
     expect(store.save.player.crystals).toBe(START_RESOURCES.crystals - GACHA.COST_SINGLE * 10)
 
     await store.reset()
@@ -194,7 +194,7 @@ describe('服务端权威：重置与离线', () => {
 
   it('服务端不可达 → 离线只读：动作被拒绝，进度不变', async () => {
     const store = await registerAndLoad('saver')
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
     const before = JSON.stringify(store.save)
 
     // 后端挂掉（用 fetch 抛错模拟「连不上」，不依赖真有端口在监听）
@@ -203,7 +203,7 @@ describe('服务端权威：重置与离线', () => {
       throw new TypeError('Failed to fetch')
     })
 
-    const res = await store.pull('standard', 10)
+    const res = await store.openPack('pack_standard_ten')
     expect(res).toBeNull()
     expect(store.offline).toBe(true)
     expect(JSON.stringify(store.save)).toBe(before)
@@ -212,7 +212,7 @@ describe('服务端权威：重置与离线', () => {
 
   it('服务端不可达时载入 → 进入离线模式，展示本地缓存', async () => {
     const store = await registerAndLoad('saver')
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
     const cachedPayload = mem.get(cachedSlot())
 
     await harness.close()
@@ -256,7 +256,7 @@ describe('旧档迁移通道', () => {
 
   it('正常游玩也不会往存量单槽位写新档', async () => {
     const store = await registerAndLoad('saver')
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
     await store.signInDaily()
     expect(mem.has('main')).toBe(false)
   })

@@ -21,7 +21,7 @@ import {
   seedSession,
   skipGachaReveal,
   uniqueUsername,
-} from './helpers.ts'
+ buyPack, } from './helpers.ts'
 
 /** 直接调后端接口发一个动作（绕过界面，验服务端判定） */
 async function postAction(
@@ -68,7 +68,7 @@ function squadsOf(ids: string[]): (string | null)[][] {
 async function pullTen(page: import('@playwright/test').Page): Promise<void> {
   await page.goto('/#/gacha')
   await page.waitForLoadState('networkidle')
-  await page.locator('button', { hasText: '十连' }).first().click()
+  await buyPack(page)
   await skipGachaReveal(page)
   await page.getByRole('button', { name: '收下' }).click()
 }
@@ -129,7 +129,7 @@ test.describe('三队天梯', () => {
     const session = await registerAccount(uniqueUsername('ladder'))
     const accessToken = await accessTokenOf(session.refreshToken)
     await postAction(accessToken, 'l-create', { type: 'save.create' })
-    await postAction(accessToken, 'l-pull', { type: 'gacha.pull', poolId: 'standard', count: 10 })
+    await postAction(accessToken, 'l-pull', { type: 'gacha.openPack', packId: 'pack_standard_ten' })
 
     const save = await pullSave(accessToken)
     const heroIds = Object.keys(save.heroes).slice(0, 6)
@@ -197,7 +197,7 @@ test.describe('三队天梯', () => {
     const session = await registerAccount(uniqueUsername('ladder'))
     const accessToken = await accessTokenOf(session.refreshToken)
     await postAction(accessToken, 'l-create3', { type: 'save.create' })
-    await postAction(accessToken, 'l-pull3', { type: 'gacha.pull', poolId: 'standard', count: 10 })
+    await postAction(accessToken, 'l-pull3', { type: 'gacha.openPack', packId: 'pack_standard_ten' })
 
     const save = await pullSave(accessToken)
     const heroIds = Object.keys(save.heroes).slice(0, 6)
@@ -221,7 +221,7 @@ test.describe('三队天梯', () => {
     const session = await registerAccount(username, E2E_PASSWORD)
     const accessToken = await accessTokenOf(session.refreshToken)
     await postAction(accessToken, 'l-create4', { type: 'save.create' })
-    await postAction(accessToken, 'l-pull4', { type: 'gacha.pull', poolId: 'standard', count: 10 })
+    await postAction(accessToken, 'l-pull4', { type: 'gacha.openPack', packId: 'pack_standard_ten' })
 
     const save = await pullSave(accessToken)
     const heroIds = Object.keys(save.heroes).slice(0, 6)

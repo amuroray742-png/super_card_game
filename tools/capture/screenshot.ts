@@ -33,11 +33,16 @@
  * npx tsx tools/capture/screenshot.ts --hero --api http://127.0.0.1:8791 \
  *   --url http://127.0.0.1:4188 --out artifacts/art-preview/hero.png
  *
- * # 抽卡券场景（注册账号 → 十连扣光结晶 → 召唤页看十连改用抽卡券）
+ * # 抽卡券场景（注册账号 → 买十连包扣光结晶 → 召唤页看按钮禁用态）
  * npx tsx tools/capture/screenshot.ts --gacha-ticket --api http://127.0.0.1:8791 \
  *   --url http://127.0.0.1:4188 --out artifacts/art-preview/gacha-ticket.png
  *
- * # 抽卡演出场景（注册账号 → 十连 → 抓「逐张翻牌」「SSR 全屏爆点」「爆点停住等点击」三帧）
+ * # 卡包货架场景（注册账号 → 召唤页「买卡包」的货架首屏）
+ * npx tsx tools/capture/screenshot.ts --gacha-shelf --api http://127.0.0.1:8791 \
+ *   --url http://127.0.0.1:4188 --out artifacts/art-preview/gacha-shelf.png
+ *
+ * # 开包演出场景（注册账号 → 买十连包 → 抓「卡包待机」「撕封+光柱」「光爆」「逐张翻牌」
+ * #   「SSR 全屏镭射仪式」「爆点停住等点击」六帧）
  * npx tsx tools/capture/screenshot.ts --gacha-reveal --api http://127.0.0.1:8791 \
  *   --url http://127.0.0.1:4188 --out artifacts/art-preview/gacha-reveal.png
  *
@@ -113,7 +118,9 @@ interface Options {
   hero: boolean
   /** 抽卡券场景：召唤页「结晶耗尽 → 十连改用抽卡券」 */
   gachaTicket: boolean
-  /** 抽卡演出场景：抓「逐张翻牌」与「SSR 全屏爆点」两帧 */
+  /** 卡包货架场景：抓「买卡包」的货架首屏 */
+  gachaShelf: boolean
+  /** 开包演出场景：抓「卡包待机 / 撕封 / 逐张翻牌 / SSR 全屏仪式 / 停住」五帧 */
   gachaReveal: boolean
   /** 遗物场景：登录 → 十连 → 编队 → 推征产遗物 → 铸造页 + 英灵页 */
   relic: boolean
@@ -169,6 +176,7 @@ function parseArgs(argv: string[]): Options {
     battle: argv.includes('--battle'),
     hero: argv.includes('--hero'),
     gachaTicket: argv.includes('--gacha-ticket'),
+    gachaShelf: argv.includes('--gacha-shelf'),
     gachaReveal: argv.includes('--gacha-reveal'),
     relic: argv.includes('--relic'),
     backpack: argv.includes('--backpack'),
@@ -214,15 +222,15 @@ function parseViewport(raw: string): { width: number; height: number } {
 /** origin 守卫：命中玩家可能正在使用的 origin 直接拒绝执行（实现见 origin-guard.ts） */
 export { assertSafeOrigin }
 
-/** 在隔离上下文里造一份存档：十连需要结晶与保底资格 */
+/** 在隔离上下文里造一份存档：开包需要结晶与保底资格 */
 async function prepareIsolatedSave(page: Page, pull: boolean): Promise<void> {
   if (!pull) return
-  // 打开召唤页 → 首次十连（新手保底会消耗资格并给出 1 位传说英灵）
+  // 打开召唤页 → 买新手十连包（新手保底会消耗资格并给出 1 位传说英灵）
   await page.goto(`${page.url().split('#')[0]}#/gacha`, { waitUntil: 'networkidle' })
   await page.waitForTimeout(600)
-  const tenBtn = page.locator('button', { hasText: '十连' }).first()
-  if ((await tenBtn.count()) > 0) {
-    await tenBtn.click()
+  const buyBtn = page.getByTestId('gacha-buy-pack_newbie_ten')
+  if ((await buyBtn.count()) > 0) {
+    await buyBtn.click()
     await page.waitForTimeout(900)
   }
 }
@@ -278,14 +286,14 @@ async function injectSession(
 }
 
 /**
- * 准备一个可用的登录态 + 一批英灵（注册 → 注入会话 → 十连）。
+ * 准备一个可用的登录态 + 一批英灵（注册 → 注入会话 → 买新手十连包）。
  */
 async function setupAccount(context: BrowserContext, page: Page, opts: Options): Promise<string> {
   await injectSession(context, opts)
 
   const base = opts.url.replace(/\/$/, '')
   await page.goto(`${base}/#/gacha`, { waitUntil: 'networkidle' })
-  await page.locator('button', { hasText: '十连' }).first().click()
+  await page.getByTestId('gacha-buy-pack_newbie_ten').click()
   // ⚠ 抽卡演出会**停在 SSR 爆点等玩家点击**（不会自己演完），
   //   不跳过的话「收下」按钮永远不出现，脚本会一直等到超时。
   const skip = page.getByTestId('gacha-skip')
@@ -299,9 +307,44 @@ async function setupAccount(context: BrowserContext, page: Page, opts: Options):
 }
 
 /**
- * 抽卡演出场景：注册 → 召唤页点十连 → 抓「逐张翻牌」与「SSR 全屏爆点」两帧。
+ * 卡包货架场景：注册 → 召唤页 → 抓货架（卡包封面 + 购买按钮）。
  *
- * 新手保底让**首个十连必出 1 位 SSR**，所以这条链路一定有全屏爆点可拍。
+ * 货架是「买卡包」的第一屏：卡包封面、规格、价格都要看得清。
+ */
+async function runGachaShelfScenario(
+  context: BrowserContext,
+  page: Page,
+  opts: Options,
+  outPath: string,
+): Promise<string> {
+  await injectSession(context, opts)
+  const base = opts.url.replace(/\/$/, '')
+  await page.goto(`${base}/#/gacha`, { waitUntil: 'networkidle' })
+  await page.getByTestId('gacha-shelf').waitFor({ state: 'visible', timeout: 15_000 })
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: outPath })
+  return ''
+}
+
+/**
+ * 开包演出场景：注册 → 买新手十连包 → 抓七帧。
+ *
+ * - `pack`  ：卡包封面待机（微摆 + 扫光）
+ * - `tear`  ：封口撕开 + 卡包飞出
+ * - `flash` ：序幕白光爆
+ * - `cards` ：逐张翻牌（落定后微摆）
+ * - `foil`  ：SSR 终幕 · 主卡**裹着镭射卡皮**登场（实心虹彩，卡面还没露出来）
+ * - （主图） ：SSR 终幕 · 卡皮擦除完毕，**卡面完全露出**（大字 + 金边主卡）
+ * - `hold`  ：停住等玩家点击
+ *
+ * ⚠ **按演出阶段取帧，不按墙钟**：
+ *   截图本身要花几百毫秒（deviceScaleFactor=2 的全页 PNG），
+ *   累加 `waitForTimeout` 会越抓越偏 ⇒ 之前「撕封」帧实际抓到的是光爆。
+ *   演出阶段是**事实**（`projectReveal(t).phase`），已暴露成根节点的 `data-phase`，
+ *   按它取帧才稳。
+ *   foil 两帧按元素出现/消失取（`.foil-skin`），同理。
+ *
+ * 新手保底让**首个十连包必出 1 位 SSR**，所以这条链路一定有全屏爆点可拍。
  */
 async function runGachaRevealScenario(
   context: BrowserContext,
@@ -312,22 +355,71 @@ async function runGachaRevealScenario(
   await injectSession(context, opts)
   const base = opts.url.replace(/\/$/, '')
   await page.goto(`${base}/#/gacha`, { waitUntil: 'networkidle' })
-  await page.getByTestId('pull-ten').click()
 
-  // 演出层出现 = 演出 t=0，从这一刻开始计时
+  // ⚠ **在点开之前**就把阶段记录器装上：
+  //   序幕的几个阶段只有 520~620ms，晚一步装就永远错过。
+  //   `data-phase` 是 `projectReveal(t).phase` 的事实投影（铁律 #20）。
+  // ⚠ 回调里**不能定义具名函数**（`const f = () => {}`）——
+  //   esbuild 的 keepNames 会把它改写成 `__name(f, "f")`，而浏览器里没有 `__name`
+  //   ⇒ `page.evaluate` 直接抛 `ReferenceError: __name is not defined`。
+  await page.evaluate(() => {
+    const list: string[] = []
+    ;(window as unknown as { __phases: string[] }).__phases = list
+    new MutationObserver(() => {
+      const el = document.querySelector('[data-testid="gacha-reveal"]')
+      const p = el?.getAttribute('data-phase')
+      if (p && list[list.length - 1] !== p) list.push(p)
+    }).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-phase'],
+    })
+  })
+
+  await page.getByTestId('gacha-buy-pack_newbie_ten').click()
+
+  /** 等某个演出阶段**出现过**（不是「当前正处于」） */
+  const waitPhase = async (phase: string): Promise<void> => {
+    await page.waitForFunction(
+      (p) => {
+        const list = (window as unknown as { __phases?: string[] }).__phases ?? []
+        return list.includes(p)
+      },
+      phase,
+      { timeout: 25_000, polling: 80 },
+    )
+  }
+
+  // 演出层出现 = 演出 t=0
   await page.getByTestId('gacha-reveal').waitFor({ state: 'visible' })
-  await page.waitForTimeout(330)
-  await page.screenshot({ path: outPath.replace(/\.png$/, '-charge.png') })
-  await page.waitForTimeout(450)
+  // ① 卡包待机
+  await waitPhase('pack')
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-pack.png') })
+  // ② 封口撕开 + 卡包飞出
+  await waitPhase('tear')
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-tear.png') })
+  // ③ 序幕白光爆
+  await waitPhase('flash')
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-flash.png') })
+  // ④ 逐张翻牌
+  await waitPhase('flip')
+  await page.waitForTimeout(900)
   await page.screenshot({ path: outPath.replace(/\.png$/, '-cards.png') })
 
-  // 全屏爆点：SSR 落在第 10 张，等它自己出现
-  await page.locator('.burst-card').waitFor({ state: 'visible', timeout: 20000 })
-  await page.waitForTimeout(380)
+  // 全屏爆点：SSR 落在这批里，等它自己出现
+  await page.locator('.burst-card').waitFor({ state: 'visible', timeout: 25000 })
+  // ⑤ 主卡裹着镭射卡皮登场（foil 蒙皮出现 = 卡皮真的套上了）
+  await page.locator('.foil-skin').waitFor({ state: 'visible', timeout: 25000 })
+  await page.waitForTimeout(280)
+  await page.screenshot({ path: outPath.replace(/\.png$/, '-foil.png') })
+  // ⑥ 卡皮擦除完毕 ⇒ 卡面完全露出（大字 + 金边主卡）
+  await page.locator('.foil-skin').waitFor({ state: 'detached', timeout: 25000 })
+  await page.waitForTimeout(140)
   await page.screenshot({ path: outPath })
 
   // 停住：爆点动画放完后画面停住等玩家点击，提示「点击任意处继续」
-  await page.getByTestId('gacha-hold-hint').waitFor({ state: 'visible', timeout: 20000 })
+  await page.getByTestId('gacha-hold-hint').waitFor({ state: 'visible', timeout: 25000 })
   await page.waitForTimeout(260)
   await page.screenshot({ path: outPath.replace(/\.png$/, '-hold.png') })
 
@@ -335,10 +427,10 @@ async function runGachaRevealScenario(
 }
 
 /**
- * 抽卡券场景：注册 → 首次十连（扣光 3000 结晶）→ 回召唤页。
+ * 结晶耗尽场景：注册 → 买新手十连包（扣光 3000 结晶）→ 回召唤页。
  *
- * 截图用于验收「结晶耗尽后十连自动改用抽卡券」：
- * 十连按钮的扣费文案应从「结晶 3000」变成「券 10」，资源条显示结晶 0 / 券 10。
+ * 截图用于验收「结晶不够时卡包购买按钮禁用」：
+ * 按钮的扣费文案仍是「结晶 3000」，但处于禁用态，资源条显示结晶 0。
  */
 async function runGachaTicketScenario(
   context: BrowserContext,
@@ -1689,7 +1781,7 @@ async function prepareCompatSession(api: string): Promise<ShotSession> {
     })
   }
   await act('compat-create', { type: 'save.create' })
-  await act('compat-pull', { type: 'gacha.pull', poolId: 'standard', count: 10 })
+  await act('compat-pull', { type: 'gacha.openPack', packId: 'pack_standard_ten' })
   return session
 }
 
@@ -1916,8 +2008,8 @@ async function main(): Promise<void> {
     await runCompatScenario(opts)
     return
   }
-  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge) && !opts.api) {
-    throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 抽卡演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战场景需要 --api <隔离后端地址>（用于注册临时账号）')
+  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaShelf || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge) && !opts.api) {
+    throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 卡包货架 / 开包演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战场景需要 --api <隔离后端地址>（用于注册临时账号）')
   }
 
   const target = `${opts.url.replace(/\/$/, '')}/#${opts.route}`
@@ -1965,6 +2057,8 @@ async function main(): Promise<void> {
       await runRelicCleanupScenario(context, page, opts, outPath)
     } else if (opts.gachaTicket) {
       await runGachaTicketScenario(context, page, opts, outPath)
+    } else if (opts.gachaShelf) {
+      await runGachaShelfScenario(context, page, opts, outPath)
     } else if (opts.gachaReveal) {
       await runGachaRevealScenario(context, page, opts, outPath)
     } else {
@@ -1986,7 +2080,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(400)
     }
 
-    if (!opts.battle && !opts.battleCharge && !opts.hero && !opts.gachaTicket && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup) {
+    if (!opts.battle && !opts.battleCharge && !opts.hero && !opts.gachaTicket && !opts.gachaShelf && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup) {
       await page.screenshot({ path: outPath, fullPage: opts.fullPage })
     }
     if (resultPath) {

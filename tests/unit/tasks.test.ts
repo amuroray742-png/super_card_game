@@ -124,7 +124,7 @@ describe('任务计数：由真实动作累计', () => {
 
   it('召唤 → 召唤计数 +1', () => {
     const { ctx } = makeCtx(save)
-    const res = applyAction(save, { type: 'gacha.pull', poolId: 'standard', count: 1 }, ctx)
+    const res = applyAction(save, { type: 'gacha.openPack', packId: 'pack_standard_single' }, ctx)
     expect(res.ok).toBe(true)
     expect(save.daily.taskProgress[counterKey('pull', 'daily')]).toBe(1)
     expect(save.daily.taskProgress[counterKey('pull', 'weekly')]).toBe(1)
@@ -132,7 +132,7 @@ describe('任务计数：由真实动作累计', () => {
 
   it('十连 → 召唤计数 +10', () => {
     const { ctx } = makeCtx(save)
-    applyAction(save, { type: 'gacha.pull', poolId: 'standard', count: 10 }, ctx)
+    applyAction(save, { type: 'gacha.openPack', packId: 'pack_standard_ten' }, ctx)
     expect(save.daily.taskProgress[counterKey('pull', 'daily')]).toBe(10)
   })
 
@@ -158,7 +158,7 @@ describe('任务计数：由真实动作累计', () => {
   it('失败的召唤不消耗计数（失败即原子）', () => {
     const { ctx } = makeCtx(save)
     save.player.crystals = 0
-    const res = applyAction(save, { type: 'gacha.pull', poolId: 'standard', count: 1 }, ctx)
+    const res = applyAction(save, { type: 'gacha.openPack', packId: 'pack_standard_single' }, ctx)
     expect(res.ok).toBe(false)
     expect(save.daily.taskProgress[counterKey('pull', 'daily')]).toBeUndefined()
   })
@@ -223,7 +223,7 @@ describe('任务领取：先校验后修改', () => {
     expect(pull.progress).toBe(0)
 
     // 第二天再抽一次 → 可以重新领
-    applyAction(save, { type: 'gacha.pull', poolId: 'standard', count: 1 }, ctx2)
+    applyAction(save, { type: 'gacha.openPack', packId: 'pack_standard_single' }, ctx2)
     const res = applyAction(save, { type: 'daily.claimTask', taskId: 'd_pull' }, ctx2)
     expect(res.ok).toBe(true)
     expect(save.items.expBookSmall).toBe(stones + 2)

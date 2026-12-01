@@ -237,11 +237,12 @@ export function parseGameAction(raw: unknown): GameAction | null {
   const type = raw.type
 
   switch (type) {
-    case 'gacha.pull': {
-      const poolId = str(raw.poolId)
-      const count = raw.count === 10 ? 10 : raw.count === 1 ? 1 : null
-      if (!poolId || poolId.length > 64 || count === null) return null
-      return { type: 'gacha.pull', poolId, count }
+    case 'gacha.openPack': {
+      // ⚠ **付费入口只有卡包一个**（铁律 #4）：客户端只报 packId，
+      //   卡池与张数由服务端按配置反查 —— 表现层无法自选卡池或自算张数。
+      const packId = str(raw.packId)
+      if (!packId || packId.length > 64) return null
+      return { type: 'gacha.openPack', packId }
     }
     case 'idle.tick':
       return { type: 'idle.tick' }

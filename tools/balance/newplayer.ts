@@ -26,7 +26,6 @@ import { parseArgs } from 'node:util'
 import { createNewSave } from '../../src/core/save/schema.ts'
 import { Rng } from '../../src/core/rng.ts'
 import { applyAction, syncRngState, type ActionContext, type IdleActionResult } from '../../src/core/systems/actions.ts'
-import { POOL_NEWBIE } from '../../src/core/config/pools.ts'
 import { buildPveContext, buildTeam } from '../../src/core/systems/derive.ts'
 import { getTeamPower } from '../../src/core/systems/team.ts'
 import { atRealmGate, expToNext, realmBreakCost, skillLevelCap } from '../../src/core/systems/growth.ts'
@@ -858,7 +857,7 @@ for (let a = 0; a < SEED_COUNT; a++) {
   // 每个号都是**全新存档** + 一次新手池十连
   const template = createNewSave(BASE_NOW, seed)
   const ctx: ActionContext = { now: BASE_NOW, rng: new Rng(seed), randomSeed: () => seed }
-  const pull = applyAction(template, { type: 'gacha.pull', poolId: POOL_NEWBIE.id, count: 10 }, ctx)
+  const pull = applyAction(template, { type: 'gacha.openPack', packId: 'pack_newbie_ten' }, ctx)
   if (!pull.ok) throw new Error(`首抽失败：${pull.message}`)
   syncRngState(template, ctx.rng)
 

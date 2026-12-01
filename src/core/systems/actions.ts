@@ -74,7 +74,6 @@ import { STAGE_INDEX } from '../config/stages.ts'
 import { getEnemy } from '../config/enemies.ts'
 import { runBattle } from './battle.ts'
 import { HERO_INDEX } from '../config/heroes/index.ts'
-import { getPool } from '../config/pools.ts'
 import { arenaWeekIndex, dayIndex } from '../time.ts'
 import { formatNumber } from '../utils/format.ts'
 import { Rng } from '../rng.ts'
@@ -116,10 +115,11 @@ import { cleanupFilterOfPayload, selectCleanupCandidates } from './relic-cleanup
 import {
   InsufficientFundsError,
   executePull,
-  pullCost,
-  resolvePayment,
+  packCost,
+  resolvePackPayment,
   summarizePull,
 } from './gacha.ts'
+import { getPack, getPackPool } from '../config/packs.ts'
 import {
   IDLE_CHANNEL_KINDS,
   idlePendingRolls,
@@ -167,7 +167,7 @@ import { createNewSave, normalizeSave } from '../save/schema.ts'
  *   不允许各写一套（铁律 #4）。
  */
 export type GameAction =
-  | { type: 'gacha.pull'; poolId: string; count: 1 | 10 }
+  | { type: 'gacha.openPack'; packId: string }
   | { type: 'idle.tick' }
   | { type: 'idle.heartbeat' }
   | { type: 'idle.claimOffline' }
@@ -236,7 +236,13 @@ export type GameActionType = GameAction['type']
 
 // ─────────────────────────── 动作结果 ───────────────────────────
 
-export interface PullActionResult {
+export interface PackOpenResult {
+  /** 本次开包的卡包 id（表现层据此渲染封面与配色） */
+  packId: string
+  /** 卡包绑定的卡池 id */
+  poolId: string
+  /** 包内卡数（1 或 10） */
+  count: 1 | 10
   /** 本次抽到的完整名册（含重复），按抽出顺序 */
   items: { heroId: string; rarity: Rarity; isNew: boolean }[]
   /** 重复转化的**同名碎片**（英灵 id → 数量） */
@@ -407,7 +413,7 @@ export interface HeartbeatResult {
 }
 
 export interface ActionResultMap {
-  'gacha.pull': PullActionResult
+  'gacha.openPack': PackOpenResult
   'idle.tick': IdleActionResult
   'idle.heartbeat': HeartbeatResult
   'idle.claimOffline': IdleActionResult
@@ -598,27 +604,36 @@ export function computeRelicAdvice(save: SaveData, heroId: string): RelicAdvice 
 
 // ─────────────────────────── 各动作实现 ───────────────────────────
 
-/** 抽卡 */
-function actionPull(
+/**
+ * 开包（**唯一的付费入口**，铁律 #4）。
+ *
+ * ⚠ 客户端只报 `packId`；卡池与张数由服务端按配置反查 ——
+ *   表现层无法自选卡池、无法自算张数、无法自算价格。
+ * ⚠ 扣费口径复用 `resolvePackPayment`（内部仍是同一份 `resolvePayment`），
+ *   **先校验余额再取种子**（失败不消耗随机序列，铁律 #24）。
+ */
+function actionOpenPack(
   save: SaveData,
-  payload: Extract<GameAction, { type: 'gacha.pull' }>,
+  payload: Extract<GameAction, { type: 'gacha.openPack' }>,
   ctx: ActionContext,
-): ActionOutcome<PullActionResult> {
+): ActionOutcome<PackOpenResult> {
+  let pack
   let pool
   try {
-    pool = getPool(payload.poolId)
+    pack = getPack(payload.packId)
+    pool = getPackPool(pack)
   } catch {
-    return fail(GAME_ERROR_CODES.NOT_FOUND, '卡池不存在')
+    return fail(GAME_ERROR_CODES.NOT_FOUND, '卡包不存在')
   }
-  const count = payload.count === 10 ? 10 : 1
+  const count = pack.count
 
   // ⚠ 先校验余额再取种子：失败不消耗随机序列（否则会白白跳过一次序列）
-  const payment = resolvePayment(count, save.player.crystals)
+  const payment = resolvePackPayment(pack, save.player.crystals)
   if (!payment) {
-    const required = pullCost(count)
+    const required = packCost(pack)
     return fail(
       GAME_ERROR_CODES.INSUFFICIENT_FUNDS,
-      `余额不足（圣杯结晶 ${save.player.crystals}/${required.crystals}），无法召唤`,
+      `余额不足（圣杯结晶 ${save.player.crystals}/${required.crystals}），无法开包`,
     )
   }
 
@@ -640,7 +655,7 @@ function actionPull(
     if (err instanceof InsufficientFundsError) {
       return fail(
         GAME_ERROR_CODES.INSUFFICIENT_FUNDS,
-        `余额不足（圣杯结晶 ${err.owned.crystals}/${err.required.crystals}），无法召唤`,
+        `余额不足（圣杯结晶 ${err.owned.crystals}/${err.required.crystals}），无法开包`,
       )
     }
     throw err
@@ -656,7 +671,7 @@ function actionPull(
 
   for (const r of outcome.results) {
     save.gacha.history.push({
-      poolId: payload.poolId,
+      poolId: pack.poolId,
       heroId: r.heroId,
       rarity: r.rarity,
       isNew: r.isNew,
@@ -674,8 +689,11 @@ function actionPull(
   save.daily = advanceTasks(save.daily, 'pull', count, ctx.now)
 
   const summary = summarizePull(outcome)
-  return ok<PullActionResult>(
+  return ok<PackOpenResult>(
     {
+      packId: pack.id,
+      poolId: pack.poolId,
+      count,
       items: outcome.results.map((r) => ({
         heroId: r.heroId,
         rarity: r.rarity,
@@ -2074,7 +2092,7 @@ export type ActionHandler<K extends GameActionType> = (
  * 少一层 `as` 强转，新增动作也不会漏掉某个分支（漏了就编译不过）。
  */
 const HANDLERS: { [K in GameActionType]: ActionHandler<K> } = {
-  'gacha.pull': actionPull,
+  'gacha.openPack': actionOpenPack,
   'idle.tick': actionIdleTick,
   'idle.heartbeat': (save, _payload, ctx) => {
     // ⚠ 心跳是「轻量心跳」：**只计量、不发奖**；计量结束后才续租。

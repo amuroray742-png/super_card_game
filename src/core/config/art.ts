@@ -221,3 +221,39 @@ export const AVATAR_CROP = {
   hero: { sizeRatio: 0.5, topRatio: 0.02 },
   enemy: { sizeRatio: 0.82, topRatio: 0 },
 } as const
+
+// ─────────────────────────── 卡包封面 ───────────────────────────
+
+/**
+ * 卡包封面资源扩展名。
+ *
+ * 与卡面 / 遗物图标同走 WebP（体积约为同画质 PNG 的 1/4）。
+ */
+export const PACK_COVER_EXT = '.webp'
+
+/**
+ * 已产出 AI 卡包封面的**卡包 id**。
+ *
+ * ⚠ 当前为空：卡包封面默认由**程序化 SVG** 绘制（配色与徽记来自
+ *   `core/config/packs.ts` 的 `PACK_ART`，不依赖生图管线）。
+ *   将来若接入 AI 出图，把卡包 id 追加到这里即可，
+ *   表现层无需改动（路径口径仍只有本文件这一处）。
+ */
+export const AI_PACK_IDS: readonly string[] = []
+
+const AI_PACK_SET = new Set(AI_PACK_IDS)
+
+/**
+ * 取卡包封面路径。
+ *
+ * ⚠ **表现层禁止自行拼接 `/packs/<id>.webp`**（铁律 #8）——
+ *   敌人 id 带 `#序号`、卡包 id 与素材名将来可能不同步，
+ *   两处各写一套规则必然取错图。
+ *
+ * @param packId 卡包 id（如 `pack_standard_ten`）
+ * @returns 已产出 AI 封面时返回图片路径；否则返回 `''`
+ *          （空串 = 走程序化 SVG 封面，由 `PACK_ART` 的配色绘制）
+ */
+export function packArtPath(packId: string): string {
+  return AI_PACK_SET.has(packId) ? `/packs/${packId}${PACK_COVER_EXT}` : ''
+}

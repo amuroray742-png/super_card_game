@@ -86,7 +86,7 @@ describe('动作层：失败即原子（存档不变）', () => {
     const { ctx, rng } = makeCtx(save)
     const counterBefore = rng.snapshot().counter
 
-    const res = applyAction(save, { type: 'gacha.pull', poolId: 'standard', count: 10 }, ctx)
+    const res = applyAction(save, { type: 'gacha.openPack', packId: 'pack_standard_ten' }, ctx)
 
     expect(res.ok).toBe(false)
     expect(JSON.stringify(save)).toBe(before)
@@ -228,7 +228,7 @@ describe('动作层：成功路径', () => {
     save.player.crystals = 3_000
     const { ctx } = makeCtx(save)
 
-    const res = applyAction(save, { type: 'gacha.pull', poolId: 'standard', count: 10 }, ctx)
+    const res = applyAction(save, { type: 'gacha.openPack', packId: 'pack_standard_ten' }, ctx)
 
     expect(res.ok).toBe(true)
     if (!res.ok) return
@@ -243,7 +243,7 @@ describe('动作层：成功路径', () => {
     save.player.crystals = GACHA.COST_SINGLE * 3
     const { ctx } = makeCtx(save)
 
-    const res = applyAction(save, { type: 'gacha.pull', poolId: 'standard', count: 10 }, ctx)
+    const res = applyAction(save, { type: 'gacha.openPack', packId: 'pack_standard_ten' }, ctx)
 
     expect(res.ok).toBe(false)
     expect(save.player.crystals).toBe(GACHA.COST_SINGLE * 3)

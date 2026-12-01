@@ -379,6 +379,42 @@ export interface PoolDef {
   newbieOnly?: boolean
 }
 
+// ─────────────────────────── 卡包 ───────────────────────────
+
+/**
+ * 卡包封面定义（程序化 SVG 的唯一口径）。
+ *
+ * ⚠ 配色**同时**是开包时光爆 / 光束 / 镭射的主色 ⇒
+ *   每个卡包有己的仪式色调（等价于参考站「不同包不同质感」）。
+ */
+export interface PackArtDef {
+  id: string
+  /** 封面色 / 描边色 / 徽记色 */
+  palette: { base: string; edge: string; seal: string }
+  /** 封口徽记（单字，程序化绘制） */
+  sigil: string
+}
+
+/**
+ * 卡包 = 卡池的实体化（卡包 = 卡池 + 张数 + 封面）。
+ *
+ * ⚠ **付费入口只有卡包一个**（铁律 #4）：表现层不得自选卡池或自算张数，
+ *   一律由服务端按 `packId` 反查本表。
+ */
+export interface PackDef {
+  id: string
+  /** 绑定的卡池 */
+  poolId: string
+  /** 包内卡数（1 或 10） */
+  count: 1 | 10
+  /** 封面 id（同一封面可被多种规格共用） */
+  artId: string
+  /** 货架排序 */
+  order: number
+  /** 新手包：仅在新手保底资格未用时可见 */
+  newbieOnly?: boolean
+}
+
 export interface DrawRecord {
   poolId: string
   heroId: string

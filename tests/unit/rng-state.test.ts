@@ -199,9 +199,9 @@ describe('抽卡随机序列（铁律 #24 · 服务端持有）', () => {
 
   it('两次十连抽到的序列不同（不再是固定脚本）', async () => {
     const store = useGameStore()
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
     const first = store.save.gacha.history.slice(0, 9).map((h) => h.heroId)
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
     const second = store.save.gacha.history.slice(10, 19).map((h) => h.heroId)
 
     expect(first).toHaveLength(9)
@@ -212,7 +212,7 @@ describe('抽卡随机序列（铁律 #24 · 服务端持有）', () => {
 
   it('刷新页面（重新载入同一份存档）后序列继续前进，不复现上一批', async () => {
     const store = useGameStore()
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
     const first = store.save.gacha.history.slice(0, 9).map((h) => h.heroId)
     const counter = storedRng().counter
     expect(counter).toBeGreaterThan(0)
@@ -223,7 +223,7 @@ describe('抽卡随机序列（铁律 #24 · 服务端持有）', () => {
     expect(storedRng().counter).toBe(counter)
     expect(store.save.rng.counter).toBe(0)
 
-    await store.pull('standard', 10)
+    await store.openPack('pack_standard_ten')
     const second = store.save.gacha.history.slice(10, 19).map((h) => h.heroId)
     expect(second).not.toEqual(first)
     expect(storedRng().counter).toBeGreaterThan(counter)

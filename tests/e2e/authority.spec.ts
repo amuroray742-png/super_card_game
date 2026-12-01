@@ -10,7 +10,7 @@ import {
   seedSession,
   skipGachaReveal,
   uniqueUsername,
-} from './helpers'
+ buyPack, } from './helpers'
 import { ACCOUNT_STORAGE_KEYS } from '../../src/core/config/account.ts'
 import { createNewSave } from '../../src/core/save/schema.ts'
 import { exportSave } from '../../src/core/save/serialize.ts'
@@ -68,7 +68,7 @@ const LEGACY_SLOT_KEY = `${ACCOUNT_STORAGE_KEYS.SAVE_SLOT_PREFIX}${ACCOUNT_STORA
  *   直接读缓存会读到「动作还没落地」的中间态（实测约 1/3 概率）。
  */
 async function pullTen(page: Page): Promise<void> {
-  await page.locator('button', { hasText: '十连' }).first().click()
+  await buyPack(page)
   await skipGachaReveal(page)
   const collect = page.getByRole('button', { name: '收下' })
   await collect.waitFor({ state: 'visible', timeout: 15_000 })
@@ -176,14 +176,12 @@ test.describe('服务端权威', () => {
     expect((before as unknown as { player: { crystals: number } }).player.crystals).toBe(START_CRYSTALS)
 
     const first = await postAction(token, 'pull-1', {
-      type: 'gacha.pull',
-      poolId: 'standard',
-      count: 10,
+      type: 'gacha.openPack',
+      packId: 'pack_standard_ten',
     })
     const second = await postAction(token, 'pull-1', {
-      type: 'gacha.pull',
-      poolId: 'standard',
-      count: 10,
+      type: 'gacha.openPack',
+      packId: 'pack_standard_ten',
     })
     expect(first.ok).toBe(true)
     expect(second.ok).toBe(true)
@@ -328,7 +326,7 @@ test.describe('离线只读', () => {
     // 操作被拒绝：不能改存档
     await page.goto('/#/gacha')
     await page.waitForLoadState('networkidle')
-    await page.locator('button', { hasText: '十连' }).first().click()
+    await buyPack(page)
     await expect(page.getByText('离线模式，只能查看进度')).toBeVisible({ timeout: 10_000 })
     expect((await cachedSaveOf(page, session.user.id))?.stats?.totalPulls).toBe(10)
 
