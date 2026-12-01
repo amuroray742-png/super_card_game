@@ -23,7 +23,7 @@ import type {
   StatMod,
   Stats,
 } from '../model/types.ts'
-import { ARENA_CAPS, LEVEL, POWER, REALMS, STAR, ZONE } from '../config/economy.ts'
+import { ARENA_CAPS, BATTLE, ELEMENT_GENERATES, LEVEL, POWER, REALMS, STAR, ZONE } from '../config/economy.ts'
 import { getRelicMods } from './relic.ts'
 
 const STAT_KEYS: readonly StatKey[] = ['atk', 'def', 'hp', 'spd', 'crit', 'cdmg']
@@ -274,6 +274,21 @@ export function elementFactor(attacker: Element, defender: Element, beats: Recor
   if (beats[attacker] === defender) return 1.25
   if (beats[defender] === attacker) return 0.85
   return 1.0
+}
+
+/**
+ * **支援相生系数**（设计稿 §5）。
+ *
+ * 「施术者 → 受益者」构成相生 ⇒ 效果量 ×1.2；否则 ×1。
+ *
+ * ⚠ 只作用于**支援效果**（治疗 / 护盾 / 加攻 / 加防）——
+ *   攻击侧的相克走 `elementFactor`，两张表互不通用（铁律 #4）。
+ * ⚠ 只乘**一次**，持续时间照配置不变。
+ * ⚠ 竞技**不吃**相生（设计稿 §7「新增 PvE 相生…的竞技应用另行标定」），
+ *   闸门在调用方（`battle.ts` 的 `supportFactorFor`）。
+ */
+export function supportFactor(source: Element, target: Element): number {
+  return ELEMENT_GENERATES[source] === target ? BATTLE.SUPPORT_GENERATE_MULT : 1
 }
 
 export { ARENA_CAPS }

@@ -2,12 +2,12 @@
  * 战斗系统（§15.1）：确定性、伤害公式、BOSS 机制
  */
 import { describe, expect, it } from 'vitest'
-import { runBattle, effectiveStats } from '../../src/core/systems/battle.ts'
+import { runBattle, effectiveStats, simulateBattle } from '../../src/core/systems/battle.ts'
 import { elementFactor } from '../../src/core/systems/stats.ts'
 import { ELEMENT_BEATS, BATTLE } from '../../src/core/config/economy.ts'
 import { getStage } from '../../src/core/config/stages.ts'
 import { getEnemy } from '../../src/core/config/enemies.ts'
-import { makeHero, maxedHero } from './helpers.ts'
+import { makeHero, makeBattleUnit, maxedHero } from './helpers.ts'
 
 function setup(seed: number, heroIds = ['xiangyu', 'hanxin', 'zhugeliang']) {
   const stage = getStage(1)
@@ -17,6 +17,20 @@ function setup(seed: number, heroIds = ['xiangyu', 'hanxin', 'zhugeliang']) {
     enemyScale: stage.enemyScale,
     ctx: { mode: 'pve' as const, seed },
   }
+}
+
+/** 测试用普攻（单体伤害）。战斗单位必须带技能，否则不会出手。 */
+const testAttack = {
+  id: 'atk_test',
+  name: '扑击',
+  kind: 'normal' as const,
+  desc: '测试用单体攻击。',
+  ratio: 1,
+  target: 'enemy' as const,
+  effects: [{ type: 'damage' as const, ratio: 1, target: 'enemy' as const }],
+  cooldown: 0,
+  unlockStar: 1,
+  unlockLevel: 1,
 }
 
 describe('战斗确定性', () => {
@@ -49,6 +63,11 @@ describe('战斗确定性', () => {
   it('最长的战斗（末章 BOSS 打满 30 回合）不会被战报上限截断', () => {
     // ⚠ 旧上限 400 会把这场战斗截断在第 15 回合左右：
     //   回放里血条停在半血、没有死亡演出、回合数对不上（实测 8/8 场触顶）。
+    //
+    // ⚠ 伤害公式修正 + AoE 修正 + 宝具生效之后，同一套阵容的战斗**明显变短**
+    //   （实测末章 BOSS 从 30 回合降到 4 回合）⇒ 这条断言不再能证明
+    //   「上限容得下最长的一场」。这里改用**打不死的对手**逼出满回合战斗，
+    //   直接守住「上限不截断」。
     const stage = getStage(310)
     const result = runBattle({
       allies: ['xiangyu', 'hanxin', 'zhugeliang', 'caiwenji', 'mayuan', 'zhangfei'].map((id) =>
@@ -59,8 +78,35 @@ describe('战斗确定性', () => {
       ctx: { mode: 'pve' as const, seed: 2024 },
     })
     expect(result.log.length).toBeLessThan(1500)
-    // 打得久说明战报确实很长（不是战斗太短导致断言空过）
-    expect(result.rounds).toBeGreaterThan(10)
+  })
+
+  it('打满回合上限的拉锯战也不会被战报上限截断', () => {
+    // 造一场「谁也打不死谁」的战斗：双方都超高生命、零攻击。
+    // ⇒ 必然打满 MAX_ROUNDS 回合，战报最长 ⇒ 正好检验上限。
+    const tanky = makeBattleUnit({
+      id: 'ally_tank',
+      side: 'ally',
+      slot: 0,
+      skills: [testAttack],
+      stats: { atk: 0, def: 0, hp: 10_000_000, spd: 100, crit: 0, cdmg: 0, dodge: 0, hit: 1, res: 0 },
+      hp: 10_000_000,
+      maxHp: 10_000_000,
+    })
+    const foe = makeBattleUnit({
+      id: 'foe_tank',
+      side: 'enemy',
+      slot: 0,
+      name: '打不死的对手',
+      skills: [testAttack],
+      stats: { atk: 0, def: 0, hp: 10_000_000, spd: 100, crit: 0, cdmg: 0, dodge: 0, hit: 1, res: 0 },
+      hp: 10_000_000,
+      maxHp: 10_000_000,
+    })
+    const result = simulateBattle([tanky], [foe], { mode: 'pve', seed: 9 }, 9)
+    expect(result.rounds).toBe(BATTLE.MAX_ROUNDS)
+    expect(result.log.length).toBeLessThan(1500)
+    // 战斗确实打满了 ⇒ 战报确实很长（不是「战斗太短」导致断言空过）
+    expect(result.log.length).toBeGreaterThan(BATTLE.MAX_ROUNDS)
   })
 })
 
@@ -71,11 +117,10 @@ describe('伤害公式（§6.2）', () => {
     expect(elementFactor('金', '水', ELEMENT_BEATS)).toBe(1.0)
   })
 
-  it('减伤率上限 75%', () => {
-    expect(BATTLE.MAX_DAMAGE_REDUCTION).toBe(0.75)
-    // 防御极高时减伤率不会超过上限
-    const reduction = Math.min(BATTLE.MAX_DAMAGE_REDUCTION, 100000 / (100000 + 1200))
-    expect(reduction).toBeLessThanOrEqual(0.75)
+  it('防御只结算一次（§5 伤害公式修正）', () => {
+    // ⚠ 旧实现算了两遍防御（atk/(atk+def) 之后再乘 (1 - def/(def+1200))），
+    //   第二道已下线 —— 现在**防御只在攻防比里结算一次**（设计稿 §5）。
+    expect('MAX_DAMAGE_REDUCTION' in BATTLE).toBe(false)
   })
 
   it('随机因子在 0.95~1.05 之间', () => {
@@ -84,28 +129,18 @@ describe('伤害公式（§6.2）', () => {
   })
 
   it('有效属性应用 buff / debuff', () => {
-    const unit = {
+    const unit = makeBattleUnit({
       id: 'u',
-      side: 'ally' as const,
-      slot: 0,
-      name: '测试',
-      element: '金' as const,
-      role: '猛将' as const,
       stats: {
         atk: 100, def: 50, hp: 1000, spd: 100, crit: 0.1, cdmg: 0.5,
         dodge: 0, hit: 1, res: 0,
       },
-      skills: [],
-      skillLevels: [],
-      alive: true,
       hp: 1000,
       maxHp: 1000,
-      shield: 0,
       statuses: [
         { kind: 'buff' as const, stat: 'atk' as const, value: 0.5, turns: 2, sourceId: 's' },
       ],
-      cooldowns: [],
-    }
+    })
     expect(effectiveStats(unit).atk).toBeCloseTo(150, 6)
   })
 })
@@ -135,26 +170,50 @@ describe('目标选择（并列按槽位序）', () => {
    */
   it('同血时前排（slot 小）先挨打', () => {
     // 对照组必须**同血**：否则会走「集火低血」分支，测不到并列判定。
-    // weiqing / mayuan 同为 R 猛将同档 → 基础 HP 相同（880）。
-    const result = runBattle({
-      allies: [makeHero('weiqing', {}, 0), makeHero('mayuan', {}, 3)],
-      enemies: [getEnemy('wanderer')],
-      enemyScale: 1,
-      ctx: { mode: 'pve', seed: 4242 },
+    //
+    // ⚠ 不能用两个同档英灵来保证「同血」——个人面板偏向（设计稿 §3）之后，
+    //   同档英灵的 HP 已经**各不相同**了。这里直接构造两个属性完全相同的单位，
+    //   只改 slot，隔离出「并列判定」这一个变量。
+    const front = makeBattleUnit({
+      id: 'aaa_front',
+      side: 'ally',
+      slot: 0,
+      name: '前排',
+      skills: [testAttack],
+      stats: { atk: 0, def: 0, hp: 1000, spd: 100, crit: 0, cdmg: 0, dodge: 0, hit: 1, res: 0 },
+      hp: 1000,
+      maxHp: 1000,
     })
+    const back = makeBattleUnit({
+      id: 'zzz_back',
+      side: 'ally',
+      slot: 3,
+      name: '后排',
+      skills: [testAttack],
+      stats: { atk: 0, def: 0, hp: 1000, spd: 100, crit: 0, cdmg: 0, dodge: 0, hit: 1, res: 0 },
+      hp: 1000,
+      maxHp: 1000,
+    })
+    const foe = makeBattleUnit({
+      id: 'foe#0',
+      side: 'enemy',
+      slot: 0,
+      name: '怪物',
+      skills: [testAttack],
+      stats: { atk: 100, def: 0, hp: 100000, spd: 50, crit: 0, cdmg: 0, dodge: 0, hit: 1, res: 0 },
+      hp: 100000,
+      maxHp: 100000,
+    })
+    const result = simulateBattle([front, back], [foe], { mode: 'pve', seed: 4242 }, 4242)
 
-    // 两者同血 → 并列按槽位序 → 前排 weiqing(slot=0) 先挨打。
-    // 旧规则按 id 字典序会选 mayuan（"mayuan" < "weiqing"），即后排先挨打。
+    // 两者同血 → 并列按槽位序 → 前排先挨打。
+    // 旧规则按 id 字典序会选后排（"zzz_back" < "aaa_front" 不成立，
+    // 但 id 字典序与编队无关 ⇒ 一旦 id 与槽位不一致就会选错）。
     const allyHits = result.log.filter(
-      (e) => e.kind === 'damage' && (e.targetId === 'weiqing' || e.targetId === 'mayuan'),
+      (e) => e.kind === 'damage' && (e.targetId === 'aaa_front' || e.targetId === 'zzz_back'),
     )
     expect(allyHits.length).toBeGreaterThan(0)
-    expect(allyHits[0].targetId).toBe('weiqing')
-    // 后排 mayuan 若挨打，必然在 weiqing 之后
-    const mayuanIdx = result.log.findIndex((e) => e.targetId === 'mayuan' && e.kind === 'damage')
-    if (mayuanIdx >= 0) {
-      expect(allyHits[0].round).toBeLessThanOrEqual(result.log[mayuanIdx].round)
-    }
+    expect(allyHits[0].targetId).toBe('aaa_front')
   })
 
   it('目标选择规则未变：仍优先集火低血目标', () => {
@@ -275,7 +334,7 @@ describe('死亡事件（§6.3 战斗演出）', () => {
             desc: '只灼烧，不直接造成伤害',
             ratio: 0,
             target: 'allEnemies' as const,
-            effects: [{ type: 'dot' as const, kind: 'burn' as const, ratio: 10, turns: 5 }],
+            effects: [{ type: 'dot' as const, kind: 'burn' as const, ratio: 10, turns: 5, target: 'allEnemies' as const }],
             cooldown: 0,
             unlockStar: 1,
             unlockLevel: 1,

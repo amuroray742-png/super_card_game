@@ -6,7 +6,7 @@
  *
  * 定位与五行分布经过平衡（§5.5）：五行俱全的羁绊要求玩家跨属性搭配。
  */
-import type { Element, Rarity, Role } from '../../model/types.ts'
+import type { Element, Rarity, Role, TraitKind } from '../../model/types.ts'
 
 /** 数值档位：决定基础属性与成长系数 */
 export type Tier = 1 | 2 | 3 | 4
@@ -36,6 +36,13 @@ export interface RosterEntry {
   /** 宝具描述（史实意象，不评功过） */
   ultimateDesc: string
   ultimateEffect: UltimateEffect
+  /**
+   * **个人特长**（设计稿 §4）。
+   *
+   * ⚠ 只有原型卡声明特长；没有特长的英灵走「按定位共用」的行为。
+   *   战斗系统按 `TraitKind` 分派，**禁止硬编码角色 id**（铁律 #3）。
+   */
+  trait?: TraitKind
   /** 一句话简介（图鉴与 R/N 传记用） */
   brief: string
   accent: string
@@ -48,6 +55,7 @@ export const ROSTER: readonly RosterEntry[] = [
     rarity: 'SSR', role: '猛将', element: '土', tier: 4,
     ultimate: '力拔千钧', ultimateDesc: '举鼎之力，斩将夺旗，冲阵无前',
     ultimateEffect: 'burst', accent: '#B85C38',
+    trait: 'shieldBreakFollowup',
     brief: '秦末起于江东，以举鼎破阵之勇名世，垓下之围后自刎乌江。',
   },
   {
@@ -55,6 +63,7 @@ export const ROSTER: readonly RosterEntry[] = [
     rarity: 'SSR', role: '统帅', element: '金', tier: 4,
     ultimate: '多路奇袭', ultimateDesc: '分兵数路，避实击虚，合力破敌',
     ultimateEffect: 'buff', accent: '#C8A951',
+    trait: 'columnGuard',
     brief: '汉初三杰之一，以善于用兵著称，创背水一战之例。',
   },
   {
@@ -62,6 +71,7 @@ export const ROSTER: readonly RosterEntry[] = [
     rarity: 'SSR', role: '谋士', element: '水', tier: 4,
     ultimate: '八阵图', ultimateDesc: '布阵成围，变化无穷，使敌不得其门',
     ultimateEffect: 'control', accent: '#4E8FA8',
+    trait: 'interrupt',
     brief: '蜀汉丞相，隆中对为其定策，以治戎与政务见称。',
   },
   {
@@ -69,6 +79,7 @@ export const ROSTER: readonly RosterEntry[] = [
     rarity: 'SSR', role: '猛将', element: '火', tier: 4,
     ultimate: '诗剑', ultimateDesc: '斗酒诗百篇，长剑一杯，逸气凌云',
     ultimateEffect: 'burst', accent: '#D9603B',
+    trait: 'executeRedirect',
     brief: '唐代诗人，兼善剑术，好游名山大川，诗风飘逸。',
   },
   {
@@ -97,6 +108,7 @@ export const ROSTER: readonly RosterEntry[] = [
     rarity: 'SSR', role: '统帅', element: '火', tier: 4,
     ultimate: '炮阵', ultimateDesc: '集中火炮于一点，射程覆盖压制',
     ultimateEffect: 'aoe', accent: '#8E44AD',
+    trait: 'buffRetain',
     brief: '法兰西第一执政与皇帝，以军团制与炮兵战术改写近代战史。',
   },
   {
@@ -125,6 +137,7 @@ export const ROSTER: readonly RosterEntry[] = [
     rarity: 'SSR', role: '医者', element: '火', tier: 4,
     ultimate: '圣旗', ultimateDesc: '旌旗所向，同袍聚而不散',
     ultimateEffect: 'heal', accent: '#D96BA0',
+    trait: 'healThreshold',
     brief: '中世纪法兰西人物，在英法百年战争中率众驰援奥尔良。',
   },
 
@@ -444,6 +457,7 @@ export const ROSTER: readonly RosterEntry[] = [
     rarity: 'R', role: '器者', element: '木', tier: 2,
     ultimate: '活字印刷', ultimateDesc: '胶泥刻字，火烧令坚',
     ultimateEffect: 'dot', accent: '#52BE80',
+    trait: 'markSpread',
     brief: '北宋布衣，创制胶泥活字印刷术，《梦溪笔谈》载之。',
   },
   {

@@ -71,14 +71,22 @@ export type SkillTarget =
   | 'allAllies'
   | 'self'
 
+/**
+ * **技能效果**。
+ *
+ * ⚠ 每个效果**自己声明目标与范围**（`target`）——
+ *   技能级的 `SkillDef.target` 只是**展示口径**，复合技必须逐效果选人。
+ *   历史教训：目标选择函数完全忽略 `target` ⇒ 声明「横扫全体敌人」的技能
+ *   实际只打中一个（见 `core/systems/battle.ts` 的 `selectTargets`）。
+ */
 export type SkillEffect =
-  | { type: 'damage'; ratio: number }
-  | { type: 'heal'; ratio: number }
-  | { type: 'shield'; ratio: number }
-  | { type: 'buff'; stat: StatKey; value: number; turns: number }
-  | { type: 'debuff'; stat: StatKey; value: number; turns: number }
-  | { type: 'control'; kind: 'stun' | 'silence'; turns: number }
-  | { type: 'dot'; kind: 'poison' | 'burn'; ratio: number; turns: number }
+  | { type: 'damage'; ratio: number; target: SkillTarget }
+  | { type: 'heal'; ratio: number; target: SkillTarget }
+  | { type: 'shield'; ratio: number; target: SkillTarget }
+  | { type: 'buff'; stat: StatKey; value: number; turns: number; target: SkillTarget }
+  | { type: 'debuff'; stat: StatKey; value: number; turns: number; target: SkillTarget }
+  | { type: 'control'; kind: 'stun' | 'silence'; turns: number; target: SkillTarget }
+  | { type: 'dot'; kind: 'poison' | 'burn'; ratio: number; turns: number; target: SkillTarget }
 
 export interface SkillDef {
   id: string
@@ -95,6 +103,75 @@ export interface SkillDef {
   unlockStar: number
   /** 解锁所需等级 */
   unlockLevel: number
+  /**
+   * **蓄力回合数**（> 0 时该技能先蓄力 N 回合再发动）。
+   *
+   * ⚠ 蓄力单位会先发一条 `telegraph` 预告（含作用范围与执行时点），
+   *   预告期间被施加控制效果 ⇒ **取消**这次蓄力（`interrupt` 事件）。
+   */
+  windUp?: number
+  /**
+   * **同优先级内的偏好**（越大越优先）。
+   *
+   * ⚠ 用于「蓄力重击」与普通战技共存时的取舍：默认 0，
+   *   蓄力技给 1 ⇒ 冷却好了优先蓄力。
+   */
+  priority?: number
+}
+
+/**
+ * **个人特长的种类**（战斗与界面的唯一分派依据）。
+ *
+ * ⚠ 引擎按 `kind` 分派，**禁止硬编码角色 id**（铁律 #3）。
+ */
+export type TraitKind =
+  /** 项羽：本次直接命中击碎目标护盾时，对同一目标追击一次 */
+  | 'shieldBreakFollowup'
+  /** 李白：单体直接攻击完成击败后，转击另一名存活敌人（一次行动最多一次） */
+  | 'executeRedirect'
+  /** 韩信：前排存活时，替同列后排队友承受敌方单体直接攻击（每回合首次） */
+  | 'columnGuard'
+  /** 拿破仑：「整军」给存活友方加攻并逐个结算相生，已有同源效果时续接 */
+  | 'buffRetain'
+  /** 诸葛亮：把可打断的控制技留给仍在蓄力的敌人，取消其预告重击 */
+  | 'interrupt'
+  /** 圣女贞德：治疗低于阈值的最低者；面对已预告群攻提前上盾 */
+  | 'healThreshold'
+  /** 毕昇：本体墨印在被标记单位召出的援军入场时扩散 */
+  | 'markSpread'
+
+/** 个人特长定义（数值参数一律走 `params`，不写死在引擎里） */
+export interface TraitDef {
+  kind: TraitKind
+  name: string
+  desc: string
+  params: Record<string, number>
+}
+
+/**
+ * **个人面板偏向**。
+ *
+ * - `base` / `growth` 是相对**稀有度档位基准**的倍率（1 = 沿用基准）；
+ * - `critFlat` / `cdmgFlat` 是暴击率 / 暴击伤害的**绝对增量**。
+ *
+ * ⚠ 竞技模式**不吃**面板偏向（竞技走定位模板归一化，见 `resolveStats`）。
+ */
+export interface HeroPanelBias {
+  base: Partial<Stats>
+  growth: Partial<{ atk: number; def: number; hp: number; spd: number }>
+  critFlat?: number
+  cdmgFlat?: number
+}
+
+/** 群攻释放时机 */
+export type AoeTiming = 'ready' | 'atLeastTwo'
+
+/** 战术偏好（玩家可切换的施法决策项） */
+export interface TacticPrefs {
+  /** 群攻释放时机：就绪即放 / 至少两名敌人时放 */
+  aoe?: AoeTiming
+  /** 是否为打断而保留控制技 */
+  interrupt?: boolean
 }
 
 /** 星级被动。每条被动归属一个乘区。 */
@@ -121,6 +198,15 @@ export interface HeroDef {
   growth: { atk: number; def: number; hp: number; spd: number }
   skills: SkillDef[]
   passives: PassiveDef[]
+  /**
+   * **个人特长**（战斗系统按 `kind` 独家执行，界面只渲染 `name` / `desc`）。
+   *
+   * ⚠ 没有特长的英灵走「按定位共用」的行为——但那会让同定位的英灵打法完全一致，
+   *   所以原型卡必须逐张声明（设计稿 §4）。
+   */
+  trait?: TraitDef
+  /** 个人面板偏向（相对档位基准的倍率），用于界面展示「面板倾向」 */
+  panel?: HeroPanelBias
   relicAffinity: string[]
   bio: string[]
   portrait: string
@@ -344,7 +430,7 @@ export interface BattleContext {
 }
 
 export interface StatusEffect {
-  kind: 'buff' | 'debuff' | 'control' | 'dot'
+  kind: 'buff' | 'debuff' | 'control' | 'dot' | 'mark'
   stat?: StatKey
   value: number
   turns: number
@@ -353,6 +439,13 @@ export interface StatusEffect {
   /** control 类型 */
   controlKind?: 'stun' | 'silence'
   sourceId: string
+  /**
+   * **墨印的原始被标记单位**（仅 `kind === 'mark'`）。
+   *
+   * ⚠ 墨印会随召唤物**继承**：本体被标记后，它召出的援军也带上同源墨印。
+   *   `markFrom` 记录继承链的源头，战报据此能看出「这枚墨印是从谁扩散来的」。
+   */
+  markFrom?: string
 }
 
 export interface BattleUnit {
@@ -376,6 +469,38 @@ export interface BattleUnit {
   summoned?: boolean
   /** 出场回合（1 起）。召唤的援军 > 1，回放时出场前不应显示。 */
   appearRound?: number
+  /**
+   * **技能解锁位**（与 `skills` 对齐）。
+   *
+   * ⚠ 判定口径：**PvE 用英灵星级 + 英灵等级，竞技只用星级**
+   *   （竞技把等级归一化掉了，见 `arena.ts` 构造的运行时对象 `level: 1`）。
+   *   技能等级**不参与**资格判断，只参与强度计算。
+   *
+   * ⚠ 在**单位构建时**算好，战斗循环只读它 ⇒ 战斗内部仍不读 `hero.level`
+   *   （铁律 #2）。
+   */
+  unlocked: boolean[]
+  /**
+   * **个人特长**（随单位带入战斗）。
+   *
+   * ⚠ 战斗系统按 `trait.kind` 分派，**禁止硬编码角色 id**（铁律 #3）。
+   *   竞技单位同样带特长（共享引擎 ⇒ 双方对称）。
+   */
+  trait?: TraitDef
+  /** **宝具蓄力格数**（0..chargeMax）。释放宝具时清零。 */
+  charge: number
+  /** 蓄力上限（`BATTLE.ULTIMATE_CHARGE_MAX`） */
+  chargeMax: number
+  /** 蓄力中的待发动技能下标；-1 表示未在蓄力 */
+  chargingSkillIndex: number
+  /** 蓄力剩余回合数 */
+  chargeTurns: number
+  /**
+   * 本回合是否已触发过同列援护（韩信「每回合首次」）。
+   *
+   * ⚠ **每回合重置**——「每回合首次」是按**回合**算的，不是整场算一次。
+   */
+  guardUsedThisRound?: boolean
   /**
    * 护盾阶段是否已经发过盾（§6.5）。
    *
@@ -405,6 +530,35 @@ export type BattleLogKind =
   | 'summon'
   | 'round'
   | 'end'
+  /** **蓄力预告**：单位开始蓄力，含作用范围与执行时点 */
+  | 'telegraph'
+  /** **打断成功**：蓄力中的单位被取消 */
+  | 'interrupt'
+  /** **战术决策**：保留满格宝具、放弃治疗等 */
+  | 'tactic'
+  /** **追击 / 转击**（项羽、李白） */
+  | 'followup'
+  /** **援护改判**（韩信同列援护） */
+  | 'guard'
+
+/**
+ * **同一次施法下的受益者明细**。
+ *
+ * ⚠ 战报要能还原「这一次施法到底给谁、给了多少」——
+ *   只看 `BattleLogEntry.text`（一串拼接的中文）无法核对玩家的战术决策。
+ */
+export interface BattleBeneficiary {
+  /** 受益者单位 id */
+  id: string
+  /** **标称**效果量（未乘相生、未被满血截断） */
+  baseAmount: number
+  /** **实际**效果量（已乘相生、已按满血截断） */
+  amount: number
+  /** 相生系数（1 或 1.2）；未参与相生时为 undefined */
+  generateFactor?: number
+  /** 口径：点数（伤害 / 治疗 / 护盾）或百分比（加攻 / 加防） */
+  unit: 'point' | 'percent'
+}
 
 export interface BattleLogEntry {
   round: number
@@ -421,6 +575,18 @@ export interface BattleLogEntry {
    */
   absorbed?: boolean
   text: string
+  /**
+   * **同一次施法的受益者明细**（只有 `'skill'` 条目带）。
+   *
+   * ⚠ 展开一次施法就能看到「来源 → 受益者 → 标称量 → 实际量 → 相生系数」。
+   */
+  beneficiaries?: BattleBeneficiary[]
+  /** 行动后的蓄力状态（`{ cur, max }`），用于「蓄力 2/3」这类提示 */
+  charge?: { cur: number; max: number }
+  /** **保留满格宝具的原因**（`kind === 'tactic'` 时给出） */
+  held?: string
+  /** **预告的作用范围与执行时点**（`kind === 'telegraph'` 时给出） */
+  telegraph?: { scope: SkillTarget; executeAtRound: number }
 }
 
 export interface BattleResult {
@@ -578,6 +744,16 @@ export interface TeamPreset {
   id: string
   name: string
   slots: (string | null)[]
+  /**
+   * **战术偏好快照**（存档 v13 起）。
+   *
+   * ⚠ 权威副本在 `SaveData.team.tactics`（**当前队伍**）；预设只是快照，
+   *   形状与 `slots` 完全同构 —— 不产生第二份真相。
+   *
+   * ⚠ 旧档 / 旧预设没有这个字段 ⇒ 缺省时按**卡牌默认**
+   *   （`core/config/tactics.ts` 的 `HERO_TACTIC_DEFAULTS`）。
+   */
+  tactics?: Record<string, TacticPrefs>
 }
 
 export interface PoolState {
@@ -732,7 +908,18 @@ export interface SaveData {
    */
   relicSeq: number
   equipped: Record<string, { heroId: string; relicId: string }>
-  team: { slots: (string | null)[]; presets: TeamPreset[] }
+  /**
+   * **当前队伍**（编队槽位 + 预设 + 战术偏好）。
+   *
+   * ⚠ `tactics` 是**当前队伍的权威副本**；预设里的 `tactics` 只是快照
+   *   （与 `slots` 同构：当前是权威，预设是快照）。
+   */
+  team: {
+    slots: (string | null)[]
+    presets: TeamPreset[]
+    /** 战术偏好（英灵 id → 偏好）。缺省 `{}` ⇒ 按卡牌默认。 */
+    tactics: Record<string, TacticPrefs>
+  }
   gacha: {
     pitySSR: number
     pity10: number

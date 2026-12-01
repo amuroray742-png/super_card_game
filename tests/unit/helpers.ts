@@ -1,7 +1,8 @@
-import type { HeroRuntime, HeroState } from '../../src/core/model/types.ts'
+import type { BattleUnit, HeroRuntime, HeroState } from '../../src/core/model/types.ts'
 import { HERO_INDEX } from '../../src/core/config/heroes/index.ts'
 import { createHeroState } from '../../src/core/systems/growth.ts'
 import { generateRelic, makeRelicUid } from '../../src/core/systems/relic.ts'
+import { BATTLE } from '../../src/core/config/economy.ts'
 import { Rng } from '../../src/core/rng.ts'
 import '../../src/core/config/relics.ts'
 
@@ -78,4 +79,41 @@ export function maxedHero(id: string): HeroRuntime {
 /** 裸装英灵（1 级 / 1★） */
 export function nakedHero(id: string): HeroRuntime {
   return makeHero(id, { level: 1, star: 1, skillLevels: [1, 1, 1] })
+}
+
+/**
+ * 构造一个测试用战斗单位。
+ *
+ * ⚠ 战斗单位现在带**技能解锁位 / 蓄力状态 / 蓄力中技能**等字段
+ *   （设计稿 §2 / §6.4）。测试里手写这些字段容易漏 ⇒ 统一走这个工厂，
+ *   默认值与 `battle.ts` 的装配一致。
+ */
+export function makeBattleUnit(partial: Partial<BattleUnit> & { id: string }): BattleUnit {
+  const skills = partial.skills ?? []
+  const base: BattleUnit = {
+    id: partial.id,
+    side: 'ally',
+    slot: 0,
+    name: partial.id,
+    element: '金',
+    role: '猛将',
+    stats: {
+      atk: 100, def: 0, hp: 1000, spd: 100, crit: 0, cdmg: 0,
+      dodge: 0, hit: 1, res: 0,
+    },
+    skills,
+    skillLevels: skills.map(() => 1),
+    alive: true,
+    hp: 1000,
+    maxHp: 1000,
+    shield: 0,
+    statuses: [],
+    cooldowns: skills.map(() => 0),
+    unlocked: skills.map(() => true),
+    charge: 0,
+    chargeMax: BATTLE.ULTIMATE_CHARGE_MAX,
+    chargingSkillIndex: -1,
+    chargeTurns: 0,
+  }
+  return { ...base, ...partial }
 }

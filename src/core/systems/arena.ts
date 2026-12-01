@@ -19,10 +19,10 @@ import type {
   Rarity,
   Tier,
 } from '../model/types.ts'
-import { ARENA, ARENA_CAPS, DEFAULT_ARENA_PROFILE, TIERS } from '../config/economy.ts'
+import { ARENA, ARENA_CAPS, BATTLE, DEFAULT_ARENA_PROFILE, TIERS } from '../config/economy.ts'
 import { HERO_INDEX } from '../config/heroes/index.ts'
 import { hashSeed } from '../rng.ts'
-import { simulateBattle } from './battle.ts'
+import { simulateBattle, skillUnlocked } from './battle.ts'
 import { resolveStats } from './stats.ts'
 import { getSetModsBySetIds } from './relic.ts'
 import { getBondMods } from './team.ts'
@@ -184,6 +184,14 @@ export function buildArenaUnits(
       shield: 0,
       statuses: [],
       cooldowns: def.skills.map(() => 0),
+      // ⚠ 竞技的等级被归一化掉了（runtime.level 恒为 1）⇒ 技能资格**只按星级**判
+      unlocked: def.skills.map((s) => skillUnlocked(s, star, 1, 'arena')),
+      trait: def.trait,
+      charge: 0,
+      chargeMax: BATTLE.ULTIMATE_CHARGE_MAX,
+      chargingSkillIndex: -1,
+      chargeTurns: 0,
+      guardUsedThisRound: false,
       runes: loadout.runes,
     })
   }

@@ -4,38 +4,42 @@
  * 数据驱动的关键：英灵不逐个手写技能，而是由「定位 + 宝具效果类型」组合生成，
  * 宝具（固有技能）名称与描述来自名册，保证每个角色的标志性能力可辨识。
  */
-import type { PassiveDef, Role, SkillDef, SkillEffect, StatMod } from '../model/types.ts'
+import type { PassiveDef, Role, SkillDef, SkillEffect, SkillTarget, StatMod } from '../model/types.ts'
 import type { UltimateEffect, Tier } from './heroes/roster.ts'
 
 /** 稀有度档位对应的技能强度系数 */
 const TIER_POWER: Record<Tier, number> = { 1: 0.9, 2: 1.0, 3: 1.08, 4: 1.16 }
 
-function damage(ratio: number): SkillEffect {
-  return { type: 'damage', ratio }
+// ⚠ 每个效果**自己声明目标与范围**（铁律 #4）：
+//   目标选择按 `effect.target` 逐效果解析，技能级的 `target` 只是展示口径。
+//   历史教训：目标选择函数完全忽略 `target` ⇒「横扫全体敌人」实际只打一个。
+
+function damage(ratio: number, target: SkillTarget): SkillEffect {
+  return { type: 'damage', ratio, target }
 }
 
-function heal(ratio: number): SkillEffect {
-  return { type: 'heal', ratio }
+function heal(ratio: number, target: SkillTarget): SkillEffect {
+  return { type: 'heal', ratio, target }
 }
 
-function shield(ratio: number): SkillEffect {
-  return { type: 'shield', ratio }
+function shield(ratio: number, target: SkillTarget): SkillEffect {
+  return { type: 'shield', ratio, target }
 }
 
-function buff(stat: StatMod['stat'], value: number, turns = 2): SkillEffect {
-  return { type: 'buff', stat, value, turns }
+function buff(stat: StatMod['stat'], value: number, turns: number, target: SkillTarget): SkillEffect {
+  return { type: 'buff', stat, value, turns, target }
 }
 
-function debuff(stat: StatMod['stat'], value: number, turns = 2): SkillEffect {
-  return { type: 'debuff', stat, value, turns }
+function debuff(stat: StatMod['stat'], value: number, turns: number, target: SkillTarget): SkillEffect {
+  return { type: 'debuff', stat, value, turns, target }
 }
 
-function control(kind: 'stun' | 'silence', turns = 1): SkillEffect {
-  return { type: 'control', kind, turns }
+function control(kind: 'stun' | 'silence', turns: number, target: SkillTarget): SkillEffect {
+  return { type: 'control', kind, turns, target }
 }
 
-function dot(kind: 'poison' | 'burn', ratio: number, turns = 3): SkillEffect {
-  return { type: 'dot', kind, ratio, turns }
+function dot(kind: 'poison' | 'burn', ratio: number, turns: number, target: SkillTarget): SkillEffect {
+  return { type: 'dot', kind, ratio, turns, target }
 }
 
 /**
@@ -67,7 +71,7 @@ function buildNormal(role: Role, p: number): SkillDef {
     desc: `普通攻击，造成约 ${Math.round(c.ratio * 100 * p)}% 攻击力的伤害。`,
     ratio: c.ratio * p,
     target: 'enemy',
-    effects: [damage(c.ratio)],
+    effects: [damage(c.ratio, 'enemy')],
     cooldown: 0,
     unlockStar: 1,
     unlockLevel: 1,
@@ -84,7 +88,7 @@ function buildBattle(role: Role, p: number): SkillDef {
         desc: `横扫全体敌人，造成约 ${Math.round(150 * p)}% 攻击力的伤害。`,
         ratio: 1.5 * p,
         target: 'allEnemies',
-        effects: [damage(1.5)],
+        effects: [damage(1.5, 'allEnemies')],
         cooldown: 3,
         unlockStar: 2,
         unlockLevel: 10,
@@ -97,7 +101,7 @@ function buildBattle(role: Role, p: number): SkillDef {
         desc: '提升全队 15% 攻击，持续 2 回合。',
         ratio: 0,
         target: 'allAllies',
-        effects: [buff('atk', 0.15)],
+        effects: [buff('atk', 0.15, 2, 'allAllies')],
         cooldown: 3,
         unlockStar: 2,
         unlockLevel: 10,
@@ -110,7 +114,7 @@ function buildBattle(role: Role, p: number): SkillDef {
         desc: '削弱全体敌人 20% 防御，持续 2 回合。',
         ratio: 0,
         target: 'allEnemies',
-        effects: [debuff('def', 0.2)],
+        effects: [debuff('def', 0.2, 2, 'allEnemies')],
         cooldown: 3,
         unlockStar: 2,
         unlockLevel: 10,
@@ -123,7 +127,7 @@ function buildBattle(role: Role, p: number): SkillDef {
         desc: '为生命最薄弱的同伴回复 15% 最大生命。',
         ratio: 0.15,
         target: 'ally',
-        effects: [heal(0.15)],
+        effects: [heal(0.15, 'ally')],
         cooldown: 3,
         unlockStar: 2,
         unlockLevel: 10,
@@ -136,7 +140,7 @@ function buildBattle(role: Role, p: number): SkillDef {
         desc: '使目标中毒，每回合造成 8% 攻击力的伤害，持续 3 回合。',
         ratio: 0,
         target: 'allEnemies',
-        effects: [dot('poison', 0.08, 3)],
+        effects: [dot('poison', 0.08, 3, 'allEnemies')],
         cooldown: 3,
         unlockStar: 2,
         unlockLevel: 10,
@@ -158,7 +162,11 @@ function buildUltimate(
     desc,
     ratio: 0,
     target: 'enemy' as const,
-    cooldown: 5,
+    /**
+     * ⚠ 宝具**没有冷却**——以「蓄满」为释放间隔（设计稿 §6.4
+     *   「首轮宝具以蓄满作为释放间隔」）。产格规则见 `battle.ts`。
+     */
+    cooldown: 0,
     unlockStar: 4,
     unlockLevel: 30,
   }
@@ -170,7 +178,7 @@ function buildUltimate(
         desc: `${desc}。对单体造成约 ${Math.round(280 * p)}% 攻击力的伤害。`,
         ratio: 2.8 * p,
         target: 'enemy',
-        effects: [damage(2.8)],
+        effects: [damage(2.8, 'enemy')],
       }
     case 'aoe':
       return {
@@ -178,7 +186,7 @@ function buildUltimate(
         desc: `${desc}。对全体敌人造成约 ${Math.round(180 * p)}% 攻击力的伤害。`,
         ratio: 1.8 * p,
         target: 'allEnemies',
-        effects: [damage(1.8)],
+        effects: [damage(1.8, 'allEnemies')],
       }
     case 'pierce':
       return {
@@ -186,7 +194,7 @@ function buildUltimate(
         desc: `${desc}。造成约 ${Math.round(220 * p)}% 攻击力的伤害，无视部分减伤。`,
         ratio: 2.2 * p,
         target: 'enemy',
-        effects: [damage(2.2), buff('crit', 0.2, 1)],
+        effects: [damage(2.2, 'enemy'), buff('crit', 0.2, 1, 'self')],
       }
     case 'buff':
       return {
@@ -194,7 +202,7 @@ function buildUltimate(
         desc: `${desc}。全队攻击提升 25%、防御提升 15%，持续 3 回合。`,
         ratio: 0,
         target: 'allAllies',
-        effects: [buff('atk', 0.25, 3), buff('def', 0.15, 3)],
+        effects: [buff('atk', 0.25, 3, 'allAllies'), buff('def', 0.15, 3, 'allAllies')],
       }
     case 'control':
       return {
@@ -202,7 +210,7 @@ function buildUltimate(
         desc: `${desc}。震慑单体敌人 1 回合，并削弱其防御 20%。`,
         ratio: 0,
         target: 'enemy',
-        effects: [control('stun', 1), debuff('def', 0.2, 2)],
+        effects: [control('stun', 1, 'enemy'), debuff('def', 0.2, 2, 'enemy')],
       }
     case 'heal':
       return {
@@ -210,7 +218,7 @@ function buildUltimate(
         desc: `${desc}。为全队回复 20% 最大生命并附加护盾。`,
         ratio: 0.2,
         target: 'allAllies',
-        effects: [heal(0.2), shield(0.12)],
+        effects: [heal(0.2, 'allAllies'), shield(0.12, 'allAllies')],
       }
     case 'dot':
       return {
@@ -218,7 +226,7 @@ function buildUltimate(
         desc: `${desc}。使全体敌人灼烧，每回合造成 12% 攻击力的伤害，持续 4 回合。`,
         ratio: 0,
         target: 'allEnemies',
-        effects: [dot('burn', 0.12, 4)],
+        effects: [dot('burn', 0.12, 4, 'allEnemies')],
       }
   }
 }

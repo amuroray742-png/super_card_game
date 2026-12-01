@@ -5,10 +5,21 @@
  * - 属性一律经 resolveStats() 取，禁止直接读 hero.level / relic.level / permBoost
  * - 竞技模式下技能强度受 arenaProfile.skillScale 封顶（§6.8）
  * - 固定种子 → 完全相同的战报（测试依赖此性质）
+ *
+ * ## 技能资格（设计稿 §2）
+ *
+ * **PvE 用「英灵星级 + 英灵等级」，竞技只用「星级」**（竞技把等级归一化掉了）。
+ * 技能等级**只参与强度**，不参与资格。
+ *
+ * ⚠ 历史教训：宝具配置 `unlockLevel: 30`，而选招函数拿**技能自身等级**去比
+ *   （技能等级上限只有 20）⇒ 宝具是**死代码**，满养成英灵也永远放不出来。
+ *   资格位在**单位构建时**算好（`BattleUnit.unlocked`），战斗循环只读它
+ *   ⇒ 战斗内部仍不读 hero.level（铁律 #2）。
  */
 import type {
   BattleContext,
   BattleLogEntry,
+  BattleMode,
   BattleResult,
   BattleUnit,
   BattleUnitRosterEntry,
@@ -18,14 +29,33 @@ import type {
   HeroRuntime,
   SkillDef,
   SkillEffect,
-  StatusEffect,
+  SkillTarget,
   StatKey,
+  StatusEffect,
+  TacticPrefs,
 } from '../model/types.ts'
 import { ARENA_CAPS, BATTLE, ELEMENT_BEATS, SKILL } from '../config/economy.ts'
 import { Rng } from '../rng.ts'
-import { clamp, deriveStats, elementFactor, resolveStats } from './stats.ts'
+import { clamp, deriveStats, elementFactor, resolveStats, supportFactor } from './stats.ts'
 import { getHeroPassiveMods } from './growth.ts'
 import { getHeroSetMods } from './relic.ts'
+import { resolveTacticPrefs } from '../config/tactics.ts'
+import {
+  afterDirectDamage,
+  chargingEnemy,
+  hasControlSkill,
+  hasHealSkill,
+  hasShieldSkill,
+  healThresholdOf,
+  inheritedMarks,
+  lowestAlly,
+  needsHealing,
+  resolveGuardTarget,
+  telegraphedAoe,
+  type ActionState,
+  type DamageOutcome,
+  type TraitEnv,
+} from './traits.ts'
 
 /**
  * 战报最大条数，防止长战斗内存膨胀。
@@ -46,6 +76,8 @@ export interface BattleSetup {
   ctx: BattleContext
   /** 竞技铭文 id（仅 arena 模式生效） */
   runes?: string[]
+  /** 战术偏好（英灵 id → 偏好）。缺省按卡牌默认（见 config/tactics.ts）。 */
+  tactics?: Record<string, TacticPrefs>
 }
 
 // ─────────────────────────── 单位构建 ───────────────────────────
@@ -68,7 +100,24 @@ function scaleEnemyStats(def: EnemyDef, scale: number, ratio = 1): FinalStats {
   return { ...stats, ...deriveStats(stats) }
 }
 
-function buildAllyUnits(heroes: HeroRuntime[], ctx: BattleContext): BattleUnit[] {
+/**
+ * **技能解锁资格**（设计稿 §2）。
+ *
+ * - PvE：`star ≥ unlockStar` **且** `level ≥ unlockLevel`；
+ * - 竞技：只用 `star`（等级被归一化掉了，用等级会让竞技里永远放不出宝具）。
+ */
+export function skillUnlocked(
+  skill: SkillDef,
+  star: number,
+  level: number,
+  mode: BattleMode,
+): boolean {
+  if (star < skill.unlockStar) return false
+  if (mode === 'arena') return true
+  return level >= skill.unlockLevel
+}
+
+export function buildAllyUnits(heroes: HeroRuntime[], ctx: BattleContext): BattleUnit[] {
   return heroes.map((hero) => {
     const stats = resolveStats(hero, ctx, {
       passives: getHeroPassiveMods(hero),
@@ -91,6 +140,15 @@ function buildAllyUnits(heroes: HeroRuntime[], ctx: BattleContext): BattleUnit[]
       shield: 0,
       statuses: [],
       cooldowns: hero.def.skills.map(() => 0),
+      unlocked: hero.def.skills.map((s) =>
+        skillUnlocked(s, hero.state.star, hero.state.level, ctx.mode),
+      ),
+      trait: hero.def.trait,
+      charge: 0,
+      chargeMax: BATTLE.ULTIMATE_CHARGE_MAX,
+      chargingSkillIndex: -1,
+      chargeTurns: 0,
+      guardUsedThisRound: false,
     }
   })
 }
@@ -120,6 +178,13 @@ function buildEnemyUnits(
       shield: 0,
       statuses: [],
       cooldowns: def.skills.map(() => 0),
+      // 敌人按配置给全技能（它们没有「养成」这回事）
+      unlocked: def.skills.map(() => true),
+      charge: 0,
+      chargeMax: BATTLE.ULTIMATE_CHARGE_MAX,
+      chargingSkillIndex: -1,
+      chargeTurns: 0,
+      guardUsedThisRound: false,
       bossMechanic: def.bossMechanic,
       summoned: options?.summoned ?? false,
       appearRound: options?.appearRound ?? 1,
@@ -132,7 +197,15 @@ function buildEnemyUnits(
 export function runBattle(setup: BattleSetup): BattleResult {
   const allies = buildAllyUnits(setup.allies, setup.ctx)
   const enemies = buildEnemyUnits(setup.enemies, setup.enemyScale, 0)
-  return simulateBattle(allies, enemies, setup.ctx, setup.ctx.seed, setup.runes, setup.enemyScale)
+  return simulateBattle(
+    allies,
+    enemies,
+    setup.ctx,
+    setup.ctx.seed,
+    setup.runes,
+    setup.enemyScale,
+    setup.tactics,
+  )
 }
 
 /**
@@ -146,6 +219,7 @@ export function simulateBattle(
   seed: number,
   runes?: string[],
   enemyScale = 1,
+  tactics?: Record<string, TacticPrefs>,
 ): BattleResult {
   const rng = new Rng(seed)
   const log: BattleLogEntry[] = []
@@ -195,21 +269,20 @@ export function simulateBattle(
     })
 
     // 行动顺序：按速度降序（同速按 id 稳定排序，保证可复现）
-    //
-    // ⚠ 竞技模式同速时的先后手由**掷签**决定（见上方 `allyFirstOnTie`）：
-    //   进攻方 id 前缀 `a_` 恒定小于 `e_`，不掷签就是「先攻必胜」（违反 §6.9 双方对称）。
-    const tieBreak = allyFirstOnTie
-      ? (x: BattleUnit, y: BattleUnit) => x.id.localeCompare(y.id)
-      : (x: BattleUnit, y: BattleUnit) => y.id.localeCompare(x.id)
-    const order = all
-      .filter((u) => u.alive)
-      .sort((a, b) => effectiveStats(b).spd - effectiveStats(a).spd || tieBreak(a, b))
+    const order = computeTurnOrder(all, allyFirstOnTie)
 
     for (const unit of order) {
       if (!unit.alive) continue
       if (all.every((u) => u.side !== unit.side || !u.alive)) break
 
-      // 控制状态：眩晕无法行动
+      // 蓄力中：本回合只等待蓄力结束；到点则发动已预告的技能
+      if (unit.chargingSkillIndex >= 0) {
+        if (unit.chargeTurns > 0) continue
+        releaseChargedSkill(unit, all, ctx, rng, { round, push, damageById, healById }, tactics)
+        continue
+      }
+
+      // 控制状态：震慑无法行动
       const stun = unit.statuses.find((s) => s.kind === 'control' && s.controlKind === 'stun')
       if (stun) {
         push({
@@ -224,45 +297,47 @@ export function simulateBattle(
       }
 
       const silence = unit.statuses.some((s) => s.kind === 'control' && s.controlKind === 'silence')
-      const skill = chooseSkill(unit, silence)
-      if (!skill) continue
+      const plan = decideAction(unit, all, ctx, tactics)
+      if (!plan) continue
 
-      const skillIndex = unit.skills.indexOf(skill)
-      const ratio = effectiveRatio(skill, unit.skillLevels[skillIndex] ?? 1, ctx)
+      const skillIndex = unit.skills.indexOf(plan.skill)
+      const ratio = effectiveRatio(plan.skill, unit.skillLevels[skillIndex] ?? 1, ctx)
 
-      push({
-        round,
-        kind: 'skill',
-        actorId: unit.id,
-        targetId: '',
-        amount: 0,
-        text: `${unit.name} 施展「${skill.name}」`,
-      })
-
-      for (const effect of skill.effects) {
-        applyEffect(effect, unit, all, ratio, ctx, rng, {
-          round,
-          push,
-          damageById,
-          healById,
-        })
+      // 蓄力技：先发预告，不立即结算
+      if (plan.skill.windUp && plan.skill.windUp > 0) {
+        beginWindUp(unit, skillIndex, plan.skill, round, { push })
+        continue
       }
 
-      // 冷却
-      if (skillIndex >= 0 && unit.cooldowns[skillIndex] !== undefined) {
-        unit.cooldowns[skillIndex] = skill.cooldown
+      performSkill(unit, plan.skill, skillIndex, ratio, all, ctx, rng, {
+        round,
+        push,
+        damageById,
+        healById,
+      }, plan.forcedTarget)
+
+      // 产格：只有「普攻 / 战技」产格（追击 / 援护 / dot / 召唤 / 震慑跳过都不产）
+      if (plan.skill.kind === 'normal' || plan.skill.kind === 'battle') {
+        const ultimateIndex = unit.skills.findIndex((s) => s.kind === 'ultimate')
+        if (ultimateIndex >= 0 && unit.unlocked[ultimateIndex]) {
+          unit.charge = Math.min(unit.chargeMax, unit.charge + 1)
+        }
       }
     }
 
-    // 回合末：持续伤害、状态结算、冷却递减
+    // 回合末：持续伤害、冷却、状态、蓄力倒数
     for (const unit of all) {
       if (!unit.alive) continue
       applyDot(unit, all, ctx, { round, push, damageById, healById })
       decrementCooldowns(unit)
+      decrementChargeTurns(unit)
       expireStatuses(unit)
       applyRegen(unit, ctx, { round, push, damageById, healById })
       applyEnrage(unit, { round, push, damageById, healById })
     }
+
+    // 每回合重置「同列援护」的每回合首次标记
+    for (const unit of all) unit.guardUsedThisRound = false
 
     // 召唤机制（§6.5）：BOSS 按配置周期召唤援军
     //
@@ -305,6 +380,18 @@ export function simulateBattle(
           amount: 0,
           text: `${boss.name} 召唤了「${s.name}」作为援军`,
         })
+        // 墨印扩散（毕昇）：本体身上的墨印随援军入场扩散
+        for (const mark of inheritedMarks(boss, all)) {
+          addStatus(s, mark)
+          push({
+            round,
+            kind: 'dot',
+            actorId: mark.sourceId,
+            targetId: s.id,
+            amount: 0,
+            text: `${s.name} 染上来自「${mark.markFrom ?? boss.name}」的墨印`,
+          })
+        }
       }
     }
 
@@ -339,6 +426,23 @@ export function simulateBattle(
     roster: buildRoster(allies, all),
   }
 }
+
+/**
+ * **行动顺序**（唯一的排序出处）。
+ *
+ * ⚠ 编队页的「预计首回合顺序」预览**必须**调用这个函数，
+ *   否则预览与实战会是两套排序规则（铁律 #4）。
+ */
+export function computeTurnOrder(units: BattleUnit[], allyFirstOnTie: boolean): BattleUnit[] {
+  const tieBreak = allyFirstOnTie
+    ? (x: BattleUnit, y: BattleUnit) => x.id.localeCompare(y.id)
+    : (x: BattleUnit, y: BattleUnit) => y.id.localeCompare(x.id)
+  return units
+    .filter((u) => u.alive)
+    .sort((a, b) => effectiveStats(b).spd - effectiveStats(a).spd || tieBreak(a, b))
+}
+
+// ─────────────────────────── 参战名册 ───────────────────────────
 
 /**
  * 参战名册（回放渲染用）。
@@ -409,32 +513,176 @@ function baseDefId(unitId: string): string {
   return hash >= 0 ? unitId.slice(0, hash) : unitId
 }
 
-// ─────────────────────────── 技能选择与强度 ───────────────────────────
+// ─────────────────────────── 行动决策 ───────────────────────────
+
+interface ActionPlan {
+  skill: SkillDef
+  /** 强制目标（打断时锁定「正在蓄力」的敌人） */
+  forcedTarget?: BattleUnit
+}
 
 /**
- * 技能优先级：宝具 > 战技 > 普通技。
- * 未解锁的技能不可用；沉默时不可用战技与宝具。
+ * **本单位的战术偏好**（缺省按卡牌默认）。
+ *
+ * ⚠ 旧档 / 旧预设没有偏好字段时按 `HERO_TACTIC_DEFAULTS` 兜底
+ *   （设计稿 §7「缺省时按卡牌默认策略开战」）。
  */
-function chooseSkill(unit: BattleUnit, silenced: boolean): SkillDef | null {
-  const candidates: SkillDef[] = []
+function prefsOf(unit: BattleUnit, tactics?: Record<string, TacticPrefs>): TacticPrefs {
+  const saved = tactics?.[unit.id]
+  const role = unit.role
+  return resolveTacticPrefs({ id: unit.id, role }, saved)
+}
+
+/**
+ * **选招**（设计稿 §6.3）。
+ *
+ * 优先级从高到低：
+ *
+ * 1. **紧急救治**：有友方血量比例**低于**治疗线 ⇒ 优先用可用的治疗战技
+ *    （不消耗蓄力）；没有治疗战技时，用「能救急的宝具」。
+ * 2. **提前上盾**（贞德）：面对**已预告的群攻** ⇒ 释放带护盾的宝具。
+ * 3. **打断**（诸葛亮 + 偏好）：存在**正在蓄力**的敌人 ⇒ 把控制技留给他。
+ * 4. **宝具**：已解锁且**蓄满**。
+ * 5. **战技**：已解锁、冷却归零、且**符合战术偏好**（群攻时机）。
+ * 6. **普攻**。
+ *
+ * ⚠ 沉默时只能普攻。
+ */
+function decideAction(
+  unit: BattleUnit,
+  all: BattleUnit[],
+  ctx: BattleContext,
+  tactics?: Record<string, TacticPrefs>,
+): ActionPlan | null {
+  const silenced = unit.statuses.some(
+    (s) => s.kind === 'control' && s.controlKind === 'silence',
+  )
+  const candidates: { skill: SkillDef; index: number }[] = []
   for (let i = 0; i < unit.skills.length; i++) {
     const skill = unit.skills[i]
-    const level = unit.skillLevels[i] ?? 1
-    if (level < skill.unlockLevel) continue
+    if (!unit.unlocked[i]) continue
     if (unit.cooldowns[i] > 0) continue
-    candidates.push(skill)
+    if (silenced && skill.kind !== 'normal') continue
+    candidates.push({ skill, index: i })
   }
   if (candidates.length === 0) return null
-  if (silenced) {
-    const normal = candidates.find((s) => s.kind === 'normal')
-    return normal ?? null
+
+  const ultimate = candidates.find((c) => c.skill.kind === 'ultimate')
+  const ultimateReady = !!ultimate && unit.charge >= unit.chargeMax
+  const battleSkills = candidates.filter((c) => c.skill.kind === 'battle')
+  const normal = candidates.find((c) => c.skill.kind === 'normal')
+  const prefs = prefsOf(unit, tactics)
+
+  // ── 1. 紧急救治 ──
+  if (needsHealing(unit, all)) {
+    const healBattle = battleSkills.find((c) => c.skill.effects.some((e) => e.type === 'heal'))
+    if (healBattle) return { skill: healBattle.skill }
+    if (ultimateReady && ultimate && hasHealSkill(unit)) return { skill: ultimate.skill }
   }
-  const ultimate = candidates.find((s) => s.kind === 'ultimate')
-  if (ultimate) return ultimate
-  const battle = candidates.find((s) => s.kind === 'battle')
-  if (battle) return battle
-  return candidates[0]
+
+  // ── 2. 提前上盾（贞德）：面对已预告的群攻 ──
+  if (
+    ultimateReady &&
+    ultimate &&
+    hasShieldSkill(unit) &&
+    unit.trait?.kind === 'healThreshold' &&
+    telegraphedAoe(unit, all)
+  ) {
+    return { skill: ultimate.skill }
+  }
+
+  // ── 3. 打断：把控制技留给「正在蓄力」的敌人 ──
+  if (prefs.interrupt && hasControlSkill(unit)) {
+    const charging = chargingEnemy(unit, all)
+    if (charging) {
+      const controlUltimate =
+        ultimateReady && ultimate && ultimate.skill.effects.some((e) => e.type === 'control')
+          ? ultimate
+          : null
+      const controlBattle = battleSkills.find((c) => c.skill.effects.some((e) => e.type === 'control'))
+      const pick = controlUltimate ?? controlBattle
+      if (pick) return { skill: pick.skill, forcedTarget: charging }
+    }
+  }
+
+  // ── 4. 宝具（蓄满即释放） ──
+  if (ultimateReady && ultimate) return { skill: ultimate.skill }
+
+  // ── 5. 战技（群攻时机受战术偏好约束） ──
+  const enemyCount = all.filter((u) => u.side !== unit.side && u.alive).length
+  const usable = battleSkills.filter((c) => {
+    if (!isAoeSkill(c.skill)) return true
+    if (prefs.aoe === 'atLeastTwo') return enemyCount >= 2
+    return true
+  })
+  if (usable.length > 0) {
+    const best = [...usable].sort((a, b) => (b.skill.priority ?? 0) - (a.skill.priority ?? 0))[0]
+    return { skill: best.skill }
+  }
+
+  // ── 6. 普攻 ──
+  if (normal) return { skill: normal.skill }
+  return null
 }
+
+/** 技能是否是群体攻击（范围随存活敌人数变化的偏好只对它生效）。 */
+function isAoeSkill(skill: SkillDef): boolean {
+  if (skill.target === 'allEnemies') return true
+  return skill.effects.some((e) => e.target === 'allEnemies')
+}
+
+/**
+ * **开始蓄力**（发预告，不立即结算）。
+ *
+ * ⚠ 预告文本由 core 生成（唯一出处），含**作用范围**与**执行时点**——
+ *   关卡详情页与战报都引用同一份口径（铁律 #4 / #27）。
+ */
+function beginWindUp(
+  unit: BattleUnit,
+  skillIndex: number,
+  skill: SkillDef,
+  round: number,
+  hooks: { push: (e: BattleLogEntry) => void },
+): void {
+  const windUp = skill.windUp ?? 1
+  unit.chargingSkillIndex = skillIndex
+  unit.chargeTurns = windUp
+  if (unit.cooldowns[skillIndex] !== undefined) unit.cooldowns[skillIndex] = skill.cooldown
+  const scopeText = skill.target === 'allEnemies' ? '全体敌人' : '单体敌人'
+  hooks.push({
+    round,
+    kind: 'telegraph',
+    actorId: unit.id,
+    targetId: '',
+    amount: 0,
+    text: `${unit.name} 开始蓄力「${skill.name}」：${scopeText} · 第 ${round + windUp} 回合发动`,
+    telegraph: { scope: skill.target, executeAtRound: round + windUp },
+  })
+}
+
+/**
+ * **发动已蓄力的技能**（蓄力到点）。
+ */
+function releaseChargedSkill(
+  unit: BattleUnit,
+  all: BattleUnit[],
+  ctx: BattleContext,
+  rng: Rng,
+  hooks: EffectHooks,
+  tactics?: Record<string, TacticPrefs>,
+): void {
+  const index = unit.chargingSkillIndex
+  unit.chargingSkillIndex = -1
+  unit.chargeTurns = 0
+  if (index < 0) return
+  const skill = unit.skills[index]
+  if (!skill) return
+  const ratio = effectiveRatio(skill, unit.skillLevels[index] ?? 1, ctx)
+  performSkill(unit, skill, index, ratio, all, ctx, rng, hooks, undefined)
+  void tactics
+}
+
+// ─────────────────────────── 技能强度 ───────────────────────────
 
 /**
  * 技能效果强度。
@@ -491,6 +739,7 @@ function addStatus(unit: BattleUnit, status: StatusEffect) {
   if (existing) {
     existing.turns = Math.max(existing.turns, status.turns)
     existing.value = Math.max(existing.value, status.value)
+    if (status.markFrom) existing.markFrom = status.markFrom
   } else {
     unit.statuses.push(status)
   }
@@ -500,6 +749,11 @@ function decrementCooldowns(unit: BattleUnit) {
   for (let i = 0; i < unit.cooldowns.length; i++) {
     if (unit.cooldowns[i] > 0) unit.cooldowns[i]--
   }
+}
+
+/** 蓄力剩余回合递减（到 0 时下一次行动发动已预告的技能）。 */
+function decrementChargeTurns(unit: BattleUnit) {
+  if (unit.chargingSkillIndex >= 0 && unit.chargeTurns > 0) unit.chargeTurns--
 }
 
 function expireStatuses(unit: BattleUnit) {
@@ -516,6 +770,104 @@ interface EffectHooks {
   healById: Record<string, number>
 }
 
+/**
+ * **施展一次技能**。
+ *
+ * ⚠ 战报的「施法」条目会带上**受益者明细**（来源 → 受益者 → 标称量 → 实际量 → 相生系数），
+ *   展开一次施法就能核对玩家的战术决策（设计稿 §6）。
+ */
+function performSkill(
+  source: BattleUnit,
+  skill: SkillDef,
+  skillIndex: number,
+  ratio: number,
+  all: BattleUnit[],
+  ctx: BattleContext,
+  rng: Rng,
+  hooks: EffectHooks,
+  forcedTarget?: BattleUnit,
+): void {
+  const entry: BattleLogEntry = {
+    round: hooks.round,
+    kind: 'skill',
+    actorId: source.id,
+    targetId: '',
+    amount: 0,
+    text: `${source.name} 施展「${skill.name}」`,
+  }
+  hooks.push(entry)
+
+  const beneficiaries: BattleLogEntry['beneficiaries'] = []
+  const state: ActionState = { followUpUsed: false }
+  const env: TraitEnv = {
+    ctx,
+    rng,
+    round: hooks.round,
+    push: hooks.push,
+    damageById: hooks.damageById,
+    healById: hooks.healById,
+    dealDamage: (src, tgt, r) => {
+      dealDamage(src, tgt, r, ctx, rng, hooks)
+    },
+  }
+
+  for (const effect of skill.effects) {
+    applyEffect(effect, source, all, ratio, ctx, rng, hooks, {
+      beneficiaries,
+      state,
+      env,
+      forcedTarget,
+    })
+  }
+
+  // 冷却
+  if (skillIndex >= 0 && source.cooldowns[skillIndex] !== undefined) {
+    source.cooldowns[skillIndex] = skill.cooldown
+  }
+
+  // 释放宝具 ⇒ 蓄力清零
+  if (skill.kind === 'ultimate') source.charge = 0
+
+  if (beneficiaries.length > 0) entry.beneficiaries = beneficiaries
+  entry.charge = { cur: source.charge, max: source.chargeMax }
+
+  // 保留满格宝具 ⇒ 写明原因（设计稿 §6「保留满格的原因定位到实际回合」）
+  if (source.charge >= source.chargeMax && skill.kind !== 'ultimate') {
+    const reason = holdReason(source, all)
+    if (reason) {
+      entry.held = reason
+      hooks.push({
+        round: hooks.round,
+        kind: 'tactic',
+        actorId: source.id,
+        targetId: '',
+        amount: 0,
+        text: `${source.name} 蓄力已满，保留终极技（${reason}）`,
+        held: reason,
+        charge: { cur: source.charge, max: source.chargeMax },
+      })
+    }
+  }
+}
+
+/** 满格却没放宝具的原因。 */
+function holdReason(unit: BattleUnit, all: BattleUnit[]): string | null {
+  if (!needsHealing(unit, all)) {
+    if (unit.trait?.kind === 'healThreshold' && telegraphedAoe(unit, all)) {
+      return '等待群攻落地'
+    }
+    return '没有更高优先级的目标'
+  }
+  return '队友血线未破治疗线'
+}
+
+interface EffectOptions {
+  beneficiaries: NonNullable<BattleLogEntry['beneficiaries']>
+  state: ActionState
+  env: TraitEnv
+  forcedTarget?: BattleUnit
+}
+
 function applyEffect(
   effect: SkillEffect,
   source: BattleUnit,
@@ -524,37 +876,111 @@ function applyEffect(
   ctx: BattleContext,
   rng: Rng,
   hooks: EffectHooks,
+  options: EffectOptions,
 ) {
-  const targets = selectTargets(effect, source, all)
+  const targets = selectTargets(effect, source, all, options.forcedTarget)
   for (const target of targets) {
     switch (effect.type) {
-      case 'damage':
-        dealDamage(source, target, ratio, ctx, rng, hooks)
+      case 'damage': {
+        let dmgTarget = target
+        // 韩信同列援护：敌方单体直接攻击改由同列前排队友承受
+        if (effect.target === 'enemy') {
+          const guard = resolveGuardTarget(all, source, target)
+          if (guard.guard) {
+            dmgTarget = guard.target
+            guard.guard.guardUsedThisRound = true
+            hooks.push({
+              round: hooks.round,
+              kind: 'guard',
+              actorId: guard.guard.id,
+              targetId: target.id,
+              amount: 0,
+              text: `${guard.guard.name} 替 ${target.name} 挡下这一击`,
+            })
+          }
+        }
+        const outcome = dealDamage(source, dmgTarget, ratio, ctx, rng, hooks)
+        afterDirectDamage(source, dmgTarget, ratio, outcome, options.env, options.state, {
+          singleTarget: effect.target === 'enemy',
+          all,
+        })
         break
-      case 'heal':
-        healUnit(source, target, ratio, hooks)
+      }
+      case 'heal': {
+        const factor = supportFactorFor(source, target, ctx)
+        const base = Math.max(1, Math.round(source.maxHp * ratio))
+        const scaled = Math.max(1, Math.round(base * factor))
+        const before = target.hp
+        target.hp = Math.min(target.maxHp, target.hp + scaled)
+        const healed = target.hp - before
+        hooks.healById[source.id] = (hooks.healById[source.id] ?? 0) + healed
+        options.beneficiaries.push({
+          id: target.id,
+          baseAmount: base,
+          amount: healed,
+          generateFactor: factor > 1 ? factor : undefined,
+          unit: 'point',
+        })
+        hooks.push({
+          round: hooks.round,
+          kind: 'heal',
+          actorId: source.id,
+          targetId: target.id,
+          amount: healed,
+          text: `${target.name} 恢复 ${healed} 点生命`,
+        })
         break
-      case 'shield':
-        grantShield(source, target, ratio, hooks)
+      }
+      case 'shield': {
+        const factor = supportFactorFor(source, target, ctx)
+        const base = Math.max(1, Math.round(source.maxHp * ratio))
+        const scaled = Math.max(1, Math.round(base * factor))
+        target.shield += scaled
+        options.beneficiaries.push({
+          id: target.id,
+          baseAmount: base,
+          amount: scaled,
+          generateFactor: factor > 1 ? factor : undefined,
+          unit: 'point',
+        })
+        hooks.push({
+          round: hooks.round,
+          kind: 'shield',
+          actorId: source.id,
+          targetId: target.id,
+          amount: scaled,
+          text: `${target.name} 获得 ${scaled} 点护盾`,
+        })
         break
-      case 'buff':
+      }
+      case 'buff': {
+        const factor = supportFactorFor(source, target, ctx)
+        const value = effect.value * factor
         addStatus(target, {
           kind: 'buff',
           stat: effect.stat,
-          value: effect.value,
+          value,
           turns: effect.turns,
           sourceId: source.id,
+        })
+        options.beneficiaries.push({
+          id: target.id,
+          baseAmount: effect.value,
+          amount: value,
+          generateFactor: factor > 1 ? factor : undefined,
+          unit: 'percent',
         })
         hooks.push({
           round: hooks.round,
           kind: 'buff',
           actorId: source.id,
           targetId: target.id,
-          amount: effect.value,
+          amount: value,
           text: `${target.name} 获得增益`,
         })
         break
-      case 'debuff':
+      }
+      case 'debuff': {
         addStatus(target, {
           kind: 'debuff',
           stat: effect.stat,
@@ -571,99 +997,143 @@ function applyEffect(
           text: `${target.name} 受到削弱`,
         })
         break
-      case 'control':
-        if (target.alive) {
-          addStatus(target, {
-            kind: 'control',
-            value: 0,
-            turns: effect.turns,
-            controlKind: effect.kind,
-            sourceId: source.id,
-          })
+      }
+      case 'control': {
+        if (!target.alive) break
+        addStatus(target, {
+          kind: 'control',
+          value: 0,
+          turns: effect.turns,
+          controlKind: effect.kind,
+          sourceId: source.id,
+        })
+        hooks.push({
+          round: hooks.round,
+          kind: 'control',
+          actorId: source.id,
+          targetId: target.id,
+          amount: 0,
+          text: `${target.name} 被${effect.kind === 'stun' ? '震慑' : '沉默'}`,
+        })
+        // 蓄力被打断 ⇒ 取消已预告的那次重击
+        if (target.chargingSkillIndex >= 0) {
+          target.chargingSkillIndex = -1
+          target.chargeTurns = 0
           hooks.push({
             round: hooks.round,
-            kind: 'control',
+            kind: 'interrupt',
             actorId: source.id,
             targetId: target.id,
             amount: 0,
-            text: `${target.name} 被${effect.kind === 'stun' ? '震慑' : '沉默'}`,
+            text: `${source.name} 打断了 ${target.name} 的蓄力`,
           })
         }
         break
-      case 'dot':
-        if (target.alive) {
-          const srcStats = effectiveStats(source)
-          addStatus(target, {
-            kind: 'dot',
-            value: srcStats.atk * effect.ratio,
-            turns: effect.turns,
-            dotKind: effect.kind,
-            sourceId: source.id,
-          })
-          hooks.push({
-            round: hooks.round,
-            kind: 'dot',
-            actorId: source.id,
-            targetId: target.id,
-            amount: 0,
-            text: `${target.name} 陷入${effect.kind === 'poison' ? '中毒' : '灼烧'}`,
-          })
-        }
+      }
+      case 'dot': {
+        if (!target.alive) break
+        const srcStats = effectiveStats(source)
+        const value = srcStats.atk * effect.ratio
+        // 毕昇：持续伤害落为「墨印」（可随召唤物扩散）
+        const isMark = source.trait?.kind === 'markSpread'
+        addStatus(target, {
+          kind: isMark ? 'mark' : 'dot',
+          value,
+          turns: effect.turns,
+          dotKind: effect.kind,
+          sourceId: source.id,
+          markFrom: isMark ? target.id : undefined,
+        })
+        hooks.push({
+          round: hooks.round,
+          kind: 'dot',
+          actorId: source.id,
+          targetId: target.id,
+          amount: 0,
+          text: isMark
+            ? `${target.name} 染上墨印`
+            : `${target.name} 陷入${effect.kind === 'poison' ? '中毒' : '灼烧'}`,
+        })
         break
+      }
     }
   }
 }
 
+/**
+ * **支援相生系数**（设计稿 §5）。
+ *
+ * ⚠ 只在 PvE 生效——竞技的相生应用「另行标定」（设计稿 §7）。
+ * ⚠ 只作用于**支援效果**（治疗 / 护盾 / 加攻），不作用于伤害 / 削弱 / 持续伤害。
+ */
+function supportFactorFor(source: BattleUnit, target: BattleUnit, ctx: BattleContext): number {
+  if (ctx.mode === 'arena') return 1
+  return supportFactor(source.element, target.element)
+}
+
+/**
+ * **目标选择**（逐效果解析）。
+ *
+ * ⚠ 每个效果按**自己声明的 `target`** 选人；技能级的 `target` 只是展示口径。
+ *   历史教训：目标选择完全忽略 `target` ⇒ 声明「横扫全体敌人」的技能实际只打一个，
+ *   声明「单体震慑」的技能实际打在**所有**敌人身上。
+ */
 function selectTargets(
   effect: SkillEffect,
   source: BattleUnit,
   all: BattleUnit[],
+  forcedTarget?: BattleUnit,
 ): BattleUnit[] {
+  if (forcedTarget && forcedTarget.alive) return [forcedTarget]
   const enemies = all.filter((u) => u.side !== source.side && u.alive)
   const allies = all.filter((u) => u.side === source.side && u.alive)
-  switch (effect.type) {
-    case 'damage':
-    case 'dot':
-    case 'control':
-    case 'debuff':
-      if (effect.type === 'damage' && source.skills.length > 0) {
-        // 单体伤害：优先低血目标（聚焦集火）
-        //
-        // 并列（血量相同）时按**槽位序**排，不用 id 字典序：
-        // 字典序是英灵 id 的拼音字母序，与编队无关，会出现
-        // 「怪开局固定去打 caiwenji 这类字母序最小的人」这种反直觉结果。
-        // 按槽位排 → 同血时前排先挨打，符合「前排承伤」的编队语义。
-        const sorted = [...enemies].sort(
-          (a, b) => a.hp - b.hp || a.slot - b.slot || a.id.localeCompare(b.id),
-        )
-        // BOSS 锁定：只要 BOSS 存活，单体攻击就锁定 BOSS。
-        //
-        // ⚠ 原因：召唤机制的援军血量**必然低于 BOSS**（削弱版小怪），
-        //   若仍按「集火最低血」打，队伍会永远在打小怪 → BOSS 永远不死 →
-        //   「每 N 回合召唤 2 个小怪」的 BOSS 直接变成不可通关的活门。
-        //   锁定 BOSS 后，援军退化为「持续压力」（AoE 伤害），机制才有意义。
-        //
-        // 影响面：竞技双方都不是 BOSS（无 bossMechanic）→ 不受影响；
-        //   非召唤关卡的 BOSS 关只有 BOSS 一个敌人 → 行为不变。
-        const boss = sorted.find((u) => u.bossMechanic !== undefined)
-        return boss ? [boss] : sorted.slice(0, 1)
-      }
-      return enemies
-    case 'heal':
-    case 'shield': {
-      const sorted = [...allies].sort(
-        (a, b) =>
-          a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot || a.id.localeCompare(b.id),
+  switch (effect.target) {
+    case 'enemy': {
+      // BOSS 锁定：只要 BOSS 存活，单体攻击就锁定 BOSS。
+      //
+      // ⚠ 原因：召唤机制的援军血量**必然低于 BOSS**（削弱版小怪），
+      //   若仍按「集火最低血」打，队伍会永远在打小怪 → BOSS 永远不死 →
+      //   「每 N 回合召唤 2 个小怪」的 BOSS 直接变成不可通关的活门。
+      //
+      // 影响面：竞技双方都不是 BOSS（无 bossMechanic）→ 不受影响；
+      //   非召唤关卡的 BOSS 关只有 BOSS 一个敌人 → 行为不变。
+      const boss = enemies.find((u) => u.bossMechanic !== undefined)
+      if (boss) return [boss]
+      // 并列（血量相同）时按**槽位序**排，不用 id 字典序：
+      // 字典序是英灵 id 的拼音字母序，与编队无关，会出现
+      // 「怪开局固定去打 caiwenji 这类字母序最小的人」这种反直觉结果。
+      const sorted = [...enemies].sort(
+        (a, b) => a.hp - b.hp || a.slot - b.slot || a.id.localeCompare(b.id),
       )
       return sorted.slice(0, 1)
     }
-    case 'buff':
+    case 'allEnemies':
+      return enemies
+    case 'ally': {
+      const lowest = lowestAlly(source, all)
+      return lowest ? [lowest] : []
+    }
+    case 'allAllies':
       return allies
+    case 'self':
+      return source.alive ? [source] : []
   }
 }
 
-// ─────────────────────────── 伤害 / 治疗 ───────────────────────────
+// ─────────────────────────── 伤害 / 治疗 / 护盾 ───────────────────────────
 
+/**
+ * **直接伤害**（设计稿 §5）。
+ *
+ * ```
+ * 有效防御 = max(0, 目标防御)
+ * 伤害 = 有效攻击 × 技能倍率 ×〔有效攻击 ÷（有效攻击 + 有效防御）〕
+ *      × 暴击系数 × 五行系数 × 随机因子
+ * ```
+ *
+ * ⚠ **防御只在这里结算一次**（历史教训：旧实现算了两遍 ——
+ *   `atk/(atk+def)` 之后又乘 `(1 - def/(def+1200))`，高防目标被双重削弱）。
+ */
 export function dealDamage(
   source: BattleUnit,
   target: BattleUnit,
@@ -671,8 +1141,9 @@ export function dealDamage(
   ctx: BattleContext,
   rng: Rng,
   hooks: EffectHooks,
-) {
-  if (!target.alive) return
+): DamageOutcome {
+  const outcome: DamageOutcome = { shieldBroken: false, killed: false }
+  if (!target.alive) return outcome
 
   const src = effectiveStats(source)
   const tgt = effectiveStats(target)
@@ -687,7 +1158,7 @@ export function dealDamage(
       amount: 0,
       text: `${target.name} 免疫该属性攻击`,
     })
-    return
+    return outcome
   }
 
   // 护盾阶段：护盾**只挂一次**（破盾后不再回复）
@@ -703,18 +1174,16 @@ export function dealDamage(
     shieldRemaining = target.shield
   }
 
-  const defEff = Math.max(1, tgt.def)
-  let dmg = src.atk * (src.atk / (src.atk + defEff)) * ratio
+  // ⚠ 有效防御最低按 0 计（设计稿 §5）
+  const defEff = Math.max(0, tgt.def)
+  const denom = src.atk + defEff
+  let dmg = denom > 0 ? src.atk * (src.atk / denom) * ratio : 0
 
   // 暴击
   const crit = rng.next() < src.crit
   if (crit) dmg *= 1 + src.cdmg
 
-  // 减伤率（上限 75%）
-  const reduction = Math.min(BATTLE.MAX_DAMAGE_REDUCTION, tgt.def / (tgt.def + 1200))
-  dmg *= 1 - reduction
-
-  // 相性
+  // 相性（攻击侧）
   dmg *= elementFactor(source.element, target.element, ELEMENT_BEATS)
 
   // 随机因子
@@ -727,6 +1196,7 @@ export function dealDamage(
     const absorbed = Math.min(shieldRemaining, amount)
     target.shield -= absorbed
     amount -= absorbed
+    if (target.shield <= 0) outcome.shieldBroken = true
     if (amount <= 0) {
       hooks.push({
         round: hooks.round,
@@ -737,7 +1207,7 @@ export function dealDamage(
         absorbed: true,
         text: `${target.name} 的护盾吸收了 ${absorbed} 点伤害`,
       })
-      return
+      return outcome
     }
   }
 
@@ -770,6 +1240,7 @@ export function dealDamage(
   if (target.hp <= 0) {
     target.hp = 0
     target.alive = false
+    outcome.killed = true
     // ⚠ 死亡是**独立事件**（kind:'death'）。
     //   历史教训：原来这里塞的是一条 amount=0 的 damage，靠文案「X 被击败」隐式表达，
     //   表现层无法可靠判定谁死了（amount=0 还可能是护盾吸收的特例）；
@@ -783,40 +1254,11 @@ export function dealDamage(
       text: `${target.name} 被击败`,
     })
   }
-}
-
-function healUnit(source: BattleUnit, target: BattleUnit, ratio: number, hooks: EffectHooks) {
-  if (!target.alive) return
-  const amount = Math.max(1, Math.round(source.maxHp * ratio))
-  const before = target.hp
-  target.hp = Math.min(target.maxHp, target.hp + amount)
-  const healed = target.hp - before
-  hooks.healById[source.id] = (hooks.healById[source.id] ?? 0) + healed
-  hooks.push({
-    round: hooks.round,
-    kind: 'heal',
-    actorId: source.id,
-    targetId: target.id,
-    amount: healed,
-    text: `${target.name} 恢复 ${healed} 点生命`,
-  })
-}
-
-function grantShield(source: BattleUnit, target: BattleUnit, ratio: number, hooks: EffectHooks) {
-  const amount = Math.max(1, Math.round(source.maxHp * ratio))
-  target.shield += amount
-  hooks.push({
-    round: hooks.round,
-    kind: 'shield',
-    actorId: source.id,
-    targetId: target.id,
-    amount,
-    text: `${target.name} 获得 ${amount} 点护盾`,
-  })
+  return outcome
 }
 
 function applyDot(unit: BattleUnit, all: BattleUnit[], ctx: BattleContext, hooks: EffectHooks) {
-  const dots = unit.statuses.filter((s) => s.kind === 'dot')
+  const dots = unit.statuses.filter((s) => s.kind === 'dot' || s.kind === 'mark')
   for (const dot of dots) {
     if (!unit.alive) return
     const amount = Math.max(1, Math.round(dot.value))
@@ -828,7 +1270,10 @@ function applyDot(unit: BattleUnit, all: BattleUnit[], ctx: BattleContext, hooks
       actorId: dot.sourceId,
       targetId: unit.id,
       amount,
-      text: `${unit.name} 因${dot.dotKind === 'poison' ? '中毒' : '灼烧'}损失 ${amount} 点生命`,
+      text:
+        dot.kind === 'mark'
+          ? `${unit.name} 因墨印损失 ${amount} 点生命`
+          : `${unit.name} 因${dot.dotKind === 'poison' ? '中毒' : '灼烧'}损失 ${amount} 点生命`,
     })
     if (unit.hp <= 0) {
       unit.hp = 0
@@ -844,6 +1289,8 @@ function applyDot(unit: BattleUnit, all: BattleUnit[], ctx: BattleContext, hooks
       })
     }
   }
+  void all
+  void ctx
 }
 
 function applyRegen(unit: BattleUnit, ctx: BattleContext, hooks: EffectHooks) {
@@ -926,4 +1373,4 @@ export function simulateWinRate(
 }
 
 export { elementFactor }
-export type { Element }
+export type { Element, SkillTarget }

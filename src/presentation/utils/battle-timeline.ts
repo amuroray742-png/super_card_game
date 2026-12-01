@@ -35,6 +35,16 @@ export const EVENT_DURATION: Record<BattleLogKind, number> = {
   death: 320,
   summon: 380,
   end: 400,
+  /** 蓄力预告：要让玩家看清「要来了什么、什么时候来」 ⇒ 留白长一点 */
+  telegraph: 420,
+  /** 打断：短促有力 */
+  interrupt: 260,
+  /** 战术决策（保留满格 / 放弃治疗）：略长，便于读懂原因 */
+  tactic: 320,
+  /** 追击 / 转击 */
+  followup: 220,
+  /** 援护改判 */
+  guard: 240,
 }
 
 /** 血条补间时长（毫秒）：血量不是瞬跳，而是滑过去 */

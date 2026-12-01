@@ -20,7 +20,7 @@ import {
 import { getEnemy } from '../../src/core/config/enemies.ts'
 import { BATTLE } from '../../src/core/config/economy.ts'
 import type { BattleUnit, EnemyDef, SkillDef } from '../../src/core/model/types.ts'
-import { makeHero, nakedHero } from './helpers.ts'
+import { makeHero, makeBattleUnit, nakedHero } from './helpers.ts'
 
 const TEAM_IDS = ['xiangyu', 'hanxin', 'zhugeliang', 'caiwenji', 'mayuan', 'wangzhaojun']
 
@@ -36,7 +36,7 @@ const dummySkill: SkillDef = {
   desc: '造成 100% 攻击力的伤害。',
   ratio: 1,
   target: 'enemy',
-  effects: [{ type: 'damage', ratio: 1 }],
+  effects: [{ type: 'damage', ratio: 1, target: 'enemy' }],
   cooldown: 0,
   unlockStar: 1,
   unlockLevel: 1,
@@ -63,9 +63,8 @@ function makeEnemy(
 /** 构造测试用我方单位（单体技能，便于观察打中了谁） */
 function makeAlly(id: string, atk: number): BattleUnit {
   const hp = 1_000_000
-  return {
+  return makeBattleUnit({
     id,
-    side: 'ally',
     slot: 0,
     name: id,
     element: '金',
@@ -73,13 +72,10 @@ function makeAlly(id: string, atk: number): BattleUnit {
     stats: { atk, def: 0, hp, spd: 100, crit: 0, cdmg: 0, dodge: 0, hit: 1, res: 0 },
     skills: [dummySkill],
     skillLevels: [1],
-    alive: true,
     hp,
     maxHp: hp,
-    shield: 0,
-    statuses: [],
     cooldowns: [0],
-  }
+  })
 }
 
 // 测试用模板（注册进敌人索引，供召唤机制查找）
@@ -242,7 +238,7 @@ describe('BOSS 锁定（召唤机制的必要配套规则）', () => {
     const result = simulateBattle(
       [makeAlly('hero', 100)],
       [
-        {
+        makeBattleUnit({
           id: 'test_boss_lock#0',
           side: 'enemy',
           slot: 0,
@@ -252,15 +248,12 @@ describe('BOSS 锁定（召唤机制的必要配套规则）', () => {
           stats: { atk: 1, def: 1, hp: 1_000_000, spd: 50, crit: 0, cdmg: 0, dodge: 0, hit: 1, res: 0 },
           skills: [dummySkill],
           skillLevels: [1],
-          alive: true,
           hp: 1_000_000,
           maxHp: 1_000_000,
-          shield: 0,
-          statuses: [],
           cooldowns: [0],
           bossMechanic: boss.bossMechanic,
-        },
-        {
+        }),
+        makeBattleUnit({
           id: 'test_weak#1',
           side: 'enemy',
           slot: 1,
@@ -270,13 +263,10 @@ describe('BOSS 锁定（召唤机制的必要配套规则）', () => {
           stats: { atk: 1, def: 1, hp: 50, spd: 50, crit: 0, cdmg: 0, dodge: 0, hit: 1, res: 0 },
           skills: [dummySkill],
           skillLevels: [1],
-          alive: true,
           hp: 50,
           maxHp: 50,
-          shield: 0,
-          statuses: [],
           cooldowns: [0],
-        },
+        }),
       ],
       { mode: 'pve', seed: 11 },
       11,

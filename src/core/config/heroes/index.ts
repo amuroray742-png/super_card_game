@@ -1,39 +1,25 @@
 /**
  * 英灵装配（§8.3）。
  *
- * 由名册 + 技能模板装配出完整 HeroDef。
+ * 由名册 + 技能模板 + 个人面板偏向装配出完整 HeroDef。
  * 新增英灵只需在 roster.ts 追加条目，此处零改动（数据驱动铁律）。
  */
 import type { HeroDef, Rarity, SlotKind, Stats } from '../../model/types.ts'
 import { ROSTER, type RosterEntry, type Tier } from './roster.ts'
 import { buildPassives, buildSkills } from '../skills.ts'
+import { getHeroTrait } from '../traits.ts'
+import { getHeroPanel } from './panels.ts'
+import { TIER_PROFILES, type TierProfile } from './tiers.ts'
 import { portraitPath } from '../art.ts'
 import { getBio } from '../../../content/bios/index.ts'
 
-/** 稀有度档位 → 基础属性与成长 */
-interface TierProfile {
-  base: Stats
-  growth: { atk: number; def: number; hp: number; spd: number }
-}
-
-const TIER_PROFILES: Record<Tier, TierProfile> = {
-  1: {
-    base: { atk: 55, def: 28, hp: 700, spd: 95, crit: 0.05, cdmg: 0.5 },
-    growth: { atk: 3.2, def: 1.8, hp: 38, spd: 0.25 },
-  },
-  2: {
-    base: { atk: 68, def: 34, hp: 880, spd: 100, crit: 0.05, cdmg: 0.5 },
-    growth: { atk: 3.9, def: 2.2, hp: 46, spd: 0.28 },
-  },
-  3: {
-    base: { atk: 84, def: 42, hp: 1080, spd: 106, crit: 0.06, cdmg: 0.55 },
-    growth: { atk: 4.7, def: 2.7, hp: 56, spd: 0.3 },
-  },
-  4: {
-    base: { atk: 102, def: 50, hp: 1300, spd: 112, crit: 0.07, cdmg: 0.6 },
-    growth: { atk: 5.6, def: 3.3, hp: 68, spd: 0.33 },
-  },
-}
+/**
+ * 稀有度档位 → 基础属性与成长。
+ *
+ * ⚠ 基准本体在 `heroes/tiers.ts`（**唯一一份**）；
+ *   每名英灵还会叠加自己的**个人面板偏向**（`config/heroes/panels.ts`），
+ *   装配结果才是最终面板。
+ */
 
 const RARITY_TIER: Record<Rarity, Tier> = { N: 1, R: 2, SR: 3, SSR: 4 }
 
@@ -64,8 +50,45 @@ function relicAffinity(role: RosterEntry['role']): string[] {
   }
 }
 
+/**
+ * 档位基准 + **个人面板偏向** ⇒ 最终面板。
+ *
+ * ⚠ 个人偏向在**装配期**就乘进去 ⇒ `HeroDef.baseStats` / `growth` 就是最终值，
+ *   `resolveStats` 那一层完全不用知道「个人偏向」这件事（铁律 #2 保持）。
+ *
+ * ⚠ 竞技模式**不吃**个人偏向（走定位模板归一化，见 `resolveStats` 的 arena 分支）。
+ */
+function applyPanelBias(profile: TierProfile, entry: RosterEntry): {
+  base: Stats
+  growth: { atk: number; def: number; hp: number; spd: number }
+} {
+  const bias = getHeroPanel(entry.id)
+  if (!bias) {
+    return { base: { ...profile.base }, growth: { ...profile.growth } }
+  }
+  const b = bias.base
+  const g = bias.growth
+  return {
+    base: {
+      atk: profile.base.atk * (b.atk ?? 1),
+      def: profile.base.def * (b.def ?? 1),
+      hp: profile.base.hp * (b.hp ?? 1),
+      spd: profile.base.spd * (b.spd ?? 1),
+      crit: profile.base.crit + (bias.critFlat ?? 0),
+      cdmg: profile.base.cdmg + (bias.cdmgFlat ?? 0),
+    },
+    growth: {
+      atk: profile.growth.atk * (g.atk ?? 1),
+      def: profile.growth.def * (g.def ?? 1),
+      hp: profile.growth.hp * (g.hp ?? 1),
+      spd: profile.growth.spd * (g.spd ?? 1),
+    },
+  }
+}
+
 function buildHero(entry: RosterEntry): HeroDef {
   const profile = TIER_PROFILES[entry.tier]
+  const panel = applyPanelBias(profile, entry)
   return {
     id: entry.id,
     name: entry.name,
@@ -75,10 +98,12 @@ function buildHero(entry: RosterEntry): HeroDef {
     rarity: entry.rarity,
     role: entry.role,
     element: entry.element,
-    baseStats: profile.base,
-    growth: profile.growth,
+    baseStats: panel.base,
+    growth: panel.growth,
     skills: buildSkills(entry.role, entry.ultimateEffect, entry.tier, entry.ultimate, entry.ultimateDesc),
     passives: buildPassives(entry.role, entry.tier),
+    trait: getHeroTrait(entry.id),
+    panel: getHeroPanel(entry.id),
     relicAffinity: relicAffinity(entry.role),
     bio: getBio(entry.id),
     portrait: portraitPath(entry.id),

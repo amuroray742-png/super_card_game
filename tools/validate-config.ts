@@ -346,7 +346,6 @@ if (REBIRTH.PERM_BOOST_CAP > 1) {
 }
 
 if (BATTLE.MAX_ROUNDS <= 0) err('C/NUM', '最大回合数必须为正')
-if (BATTLE.MAX_DAMAGE_REDUCTION >= 1) err('C/NUM', '减伤率上限必须 < 100%')
 if (BATTLE.RANDOM_MIN > BATTLE.RANDOM_MAX) err('C/NUM', '随机因子区间反了')
 if (BATTLE.ELEMENT_ADVANTAGE <= BATTLE.ELEMENT_NEUTRAL) {
   err('C/NUM', '相性优势系数必须大于中立系数')
