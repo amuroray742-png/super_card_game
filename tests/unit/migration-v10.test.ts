@@ -105,7 +105,8 @@ describe('v9 → v10 迁移', () => {
   it('存档版本升到当前版本', () => {
     expect(migrate(legacyV9Save()).version).toBe(SAVE_VERSION)
     // ⚠ 遗物副本 v12（遗物唯一来源 = 遗物副本，祈愿下线）
-    expect(SAVE_VERSION).toBe(12)
+    //   战斗重设计 v13（战术偏好入存档）
+    expect(SAVE_VERSION).toBe(13)
   })
 
   it('normalizeSave 保留原始版本号（迁移由 migrate 负责，不由规范化负责）', () => {

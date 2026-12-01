@@ -29,6 +29,7 @@ import type {
   Element,
   Rarity,
   IdleChannelKind,
+  TacticPrefs,
 } from '../../core/model/types.ts'
 import { IDLE_CHANNEL_KINDS } from '../../core/model/types.ts'
 import type { ItemId } from '../../core/config/items.ts'
@@ -1145,6 +1146,17 @@ export const useGameStore = defineStore('game', () => {
     return runAction({ type: 'team.removePreset', presetId: id })
   }
 
+  /**
+   * **设置当前队伍的战术偏好**（战斗重设计）。
+   *
+   * ⚠ 偏好是**服务端权威**的：客户端只提交「想要的偏好」，
+   *   真正落库由 `core/systems/actions.ts` 的 `actionSetTactics` 完成
+   *   （铁律 #11：改存档一律走 `POST /api/action`）。
+   */
+  async function setTactics(tactics: Record<string, TacticPrefs>) {
+    return runAction({ type: 'team.setTactics', tactics })
+  }
+
   async function equip(heroId: string, slot: number, relicId: string) {
     return runAction({ type: 'relic.equip', heroId, slot, relicId })
   }
@@ -1429,6 +1441,7 @@ export const useGameStore = defineStore('game', () => {
     savePreset,
     applyPreset,
     removePreset,
+    setTactics,
     equip,
     unequip,
     autoEquipRelics,

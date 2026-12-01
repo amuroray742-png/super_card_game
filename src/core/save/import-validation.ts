@@ -165,6 +165,20 @@ export function validateImportedSave(text: string, now: number, seed: () => numb
   }
   slots(save.team.slots)
   for (const preset of save.team.presets) { requireValid(record(preset) && typeof preset.id === 'string' && typeof preset.name === 'string'); slots(preset.slots) }
+  // ⚠ 战术偏好（存档 v13 起）：导入的是**玩家上传的数据**，
+  //   必须校验「引用的英灵已拥有」与「枚举值合法」（归一化只保证形状，不保证语义）。
+  const tactics = (values: unknown) => {
+    if (values === undefined) return
+    requireValid(record(values))
+    for (const [heroId, prefs] of Object.entries(values)) {
+      requireValid(Object.hasOwn(save.heroes, heroId) && record(prefs))
+      const p = prefs as { aoe?: unknown; interrupt?: unknown }
+      requireValid(p.aoe === undefined || p.aoe === 'ready' || p.aoe === 'atLeastTwo')
+      requireValid(p.interrupt === undefined || typeof p.interrupt === 'boolean')
+    }
+  }
+  tactics(save.team.tactics)
+  for (const preset of save.team.presets) tactics(preset.tactics)
   const relicIds = new Set<string>()
   for (const relic of save.relics) {
     requireValid(record(relic) && typeof relic.uid === 'string' && !relicIds.has(relic.uid) && RELIC_INDEX.has(relic.defId))

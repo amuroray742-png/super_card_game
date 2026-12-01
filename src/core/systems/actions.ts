@@ -40,6 +40,7 @@ import type {
   RelicInstance,
   RewardBundle,
   SaveData,
+  TacticPrefs,
   TeamPreset,
 } from '../model/types.ts'
 import { GAME_ERROR_CODES, type GameErrorCode } from '../config/game-errors.ts'
@@ -217,6 +218,7 @@ export type GameAction =
   | { type: 'team.savePreset'; name: string }
   | { type: 'team.applyPreset'; presetId: string }
   | { type: 'team.removePreset'; presetId: string }
+  | { type: 'team.setTactics'; tactics: Record<string, TacticPrefs> }
   | { type: 'rebirth.do' }
   | { type: 'arena.settle' }
   | { type: 'arena.ladderSaveSquads'; squads: (string | null)[][] }
@@ -431,6 +433,7 @@ export interface ActionResultMap {
   'team.savePreset': TeamPreset
   'team.applyPreset': true
   'team.removePreset': true
+  'team.setTactics': true
   'rebirth.do': RebirthPreview
   'arena.settle': ArenaSettleResult
   'arena.ladderSaveSquads': true
@@ -878,6 +881,8 @@ function actionCampaignChallenge(
     enemies,
     enemyScale: stage.enemyScale,
     ctx: { ...pve, mode: 'pve', seed },
+    // ⚠ 战术偏好随存档走（服务端权威）——客户端不参与选招（铁律 #11）。
+    tactics: save.team.tactics,
   })
 
   const win = battle.win
@@ -1582,6 +1587,9 @@ function actionSavePreset(
     id: `preset_${ctx.now}_${save.team.presets.length}`,
     name,
     slots: [...save.team.slots],
+    // ⚠ 战术偏好由服务端**从当前队伍快照**（`save.team.tactics`），
+    //   客户端不指定 ⇒ 不存在「两处真相」（铁律 #4 / #26）。
+    tactics: { ...save.team.tactics },
   }
   save.team.presets.push(preset)
   return ok<TeamPreset>(preset, '编队已保存')
@@ -1603,6 +1611,35 @@ function actionApplyPreset(
   //   （`import-validation.ts` 的 `slots()`），所以这里不会被拒。
   const res = applyTeamSlots(save, preset.slots)
   if (!res.ok) return silentFail(GAME_ERROR_CODES.NOT_FOUND)
+  // ⚠ 预设里的战术偏好一并还原（与 `slots` 同构：当前队伍是权威，预设是快照）。
+  //   旧预设没有这个字段 ⇒ 空 ⇒ 按卡牌默认开战。
+  save.team.tactics = { ...(preset.tactics ?? {}) }
+  return ok<true>(true)
+}
+
+/**
+ * **设置当前队伍的战术偏好**（战斗重设计）。
+ *
+ * ⚠ 只接受**当前在编**的英灵 id；不在编队里的偏好直接丢弃
+ *   （省得存档里堆一堆无效偏好）。
+ * ⚠ 只写**当前队伍**（`save.team.tactics`）；预设里的那份是快照，
+ *   由 `team.savePreset` 时抓取、由此动作不直接写（铁律 #4）。
+ */
+function actionSetTactics(
+  save: SaveData,
+  payload: Extract<GameAction, { type: 'team.setTactics' }>,
+  _ctx: ActionContext,
+): ActionOutcome<true> {
+  const inTeam = new Set(save.team.slots.filter((id): id is string => !!id))
+  const next: Record<string, TacticPrefs> = {}
+  for (const [heroId, prefs] of Object.entries(payload.tactics)) {
+    if (!inTeam.has(heroId)) continue
+    const clean: TacticPrefs = {}
+    if (prefs.aoe === 'ready' || prefs.aoe === 'atLeastTwo') clean.aoe = prefs.aoe
+    if (typeof prefs.interrupt === 'boolean') clean.interrupt = prefs.interrupt
+    if (clean.aoe !== undefined || clean.interrupt !== undefined) next[heroId] = clean
+  }
+  save.team.tactics = next
   return ok<true>(true)
 }
 
@@ -2074,6 +2111,7 @@ const HANDLERS: { [K in GameActionType]: ActionHandler<K> } = {
   'team.savePreset': actionSavePreset,
   'team.applyPreset': actionApplyPreset,
   'team.removePreset': actionRemovePreset,
+  'team.setTactics': actionSetTactics,
   'rebirth.do': actionRebirth,
   'arena.settle': actionArenaSettle,
   'arena.ladderSaveSquads': actionLadderSaveSquads,

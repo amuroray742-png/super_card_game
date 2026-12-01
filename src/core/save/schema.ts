@@ -3,7 +3,7 @@
  *
  * 存档带版本号与迁移链，保证后续更新不丢档。
  */
-import type { IdleChannelKind, IdleChannelTarget, SaveData } from '../model/types.ts'
+import type { IdleChannelKind, IdleChannelTarget, SaveData, TacticPrefs } from '../model/types.ts'
 import { IDLE_CHANNEL_KINDS, type ChannelRngState } from '../model/types.ts'
 import type { ItemId } from '../config/items.ts'
 import {
@@ -21,7 +21,7 @@ import { makeRelicUid, parseLegacyRelicUid, RELIC_DEFS, RELIC_SETS } from '../sy
 import { emptyLadderSquads } from '../config/ladder.ts'
 import '../config/relics.ts'
 
-export const SAVE_VERSION = 12
+export const SAVE_VERSION = 13
 
 export type Migration = (save: SaveData) => SaveData
 
@@ -326,6 +326,43 @@ export const MIGRATIONS: Record<number, Migration> = {
     save.relicDaily = { date: '', count: 0 }
     return save
   },
+  // v12 → v13：**战术偏好**（战斗重设计：玩家在战前决定施法偏好）
+  //
+  // 新结构：
+  // - `team.tactics`：当前队伍的战术偏好（英灵 id → 偏好），**权威副本**；
+  // - `TeamPreset.tactics`：预设里的偏好**快照**（与 `slots` 同构）。
+  //
+  // 迁移策略：
+  // - 旧档没有偏好 ⇒ 一律留空 `{}` ⇒ 战斗时按**卡牌默认**开战
+  //   （设计稿 §7「缺省时按卡牌默认策略开战」）；
+  // - 旧预设同理补 `tactics: {}`。
+  12: (save) => {
+    save.team = {
+      ...save.team,
+      tactics: normalizeTactics(save.team?.tactics),
+      presets: (save.team?.presets ?? []).map((p) => ({
+        ...p,
+        tactics: normalizeTactics(p.tactics),
+      })),
+    }
+    return save
+  },
+}
+
+/** 战术偏好容错（存档 v13 起；非法枚举值一律丢弃）。 */
+export function normalizeTactics(raw: unknown): Record<string, TacticPrefs> {
+  const out: Record<string, TacticPrefs> = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const [heroId, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object') continue
+    const prefs: TacticPrefs = {}
+    const aoe = (value as { aoe?: unknown }).aoe
+    if (aoe === 'ready' || aoe === 'atLeastTwo') prefs.aoe = aoe
+    const interrupt = (value as { interrupt?: unknown }).interrupt
+    if (typeof interrupt === 'boolean') prefs.interrupt = interrupt
+    if (prefs.aoe !== undefined || prefs.interrupt !== undefined) out[heroId] = prefs
+  }
+  return out
 }
 
 /** 空的天梯状态 */
@@ -404,7 +441,7 @@ export function createNewSave(now: number, seed = 0): SaveData {
     relics: [],
     relicSeq: 0,
     equipped: {},
-    team: { slots: [null, null, null, null, null, null], presets: [] },
+    team: { slots: [null, null, null, null, null, null], presets: [], tactics: {} },
     gacha: { pitySSR: 0, pity10: 0, history: [], pools: {}, newbieUsed: false },
     campaign: { clearedStage: 0, stageStars: {}, chapterProgress: 1, creditedStages: 0 },
     idle: {
@@ -713,6 +750,13 @@ export function normalizeSave(raw: unknown): SaveData {
   // 槽位长度补齐
   const slots = merged.team.slots ?? []
   merged.team.slots = Array.from({ length: 6 }, (_, i) => slots[i] ?? null)
+
+  // 战术偏好容错（存档 v13 起）
+  merged.team.tactics = normalizeTactics(merged.team.tactics)
+  merged.team.presets = (merged.team.presets ?? []).map((p) => ({
+    ...p,
+    tactics: normalizeTactics(p.tactics),
+  }))
 
   return merged
 }

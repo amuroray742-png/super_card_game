@@ -25,7 +25,7 @@ import { SAVE_IMPORT } from '../config/save-import.ts'
 import { LADDER, RELIC, RELIC_STONE_TIER_IDS, type RelicStoneTierId } from '../config/economy.ts'
 import { isExpBook, type ItemId } from '../config/items.ts'
 import type { GameErrorCode } from '../config/game-errors.ts'
-import type { Element, IdleChannelKind, Rarity } from '../model/types.ts'
+import type { Element, IdleChannelKind, Rarity, TacticPrefs } from '../model/types.ts'
 import { ELEMENTS, RARITY_ORDER } from '../model/types.ts'
 import type { BattleResult } from '../model/types.ts'
 import { IDLE_CHANNEL_KINDS } from './idle.ts'
@@ -171,6 +171,32 @@ function ladderSquads(raw: unknown): (string | null)[][] | null {
       slots.push(id)
     }
     out.push(slots)
+  }
+  return out
+}
+
+/**
+ * **战术偏好**的负载（协议层量纲校验）。
+ *
+ * 形状：`{ 英灵 id: { aoe?: 'ready' | 'atLeastTwo', interrupt?: boolean } }`。
+ *
+ * ⚠ 协议层只管**形状与枚举合法性**；
+ *   「这个英灵是否在编队里」由 core 的动作层判定。
+ */
+function tacticPrefs(raw: unknown): Record<string, TacticPrefs> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const out: Record<string, TacticPrefs> = {}
+  for (const [heroId, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!heroId || heroId.length > 64) return null
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+    const prefs: TacticPrefs = {}
+    const aoe = (value as { aoe?: unknown }).aoe
+    if (aoe !== undefined && aoe !== 'ready' && aoe !== 'atLeastTwo') return null
+    if (aoe !== undefined) prefs.aoe = aoe
+    const interrupt = (value as { interrupt?: unknown }).interrupt
+    if (interrupt !== undefined && typeof interrupt !== 'boolean') return null
+    if (typeof interrupt === 'boolean') prefs.interrupt = interrupt
+    out[heroId] = prefs
   }
   return out
 }
@@ -419,6 +445,11 @@ export function parseGameAction(raw: unknown): GameAction | null {
       const presetId = str(raw.presetId)
       if (!presetId || presetId.length > 64) return null
       return { type: 'team.removePreset', presetId }
+    }
+    case 'team.setTactics': {
+      const tactics = tacticPrefs(raw.tactics)
+      if (!tactics) return null
+      return { type: 'team.setTactics', tactics }
     }
     case 'rebirth.do':
       return { type: 'rebirth.do' }
