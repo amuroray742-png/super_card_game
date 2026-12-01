@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T03:10:05.944Z",
+  "generatedAt": "2026-12-01T06:59:06.373Z",
   "trials": 240,
   "thresholds": {
     "NORMALIZED_POWER_GAP": 0.15,
@@ -11,7 +11,7 @@
     "猛将": {
       "atk": 160,
       "def": 75,
-      "hp": 650,
+      "hp": 975,
       "spd": 100,
       "crit": 0.05,
       "cdmg": 0.5
@@ -19,7 +19,7 @@
     "统帅": {
       "atk": 112,
       "def": 90,
-      "hp": 845,
+      "hp": 1268,
       "spd": 110,
       "crit": 0.05,
       "cdmg": 0.5
@@ -27,7 +27,7 @@
     "谋士": {
       "atk": 136,
       "def": 68,
-      "hp": 618,
+      "hp": 927,
       "spd": 130,
       "crit": 0.05,
       "cdmg": 0.5
@@ -35,7 +35,7 @@
     "医者": {
       "atk": 96,
       "def": 75,
-      "hp": 780,
+      "hp": 1170,
       "spd": 115,
       "crit": 0.05,
       "cdmg": 0.5
@@ -43,7 +43,7 @@
     "器者": {
       "atk": 144,
       "def": 68,
-      "hp": 650,
+      "hp": 975,
       "spd": 120,
       "crit": 0.05,
       "cdmg": 0.5
@@ -54,10 +54,15 @@
     "pvePowerLow": 5783,
     "pveGap": 0.9995936189197814,
     "arenaMaxGap": 0,
-    "attackerWinRate": 0.5,
-    "firstMoveWinRate": 0.7,
-    "secondMoveWinRate": 0.30000000000000004,
-    "avgRounds": 5.495833333333334,
+    "attackerWinRate": 0.5166666666666667,
+    "firstMoveWinRate": 0.48333333333333334,
+    "secondMoveWinRate": 0.5166666666666666,
+    "avgRounds": 18.3375,
+    "shape": {
+      "mutualWipeRate": 0.0375,
+      "avgAttackerSurvivors": 1.1458333333333333,
+      "avgTotalSurvivors": 2.129166666666667
+    },
     "checks": [
       {
         "id": "sample-size",
@@ -80,35 +85,35 @@
       {
         "id": "win-rate-bias",
         "label": "进攻方胜率偏差",
-        "value": 0,
+        "value": 0.01666666666666672,
         "threshold": 0.05,
         "comparison": "<=",
         "passed": true,
-        "detail": "进攻方胜率 50.00%，偏差 0.00pp"
+        "detail": "进攻方胜率 51.67%，偏差 1.67pp"
       },
       {
         "id": "first-move-bias",
         "label": "先手偏差",
-        "value": 0.3999999999999999,
+        "value": 0.03333333333333327,
         "threshold": 0.05,
         "comparison": "<=",
-        "passed": false,
-        "detail": "先手方胜率 70.00%，后手方胜率 30.00%，差 40.00pp"
+        "passed": true,
+        "detail": "先手方胜率 48.33%，后手方胜率 51.67%，差 3.33pp"
       }
     ],
-    "passed": false
+    "passed": true
   },
   "e2": {
-    "arenaPowerA": 4718,
-    "arenaPowerB": 4827,
-    "aWinRateWhenAttacking": 0.5166666666666667,
-    "bWinRateWhenAttacking": 0.55,
-    "powerGap": 0.022541119767153773
+    "arenaPowerA": 5488,
+    "arenaPowerB": 5579,
+    "aWinRateWhenAttacking": 0.35,
+    "bWinRateWhenAttacking": 0.6625,
+    "powerGap": 0.016313548142960783
   },
   "e3": {
-    "arenaPowerVeteran": 4758,
-    "arenaPowerRookie": 4597,
-    "powerGap": 0.033853236567404625,
+    "arenaPowerVeteran": 5528,
+    "arenaPowerRookie": 5339,
+    "powerGap": 0.03405659432010794,
     "veteranWinRate": 1
   }
 }

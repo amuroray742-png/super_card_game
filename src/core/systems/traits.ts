@@ -67,7 +67,8 @@ export function healThresholdOf(unit: BattleUnit): number {
 
 /** 血量比例最低的存活友方（并列按槽位序，与目标选择同口径）。 */
 export function lowestAlly(unit: BattleUnit, all: BattleUnit[]): BattleUnit | null {
-  const allies = all.filter((u) => u.side === unit.side && u.alive)
+  // ⚠ 「同时结算」下，被打倒的单位血量已归零但尚未死亡 ⇒ 不能被治疗。
+  const allies = all.filter((u) => u.side === unit.side && u.alive && u.hp > 0)
   if (allies.length === 0) return null
   const sorted = [...allies].sort(
     (a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot || a.id.localeCompare(b.id),
@@ -107,6 +108,8 @@ export function resolveGuardTarget(
   const column = target.slot % 3
   for (const unit of all) {
     if (!unit.alive) continue
+    // ⚠ 「同时结算」下，血量已归零的单位不能作为援护对象。
+    if (unit.hp <= 0) continue
     if (unit.side !== target.side) continue
     if (unit.slot >= 3) continue
     if (unit.slot % 3 !== column) continue
@@ -240,7 +243,7 @@ export function afterDirectDamage(
  */
 export function redirectTarget(source: BattleUnit, all: BattleUnit[], deadId: string): BattleUnit | null {
   const enemies = all.filter(
-    (u) => u.side !== source.side && u.alive && u.id !== deadId,
+    (u) => u.side !== source.side && u.alive && u.hp > 0 && u.id !== deadId,
   )
   if (enemies.length === 0) return null
   const sorted = [...enemies].sort(

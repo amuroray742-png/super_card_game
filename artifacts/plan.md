@@ -1492,6 +1492,46 @@ npm run balance                          # 汇总校验
 - E2E：新增 `tests/e2e/tactics.spec.ts`（6 例，覆盖四个入口）；`formation-one-screen.spec.ts` 的首屏断言补入 `formation-order-open`。
 - 铁律：`AGENTS.md` 第 73–80 条。
 
+### 6.14 竞技场先手偏差整改（2026-12 · 已落地）
+
+> 设计稿：[竞技场先手偏差整改](arena-first-move-fairness.md) ·
+> 闸门：[Phase 11 决策闸门 G4](phase11-gate.md)
+
+Phase 11 闸门的 G4「先手偏差」原本是 **76.67pp**（阈值 5pp，复审要求 ≤10pp），
+是启动真实 PvP 爬梯的硬阻塞之一。本轮定位到根因并整改完。
+
+**根因不是「先手本身」，而是「击杀会剥夺对方一次行动」，而这个剥夺是单向的**：
+行动顺序按速度降序排，同速时按 id 字典序排，而竞技的 id 是 `a_<英灵>` / `e_<英灵>`
+⇒ 同一速度档里**先手方的单位连续先出**。于是先手方的击杀发生在受害者行动**之前**
+（剥夺一次行动），后手方的击杀发生在受害者行动**之后**（不剥夺）
+⇒ 先手方每轮白赚对方一次行动 ⇒ 对方输出少 11% ⇒ 逐轮放大成雪崩。
+
+**整改**：竞技改用「**同时结算**」——伤害在本回合内立即生效，
+**死亡延后到回合末统一判定**，被打倒的单位仍会把本回合的动作打完
+⇒ 剥夺效应在双方之间对称。配套：双方同归于尽时按**本局累计伤害**判定；
+竞技模板血量 ×1.5（否则一轮 AOE 就会让双方同时吃满，对局变成「两轮互殴」）。
+
+| 指标 | 整改前 | 整改后 |
+|---|---|---|
+| 镜像先手值 | 76.67pp（原 40.00pp 为 2026-11 重设计后的口径） | **3.33pp** ✓ |
+| 镜像进攻方胜率偏差 | — | 1.67pp ✓ |
+| 平均回合 / 同归于尽率 | 5.50 / — | 18.3 / 3.8% |
+
+**PvE 与三队天梯完全不受影响**（天梯走 `resolveStats(mode:'pve')` 的 PVE 完整数值）。
+Phase 11 玩法本身**依然不启动** —— 剩下的硬阻塞是「真实玩家样本为零」（G5）。
+
+#### 6.14.1 落地清单
+
+| 文件 | 改动 |
+|---|---|
+| `src/core/config/economy.ts` | `ARENA_CAPS.SIMULTANEOUS_DEATH`；竞技模板血量 ×1.5；`DEFAULT_ARENA_PROFILE` 挂上开关 |
+| `src/core/model/types.ts` | `ArenaProfile.simultaneousDeath`；`BattleUnit.pendingDeath`；`BattleContext.initiativeSide`；`BattleResult.initiativeSide` 口径改为「实际先行动的一方」 |
+| `src/core/systems/battle.ts` | 伤害致死 / 持续伤害致死改挂 `pendingDeath`，回合末统一结算并产出 `death` 事件；目标选择排除血量归零单位；同归于尽按累计伤害判定（`decideMutualWipe`） |
+| `src/core/systems/traits.ts` | `lowestAlly` / `resolveGuardTarget` / `redirectTarget` 排除血量归零的单位 |
+| `src/presentation/views/ArenaView.vue` | 「同归于尽 · 按累计伤害判定」写给玩家看 |
+| `tools/balance/pvp-sample.ts` | E1 增报同归于尽率与存活人数；跨阵容实验排除「先手偏差」判据 |
+| `tests/unit/arena-first-move.test.ts` | 守护：同时结算语义、PvE 不受影响、同归于尽判定、镜像先手偏差 ≤10pp |
+
 ---
 
 ## 7. 抽卡系统

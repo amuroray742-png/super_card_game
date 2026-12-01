@@ -155,6 +155,56 @@ function runGroup(
   return samples
 }
 
+/**
+ * **对局形态**（战斗形状）：双方同归于尽的比例 + 终局存活人数。
+ *
+ * ⚠ 为什么单独量：竞技用「同时结算」（`ARENA_CAPS.SIMULTANEOUS_DEATH`）后，
+ *   双方可能在同一回合被清空 —— 那时胜负按「本局累计伤害」判定。
+ *   同归于尽率与存活数是**战斗形态**的体检指标：
+ *   模板血量不够时，一轮 AOE 就会让双方同时吃满 ⇒ 对局变成「两轮互殴」。
+ */
+interface MatchShape {
+  /** 双方同时被清空的比例 */
+  mutualWipeRate: number
+  /** 进攻方终局平均存活人数 */
+  avgAttackerSurvivors: number
+  /** 双方终局平均存活人数（合计） */
+  avgTotalSurvivors: number
+}
+
+function measureShape(group: string, attacker: Account, defender: Account, trials: number, seedBase: number): MatchShape {
+  let mutual = 0
+  let attackerAlive = 0
+  let totalAlive = 0
+  for (let i = 0; i < trials; i++) {
+    const seed = seedBase + i
+    const match = resolveArenaMatch({
+      challengeId: `${group}-shape-${seed}`,
+      attacker: attacker.loadout,
+      defender: defender.loadout,
+      attackerId: 'a',
+      attackerName: 'A',
+      defenderId: 'b',
+      defenderName: 'B',
+      seed,
+    })
+    const aliveOf = (side: 'ally' | 'enemy') =>
+      match.result.roster.filter(
+        (u) => u.side === side && (match.result.hpById[u.id] ?? 0) > 0,
+      ).length
+    const a = aliveOf('ally')
+    const e = aliveOf('enemy')
+    attackerAlive += a
+    totalAlive += a + e
+    if (a === 0 && e === 0) mutual++
+  }
+  return {
+    mutualWipeRate: mutual / trials,
+    avgAttackerSurvivors: attackerAlive / trials,
+    avgTotalSurvivors: totalAlive / trials,
+  }
+}
+
 function pct(v: number): string {
   return `${(v * 100).toFixed(2)}%`
 }
@@ -195,6 +245,11 @@ console.log(`  先手方胜率：${pct(e1Verdict.summary.firstMoveWinRate)}` +
   `，阈值 ${pp(PVP_SAMPLE_THRESHOLDS.FIRST_MOVE_BIAS)}）`)
 console.log(`  平均回合：${e1Verdict.summary.avgRounds.toFixed(1)}`)
 
+const e1Shape = measureShape('养成隔离', high, low, TRIALS, BASE_SEED)
+console.log(`  双方同归于尽率：${(e1Shape.mutualWipeRate * 100).toFixed(1)}%` +
+  ` · 进攻方终局平均存活：${e1Shape.avgAttackerSurvivors.toFixed(2)} 人` +
+  `（双方合计 ${e1Shape.avgTotalSurvivors.toFixed(2)} 人）`)
+
 // ── E2 跨阵容（描述性）──
 //
 // 不同定位配比的阵容互打。**不判公平**：两队本来就不一样强，
@@ -205,7 +260,15 @@ const teamB = makeAccount(TEAM_B, { level: 120, star: 4, skill: 12, relicLevel: 
 
 const e2Forward = runGroup('跨阵容-A攻', teamA, teamB, TRIALS, BASE_SEED + 1000)
 const e2Reverse = runGroup('跨阵容-B攻', teamB, teamA, TRIALS, BASE_SEED + 1000)
-const e2Verdict = evaluatePvpFairness(e2Forward, { exclude: ['win-rate-bias'] })
+// ⚠ 跨阵容样本要排除两条「要求两队可比」的判据：
+//   - `win-rate-bias`：两队本来就不一样强，「谁进攻谁赢」说明不了引擎公不公平；
+//   - `first-move-bias`：同理。先手方 = **实际先动的一方**（速度更快的一方），
+//     两支阵容速度分布不同 ⇒ 先手方会**系统性地**是同一支队伍，
+//     这时的「先手偏差」量的是「A 队更强」，不是「先手值多少」。
+//     真要量先手值，用 E1 镜像对局（两队完全相同 ⇒ 先手由掷签决定）。
+const e2Verdict = evaluatePvpFairness(e2Forward, {
+  exclude: ['win-rate-bias', 'first-move-bias'],
+})
 
 const aWin = summarizeSamples(e2Forward).attackerWinRate
 const bWin = summarizeSamples(e2Reverse).attackerWinRate
@@ -272,6 +335,7 @@ if (jsonOut) {
       firstMoveWinRate: e1Verdict.summary.firstMoveWinRate,
       secondMoveWinRate: e1Verdict.summary.secondMoveWinRate,
       avgRounds: e1Verdict.summary.avgRounds,
+      shape: e1Shape,
       checks: e1Verdict.checks,
       passed: e1Verdict.passed,
     },

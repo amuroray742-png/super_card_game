@@ -28,6 +28,29 @@ const runeSlots = computed(() => loadout.value.runes.length)
 /** 对战结果 */
 const match = ref<ArenaMatch | null>(null)
 
+/**
+ * **双方同归于尽**（竞技「同时结算」下可能出现）。
+ *
+ * ⚠ 竞技用同时结算：伤害在本回合内立即生效，死亡延后到回合末统一判定
+ *   ⇒ 双方可能在同一回合被清空，胜负按「本局累计伤害」判定。
+ *   界面必须把这条规则写出来，否则会出现「胜利 · 我方存活 0/6」这种
+ *   看起来自相矛盾的回显（铁律 #27：规则要在玩家眼前）。
+ */
+const mutualWipe = computed(() => {
+  const m = match.value
+  if (!m) return false
+  const alive = (side: 'ally' | 'enemy') =>
+    m.result.roster.filter((u) => u.side === side && (m.result.hpById[u.id] ?? 0) > 0).length
+  return alive('ally') === 0 && alive('enemy') === 0
+})
+
+/** 判定方式（写给玩家看的规则说明） */
+const verdictText = computed(() => {
+  if (mutualWipe.value) return '同归于尽 · 按累计伤害判定'
+  if (match.value?.tiebreak === 'hp-ratio') return '回合用尽 · 按剩余血量判定'
+  return ''
+})
+
 async function runMatch() {
   if (store.teamEmpty) {
     store.notify('请先在阵位中编队', 'warn')
@@ -168,9 +191,9 @@ function setName(ids: (string | null)[] | undefined): string {
         <span class="muted">回合数</span>
         <b>{{ match.result.rounds }}</b>
       </div>
-      <div v-if="match.tiebreak === 'hp-ratio'" class="row-between tiny">
+      <div v-if="verdictText" class="row-between tiny">
         <span class="muted">判定方式</span>
-        <b>回合用尽 · 按剩余血量判定</b>
+        <b>{{ verdictText }}</b>
       </div>
       <div class="row-between tiny">
         <span class="muted">我方存活</span>

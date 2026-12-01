@@ -248,6 +248,21 @@ export function simulateBattle(
   /** 敌人出场序号：召唤物用它生成唯一 id（`def.id#序号`） */
   let enemySerial = all.filter((u) => u.side === 'enemy').length
 
+  /**
+   * **本局实际先行动的一方** = 第 1 回合第一个行动者所属阵营。
+   *
+   * ⚠ 口径与结果字段 `initiativeSide` 一致：「实际先动的那一方」，
+   *   不是「掷签赢的那一方」（掷签只决定**同速并列**时的先后，
+   *   跨阵容对局里真正先动的可能是速度更快的一方）。
+   */
+  const firstActor = computeTurnOrder(all, allyFirstOnTie)[0]
+  const initiativeSide: 'ally' | 'enemy' = firstActor
+    ? firstActor.side
+    : allyFirstOnTie
+      ? 'ally'
+      : 'enemy'
+  ctx = { ...ctx, initiativeSide }
+
   const push = (entry: BattleLogEntry) => {
     if (log.length < MAX_LOG) log.push(entry)
   }
@@ -321,12 +336,39 @@ export function simulateBattle(
     // 回合末：持续伤害、冷却、状态、蓄力倒数
     for (const unit of all) {
       if (!unit.alive) continue
+      // ⚠ 「同时结算」下，血量已归零的单位本回合不再承受持续伤害 / 再生。
+      if (unit.hp <= 0) continue
       applyDot(unit, all, ctx, { round, push, damageById, healById })
       decrementCooldowns(unit)
       decrementChargeTurns(unit)
       expireStatuses(unit)
       applyRegen(unit, ctx, { round, push, damageById, healById })
       applyEnrage(unit, { round, push, damageById, healById })
+    }
+
+    /**
+     * **回合末统一结算死亡**（同时结算模式）。
+     *
+     * ⚠ 为什么延后：伤害在本回合内立即生效，但死亡到回合末才判定——
+     *   被打倒的一方仍能把本回合的动作打完 ⇒ 「击杀剥夺行动」的连带效应
+     *   在双方之间**对称**（否则先手方每回合都能抢先收人头，逐轮放大成雪崩）。
+     *
+     * ⚠ 死亡**事件**仍然产出（表现层据此播死亡演出，铁律 #16）。
+     */
+    if (ctx.arenaProfile?.simultaneousDeath === true) {
+      for (const unit of all) {
+        if (!unit.pendingDeath) continue
+        unit.pendingDeath = false
+        unit.alive = false
+        push({
+          round,
+          kind: 'death',
+          actorId: unit.pendingDeathBy ?? '',
+          targetId: unit.id,
+          amount: 0,
+          text: `${unit.name} 被击败`,
+        })
+      }
     }
 
     // 每回合重置「同列援护」的每回合首次标记
@@ -388,11 +430,30 @@ export function simulateBattle(
       }
     }
 
-    if (!all.some((u) => u.side === 'enemy' && u.alive)) {
+    const enemyAlive = all.some((u) => u.side === 'enemy' && u.alive)
+    const allyAlive = all.some((u) => u.side === 'ally' && u.alive)
+    if (!enemyAlive && !allyAlive) {
+      /**
+       * **双方同归于尽**（只有「同时结算」模式才可能出现）。
+       *
+       * ⚠ 为什么必须单独判：原来的判定顺序是「先判敌方全灭 ⇒ 进攻方赢」，
+       *   同归于尽时会白送进攻方一个胜局（实测进攻方胜率飙到 81.67%）。
+       * ⚠ 判据用**本局累计伤害**：伤害高者赢。
+       *   它对攻防双方**对称**（不偏向先手方，也不偏向进攻方），
+       *   且与「谁撑得更久」同向——多打出血的一方本该更早清空对方。
+       */
+      const dmgOf = (side: 'ally' | 'enemy') =>
+        all
+          .filter((u) => u.side === side)
+          .reduce((sum, u) => sum + (damageById[u.id] ?? 0), 0)
+      win = decideMutualWipe(dmgOf('ally'), dmgOf('enemy'), initiativeSide)
+      break
+    }
+    if (!enemyAlive) {
       win = true
       break
     }
-    if (!all.some((u) => u.side === 'ally' && u.alive)) {
+    if (!allyAlive) {
       win = false
       break
     }
@@ -413,11 +474,33 @@ export function simulateBattle(
     damageById,
     healById,
     hpById,
-    initiativeSide: allyFirstOnTie ? 'ally' : 'enemy',
+    initiativeSide,
     mvpId,
     survivors: all.filter((u) => u.side === 'ally' && u.alive).map((u) => u.id),
     roster: buildRoster(allies, all),
   }
+}
+
+/**
+ * **同归于尽的判定**（同时结算模式专用）。
+ *
+ * ⚠ 规则：累计伤害高者胜；**伤害完全相同时由先手方取胜**
+ *   （先手由对局种子掷签决定，双方各 50% ⇒ 不会系统性偏向某一方）。
+ *
+ * ⚠ 为什么必须有这条：原来的胜负判定顺序是「先判敌方全灭 ⇒ 进攻方赢」，
+ *   双方同时被清空时会白送进攻方一个胜局（实测进攻方胜率飙到 81.67%）。
+ *
+ * @param dmgAlly 进攻方本局累计造成的伤害
+ * @param dmgEnemy 防守方本局累计造成的伤害
+ * @param initiativeSide 本局先手方
+ * @returns 进攻方是否取胜
+ */
+export function decideMutualWipe(
+  dmgAlly: number,
+  dmgEnemy: number,
+  initiativeSide: 'ally' | 'enemy',
+): boolean {
+  return dmgAlly > dmgEnemy || (dmgAlly === dmgEnemy && initiativeSide === 'ally')
 }
 
 /**
@@ -1155,9 +1238,11 @@ function selectTargets(
   all: BattleUnit[],
   forcedTarget?: BattleUnit,
 ): BattleUnit[] {
-  if (forcedTarget && forcedTarget.alive) return [forcedTarget]
-  const enemies = all.filter((u) => u.side !== source.side && u.alive)
-  const allies = all.filter((u) => u.side === source.side && u.alive)
+  if (forcedTarget && forcedTarget.alive && forcedTarget.hp > 0) return [forcedTarget]
+  // ⚠ 「同时结算」下，被打倒的单位血量已归零但尚未死亡 ⇒ **不能再被选为目标**
+  //   （否则后续攻击会白白浪费在它身上，等于凭空少打一次）。
+  const enemies = all.filter((u) => u.side !== source.side && u.alive && u.hp > 0)
+  const allies = all.filter((u) => u.side === source.side && u.alive && u.hp > 0)
   switch (effect.target) {
     case 'enemy': {
       // BOSS 锁定：只要 BOSS 存活，单体攻击就锁定 BOSS。
@@ -1214,7 +1299,9 @@ export function dealDamage(
   hooks: EffectHooks,
 ): DamageOutcome {
   const outcome: DamageOutcome = { shieldBroken: false, killed: false }
-  if (!target.alive) return outcome
+  // ⚠ 「同时结算」模式下，被打倒的单位血量已归零 ⇒ 后续伤害不再落到它身上。
+  if (!target.alive || target.hp <= 0) return outcome
+  const deferDeath = ctx.arenaProfile?.simultaneousDeath === true
 
   const src = effectiveStats(source)
   const tgt = effectiveStats(target)
@@ -1310,20 +1397,28 @@ export function dealDamage(
 
   if (target.hp <= 0) {
     target.hp = 0
-    target.alive = false
     outcome.killed = true
-    // ⚠ 死亡是**独立事件**（kind:'death'）。
-    //   历史教训：原来这里塞的是一条 amount=0 的 damage，靠文案「X 被击败」隐式表达，
-    //   表现层无法可靠判定谁死了（amount=0 还可能是护盾吸收的特例）；
-    //   而持续伤害（dot）致死更是**一条日志都不产**，回放里单位会「静默消失」。
-    hooks.push({
-      round: hooks.round,
-      kind: 'death',
-      actorId: source.id,
-      targetId: target.id,
-      amount: 0,
-      text: `${target.name} 被击败`,
-    })
+    if (deferDeath) {
+      // ⚠ **同时结算**：伤害立即生效，但死亡延后到回合末统一判定。
+      //   这样「打死对方就少一轮输出」在**双方之间对称**——
+      //   被打倒的单位仍能把本回合的动作打完。
+      target.pendingDeath = true
+      target.pendingDeathBy = source.id
+    } else {
+      target.alive = false
+      // ⚠ 死亡是**独立事件**（kind:'death'）。
+      //   历史教训：原来这里塞的是一条 amount=0 的 damage，靠文案「X 被击败」隐式表达，
+      //   表现层无法可靠判定谁死了（amount=0 还可能是护盾吸收的特例）；
+      //   而持续伤害（dot）致死更是**一条日志都不产**，回放里单位会「静默消失」。
+      hooks.push({
+        round: hooks.round,
+        kind: 'death',
+        actorId: source.id,
+        targetId: target.id,
+        amount: 0,
+        text: `${target.name} 被击败`,
+      })
+    }
   }
   return outcome
 }
@@ -1348,20 +1443,25 @@ function applyDot(unit: BattleUnit, all: BattleUnit[], ctx: BattleContext, hooks
     })
     if (unit.hp <= 0) {
       unit.hp = 0
-      unit.alive = false
-      // 持续伤害致死也要有死亡事件，否则回放里单位会「静默消失」
-      hooks.push({
-        round: hooks.round,
-        kind: 'death',
-        actorId: dot.sourceId,
-        targetId: unit.id,
-        amount: 0,
-        text: `${unit.name} 被击败`,
-      })
+      if (ctx.arenaProfile?.simultaneousDeath === true) {
+        // ⚠ 同时结算：死亡延后到回合末统一判定（见 dealDamage 的同名校验）。
+        unit.pendingDeath = true
+        unit.pendingDeathBy = dot.sourceId
+      } else {
+        unit.alive = false
+        // 持续伤害致死也要有死亡事件，否则回放里单位会「静默消失」
+        hooks.push({
+          round: hooks.round,
+          kind: 'death',
+          actorId: dot.sourceId,
+          targetId: unit.id,
+          amount: 0,
+          text: `${unit.name} 被击败`,
+        })
+      }
     }
   }
   void all
-  void ctx
 }
 
 function applyRegen(unit: BattleUnit, ctx: BattleContext, hooks: EffectHooks) {

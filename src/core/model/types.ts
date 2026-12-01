@@ -408,6 +408,19 @@ export interface ArenaProfile {
   bondScale: number
   /** 各定位的竞技模板属性 */
   templates: Record<Role, Stats>
+  /**
+   * **同时结算**（竞技专用 · §6.9 双方对称）。
+   *
+   * ⚠ 开启后：伤害在本回合内立即生效，但**死亡延后到回合末统一判定**。
+   *   被打倒的单位仍会把本回合的动作打完 ⇒ 「击杀剥夺对方行动」的连带效应
+   *   在双方之间**对称**，消除先手方的雪崩优势。
+   *
+   * ⚠ 为什么必须对称：行动顺序按速度排、同速按 id 排（`a_*` 在 `e_*` 前），
+   *   ⇒ **先手方的击杀发生在受害者行动之前（剥夺一次行动）**，后手方的击杀
+   *   发生在受害者行动之后（不剥夺）⇒ 先手方每轮白赚对方一次行动，
+   *   逐轮放大成雪崩（实测镜像先手值 40pp）。
+   */
+  simultaneousDeath?: boolean
 }
 
 /**
@@ -427,6 +440,13 @@ export interface BattleContext {
     set?: StatMod[]
     progress?: StatMod[]
   }
+  /**
+   * **本局实际先行动的一方**（竞技用；PvE 不设）。
+   *
+   * ⚠ 由 `simulateBattle` 在开局写入：**第 1 回合第一个行动者所属阵营**，
+   *   与结果字段 `BattleResult.initiativeSide` 同一口径。
+   */
+  initiativeSide?: 'ally' | 'enemy'
 }
 
 export interface StatusEffect {
@@ -459,6 +479,21 @@ export interface BattleUnit {
   skills: SkillDef[]
   skillLevels: number[]
   alive: boolean
+  /**
+   * **本回合已被打倒，但死亡尚未结算**（同时结算模式）。
+   *
+   * ⚠ 「同时结算」：伤害在本回合内立即生效，但**死亡延后到回合末统一判定**。
+   *   这样「打死对方就少一轮输出」的连带效应在**双方之间对称**——
+   *   双方都还能把本回合的动作打完，击杀不会单方面剥夺对方的行动。
+   */
+  pendingDeath?: boolean
+  /**
+   * **击杀者 id**（`pendingDeath` 为真时有效）。
+   *
+   * ⚠ 死亡延后到回合末结算时，击杀动作已经发生 ⇒ 击杀者必须记下来，
+   *   否则回合末产出的 `death` 事件会丢掉「谁打死的」这条战斗事实。
+   */
+  pendingDeathBy?: string
   hp: number
   maxHp: number
   shield: number
@@ -605,12 +640,15 @@ export interface BattleResult {
    */
   hpById: Record<string, number>
   /**
-   * 本场**先手方**（同速时先行动的一方）。
+   * 本场**先手方**（= 第 1 回合第一个行动者所属阵营）。
    *
    * - PVE：我方恒定先手 → 恒为 `'ally'`；
-   * - 竞技：按对局种子**掷签**决定（§6.9 双方对称）→ 双方各 50%。
+   * - 竞技：行动顺序按速度排，**速度最快**的一方先动；同速时按对局种子**掷签**
+   *   决定（§6.9 双方对称）→ 双方各 50%。
    *
-   * 公平性判据要量「先手到底值多少」，必须能拿到这一项。
+   * ⚠ 口径是「实际先动的那一方」，不是「掷签赢的那一方」——
+   *   跨阵容对局里两者可能不是一回事（掷签只决定同速并列）。
+   *   公平性判据要量「先手到底值多少」，必须拿到这一项。
    */
   initiativeSide: 'ally' | 'enemy'
   mvpId: string | null

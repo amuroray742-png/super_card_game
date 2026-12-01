@@ -656,13 +656,21 @@ export const RARITY_RANK: Record<Rarity, number> = { N: 0, R: 1, SR: 2, SSR: 3 }
  * > 谋士高出手 / 医者续航 / 器者持续伤害），只改**绝对量级**——
  * > 竞技是「同一套模板给双方」，绝对值不影响公平性，只影响对局长短。
  * > §6.8 的映射表（哪些养成进竞技、封顶多少）**没有动**。
+ *
+ * > **实施修正（2026-12，竞技先手偏差整改）**：**血量 ×1.5**。
+ * > 竞技改用「同时结算」（见 `ARENA_CAPS.SIMULTANEOUS_DEATH`）后，
+ * > 一轮 AOE 爆发（李白 + 项羽两个「横扫」≈ 3900 伤害）会**双方同时吃满**——
+ * > 而原血量（650~845）只够扛一轮 ⇒ 对局变成「两轮互殴 + 同归于尽」。
+ * > 血量 ×1.5 后：同归于尽率 64.4% → 4.7%（A 队）/ 13.6%（B 队），
+ * > 平均回合 2.04 → 17.74 / 2.82 → 9.20，先手偏差仍达标
+ * > （+5.42pp / +0.63pp，阈值 10pp）。
  */
 export const ARENA_TEMPLATES: Record<Role, Stats> = {
-  猛将: { atk: 160, def: 75, hp: 650, spd: 100, crit: 0.05, cdmg: 0.5 },
-  统帅: { atk: 112, def: 90, hp: 845, spd: 110, crit: 0.05, cdmg: 0.5 },
-  谋士: { atk: 136, def: 68, hp: 618, spd: 130, crit: 0.05, cdmg: 0.5 },
-  医者: { atk: 96, def: 75, hp: 780, spd: 115, crit: 0.05, cdmg: 0.5 },
-  器者: { atk: 144, def: 68, hp: 650, spd: 120, crit: 0.05, cdmg: 0.5 },
+  猛将: { atk: 160, def: 75, hp: 975, spd: 100, crit: 0.05, cdmg: 0.5 },
+  统帅: { atk: 112, def: 90, hp: 1268, spd: 110, crit: 0.05, cdmg: 0.5 },
+  谋士: { atk: 136, def: 68, hp: 927, spd: 130, crit: 0.05, cdmg: 0.5 },
+  医者: { atk: 96, def: 75, hp: 1170, spd: 115, crit: 0.05, cdmg: 0.5 },
+  器者: { atk: 144, def: 68, hp: 975, spd: 120, crit: 0.05, cdmg: 0.5 },
 }
 
 /** 竞技模式下的封顶系数（§6.8 映射表） */
@@ -692,6 +700,21 @@ export const ARENA_CAPS = {
    *   改模板会动 §15.1 的隔离基线，这里选择改回合数而不是改模板。
    */
   MAX_ROUNDS: 45,
+  /**
+   * **同时结算**（竞技专用）。
+   *
+   * ⚠ 开启后：伤害在回合内立即生效，但**死亡延后到回合末统一判定**——
+   *   被打倒的单位仍会把本回合的动作打完。
+   *
+   * ⚠ 为什么需要：行动顺序按速度排、同速按 id 排（`a_*` 在 `e_*` 前），
+   *   ⇒ **先手方的击杀发生在受害者行动之前（剥夺对方一次行动）**，
+   *   后手方的击杀发生在受害者行动之后（不剥夺）⇒ 先手方每轮白赚对方一次行动，
+   *   逐轮放大成雪崩（实测镜像先手值 40pp，Phase 11 闸门 G4）。
+   *   同时结算让这个连带效应在双方之间**对称**。
+   *
+   * ⚠ 只在竞技生效：PvE 我方固定先手是主线「打不过就回去刷」的手感。
+   */
+  SIMULTANEOUS_DEATH: true,
 } as const
 
 /** 默认竞技配置。匹配与结算只允许使用本配置或其缩放版本。 */
@@ -702,6 +725,7 @@ export const DEFAULT_ARENA_PROFILE: ArenaProfile = {
   setScale: ARENA_CAPS.SET_SCALE,
   bondScale: ARENA_CAPS.BOND_SCALE,
   templates: ARENA_TEMPLATES,
+  simultaneousDeath: ARENA_CAPS.SIMULTANEOUS_DEATH,
 }
 
 // ─────────────────────────── 圣杯重启（§10.2） ───────────────────────────
