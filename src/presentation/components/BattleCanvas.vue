@@ -641,7 +641,13 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 文字战报：可滚动列表，整体回顾这场战斗 -->
-    <BattleLogPanel v-if="battle" :log="battle.log" :visible-count="visibleLogCount" />
+    <!-- ⚠ 名册一并传入：战报里的受益者明细给的是单位 id，名字只能从 core 名册查 -->
+    <BattleLogPanel
+      v-if="battle"
+      :log="battle.log"
+      :visible-count="visibleLogCount"
+      :roster="battle.roster"
+    />
   </div>
 </template>
 

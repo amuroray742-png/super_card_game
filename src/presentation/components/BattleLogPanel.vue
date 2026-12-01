@@ -11,13 +11,20 @@
  *   与画面同源——倍速 / 跳转 / 重播都不会让列表和画面对不上（铁律 #20）。
  */
 import { computed, nextTick, ref, watch } from 'vue'
-import type { BattleLogEntry } from '../../core/model/types.ts'
+import type { BattleBeneficiary, BattleLogEntry, BattleUnitRosterEntry } from '../../core/model/types.ts'
 
 const props = defineProps<{
   /** core 产出的完整战报 */
   log: BattleLogEntry[]
   /** 已经发生的条目数（= projectState(t).eventIndex） */
   visibleCount: number
+  /**
+   * 参战名册（core 产出）。
+   *
+   * ⚠ 受益者明细里给的是**单位 id**（敌方带 `#序号`），
+   *   名字必须从名册里查——表现层不得自行拼 id 或取名字（铁律 #8 / #16）。
+   */
+  roster?: BattleUnitRosterEntry[]
 }>()
 
 /** 已折叠（收起后只留标题条） */
@@ -27,8 +34,68 @@ const atBottom = ref(true)
 /** 列表 DOM */
 const listEl = ref<HTMLElement | null>(null)
 
-/** 已经发生的条目 */
+/** 已发生的条目 */
 const visibleEntries = computed(() => props.log.slice(0, props.visibleCount))
+
+/**
+ * 单位 id → 名字（**只从 core 的名册查**）。
+ *
+ * ⚠ 敌方 id 带 `#序号`，自行剥后缀会取不到人（铁律 #16）。
+ */
+const nameById = computed(() => {
+  const map = new Map<string, string>()
+  for (const u of props.roster ?? []) map.set(u.id, u.name)
+  return map
+})
+
+/**
+ * **展开的施法条目下标**。
+ *
+ * ⚠ 展开状态只是「看哪一条的明细」，**不参与战斗事实**，
+ *   也不影响列表条数（可见条数仍由 `projectState(t).eventIndex` 给出）。
+ */
+const expanded = ref<Set<number>>(new Set())
+
+function toggleExpand(index: number): void {
+  const next = new Set(expanded.value)
+  if (next.has(index)) next.delete(index)
+  else next.add(index)
+  expanded.value = next
+}
+
+/**
+ * 受益者明细的一行文案。
+ *
+ * ⚠ 口径是 core 给的「标称量 → 实际量」：`baseAmount` 未乘相生、
+ *   `amount` 已乘相生（并可能被满血截断）——两者的差额就是相生与截断的结果。
+ */
+function beneficiaryText(b: BattleBeneficiary): string {
+  const name = nameById.value.get(b.id) ?? b.id
+  const amount =
+    b.unit === 'percent'
+      ? `${Math.round(b.baseAmount * 100)}% → ${Math.round(b.amount * 100)}%`
+      : `${Math.round(b.baseAmount)} → ${Math.round(b.amount)}`
+  const factor = b.generateFactor && b.generateFactor > 1 ? ` · 相生 ×${b.generateFactor}` : ''
+  return `${name}　${amount}${factor}`
+}
+
+/** 作用范围的中文名（预告条目用）。 */
+function scopeLabel(scope: string): string {
+  switch (scope) {
+    case 'enemy':
+      return '单体'
+    case 'allEnemies':
+      return '全体敌人'
+    case 'ally':
+      return '单个友方'
+    case 'allAllies':
+      return '全体友方'
+    case 'self':
+      return '自身'
+    default:
+      return scope
+  }
+}
 
 /** 自动跟底时忽略 scroll 事件（程序化滚动也会派发 scroll） */
 let autoScrolling = false
@@ -95,7 +162,38 @@ watch(
       <template v-for="(e, i) in visibleEntries" :key="i">
         <!-- 回合分隔 -->
         <div v-if="e.kind === 'round'" class="log-round">第 {{ e.round }} 回合</div>
-        <div v-else class="log-line" :class="`k-${e.kind}`">{{ e.text }}</div>
+        <div v-else class="log-line" :class="`k-${e.kind}`">
+          <!--
+            施法条目可展开：展开后看到「这次施法给了谁、给了多少」。
+            ⚠ 明细来自 core 的 `beneficiaries`，表现层不自己算（铁律 #16）。
+          -->
+          <button
+            v-if="e.beneficiaries && e.beneficiaries.length > 0"
+            class="log-text log-expandable"
+            :data-testid="`log-skill-${i}`"
+            @click="toggleExpand(i)"
+          >
+            <span class="caret">{{ expanded.has(i) ? '▾' : '▸' }}</span>
+            <span class="log-text-body">{{ e.text }}</span>
+          </button>
+          <span v-else class="log-text">{{ e.text }}</span>
+
+          <!-- 预告：作用范围 + 执行时点（玩家据此判断要不要打断） -->
+          <span v-if="e.telegraph" class="tiny muted log-extra">
+            范围 {{ scopeLabel(e.telegraph.scope) }} · 第 {{ e.telegraph.executeAtRound }} 回合发动
+          </span>
+
+          <!-- 受益者明细：标称量 → 实际量（相生 / 满血截断的差额就在这行里） -->
+          <span
+            v-if="expanded.has(i) && e.beneficiaries"
+            class="log-benefits"
+            :data-testid="`log-benefits-${i}`"
+          >
+            <span v-for="b in e.beneficiaries" :key="b.id" class="log-benefit">
+              {{ beneficiaryText(b) }}
+            </span>
+          </span>
+        </div>
       </template>
       <div v-if="visibleCount === 0" class="log-empty tiny muted">战斗尚未开始…</div>
     </div>
@@ -215,6 +313,79 @@ watch(
   border-left-color: var(--c-gold);
   color: var(--c-gold-2);
   font-weight: 700;
+}
+
+/* 新增的战斗事件种类（战斗重设计 §6） */
+.k-telegraph {
+  border-left-color: #b8863b;
+  color: #e3c68d;
+}
+
+.k-interrupt {
+  border-left-color: #8f6bb0;
+  color: #cbb2e0;
+}
+
+.k-tactic {
+  border-left-color: #5d6b7a;
+  color: #a8b6c4;
+}
+
+.k-followup {
+  border-left-color: var(--c-gold);
+  color: var(--c-gold-2);
+}
+
+.k-guard {
+  border-left-color: #3d7a8c;
+  color: #a9d0da;
+}
+
+/* 正文 */
+.log-text {
+  display: block;
+}
+
+/* 可展开的施法行 */
+.log-expandable {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.log-text-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 预告补充行 */
+.log-extra {
+  display: block;
+  padding-left: 12px;
+}
+
+/* 受益者明细 */
+.log-benefits {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 0 2px 12px;
+  border-left: 1px dashed var(--c-line-2);
+  margin-top: 2px;
+}
+
+.log-benefit {
+  font-size: 11px;
+  color: var(--c-text-mute);
+  overflow-wrap: anywhere;
 }
 
 .log-empty {

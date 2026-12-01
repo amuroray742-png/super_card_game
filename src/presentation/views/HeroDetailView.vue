@@ -763,6 +763,21 @@ const skillDungeon = computed(() => {
         </div>
       </section>
 
+      <!-- 个人特长（战斗重设计 §4）：始终生效的战斗规则，必须写在玩家眼前 -->
+      <section v-if="def.trait" class="panel" data-testid="hero-trait">
+        <div class="panel-title">
+          <span>个人特长</span>
+          <span class="tiny muted">始终生效</span>
+        </div>
+        <div class="skill">
+          <div class="row-between">
+            <b class="skill-name">{{ def.trait.name }}</b>
+            <span class="tag tag-sr">战斗生效</span>
+          </div>
+          <div class="tiny muted" style="margin-top: 3px">{{ def.trait.desc }}</div>
+        </div>
+      </section>
+
       <!-- 遗物槽 -->
       <section class="panel">
         <div class="panel-title">

@@ -39,6 +39,7 @@ import { formatNumber, formatPower } from '../utils/format'
 import TeamPickerSheet from '../components/TeamPickerSheet.vue'
 import TeamBondSheet from '../components/TeamBondSheet.vue'
 import TeamPresetSheet from '../components/TeamPresetSheet.vue'
+import TeamOrderSheet from '../components/TeamOrderSheet.vue'
 
 const store = useGameStore()
 const router = useRouter()
@@ -76,6 +77,8 @@ function planNames(kind: 'front' | 'back'): string {
 const pickerSlot = ref<number | null>(null)
 const bondOpen = ref(false)
 const presetOpen = ref(false)
+/** 出手顺序抽屉（战斗重设计 §6：预计首回合顺序 + 相生支援链） */
+const orderOpen = ref(false)
 /** 一键编队的确认框 */
 const autoConfirmOpen = ref(false)
 
@@ -132,6 +135,9 @@ async function applyAuto(): Promise<void> {
       </button>
       <button class="chip-sm" data-testid="formation-preset-open" @click="presetOpen = true">
         预设 {{ store.save.team.presets.length }} 套
+      </button>
+      <button class="chip-sm" data-testid="formation-order-open" @click="orderOpen = true">
+        出手顺序
       </button>
       <button class="chip-sm" data-testid="formation-expedition" @click="router.push('/expedition')">
         前往推征
@@ -235,6 +241,9 @@ async function applyAuto(): Promise<void> {
 
     <!-- 预设抽屉 -->
     <TeamPresetSheet v-if="presetOpen" @close="presetOpen = false" />
+
+    <!-- 出手顺序抽屉（预计首回合顺序 + 相生支援链） -->
+    <TeamOrderSheet v-if="orderOpen" @close="orderOpen = false" />
 
     <!-- 一键编队：确认框（覆盖玩家当前阵容，必须先看一眼） -->
     <div v-if="autoConfirmOpen" class="mask" @click.self="autoConfirmOpen = false">

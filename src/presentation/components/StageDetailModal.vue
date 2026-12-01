@@ -22,6 +22,7 @@ import { DROP_TABLES } from '../../core/config/economy.ts'
 import { resourceIconPath } from '../../core/config/art.ts'
 import { runBattle } from '../../core/systems/battle.ts'
 import { buildPveContext } from '../../core/systems/derive.ts'
+import { describeStageMechanics } from '../../core/systems/mechanics.ts'
 import { formatNumber, formatPower } from '../utils/format'
 import { dropTableLines } from '../utils/reward-text'
 import BattleCanvas from './BattleCanvas.vue'
@@ -46,6 +47,14 @@ const enemies = computed<EnemyDef[]>(() => {
 const drops = computed(() => (stage.value ? DROP_TABLES[stage.value.dropTableId] : null))
 /** 掉落预览行（与战后结算共用同一份口径） */
 const dropRows = computed(() => dropTableLines(drops.value))
+
+/**
+ * **机制规则**（战斗重设计 §6「关卡详情」入口）。
+ *
+ * ⚠ 文案由 core 的 `describeStageMechanics` **独家生成**——
+ *   预告的作用范围与执行时点必须写清（铁律 #27），表现层不自己拼中文。
+ */
+const mechanicLines = computed(() => describeStageMechanics(enemies.value))
 
 /** 战力门槛对比 */
 const powerGap = computed(() => {
@@ -199,6 +208,18 @@ async function setIdleTarget() {
           </div>
         </div>
 
+        <!-- 机制规则（BOSS 机制 / 蓄力预告：作用范围 + 执行时点） -->
+        <div class="panel-title" style="margin-top: 12px">
+          <span>机制规则</span>
+          <span v-if="mechanicLines.length" class="tiny muted">{{ mechanicLines.length }} 条</span>
+        </div>
+        <div v-if="mechanicLines.length === 0" class="tiny muted" data-testid="stage-mechanics-empty">
+          本关没有特殊机制。
+        </div>
+        <ul v-else class="mechanic-list" data-testid="stage-mechanics">
+          <li v-for="(line, i) in mechanicLines" :key="i" class="mechanic-line">{{ line }}</li>
+        </ul>
+
         <!-- 操作 -->
         <div class="row" style="margin-top: 12px; gap: 6px">
           <button class="btn btn-sm" style="flex: 1" @click="previewBattle">战斗预览</button>
@@ -314,5 +335,22 @@ async function setIdleTarget() {
 
 .result-wrap {
   margin-top: 10px;
+}
+
+/* 机制规则 */
+.mechanic-list {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.mechanic-line {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--c-text-mute);
+  overflow-wrap: anywhere;
+}
+
+.mechanic-line + .mechanic-line {
+  margin-top: 4px;
 }
 </style>
