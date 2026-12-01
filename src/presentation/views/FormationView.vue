@@ -36,6 +36,7 @@ import {
   nearestBond,
 } from '../utils/team-view.ts'
 import { formatNumber, formatPower } from '../utils/format'
+import { chargeRuleText } from '../../core/utils/charge.ts'
 import TeamPickerSheet from '../components/TeamPickerSheet.vue'
 import TeamBondSheet from '../components/TeamBondSheet.vue'
 import TeamPresetSheet from '../components/TeamPresetSheet.vue'
@@ -59,6 +60,16 @@ const nearest = computed(() => nearestBond(bondProgress.value))
 
 /** 自动编队方案（core 纯函数） */
 const autoPlan = computed(() => planAutoTeam(store.save))
+
+/**
+ * **终结技蓄力规则摘要**（core 口径）。
+ *
+ * ⚠ 阵位页是**开战前**的页面，而蓄力是**每场战斗内**的状态（每场从 0 开始）
+ *   ⇒ 这里**没有真实进度可显示**，只能显示这条**全局规则**
+ *   （规则对全部英灵都一样，显示一次即可）。
+ * ⚠ 文案取 core 的 `chargeRuleText()`，不在这儿写死「3 格」「+1 格」。
+ */
+const chargeHint = computed(() => chargeRuleText())
 
 /** 一键编队方案里的人名（前排 / 后排） */
 function planNames(kind: 'front' | 'back'): string {
@@ -155,6 +166,14 @@ async function applyAuto(): Promise<void> {
         <span class="muted">（{{ nearest.desc }}）</span>
       </template>
       <span v-else class="muted">全部羁绊已激活</span>
+    </div>
+
+    <!--
+      终结技蓄力规则（铁律 #27：会改变战斗结果的规则必须在玩家眼前）。
+      ⚠ 阵位页在开战前，没有真实蓄力进度 ⇒ 这里显示的是**规则**。
+    -->
+    <div class="tiny muted formation-hint" data-testid="formation-charge-hint">
+      {{ chargeHint }}
     </div>
 
     <!-- 一个英灵都没有：空态 + 核心循环入口（铁律 #10） -->

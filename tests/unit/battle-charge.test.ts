@@ -151,6 +151,34 @@ describe('终极技蓄力（设计稿 §6.4）', () => {
   })
 })
 
+describe('蓄力口径（数值与文案同源）', () => {
+  it('产格增量取配置，不是写死 1', () => {
+    const hero = caster([normal, battle, ultimate])
+    const result = simulateBattle([hero], [dummy()], { mode: 'pve', seed: 5 }, 5)
+    const skillEntries = result.log.filter((e) => e.kind === 'skill' && e.actorId === 'a_hero')
+    // 第一次行动（普攻）之后：蓄力 1 格 = 配置里的产格数
+    expect(skillEntries[0].charge?.cur).toBe(BATTLE.SKILL_CHARGE_PRODUCE.normal)
+    expect(skillEntries[0].charge?.max).toBe(BATTLE.ULTIMATE_CHARGE_MAX)
+  })
+
+  it('释放终极技的条目标了 spent（表现层据此不显示「蓄力 0/3」）', () => {
+    const hero = caster([normal, battle, ultimate])
+    const result = simulateBattle([hero], [dummy()], { mode: 'pve', seed: 5 }, 5)
+    const skillEntries = result.log.filter((e) => e.kind === 'skill' && e.actorId === 'a_hero')
+    const ultimateEntry = skillEntries.find((e) => e.text.includes('终极技'))!
+    expect(ultimateEntry.charge?.cur).toBe(0)
+    expect(ultimateEntry.charge?.spent).toBe(true)
+  })
+
+  it('普通技能条目没有 spent', () => {
+    const hero = caster([normal, battle, ultimate])
+    const result = simulateBattle([hero], [dummy()], { mode: 'pve', seed: 5 }, 5)
+    const skillEntries = result.log.filter((e) => e.kind === 'skill' && e.actorId === 'a_hero')
+    const normalEntry = skillEntries.find((e) => !e.text.includes('终极技'))!
+    expect(normalEntry.charge?.spent).toBeFalsy()
+  })
+})
+
 describe('满格但保留终极技', () => {
   /**
    * 医者：队友血量**低于**治疗线 ⇒ 优先用治疗战技（不消耗蓄力），

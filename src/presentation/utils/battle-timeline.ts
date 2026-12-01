@@ -89,6 +89,19 @@ export interface UnitState {
   hpFrom: number
   /** 本次血量变化发生的时刻 */
   hpChangedAt: number
+  /**
+   * **当前蓄力格数**（core 的技能条目给出）。
+   *
+   * ⚠ 蓄力是**每场战斗内**的状态：开场 0 格，由普攻 / 战技逐次累积。
+   */
+  charge: number
+  /**
+   * **蓄力上限**（core 的技能条目给出）。
+   *
+   * ⚠ 开局是 0 —— 单位还没出手时，core 尚未把这个数告诉我们
+   *   ⇒ 表现层不许自己填一个（那会变成第二份口径）。
+   */
+  chargeMax: number
 }
 
 /** 某一时刻的战场状态 */
@@ -180,6 +193,8 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
       visible: u.appearRound <= 1,
       hpFrom: u.maxHp,
       hpChangedAt: 0,
+      charge: 0,
+      chargeMax: 0,
     }
   }
 
@@ -197,6 +212,17 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
         if (u.appearRound < e.round) units[u.id].visible = true
       }
       continue
+    }
+    // 蓄力进度：**技能条目**带「行动后的蓄力状态」（core 给的战斗事实）
+    //
+    // ⚠ 必须放在 `targetId` 查找**之前**：增益类技能可能没有目标
+    //   （`targetId` 为空）⇒ 放后面会被 `continue` 跳过，蓄力就不动了。
+    if (e.kind === 'skill' && e.charge) {
+      const actor = units[e.actorId]
+      if (actor) {
+        actor.charge = e.charge.cur
+        actor.chargeMax = e.charge.max
+      }
     }
     const target = units[e.targetId]
     if (!target) continue

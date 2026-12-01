@@ -283,3 +283,53 @@ describe('瞬时特效', () => {
     expect(effects.some((e) => e.kind === 'death' && e.targetId === 'wanderer#0')).toBe(true)
   })
 })
+
+describe('状态投影 · 蓄力', () => {
+  /**
+   * 带蓄力状态的技能条目。
+   *
+   * ⚠ 技能条目的 `targetId` **故意留空**：增益类技能可能没有目标，
+   *   蓄力必须照样更新（不能被「找不到目标就跳过」误伤）。
+   */
+  const chargeLog: BattleLogEntry[] = [
+    entry('round', 1, '', '', 0),
+    entry('skill', 1, 'xiangyu', '', 0, { charge: { cur: 1, max: 3 } }),
+    entry('round', 2, '', '', 0),
+    entry('skill', 2, 'xiangyu', '', 0, { charge: { cur: 2, max: 3 } }),
+    entry('round', 3, '', '', 0),
+    entry('skill', 3, 'xiangyu', '', 0, { charge: { cur: 3, max: 3 } }),
+    entry('round', 4, '', '', 0),
+    entry('skill', 4, 'xiangyu', '', 0, { charge: { cur: 0, max: 3, spent: true } }),
+  ]
+
+  it('技能条目把施术者的蓄力写进状态', () => {
+    const tl = buildTimeline(chargeLog, roster)
+    const s = projectState(tl, tl.duration)
+    expect(s.units['xiangyu'].chargeMax).toBe(3)
+    // 最后一条是「释放终结技」⇒ 蓄力已清零
+    expect(s.units['xiangyu'].charge).toBe(0)
+  })
+
+  it('蓄力随事件推进逐格增长', () => {
+    const tl = buildTimeline(chargeLog, roster)
+    const afterFirst = projectState(tl, EVENT_DURATION.round + EVENT_DURATION.skill)
+    expect(afterFirst.units['xiangyu'].charge).toBe(1)
+    expect(afterFirst.units['xiangyu'].chargeMax).toBe(3)
+  })
+
+  it('还没出手的单位：上限未知（0），不显示点数', () => {
+    const tl = buildTimeline(chargeLog, roster)
+    const s = projectState(tl, tl.duration)
+    expect(s.units['wanderer#0'].charge).toBe(0)
+    expect(s.units['wanderer#0'].chargeMax).toBe(0)
+  })
+
+  it('纯函数性：先跳到末尾再跳回来，蓄力状态一致（快进不会串味）', () => {
+    const tl = buildTimeline(chargeLog, roster)
+    const t = EVENT_DURATION.round + EVENT_DURATION.skill
+    const direct = projectState(tl, t)
+    projectState(tl, tl.duration)
+    const again = projectState(tl, t)
+    expect(JSON.stringify(again)).toBe(JSON.stringify(direct))
+  })
+})

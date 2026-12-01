@@ -1626,6 +1626,115 @@ Phase 11 玩法本身**依然不启动** —— 剩下的硬阻塞是「真实�
   ⇒ **本轮不引入**（否则就是再造一个「配置齐全、功能不可用」的坑）。
 - 设计稿 §5.4 技能线仍写「术式结晶 + 银两」，v10 已改为「五行技能材料」—— 文档滞后，顺手不修。
 
+### 6.16 终技蓄力可见化 + 技能说明补全（2026-12-01）
+
+玩家提出的三条：① 补齐**战报与阵位页**的终极技蓄力进度显示；② 普攻 / 战技的**产格数**写进技能说明；③ 终结技**需要的蓄力格数**写进技能说明。追加：④ **战斗画面**也要显示蓄力指示（拍板）。
+
+#### 6.16.1 事实核对：三处「早就产出了、却没人接」
+
+| 缺口 | 位置 | 真相 |
+|---|---|---|
+| 战报不显示 | `BattleLogEntry.charge`（`core/model/types.ts`） | 早就产出了，注释还写着「用于『蓄力 2/3』这类提示」——但 `BattleLogPanel` 只渲染 `text` / `telegraph` / `beneficiaries`，**没人消费** |
+| 阵位页不显示 | `core/systems/formation-preview.ts` 末尾的 `ULTIMATE_CHARGE_MAX` 导出 | 注释写着「界面显示『蓄力 2/3』用」，但 `FormationView.vue` **根本没 import 它** |
+| 画布不显示 | `BattleCanvas.vue` 的单位绘制 | 没有任何蓄力元素 |
+
+> 教训：「配置齐全」≠「玩家看得见」。这条规则**会改变战斗结果**（终结技什么时候能放），
+> 此前对玩家等于不存在（铁律 #27）。
+
+#### 6.16.2 口径：数值与文案同源
+
+- **数字**住在 `src/core/config/economy.ts`：`BATTLE.ULTIMATE_CHARGE_MAX`（3，既有）
+  与**新增**的 `BATTLE.SKILL_CHARGE_PRODUCE = { normal: 1, battle: 1, ultimate: 0 }`
+  （历史上战斗里是硬编码 `charge + 1`）。
+- **文案**住在**新增**的 `src/core/utils/charge.ts`（零 DOM、可单测）：
+  `chargeProduceOf` / `chargeHintOf` / `chargeProgressText` / `chargeRuleText`。
+- ⚠ **文案里的数字一律由配置插值，不写字面量** ⇒ 改配置文案自动跟着变
+  （铁律 #4 / #5）；`tests/unit/charge.test.ts` 用「文案里的数字 === 配置值」守住这条。
+
+#### 6.16.3 四处可见
+
+| 位置 | 口径 |
+|---|---|
+| **技能说明** | `buildSkills` 里统一给三个技能套一层 `withChargeHint()`：普攻 / 战技「使用后蓄力 +1 格。」、终结技「蓄满 3 格后可释放。」 |
+| **战报** | 技能条目追加「蓄力 2/3」角标（文案取 `chargeProgressText`） |
+| **战斗画面** | 每个单位头像下方一排蓄力点（点数取 core 给的 `chargeMax`），蓄满加一圈淡金辉光 |
+| **阵位页** | 一行全局规则摘要「终结技：蓄满 3 格后释放 · 普攻 +1 格 · 战技 +1 格」 |
+
+⚠ **三处刻意的边界**：
+
+1. **阵位页只显示「规则」，不显示「进度」**——蓄力是**每场战斗内**的状态
+   （每场从 0 开始、存档里没有这个字段）⇒ 开战前的页面上**不存在真实进度**，
+   画一个恒为 0/3 的进度条是骗人。
+2. **释放终结技的那一条战报不带角标**——此时蓄力已清零（`cur = 0`），
+   显示「蓄力 0/3」会让玩家误以为「终结技放不出来」。
+   用 core 给的 `spent` 标记判断，**不**用 `cur === 0` 反推（铁律 #16）。
+3. **普攻不再被误写成「蓄满释放」**——技能面板原按 `cooldown` 分支写文案，
+   而**普攻的冷却也是 0** ⇒ 普攻也被算成了「蓄满释放」。改为按 `kind` 分支。
+
+#### 6.16.4 画布版面（铁律 #21 的连带改动）
+
+头像下方的纵向顺序从「血条 → 名牌」变成「血条 → **蓄力点行** → 名牌」：
+
+| 常量 | 原值 | 新值 |
+|---|---|---|
+| `nameDy` / `nameBottom` | 40 / 42 | **44 / 46** |
+| `rowGap` | 72 | **74**（需 ≥ 21+6+46 = 73） |
+| `canvasHeight` | 300 | **304** |
+| `chargePipDy` / `chargePipR` / `chargePipGap` | — | **32 / 2 / 2** |
+
+- ⚠ **头顶空间仍只留给飘字**——蓄力点画在头像**下方**；
+  画在血条右侧会在 360px 机型上把最外侧单位顶出画布。
+- 蓄力状态同样是**时间的纯函数 `f(t)`**：`projectState(t)` 重放战报条目推导
+  `UnitState.charge` / `chargeMax` ⇒ 倍速 / 跳回合 / 重播天然自洽（铁律 #20）。
+  ⚠ 推导必须放在 `targetId` 查找**之前**：增益类技能可能没有目标，
+  放后面会被「找不到目标就跳过」误伤，蓄力就不动了。
+- 「不重叠」由 `tests/unit/battle-layout.test.ts` 的**三档画布高度（304 / 320 / 360）**断言守住。
+
+#### 6.16.5 落地清单
+
+| 文件 | 改动 |
+|---|---|
+| `src/core/config/economy.ts` | `BATTLE.SKILL_CHARGE_PRODUCE`（新增）；`ULTIMATE_CHARGE_MAX` 补注释（它同时是说明文案里的那个数） |
+| `src/core/utils/charge.ts` | **新增**：文案与口径的唯一来源 |
+| `src/core/config/skills.ts` | `withChargeHint()`；`buildSkills` 里统一套一层 |
+| `src/core/systems/battle.ts` | 产格改读 `BATTLE.SKILL_CHARGE_PRODUCE`；释放终结技时给 `entry.charge` 置 `spent` |
+| `src/core/model/types.ts` | `BattleLogEntry.charge` 扩出 `spent?: boolean` |
+| `src/core/systems/formation-preview.ts` | 修正误导性注释（原写「界面显示『蓄力 2/3』用」，实际从没接） |
+| `src/presentation/components/BattleLogPanel.vue` | 蓄力角标 + `.log-charge` 样式 |
+| `src/presentation/components/BattleCanvas.vue` | 蓄力点行绘制；`<canvas>` 新增 `data-charges`（供 E2E 断言） |
+| `src/presentation/utils/battle-layout.ts` | 版面常量调整 + 新增 `chargePipXs()` 纯函数 |
+| `src/presentation/utils/battle-timeline.ts` | `UnitState` 加 `charge` / `chargeMax`；`projectState` 重放推导 |
+| `src/presentation/views/FormationView.vue` | 规则摘要行（`data-testid="formation-charge-hint"`） |
+| `src/presentation/views/HeroDetailView.vue` | 技能 meta 行按 `kind` 分支（修掉普攻误显「蓄满释放」） |
+| `tests/unit/charge.test.ts`、`tests/unit/skill-desc.test.ts` | 新增（口径 + 全部英灵逐条查 + 禁用词） |
+| `tests/unit/battle-charge.test.ts`、`battle-timeline.test.ts`、`battle-layout.test.ts` | 补充（`spent` 标记 / 蓄力推导 / 几何不变量） |
+| `tests/unit/forbidden-words.ts` | 新增：单测用的禁用词表读取（词条运行时从 md 读，测试文件里不写词面量） |
+| `tests/e2e/charge.spec.ts` | 新增：技能说明 / 阵位页 / 战报角标 / 画布蓄力点 |
+| `tests/e2e/formation-one-screen.spec.ts` | 首屏元素清单补入 `formation-charge-hint`（零滚动断言必须仍绿） |
+| `tools/capture/screenshot.ts` | 新增 `--battle-charge` 场景（画布特写；蓄力点是 4px 的小点，整页截图看不清） |
+| `AGENTS.md` | 铁律 #21 更新（三段式纵向排布 + 画布高 304）；新增 #84（蓄力口径与四处可见） |
+
+#### 6.16.6 数值后果：**没有**（本轮不重跑四张标定表）
+
+本轮**只做显示与文案**，蓄力数值一个都没动（上限仍是 3 格、产格仍是 +1）
+⇒ 难度曲线未变 ⇒ **不触发** `STAGE` / `DUNGEON` / `LADDER` / `ARENA` 四张标定表的重跑。
+（对比 §6.15：那次是**取消门槛**改了战斗强度，才必须全表重跑。）
+
+#### 6.16.7 验收
+
+- `npm run check`：配置校验 ✓ / 禁用词扫描 ✓ / 单测 **72 文件 / 1032 例** ✓ / build ✓
+- `npx vue-tsc --noEmit -p tsconfig.json`：EXIT=0
+- 全量 E2E：见 §6.16.8 的实测
+- 截图：`tools/capture/screenshot.ts --battle-charge --viewport 360x800`
+  ⇒ 画布特写确认蓄力点在**血条下方、名牌上方**，且第三排名牌不压底部事件条。
+
+#### 6.16.8 备案（本轮不做）
+
+- **境界突破的属性预览**（§6.15.6 已备案）：同属「成长规则要在玩家眼前」，另立议题。
+- **`coreAwakened`（核心觉醒）仍是死数据**（§6.15.6 已备案）：本轮不碰。
+- **圣殿速览抽屉不显示蓄力信息**：抽屉只显示技能名 + 等级，
+  加进去会失去「一眼扫完横向比较」的目的；若要，另立一轮。
+
 ---
 
 ## 7. 抽卡系统

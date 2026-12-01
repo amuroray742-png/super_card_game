@@ -616,8 +616,16 @@ export interface BattleLogEntry {
    * ⚠ 展开一次施法就能看到「来源 → 受益者 → 标称量 → 实际量 → 相生系数」。
    */
   beneficiaries?: BattleBeneficiary[]
-  /** 行动后的蓄力状态（`{ cur, max }`），用于「蓄力 2/3」这类提示 */
-  charge?: { cur: number; max: number }
+  /**
+   * 行动后的蓄力状态（`{ cur, max }`），用于「蓄力 2/3」这类提示。
+   *
+   * ⚠ `spent` = 本次**释放了终结技** ⇒ 蓄力被清零。
+   *   表现层据此**不显示**该条目的蓄力角标：此时 `cur` 是 0，
+   *   显示「蓄力 0/3」会让玩家误以为「终结技放不出来」。
+   *   ⚠ **不能**用 `cur === 0` 反推「刚放完」——0 既可能是「刚释放」，
+   *     也可能是「还没开始」⇒ 那是表现层在推导战斗事实（铁律 #16）。
+   */
+  charge?: { cur: number; max: number; spent?: boolean }
   /** **保留满格宝具的原因**（`kind === 'tactic'` 时给出） */
   held?: string
   /** **预告的作用范围与执行时点**（`kind === 'telegraph'` 时给出） */

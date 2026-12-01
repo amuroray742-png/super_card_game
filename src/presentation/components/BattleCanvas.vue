@@ -26,6 +26,7 @@ import {
 } from '../utils/battle-timeline.ts'
 import {
   BATTLE_LAYOUT,
+  chargePipXs,
   floatBaseY,
   unitPosition,
 } from '../utils/battle-layout.ts'
@@ -335,6 +336,33 @@ function draw() {
       c.lineWidth = 1
       c.strokeRect(bx - 0.5, by - 0.5, BAR_W + 1, 6)
     }
+
+    // 蓄力点行（「蓄力 2/3」的可视化）：血条下方、名牌上方
+    //
+    // ⚠ 点数取 **core 给的** `chargeMax`（`projectState` 从战报推导）——
+    //   表现层不自己数格数、不写死 3（铁律 #16）。
+    // ⚠ `chargeMax === 0` ⇒ 该单位还没出手、core 尚未告知上限 ⇒ 不画
+    //   （也不许表现层自己填一个，那会变成第二份口径）。
+    // ⚠ **头顶只留给飘字**（铁律 #21）——蓄力点只画在头像下方。
+    if (alive && us.chargeMax > 0) {
+      const pipY = y + BATTLE_LAYOUT.chargePipDy
+      const pipXs = chargePipXs(us.chargeMax, x)
+      const full = us.charge >= us.chargeMax
+      // 蓄满 ⇒ 外圈一圈淡金辉光（「下一回合就要放了」一眼可见）
+      if (full) {
+        c.beginPath()
+        c.arc(x, y, r + 4, 0, Math.PI * 2)
+        c.strokeStyle = 'rgba(232,200,122,0.35)'
+        c.lineWidth = 1.5
+        c.stroke()
+      }
+      for (let i = 0; i < pipXs.length; i++) {
+        c.beginPath()
+        c.arc(pipXs[i], pipY, BATTLE_LAYOUT.chargePipR, 0, Math.PI * 2)
+        c.fillStyle = i < us.charge ? '#e8c87a' : 'rgba(120,112,99,0.55)'
+        c.fill()
+      }
+    }
   }
 
   // 飘字
@@ -542,6 +570,22 @@ const totalRounds = computed(() => timeline.value?.rounds.length ?? 0)
 const visibleLogCount = computed(() => lastState.value?.eventIndex ?? 0)
 
 /**
+ * **各单位的蓄力进度**（只作 DOM 侧断言用——端到端用例据此判断蓄力有没有推进）。
+ *
+ * ⚠ 格式 `id:cur/max`，以 `;` 分隔；只含**在场且 core 已告知上限**的单位
+ *   （`chargeMax > 0`）——上限未知时不出现在列表里，
+ *   免得把「还不知道」写成「0 格」。
+ */
+const chargeSummary = computed(() => {
+  const st = lastState.value
+  if (!st) return ''
+  return Object.values(st.units)
+    .filter((u) => u.visible && u.chargeMax > 0)
+    .map((u) => `${u.id}:${u.charge}/${u.chargeMax}`)
+    .join(';')
+})
+
+/**
  * 当前在场的单位数（援军未入场不计入）。
  *
  * 只作 DOM 侧断言用——端到端用例据此判断「画面上真的有人」，
@@ -604,6 +648,7 @@ onBeforeUnmount(() => {
       :data-progress="progressRatio.toFixed(4)"
       :data-duration="timeline?.duration ?? 0"
       :data-visible-units="visibleUnits"
+      :data-charges="chargeSummary"
       :data-speed="speed"
     ></canvas>
 

@@ -960,12 +960,17 @@ function performSkill(
     // 产格：只有「普攻 / 战技」产格（追击 / 援护 / dot / 召唤 / 震慑跳过都不产）
     const ultimateIndex = source.skills.findIndex((s) => s.kind === 'ultimate')
     if (ultimateIndex >= 0 && source.unlocked[ultimateIndex]) {
-      source.charge = Math.min(source.chargeMax, source.charge + 1)
+      // ⚠ 产格数取配置，不写字面量 ⇒ 与技能说明里的「+N 格」同源（铁律 #4）
+      const produce = BATTLE.SKILL_CHARGE_PRODUCE[skill.kind]
+      source.charge = Math.min(source.chargeMax, source.charge + produce)
     }
   }
 
   if (beneficiaries.length > 0) entry.beneficiaries = beneficiaries
   entry.charge = { cur: source.charge, max: source.chargeMax }
+  // ⚠ 本次**释放了终结技** ⇒ 蓄力被清零 ⇒ 表现层不显示这条的蓄力角标
+  //   （此时 cur 是 0，显示「蓄力 0/3」会让玩家误以为「终结技放不出来」）
+  if (skill.kind === 'ultimate') entry.charge.spent = true
 
   // 保留满格终极技 ⇒ 写明原因（设计稿 §6「保留满格的原因定位到实际回合」）
   //

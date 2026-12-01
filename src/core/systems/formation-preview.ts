@@ -187,5 +187,15 @@ export function heroRuntimeOf(save: SaveData, heroId: string) {
   return buildHeroRuntime(save, heroId)
 }
 
-/** 蓄力上限（界面显示「蓄力 2/3」用）。 */
+/**
+ * 蓄力上限（**core 口径的转发**）。
+ *
+ * ⚠ **2026-12 更正**：原注释写「界面显示『蓄力 2/3』用」，但阵位页**从来没接**它——
+ *   阵位页是**开战前**的页面，而蓄力是**每场战斗内**的状态（每场从 0 开始），
+ *   那里**没有真实进度可显示**。阵位页现在显示的是**规则摘要**
+ *   （`core/utils/charge.ts` 的 `chargeRuleText`）。
+ *
+ *   本导出保留给将来的「战斗预览」用；⚠ 引用它的地方必须真的接上，
+ *   别再留「注释说接线了、实际没接」的坑。
+ */
 export const ULTIMATE_CHARGE_MAX = BATTLE.ULTIMATE_CHARGE_MAX

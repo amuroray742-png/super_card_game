@@ -93,6 +93,7 @@ test.describe('阵位页：整页零滚动 + 三个抽屉', () => {
       'formation-power',
       'formation-team-count',
       'formation-bond-open',
+      'formation-charge-hint',
       'formation-autofill',
       'formation-preset-open',
       'formation-order-open',

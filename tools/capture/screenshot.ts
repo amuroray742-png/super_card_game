@@ -135,6 +135,11 @@ interface Options {
   formationOneScreen: boolean
   /** 遗物「一键清理」场景：导入前置 → 拍筛选抽屉 / 预览态 / 二次确认框三张 */
   relicCleanup: boolean
+  /**
+   * **蓄力点场景**：导入前置 → 关卡详情「战斗预览」→ 等蓄力推进到 2 格
+   *   → 拍**画布特写**（蓄力点是 4px 的小点，不特写根本看不清）。
+   */
+  battleCharge: boolean
   /** 浏览器兼容性测量模式（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏） */
   compat: boolean
   /** 兼容性报告的输出路径（JSON） */
@@ -175,6 +180,7 @@ function parseArgs(argv: string[]): Options {
     templeOneScreen: argv.includes('--temple-one-screen'),
     formationOneScreen: argv.includes('--formation-one-screen'),
     relicCleanup: argv.includes('--relic-cleanup'),
+    battleCharge: argv.includes('--battle-charge'),
     compat: argv.includes('--compat'),
     compatOut: get('--compat-out') ?? 'artifacts/baselines/browser-compat.json',
     api: get('--api') ?? '',
@@ -536,6 +542,62 @@ async function runBattleScenario(
   await page.waitForTimeout(300)
 
   return opts.out.replace(/\.png$/, '') + '-result.png'
+}
+
+/**
+ * **蓄力点场景**（终结技蓄力可见化）。
+ *
+ * ## 为什么单独做一个场景
+ *
+ * 蓄力点是**头像下方 4px 的小点**——整页截图里根本看不清，
+ * 而且「有没有画出蓄力点」和「点有没有压到名牌」是两件必须分开看的事
+ * （铁律 #21：血条 / 名牌 / 点行三者不许互相压）。
+ * ⇒ 这里拍**画布特写**（`canvas` 元素截图），并等蓄力真的推进到 2 格再拍。
+ *
+ * ⚠ 前置用**阵位前置存档**（强队：项羽 3★42 级…）——
+ *   十连给的 1★ Lv1 队伍打 BOSS 会秒死，蓄不满 2 格就白等。
+ * ⚠ 蓄力进度读 **core 给的** `data-charges`（`id:cur/max`），
+ *   脚本不自己算（铁律 #16）。
+ */
+async function runBattleChargeScenario(
+  context: BrowserContext,
+  page: Page,
+  opts: Options,
+  outPath: string,
+): Promise<string> {
+  const session = await registerSession(opts.api)
+  await importFormationFixture(opts.api, session.accessToken, buildFormationFixture())
+  await injectSession(context, opts, session)
+  const base = opts.url.replace(/\/$/, '')
+
+  // 关卡详情弹窗 → 「战斗预览」（客户端本地预览，不发奖；时序可控）
+  const stage = opts.stage || '31'
+  await page.goto(`${base}/#/stages`, { waitUntil: 'networkidle' })
+  await page.locator(`[data-testid="stage-cell-${stage}"]`).first().click()
+  await page.locator('[data-testid="stage-detail-modal"]').waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: '战斗预览', exact: true }).click()
+
+  const canvas = page.locator('canvas.battle-canvas')
+  await canvas.waitFor({ state: 'visible' })
+
+  // ⚠ 等蓄力真的推进到 2 格（core 的战报推导 ⇒ 画布上的点）
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('canvas.battle-canvas')
+      const raw = el?.getAttribute('data-charges') ?? ''
+      return /:[2-9]\/\d+/.test(raw)
+    },
+    undefined,
+    { timeout: 60_000 },
+  )
+
+  // 画布特写：蓄力点在这里面（整页截图里看不清）
+  await canvas.screenshot({ path: outPath })
+
+  // 整页视图：画布 + 控制条 + 战报角标（角标里也有「蓄力 x/3」）
+  await page.locator('.battle-box').scrollIntoViewIfNeeded()
+  await page.waitForTimeout(300)
+  return opts.out.replace(/\.png$/, '') + '-full.png'
 }
 
 /**
@@ -1854,8 +1916,8 @@ async function main(): Promise<void> {
     await runCompatScenario(opts)
     return
   }
-  if ((opts.battle || opts.hero || opts.gachaTicket || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge) && !opts.api) {
-    throw new Error('观战 / 英灵详情 / 抽卡券 / 抽卡演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战场景需要 --api <隔离后端地址>（用于注册临时账号）')
+  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge) && !opts.api) {
+    throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 抽卡演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战场景需要 --api <隔离后端地址>（用于注册临时账号）')
   }
 
   const target = `${opts.url.replace(/\/$/, '')}/#${opts.route}`
@@ -1879,6 +1941,8 @@ async function main(): Promise<void> {
       resultPath = await runHeroScenario(context, page, opts, outPath)
     } else if (opts.battle) {
       resultPath = await runBattleScenario(context, page, opts, outPath)
+    } else if (opts.battleCharge) {
+      resultPath = await runBattleChargeScenario(context, page, opts, outPath)
     } else if (opts.relic) {
       await runRelicScenario(context, page, opts, outPath)
     } else if (opts.backpack) {
@@ -1922,7 +1986,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(400)
     }
 
-    if (!opts.battle && !opts.hero && !opts.gachaTicket && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup) {
+    if (!opts.battle && !opts.battleCharge && !opts.hero && !opts.gachaTicket && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup) {
       await page.screenshot({ path: outPath, fullPage: opts.fullPage })
     }
     if (resultPath) {

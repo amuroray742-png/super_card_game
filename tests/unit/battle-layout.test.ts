@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   BATTLE_LAYOUT,
+  chargePipXs,
   floatBaseY,
   minRequiredHeight,
   rowBottomY,
@@ -85,6 +86,45 @@ describe('战斗画面布局 · 飘字不出画布', () => {
   it('飘字确实在向上飘（进度越大基线越靠上）', () => {
     const y0 = rowCenterY(0, 300)
     expect(floatBaseY(y0, 0)).toBeGreaterThan(floatBaseY(y0, 1))
+  })
+})
+
+describe('战斗画面布局 · 蓄力点行', () => {
+  it('蓄力点行在血条下方（不压血条）', () => {
+    expect(BATTLE_LAYOUT.chargePipDy - BATTLE_LAYOUT.chargePipR).toBeGreaterThan(
+      BATTLE_LAYOUT.barDy + BATTLE_LAYOUT.barHeight,
+    )
+  })
+
+  it('蓄力点行在名牌上方（不压名牌）', () => {
+    expect(BATTLE_LAYOUT.chargePipDy + BATTLE_LAYOUT.chargePipR).toBeLessThan(
+      BATTLE_LAYOUT.nameDy,
+    )
+  })
+
+  it('蓄力点行不占头顶空间（头顶只留给飘字）', () => {
+    expect(BATTLE_LAYOUT.chargePipDy).toBeGreaterThan(BATTLE_LAYOUT.unitRadius)
+  })
+
+  it('行距容得下「双环外缘 + 名牌下沿」（名牌下移了，行距也得跟着加）', () => {
+    expect(BATTLE_LAYOUT.rowGap).toBeGreaterThanOrEqual(
+      BATTLE_LAYOUT.unitRadius + BATTLE_LAYOUT.bossOut + BATTLE_LAYOUT.nameBottom,
+    )
+  })
+
+  it('蓄力点横向居中：整行对称、间距取布局唯一口径', () => {
+    const xs = chargePipXs(3, 100)
+    expect(xs).toHaveLength(3)
+    const step = BATTLE_LAYOUT.chargePipR * 2 + BATTLE_LAYOUT.chargePipGap
+    expect(xs[1] - xs[0]).toBeCloseTo(step, 6)
+    expect(xs[2] - xs[1]).toBeCloseTo(step, 6)
+    // 整行关于中心对称
+    expect(xs[0] + xs[2]).toBeCloseTo(200, 6)
+    expect(xs[1]).toBeCloseTo(100, 6)
+  })
+
+  it('点数为 0 时不画点（上限未知 ⇒ 不画）', () => {
+    expect(chargePipXs(0, 100)).toEqual([])
   })
 })
 

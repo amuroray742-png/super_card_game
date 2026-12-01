@@ -753,10 +753,16 @@ const skillDungeon = computed(() => {
               改显**等级上限**：那才是真正会挡住玩家升级的东西（随境界推进 11 → 20）。
             ⚠ 终结技 `cooldown = 0`（以蓄满为释放间隔），
               写「冷却 0 回合」不友好 ⇒ 分支成「无冷却 · 蓄满释放」。
+            ⚠ **普攻的冷却也是 0**，但它不是「蓄满释放」——
+              旧写法按 `cooldown` 分支 ⇒ 普攻也被算成了「蓄满释放」（错的）。
+              现在按 `kind` 分支：普攻「无冷却」/ 战技「冷却 N 回合」/ 终结技「无冷却 · 蓄满释放」。
+            ⚠ 蓄力格数写在**技能说明**里（core 的 `desc`），
+              这里不重复写数字，避免两处各写一套。
           -->
           <div class="row-between tiny muted" style="margin-top: 3px">
             <span v-if="skill.cooldown > 0">冷却 {{ skill.cooldown }} 回合</span>
-            <span v-else>无冷却 · 蓄满释放</span>
+            <span v-else-if="skill.kind === 'ultimate'">无冷却 · 蓄满释放</span>
+            <span v-else>无冷却</span>
             <span v-if="state">等级上限 Lv{{ skillLevelCap(state.level) }}</span>
           </div>
           <button

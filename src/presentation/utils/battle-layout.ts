@@ -14,6 +14,21 @@
  *
  * ⚠ 遮挡边界**不是头像边缘**，而是「定位色环（r+2）/ BOSS 双环（r+6）」
  *   画出的更高外缘——只按头像直径留距会被这两个外圈吃掉。
+ *
+ * ## 蓄力点行（2026-12 终技蓄力可见化）
+ *
+ * 头像下方的纵向排布是「血条 → **蓄力点行** → 名牌」三段：
+ *
+ * ```text
+ *        (头像 r=21)
+ *   y+21  ─────────  头像下沿
+ *   y+24  ▬▬▬▬▬▬▬   血条（barDy=24，高 5）
+ *   y+30  ● ● ●      蓄力点行（chargePipDy=32，半径 2）
+ *   y+44  名牌文字   （nameDy=44，11px 中文视觉上沿 ≈ y+34.3）
+ * ```
+ *
+ * ⚠ **头顶空间只留给飘字**（铁律 #21）——蓄力点**不许**画在头像上方。
+ * ⚠ 点数由 **core 给的** `chargeMax` 决定，布局只管「怎么摆」。
  */
 import type { BattleUnitRosterEntry } from '../../core/model/types.ts'
 
@@ -29,12 +44,24 @@ export const BATTLE_LAYOUT = {
   barDy: 24,
   /** 血条高度 */
   barHeight: 5,
+  /**
+   * **蓄力点行**的中心相对头像中心的纵向偏移。
+   *
+   * ⚠ 必须在「血条下沿」与「名牌视觉上沿」之间：
+   *   `chargePipDy - chargePipR > barDy + barHeight`（不压血条）
+   *   `chargePipDy + chargePipR < nameDy`（不压名牌）
+   */
+  chargePipDy: 32,
+  /** 蓄力点半径 */
+  chargePipR: 2,
+  /** 蓄力点间距（相邻两点的边缘间隙） */
+  chargePipGap: 2,
   /** 名牌基线相对头像中心的纵向偏移 */
-  nameDy: 40,
+  nameDy: 44,
   /** 名牌下沿相对头像中心的偏移（基线 + descender） */
-  nameBottom: 42,
+  nameBottom: 46,
   /** 行距（相邻两排头像中心的纵向距离） */
-  rowGap: 72,
+  rowGap: 74,
   /** 第一排头像中心的纵坐标 */
   rowTop: 78,
   /** 底部事件条高度 */
@@ -55,9 +82,31 @@ export const BATTLE_LAYOUT = {
    * ⚠ 不是随手定的：三排 + 顶部飘字空间 + 底部事件条必须完整放得下，
    *   画矮了就装不下第三排。渲染层用 CSS `v-bind` 绑定这个值，
    *   避免「常量改了但 CSS 没改」的两套口径。
+   *
+   * ⚠ 2026-12：加了蓄力点行 ⇒ 名牌下移 4px、行距 +2px ⇒ 高度 300 → 304。
+   *   下限由 `minRequiredHeight()` 算，`tests/unit/battle-layout.test.ts` 守护。
    */
-  canvasHeight: 300,
+  canvasHeight: 304,
 } as const
+
+/**
+ * **蓄力点行的横坐标**（纯计算，便于单测与渲染共用同一口径）。
+ *
+ * ⚠ 点数 `count` 由 **core 给的** `chargeMax` 决定——布局不知道「有几格」，
+ *   只负责把给定的点数摆成一行、整体居中于 `centerX`。
+ *
+ * @returns 每个点的圆心横坐标（长度 = count）
+ */
+export function chargePipXs(count: number, centerX: number): number[] {
+  if (count <= 0) return []
+  const r = BATTLE_LAYOUT.chargePipR
+  const step = r * 2 + BATTLE_LAYOUT.chargePipGap
+  const total = count * r * 2 + (count - 1) * BATTLE_LAYOUT.chargePipGap
+  const start = centerX - total / 2 + r
+  const out: number[] = []
+  for (let i = 0; i < count; i++) out.push(start + i * step)
+  return out
+}
 
 /**
  * 三排完整排布所需的**最小画布高度**。

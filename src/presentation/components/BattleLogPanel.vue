@@ -12,6 +12,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import type { BattleBeneficiary, BattleLogEntry, BattleUnitRosterEntry } from '../../core/model/types.ts'
+import { chargeProgressText } from '../../core/utils/charge.ts'
 
 const props = defineProps<{
   /** core 产出的完整战报 */
@@ -177,6 +178,20 @@ watch(
             <span class="log-text-body">{{ e.text }}</span>
           </button>
           <span v-else class="log-text">{{ e.text }}</span>
+
+          <!--
+            蓄力进度角标（「蓄力 2/3」）。
+            ⚠ 数值与文案都取 core（`entry.charge` + `chargeProgressText`）——
+              表现层不自己算蓄力、不自己拼字符串（铁律 #4 / #16）。
+            ⚠ 释放终结技的那一条**不显示**：此时蓄力已清零（cur = 0），
+              显示「蓄力 0/3」会让玩家误以为「终结技放不出来」。
+              用 core 给的 `spent` 标记判断，**不**用 `cur === 0` 反推。
+          -->
+          <span
+            v-if="e.kind === 'skill' && e.charge && !e.charge.spent"
+            class="log-charge"
+            data-testid="log-charge"
+          >{{ chargeProgressText(e.charge.cur, e.charge.max) }}</span>
 
           <!-- 预告：作用范围 + 执行时点（玩家据此判断要不要打断） -->
           <span v-if="e.telegraph" class="tiny muted log-extra">
@@ -344,6 +359,24 @@ watch(
 /* 正文 */
 .log-text {
   display: block;
+}
+
+/*
+ * 蓄力角标（「蓄力 2/3」）。
+ *
+ * ⚠ 文案取 core 的 `chargeProgressText`（单一数据源）——
+ *   表现层不自己拼「蓄力 x/y」。
+ */
+.log-charge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid rgba(200, 169, 81, 0.45);
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 1.6;
+  color: #e3c68d;
+  vertical-align: 1px;
 }
 
 /* 可展开的施法行 */

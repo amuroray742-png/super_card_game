@@ -15,9 +15,21 @@
  *
  * ⚠ **星级被动（`buildPassives`）的 2★–6★ 门槛不变** ——
  *   那是「养成深度」的锚点，与「技能能不能用」是两件事。
+ *
+ * ## 技能说明里的蓄力提示
+ *
+ * 三个技能的 `desc` 末尾**统一追加**一句蓄力说明（`withChargeHint`）：
+ *
+ * - 普攻 / 战技：`使用后蓄力 +1 格。`
+ * - 终结技：`蓄满 3 格后可释放。`
+ *
+ * ⚠ 说明里的数字**由 `BATTLE` 插值生成**（`core/utils/charge.ts`），
+ *   不写字面量 ⇒ 改 `ULTIMATE_CHARGE_MAX` / `SKILL_CHARGE_PRODUCE`，
+ *   说明文案自动跟着变，不会出现「说明写 3 格、实际要 4 格」。
  */
 import type { PassiveDef, Role, SkillDef, SkillEffect, SkillTarget, StatMod } from '../model/types.ts'
 import type { UltimateEffect, Tier } from './heroes/roster.ts'
+import { chargeHintOf } from '../utils/charge.ts'
 
 /** 稀有度档位对应的技能强度系数 */
 const TIER_POWER: Record<Tier, number> = { 1: 0.9, 2: 1.0, 3: 1.08, 4: 1.16 }
@@ -55,6 +67,19 @@ function dot(kind: 'poison' | 'burn', ratio: number, turns: number, target: Skil
 }
 
 /**
+ * **给技能说明追加蓄力提示**（唯一入口）。
+ *
+ * ⚠ 在 `buildSkills` 里**统一**套一遍，而不是让三个 builder 各自拼——
+ *   13 条分支各写一遍文案 ⇒ 迟早漏掉某一类。
+ *
+ * ⚠ 提示里的数字由 `core/utils/charge.ts` 从 `BATTLE` 插值，
+ *   与战斗里的实际产格 / 需求格**同源**（铁律 #4）。
+ */
+function withChargeHint(skill: SkillDef): SkillDef {
+  return { ...skill, desc: `${skill.desc}${chargeHintOf(skill.kind)}` }
+}
+
+/**
  * 生成英灵的 3 个技能：普通技 / 战技 / 宝具。
  */
 export function buildSkills(role: Role, effect: UltimateEffect, tier: Tier, ultimateName: string, ultimateDesc: string): SkillDef[] {
@@ -64,7 +89,8 @@ export function buildSkills(role: Role, effect: UltimateEffect, tier: Tier, ulti
   const battle = buildBattle(role, p)
   const ultimate = buildUltimate(role, effect, p, ultimateName, ultimateDesc)
 
-  return [normal, battle, ultimate]
+  // ⚠ 说明末尾统一追加蓄力提示（普攻/战技产几格、终结技要几格才能放）
+  return [normal, battle, ultimate].map(withChargeHint)
 }
 
 function buildNormal(role: Role, p: number): SkillDef {
