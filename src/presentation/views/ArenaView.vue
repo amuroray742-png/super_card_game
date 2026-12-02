@@ -7,6 +7,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { tierForPoints } from '../../core/systems/arena.ts'
+import { ARENA_CAPS } from '../../core/config/economy.ts'
 import { HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { RELIC_SETS } from '../../core/systems/relic.ts'
 import { formatNumber } from '../utils/format'
@@ -120,7 +121,7 @@ function setName(ids: (string | null)[] | undefined): string {
         竞技场<b>不提供银两、经验、强化石、圣杯结晶</b>，产出不会回流主线养成经济。
       </p>
       <p class="tiny muted" style="margin: 8px 0 0; line-height: 1.8">
-        30 回合仍未分胜负时，按<b>双方剩余血量比例</b>判定（血量比例高的一方获胜）。
+        {{ ARENA_CAPS.MAX_ROUNDS }} 回合仍未分胜负时，按<b>双方剩余血量比例</b>判定（血量比例高的一方获胜）。
       </p>
     </section>
 

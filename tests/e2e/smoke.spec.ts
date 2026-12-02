@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { ARENA_CAPS } from '../../src/core/config/economy.ts'
 import { registerAccount, seedSession, skipGachaReveal, uniqueUsername , buyPack, } from './helpers'
 
 /**
@@ -194,6 +195,7 @@ test.describe('核心页面入口可达（铁律 #10）', () => {
     await arena.click()
     await expect(page).toHaveURL(/#\/arena/)
     await expect(page.getByText('竞技场').first()).toBeVisible()
+    await expect(page.getByText(`${ARENA_CAPS.MAX_ROUNDS} 回合仍未分胜负时`)).toBeVisible()
 
     await page.goBack()
     await gotoApp(page, '#/legacy')
