@@ -29,6 +29,14 @@ const runeSlots = computed(() => loadout.value.runes.length)
 const match = ref<ArenaMatch | null>(null)
 
 /**
+ * 发起挑战中（防连点）。
+ *
+ * ⚠ 这是**界面层**的第二道防线；真正的保证在服务端
+ *   （同一个挑战号只结算一次，见 `core/systems/actions.ts` 的 `actionArenaSettle`）。
+ */
+const challenging = ref(false)
+
+/**
  * **双方同归于尽**（竞技「同时结算」下可能出现）。
  *
  * ⚠ 竞技用同时结算：伤害在本回合内立即生效，死亡延后到回合末统一判定
@@ -52,24 +60,35 @@ const verdictText = computed(() => {
 })
 
 async function runMatch() {
+  if (challenging.value) return
   if (store.teamEmpty) {
     store.notify('请先在阵位中编队', 'warn')
     return
   }
   // 对局与结算由服务端一次完成（原子），这里拿回结果回显
-  const result = await store.runArenaMatch()
-  if (!result) return
-  match.value = result
-  // 结算入账：段位分 / 勋章 / 竞技专属产出（不回流 PVE 经济）
-  const reward = await store.settleArena(result)
-  // 存档冲突时结算整体回滚，persist 已提示玩家，这里不再重复播报奖励
-  if (!reward) return
-  store.notify(
-    result.result.win
-      ? `挑战成功 · 段位分 ${result.pointsDelta >= 0 ? '+' : ''}${result.pointsDelta} · 勋章 +${reward.medals}`
-      : `挑战失败 · 段位分 ${result.pointsDelta} · 勋章 +${reward.medals}`,
-    result.result.win ? 'ok' : 'info',
-  )
+  challenging.value = true
+  try {
+    const result = await store.runArenaMatch()
+    if (!result) return
+    match.value = result
+    // 结算入账：段位分 / 勋章 / 竞技专属产出（不回流 PVE 经济）
+    const reward = await store.settleArena(result)
+    // 存档冲突时结算整体回滚，persist 已提示玩家，这里不再重复播报奖励
+    if (!reward) return
+    if (store.arenaReplayed) {
+      // ⚠ 幂等命中：同一场挑战的重放，**没有**重复计分（铁律 #27：写给玩家看）
+      store.notify('该挑战已结算过 · 未重复计分', 'info')
+      return
+    }
+    store.notify(
+      result.result.win
+        ? `挑战成功 · 段位分 ${result.pointsDelta >= 0 ? '+' : ''}${result.pointsDelta} · 勋章 +${reward.medals}`
+        : `挑战失败 · 段位分 ${result.pointsDelta} · 勋章 +${reward.medals}`,
+      result.result.win ? 'ok' : 'info',
+    )
+  } finally {
+    challenging.value = false
+  }
 }
 
 function heroName(id: string | null): string {
@@ -172,11 +191,21 @@ function setName(ids: (string | null)[] | undefined): string {
     <!-- 挑战 -->
     <section class="panel">
       <div class="panel-title"><span>挑战</span></div>
-      <button class="btn btn-primary btn-block" @click="runMatch">发起挑战</button>
+      <button
+        class="btn btn-primary btn-block"
+        data-testid="arena-challenge"
+        :disabled="challenging || store.teamEmpty"
+        @click="runMatch"
+      >
+        {{ challenging ? '对局中…' : '发起挑战' }}
+      </button>
+      <p class="tiny muted" style="margin: 8px 0 0">
+        同一场挑战只结算一次：断网重试或重复点击不会重复计分。
+      </p>
     </section>
 
     <!-- 对战结果 -->
-    <section v-if="match" class="panel">
+    <section v-if="match" class="panel" data-testid="arena-result">
       <div class="panel-title">
         <span>对战结果</span>
         <span class="tag" :class="match.result.win ? 'tag-sr' : ''">
@@ -194,6 +223,11 @@ function setName(ids: (string | null)[] | undefined): string {
       <div v-if="verdictText" class="row-between tiny">
         <span class="muted">判定方式</span>
         <b>{{ verdictText }}</b>
+      </div>
+      <!-- ⚠ 幂等命中时必须写出来（铁律 #27）：同一场挑战的重放，对战分**没有**再涨 -->
+      <div v-if="store.arenaReplayed" class="row-between tiny">
+        <span class="muted">结算状态</span>
+        <b class="warn-text">已结算过 · 未重复计分</b>
       </div>
       <div class="row-between tiny">
         <span class="muted">我方存活</span>

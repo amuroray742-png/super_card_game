@@ -4261,6 +4261,94 @@ npx playwright test                                        # 全量
 - 遗物仓库的**批量强化**目前只能勾选当前页，没有筛选态（与本轮清理口径可复用）；
 - ⚠ **同类危险操作待排查**：还有没有别的「一点即执行」入口（批量分解有勾选预览、
   批量强化有勾选，但**批量分解本身没有二次确认** —— 它至少要求玩家逐个勾选，风险等级低一档）。
+  > 竞技场的「发起挑战」原本也属于这一类（连点两下 = 打两场 + 对战分加两次），
+  > 已在 §12.18 修掉（挑战号幂等 + 按钮禁用）。
+
+---
+
+## 12.18 竞技结算幂等（挑战号 · 存档 v14 · 2026-12-02）
+
+> 实施细节另见 [AGENTS.md 铁律 #88](../AGENTS.md)；本节记「为什么改、改成什么口径」。
+
+### 12.18.1 缺口是怎么来的
+
+**传输层的去重 ≠ 业务层的去重**。
+
+`actionId` 是 `POST /api/action` 的幂等键，客户端**每次发请求都新生成一个**
+（`presentation/stores/game.ts` 的 `runAction`）⇒ 它的幂等日志（`action_log`）
+只挡得住「同一个 `actionId` 重发」，**挡不住「同一件事被触发两次」**。
+
+而真实链路里 `arena.settle` 的 `challengeId` 还硬编码成 `'daily_1'`
+（所有挑战共用一个标签），**没有任何按请求去重的落库** ⇒
+玩家在竞技场页连点两下「发起挑战」，就会**打两场、对战分加两次**
+（胜 +20 / 负 +5 ⇒ 连点变成 +40 / +10，两场胜负不同则是 +25）。
+
+这个缺口是 [Phase 11 决策闸门](phase11-gate.md) 挖出来的（§3 缺口清单：
+「结算幂等 ⚠️ 只有单测」）。
+
+### 12.18.2 修法：挑战号是业务层的挑战身份
+
+| 层 | 落点 | 口径 |
+|---|---|---|
+| **协议** | `core/systems/action-protocol.ts` | `arena.settle` 的负载**必填** `challengeId`，字符集与 `actionId` 同口径（`^[A-Za-z0-9_.:-]{1,64}$`） |
+| **业务** | `core/systems/actions.ts` 的 `actionArenaSettle` | 同挑战号 ⇒ **直接回放上次结果**（`replayed: true`）：不再打第二场、不再重复计分、**随机序列不前进**、**存档一个字节都不改** |
+| **存档** | `arena.lastChallenge`（存档 **v14**） | 存上次结算的凭据：挑战号 + **轻量**对局结果（战报 `log` 已清空，回放走响应的 `replay` 字段，同 `splitReplay`）+ 本次产出 |
+| **客户端** | `presentation/stores/game.ts` | 「**待决挑战号**」：结算成功 ⇒ 清空（下次点击 = 新挑战）；结算失败 ⇒ **保留**（下次点击 = 重试同一挑战，服务端回放，不会重复计分）；**另加 1 秒连点保护窗口**（结算完这一刻起，窗口内的再点复用同一个挑战号） |
+| **界面** | `presentation/views/ArenaView.vue` | 请求期间按钮禁用（第二道防线）；重放时把「该挑战已结算过 · 未重复计分」**写给玩家看**（铁律 #27） |
+
+### 12.18.3 边界与口径
+
+- **玩法没变**：竞技仍然可以无限次发起挑战，胜负与对战分口径（胜 +20 / 负 +5）一字未改。
+  改掉的只是「同一场挑战被结算两次」。
+- **只挡同一挑战号**：换挑战号 ⇒ 正常结算（上一场的凭据不挡新挑战）。
+- **重放结果不带战报**：存档里存的是轻量结果（战报清空）⇒ 重放出来的对局
+  有名册与血量（界面要显示「我方存活 X/6」），但**没有战报可重播**——
+  与「`actionId` 24 小时重放不重播」是同一条口径。
+- **导入档不继承凭据**：`save.import` 会把 `arena.lastChallenge` 置 `null`
+  ⇒ 导入后玩家的第一次挑战不会被误判成重放。
+- ⚠ **「待决挑战号」只在请求在飞期间有效**——它挡不住「第一下已经结算完、
+  第二下才点」这一种连点：本地/4G 的一次往返可能只要十几毫秒，
+  而真人双击的间隔（100~200ms）完全可能落在**结算完成之后**
+  （实测：两次 `dispatchEvent` 只隔 **10ms**，而本地往返 ≈ 10ms
+  ⇒ 第一下已经结算完，第二下被当成**新挑战**⇒ 多打一场 +20）。
+  ⇒ 因此另加**连点保护窗口**（`ARENA_DOUBLE_CLICK_WINDOW_MS = 1000`，
+  属**表现层**交互常量，不进 `economy.ts`）：结算完的这一刻起 1 秒内的再次点击
+  **复用同一个挑战号** ⇒ 服务端回放 ⇒ **不重复计分**。
+  ⚠ **重放不刷新窗口**——否则连续快速点击会永远卡在「一直重放同一场」。
+- ⚠ **已知边界**：待决挑战号**不随换阵容失效**。极端路径
+  （挑战发出 → 网络断了 → 玩家换了阵容 → 再点挑战）会**回放上一场**的旧对局，
+  界面上写着「该挑战已结算过 · 未重复计分」⇒ 玩家看得到解释，但看到的名册
+  与当前快照不一致。**没有资产损失**（对战分不会多给），
+  再点一次就是新挑战。暂不为这条边角路径引入「换阵容即作废待决挑战」的耦合。
+
+### 12.18.4 文件清单
+
+| 文件 | 改动 |
+|---|---|
+| `src/core/model/types.ts` | 新增 `ArenaLastChallenge`；`arena.lastChallenge` |
+| `src/core/systems/action-protocol.ts` | `arena.settle` 负载校验（挑战号必填） |
+| `src/core/systems/actions.ts` | `actionArenaSettle` 去重 + 落凭据；`ArenaSettleResult.replayed` |
+| `src/core/save/schema.ts` | `SAVE_VERSION` 13 → **14**；`MIGRATIONS[13]`；`normalizeSave` 兜底 |
+| `src/core/save/import-validation.ts` | 导入时清空凭据 |
+| `src/platform/random.ts` | `newChallengeId()`（与 `newActionId` 同口径，语义不同） |
+| `src/presentation/stores/game.ts` | 待决挑战号 + **连点保护窗口** + `arenaReplayed` |
+| `src/presentation/views/ArenaView.vue` | 按钮禁用、重放提示（结果面板 + 提示条）、`data-testid` |
+| `tests/unit/arena-idempotency.test.ts` | 新增 7 条 |
+| `tests/unit/migration-v14.test.ts` | 新增 6 条（v13 → v14 迁移） |
+| `tests/e2e/arena.spec.ts` | 新增 4 条（真实后端） |
+
+### 12.18.5 验收
+
+```powershell
+npm run check                                     # 配置 ✓ 禁用词 ✓ 1178 单测 ✓ 构建 ✓
+npx vitest run tests/unit/arena-idempotency.test.ts tests/unit/migration-v14.test.ts
+npx playwright test tests/e2e/arena.spec.ts        # 4 passed
+```
+
+> **变异验证**（确认断言有牙齿）：
+> ① 把服务端的去重条件改坏（`prior.id === payload.challengeId` → `... + 'MUTANT'`）
+>    ⇒ E2E 第一条立刻失败——对战分从 5 变成 25（多结算了一场）；
+> ② 把连点保护窗口置 0 ⇒ E2E 第四条失败（界面不再写「未重复计分」）。
 
 ---
 

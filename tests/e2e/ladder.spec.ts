@@ -207,7 +207,7 @@ test.describe('三队天梯', () => {
     }
 
     const before = await pullSave(accessToken)
-    const settle = await postAction(accessToken, 'l-settle', { type: 'arena.settle' })
+    const settle = await postAction(accessToken, 'l-settle', { type: 'arena.settle', challengeId: 'l-challenge-1' })
     expect(settle.ok).toBe(true)
 
     const after = await pullSave(accessToken)

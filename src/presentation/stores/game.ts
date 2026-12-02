@@ -37,7 +37,7 @@ import type { DungeonDifficultyId, RelicStoneTierId } from '../../core/config/ec
 import { createNewSave, normalizeSave } from '../../core/save/schema.ts'
 import { deserializePublicSave } from '../../core/save/serialize.ts'
 import { storage } from '../../platform/storage.ts'
-import { newActionId, randomSeed } from '../../platform/random.ts'
+import { newActionId, newChallengeId, randomSeed } from '../../platform/random.ts'
 import { systemClock } from '../../core/time.ts'
 import { HEROES, HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { STAGES } from '../../core/config/stages.ts'
@@ -1232,14 +1232,84 @@ export const useGameStore = defineStore('game', () => {
   let lastArenaReward: ArenaReward | null = null
 
   /**
+   * 本次对局是否是「同一挑战号的重放」（幂等命中，未重复计分）。
+   *
+   * ⚠ 界面要把它写出来（铁律 #27）：玩家看到的是同一场对局的结果，
+   *   但对战分**没有**再涨一次。
+   */
+  const arenaReplayed = ref(false)
+
+  /**
+   * **待决挑战号**（竞技结算的幂等凭据）。
+   *
+   * - 发起挑战时若无 ⇒ 生成一个；
+   * - 结算**成功** ⇒ 清空（下次点击 = 新的一场挑战）；
+   * - 结算**失败**（网络断了 / 业务拒绝）⇒ **保留**（下次点击 = 重试同一场挑战，
+   *   服务端回放上次结果，不会重复计分）。
+   *
+   * ⚠ 为什么不能靠 `actionId` 兜底：`actionId` 每次发请求都新生成，
+   *   挡不住「玩家连点两下 ⇒ 两个 actionId ⇒ 打两场、加两次对战分」。
+   */
+  let pendingArenaChallengeId: string | null = null
+
+  /**
+   * **上一次结算完的挑战号** + 结算时刻（连点保护窗口用）。
+   *
+   * ⚠ 为什么需要它：「待决挑战号」只在**请求在飞**期间有效。
+   *   而本地/4G 的一次结算往返可能只要十几毫秒——真人连点的两下间隔
+   *   （约 100~200ms）完全可能落在**第一下已经结算完之后**，
+   *   此时「待决号」已被清空 ⇒ 第二下会被当成**新挑战** ⇒ 多打一场。
+   *   ⇒ 结算完的这一刻起有一个**短窗口**，窗口内的再次点击**复用同一个挑战号**
+   *   ⇒ 服务端回放上一次的结果（`replayed`）⇒ **不会重复计分**。
+   */
+  let lastArenaChallengeId: string | null = null
+  let lastArenaSettledAt = 0
+
+  /**
+   * 连点保护窗口（毫秒）。
+   *
+   * ⚠ 属**表现层**交互常量（同 `battle-timeline.ts` 的节奏常量口径），
+   *   不进 `core/config/economy.ts`（不是经济数值）。
+   *   1 秒：覆盖真人双击的典型间隔（100~500ms），又不至于挡住「再打一场」的正常操作。
+   */
+  const ARENA_DOUBLE_CLICK_WINDOW_MS = 1_000
+
+  /**
+   * 这次点击该用哪个挑战号。
+   *
+   * ① 未决挑战（失败后重试）⇒ 复用；
+   * ② 刚结算完就又点（连点）⇒ 复用上一次 ⇒ 服务端回放，不重复计分；
+   * ③ 其余 ⇒ 新挑战号。
+   */
+  function nextArenaChallengeId(): string {
+    if (pendingArenaChallengeId) return pendingArenaChallengeId
+    if (lastArenaChallengeId && clock.now() - lastArenaSettledAt < ARENA_DOUBLE_CLICK_WINDOW_MS) {
+      return lastArenaChallengeId
+    }
+    const id = newChallengeId()
+    pendingArenaChallengeId = id
+    return id
+  }
+
+  /**
    * 发起一场竞技对局。
    *
    * 产出只来自 `resolveArenaRewards`（竞技专属池：勋章 / 竞技材料 / 兑换券），
    * **绝不回流**银两 / 经验 / 强化石 / 圣杯结晶（合规红线）。
    */
   async function runArenaMatch(): Promise<ArenaMatch | null> {
-    const res = await runAction({ type: 'arena.settle' }, true)
+    const challengeId = nextArenaChallengeId()
+    const res = await runAction({ type: 'arena.settle', challengeId }, true)
+    // ⚠ 失败**不清**挑战号 ⇒ 下次点击是「重试同一场挑战」，服务端不会重复结算
     if (!res) return null
+    pendingArenaChallengeId = null
+    // ⚠ 只有**新挑战**才刷新连点窗口；重放**不刷新**
+    //   ⇒ 连点不会把玩家永久卡在「一直重放同一场」上（1 秒后照常开新局）
+    if (!res.replayed) {
+      lastArenaChallengeId = challengeId
+      lastArenaSettledAt = clock.now()
+    }
+    arenaReplayed.value = res.replayed === true
     lastArenaReward = res.reward
     return res.match
   }
@@ -1454,6 +1524,7 @@ export const useGameStore = defineStore('game', () => {
     doRebirth,
     runArenaMatch,
     settleArena,
+    arenaReplayed,
     ladderSquads,
     ladderTier,
     ladderTierIndex,

@@ -1131,10 +1131,38 @@ export interface SaveData {
     runes: string[]
     defenseLoadout: ArenaLoadout | null
     snapshotHash: string | null
+    /**
+     * **上一次竞技结算**（幂等凭据，存档 v14 起）。
+     *
+     * 同一个挑战号只结算一次：重放同一挑战号时直接回放这里的结果，
+     * 不再跑第二场战斗、不再重复加对战分。
+     */
+    lastChallenge: ArenaLastChallenge | null
     /** PVE 长线挑战 · 三队天梯（§9.1） */
     ladder: LadderState
   }
   daily: DailyState
+}
+
+/**
+ * 上一次竞技结算（存档）。
+ *
+ * ⚠ 存的是**轻量**结果：战报 `log` 已清空——战斗回放走响应的 `replay` 字段
+ *   一次性回传（同 `splitReplay` 的口径），整份战报进存档会把存档撑大几个数量级。
+ */
+export interface ArenaLastChallenge {
+  /** 挑战号（客户端生成，服务端只当去重键） */
+  id: string
+  /** 对局结果（战报已清空） */
+  match: ArenaMatch
+  /**
+   * 本次产出。
+   *
+   * ⚠ 这里**内联**一份形状而不引 `core/systems/arena.ts` 的 `ArenaReward`——
+   *   `model` 层不许反向依赖 `systems` 层（会成环）。
+   *   两边字段同名同型 ⇒ 结构上可互换。
+   */
+  reward: { medals: number; arenaMaterials: number }
 }
 
 /**

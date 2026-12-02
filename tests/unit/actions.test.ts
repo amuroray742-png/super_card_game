@@ -403,7 +403,7 @@ describe('动作层：成功路径', () => {
     const itemsBefore = JSON.stringify(save.items)
     const { ctx } = makeCtx(save)
 
-    const res = applyAction(save, { type: 'arena.settle' }, ctx)
+    const res = applyAction(save, { type: 'arena.settle', challengeId: 'c-actions-1' }, ctx)
 
     expect(res.ok).toBe(true)
     expect(save.arena.tierPoints).toBeGreaterThanOrEqual(0)

@@ -69,9 +69,9 @@ function legacyV11Save(): SaveData {
 }
 
 describe('v11 → v12 迁移', () => {
-  it('存档版本升到当前版本（v12 的迁移跑完后继续往上走到 v13）', () => {
-    expect(SAVE_VERSION).toBe(13)
-    expect(migrate(legacyV11Save()).version).toBe(13)
+  it('存档版本升到当前版本（v12 的迁移跑完后继续往上走到 v14）', () => {
+    expect(SAVE_VERSION).toBe(14)
+    expect(migrate(legacyV11Save()).version).toBe(14)
   })
 
   it('新增的遗物通道存在，但**关闭**（target 为 null、预算为 0）', () => {

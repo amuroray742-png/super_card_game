@@ -454,8 +454,13 @@ export function parseGameAction(raw: unknown): GameAction | null {
     }
     case 'rebirth.do':
       return { type: 'rebirth.do' }
-    case 'arena.settle':
-      return { type: 'arena.settle' }
+    case 'arena.settle': {
+      // ⚠ **挑战号必填**（竞技结算幂等的凭据，见 `actions.ts` 的 `actionArenaSettle`）：
+      //   同一个挑战号只结算一次。字符集与 `actionId` 同口径（客户端生成 uuid）。
+      const challengeId = str(raw.challengeId)
+      if (!challengeId || !ACTION_ID_PATTERN.test(challengeId)) return null
+      return { type: 'arena.settle', challengeId }
+    }
     case 'arena.ladderSaveSquads': {
       const squads = ladderSquads(raw.squads)
       if (!squads) return null

@@ -220,7 +220,7 @@ export type GameAction =
   | { type: 'team.removePreset'; presetId: string }
   | { type: 'team.setTactics'; tactics: Record<string, TacticPrefs> }
   | { type: 'rebirth.do' }
-  | { type: 'arena.settle' }
+  | { type: 'arena.settle'; challengeId: string }
   | { type: 'arena.ladderSaveSquads'; squads: (string | null)[][] }
   | { type: 'arena.ladderChallenge' }
   | { type: 'arena.ladderClaimReturn' }
@@ -376,6 +376,13 @@ export interface UpgradeBatchResult {
 export interface ArenaSettleResult {
   match: ArenaMatch
   reward: ArenaReward
+  /**
+   * **本次是同一挑战号的重放**（幂等命中，未重复结算）。
+   *
+   * ⚠ 界面必须把这件事告诉玩家（铁律 #27）：他看到的是同一场对局的结果，
+   *   但对战分**没有**再涨一次。
+   */
+  replayed?: boolean
 }
 
 /** 三队天梯 · 一轮挑战的结果 */
@@ -1709,9 +1716,26 @@ function actionRebirth(
  */
 function actionArenaSettle(
   save: SaveData,
-  _payload: Extract<GameAction, { type: 'arena.settle' }>,
+  payload: Extract<GameAction, { type: 'arena.settle' }>,
   ctx: ActionContext,
 ): ActionOutcome<ArenaSettleResult> {
+  const a = save.arena
+  // ── 幂等：同一个挑战号只结算一次 ────────────────────────────────────
+  //
+  // ⚠ 为什么不靠 `actionId` 兜底：`actionId` 是**传输层**的去重键（客户端每次
+  //   发请求都新生成一个），它挡不住「玩家连点两下 ⇒ 两个 actionId ⇒ 打两场」。
+  //   挑战号是**业务层**的身份：同一次挑战无论重发几次（换设备、断网重试、
+  //   连点两下），都只结算一次。
+  //
+  // 重放时**一个字节都不改**（不加对战分、不跑第二场战斗、不消耗随机序列）。
+  const prior = a.lastChallenge
+  if (prior && prior.id === payload.challengeId) {
+    return ok<ArenaSettleResult>(
+      { match: prior.match, reward: prior.reward, replayed: true },
+      '该挑战已结算过，未重复计分',
+    )
+  }
+
   const team = buildTeam(save)
   if (team.length === 0) {
     return fail(GAME_ERROR_CODES.TEAM_EMPTY, '请先在阵位中编队')
@@ -1719,7 +1743,7 @@ function actionArenaSettle(
   const loadout: ArenaLoadout = buildArenaSnapshot(save)
   const seed = ctx.rng.nextSeed()
   const match = resolveArenaMatch({
-    challengeId: 'daily_1',
+    challengeId: payload.challengeId,
     attacker: loadout,
     defender: loadout,
     attackerId: 'me',
@@ -1729,7 +1753,6 @@ function actionArenaSettle(
     seed,
   })
 
-  const a = save.arena
   // 对战分只归 PvP 口径；天梯段位分由 `arena.ladderChallenge` 写
   a.pvpPoints = (a.pvpPoints ?? 0) + (match.result.win ? 20 : 5)
   a.snapshotHash = arenaSnapshotHash(loadout)
@@ -1753,6 +1776,13 @@ function actionArenaSettle(
   a.arenaMaterials = (a.arenaMaterials ?? 0) + reward.arenaMaterials
   a.weeklyMedals = weeklyMedals
   a.weeklyMaterials = weeklyMaterials
+
+  // 记下这次挑战（**轻量**结果：战报已清空，回放走响应的 `replay` 字段）
+  a.lastChallenge = {
+    id: payload.challengeId,
+    match: { ...match, result: { ...match.result, log: [] } },
+    reward: { medals: reward.medals, arenaMaterials: reward.arenaMaterials },
+  }
 
   return ok<ArenaSettleResult>({ match, reward })
 }

@@ -98,7 +98,11 @@ describe('竞技整改回归', () => {
   it('北京时间周一零点重置周计数；竞技产出已停发，旧余额只读保留', () => {
     const save = arenaSave()
     const before = Date.parse('2026-11-08T15:59:59Z')
-    const settle = (now: number) => applyAction(save, { type: 'arena.settle' }, { now, rng: new Rng(19), randomSeed: () => 19 })
+    // ⚠ 每次结算用**不同的挑战号**：同一个挑战号只结算一次（幂等），
+    //   复用同一个号会让后两次结算变成「重放」，周重置根本不会发生。
+    let seq = 0
+    const settle = (now: number) =>
+      applyAction(save, { type: 'arena.settle', challengeId: `c-week-${seq++}` }, { now, rng: new Rng(19), randomSeed: () => 19 })
     save.arena.weeklyMedals = 999
     save.arena.weeklyTickets = 999
     settle(before)

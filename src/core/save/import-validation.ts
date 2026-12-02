@@ -278,6 +278,9 @@ export function validateImportedSave(text: string, now: number, seed: () => numb
   save.arena.weeklyMaterials = 0
   save.arena.defenseLoadout = null
   save.arena.snapshotHash = null
+  // 竞技结算的幂等凭据**不继承**导入值：导入档没有「上一次挑战」，
+  // 留着旧挑战号会让玩家的第一次挑战被误判成重放（打不出对战分）。
+  save.arena.lastChallenge = null
   // 天梯：周结算标记与编队**不继承**导入值。
   //
   // ⚠ 继承了「本周已结算」的话，导入后一整周都打不了天梯（每周只有一轮）；

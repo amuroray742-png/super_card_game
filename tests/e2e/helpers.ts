@@ -463,6 +463,8 @@ export interface CachedSave {
   }
   /** 副本通关记录（与主线分开记账） */
   dungeons?: { cleared: Record<string, boolean> }
+  /** 竞技进度（对战分与天梯段位分**互不换算**，见 plan.md §9.2） */
+  arena?: { pvpPoints?: number; tierPoints?: number }
   relics?: Array<{ defId: string; uid: string; level: number }>
   equipped?: Record<string, { heroId: string }>
   settings?: { speed?: number }

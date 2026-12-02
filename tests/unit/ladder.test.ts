@@ -147,7 +147,7 @@ describe('三队天梯 · 积分与奖励隔离', () => {
     expect(save.arena.pvpPoints).toBe(0)
 
     // 镜像试炼只写对战分
-    apply(save, { type: 'arena.settle' })
+    apply(save, { type: 'arena.settle', challengeId: 'c-ladder-1' })
     expect(save.arena.tierPoints).toBe(tierPoints)
     expect(save.arena.pvpPoints).toBeGreaterThan(0)
   })

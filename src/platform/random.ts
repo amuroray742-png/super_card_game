@@ -61,5 +61,19 @@ export function newActionId(): string {
   return `a${Date.now().toString(36)}-${actionCounter.toString(36)}-${randomSeed().toString(36)}`
 }
 
+/**
+ * 生成**竞技挑战号**（竞技结算的幂等凭据）。
+ *
+ * ⚠ 与 `newActionId` 的**语义不同**，别混用：
+ * - `actionId` = **传输层**去重键（客户端每次发请求都新生成一个）；
+ * - `challengeId` = **业务层**挑战身份（同一次挑战无论重发几次都算同一次，
+ *   服务端只结算一次）。
+ *
+ * 字符集与 `actionId` 同口径（`^[A-Za-z0-9_.:-]{1,64}$`，服务端按同一条正则校验）。
+ */
+export function newChallengeId(): string {
+  return newActionId()
+}
+
 /** 降级路径的计数器（保证同一毫秒内也不撞 id） */
 let actionCounter = 0

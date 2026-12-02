@@ -3,7 +3,14 @@
  *
  * 存档带版本号与迁移链，保证后续更新不丢档。
  */
-import type { IdleChannelKind, IdleChannelTarget, SaveData, TacticPrefs } from '../model/types.ts'
+import type {
+  ArenaLastChallenge,
+  ArenaMatch,
+  IdleChannelKind,
+  IdleChannelTarget,
+  SaveData,
+  TacticPrefs,
+} from '../model/types.ts'
 import { IDLE_CHANNEL_KINDS, type ChannelRngState } from '../model/types.ts'
 import type { ItemId } from '../config/items.ts'
 import {
@@ -21,7 +28,7 @@ import { makeRelicUid, parseLegacyRelicUid, RELIC_DEFS, RELIC_SETS } from '../sy
 import { emptyLadderSquads } from '../config/ladder.ts'
 import '../config/relics.ts'
 
-export const SAVE_VERSION = 13
+export const SAVE_VERSION = 14
 
 export type Migration = (save: SaveData) => SaveData
 
@@ -347,6 +354,18 @@ export const MIGRATIONS: Record<number, Migration> = {
     }
     return save
   },
+  // v13 → v14：**竞技结算幂等**（`arena.lastChallenge`）
+  //
+  // 旧档没有这个字段 ⇒ 一律补 `null` ⇒ 「没有上一次挑战」的语义正确
+  // （补成空串会让任何挑战号都误命中成重放）。
+  13: (save) => {
+    save.arena = {
+      ...emptyArena(save.savedAt || save.lastTickAt || save.createdAt || 0),
+      ...save.arena,
+      lastChallenge: null,
+    }
+    return save
+  },
 }
 
 /** 战术偏好容错（存档 v13 起；非法枚举值一律丢弃）。 */
@@ -395,6 +414,7 @@ export function emptyArena(now = 0): SaveData['arena'] {
     runes: [],
     defenseLoadout: null,
     snapshotHash: null,
+    lastChallenge: null,
     ladder: emptyLadder(),
   }
 }
@@ -507,6 +527,29 @@ function normalizeLadder(raw: Partial<SaveData['arena']['ladder']> | undefined):
     lastReturnAt: num(raw.lastReturnAt, 0),
     returnPending: raw.returnPending === true,
     returnDays: Math.max(0, num(raw.returnDays, 0)),
+  }
+}
+
+/**
+ * 竞技「上一次结算」兜底（存档 v14 起）。
+ *
+ * ⚠ 形状不合法一律丢弃成 `null`——宁可**没有**幂等凭据（重放会重新结算一次），
+ *   也不能留一个半截的凭据（重放会返回错的结果）。
+ * ⚠ 战报 `log` 一律清空：存档里不该留整份战斗日志（回放走响应的 `replay` 字段）。
+ */
+function normalizeArenaLastChallenge(raw: unknown): ArenaLastChallenge | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as { id?: unknown; match?: unknown; reward?: unknown }
+  if (typeof r.id !== 'string' || r.id.length === 0) return null
+  if (!r.match || typeof r.match !== 'object') return null
+  const match = r.match as ArenaMatch
+  if (!match.result || typeof match.result !== 'object') return null
+  const reward = (r.reward ?? {}) as { medals?: unknown; arenaMaterials?: unknown }
+  const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+  return {
+    id: r.id,
+    match: { ...match, result: { ...match.result, log: [] } },
+    reward: { medals: num(reward.medals), arenaMaterials: num(reward.arenaMaterials) },
   }
 }
 
@@ -710,6 +753,7 @@ export function normalizeSave(raw: unknown): SaveData {
       ...(save.arena ?? {}),
       arenaMaterials: Number.isFinite(save.arena?.arenaMaterials) ? save.arena!.arenaMaterials : 0,
       weeklyMaterials: Number.isFinite(save.arena?.weeklyMaterials) ? save.arena!.weeklyMaterials : 0,
+      lastChallenge: normalizeArenaLastChallenge(save.arena?.lastChallenge),
       ladder: normalizeLadder(save.arena?.ladder),
     },
     daily: {
