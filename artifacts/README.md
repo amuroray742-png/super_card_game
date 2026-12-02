@@ -1,20 +1,24 @@
 # 项目文档与验收记录
 
-本目录存放设计基线、美术规范与按提交归档的验收记录。
+从 [当前实现](plan.md#当前实现2026-12-02) 查看玩法和代码入口，从 [路线图](roadmap.md#执行状态2026-12-02) 查看交付状态与待验证事项。
 
 | 文件 | 说明 |
 |---|---|
-| [plan.md](plan.md) | 《超级圣杯战争》完整设计方案（19 章）及实施修正。工程约束同步记录在 [AGENTS.md](../AGENTS.md)。 |
-| [自动战斗与英灵卡牌重设计 v0.3](battle-card-redesign.md) | 待评审设计稿。含六维成长、五职业七张原型卡、五行相生相克、自动施法与主线战斗验收。 |
-| [资源、背包与材料副本设计](resource-backpack-design.md) | 下一版玩法设计。含逐项产出与用途、三档强化石、主线首通、两类副本和背包操作。 |
-| [资源、背包与材料副本实现计划](resource-backpack-implementation.md) | 待实施的开发顺序、旧档迁移、数值标定和验收场景。 |
+| [plan.md](plan.md) | 当前实现、原始设计方案和各阶段实施修正。工程约束见 [AGENTS.md](../AGENTS.md)。 |
+| [自动战斗与英灵卡牌重设计 v0.3](battle-card-redesign.md) | 原型与设计沿革，包含六维成长、五行相生相克与自动施法。当前战斗与名册见 plan.md §5.5、§6。 |
+| [指定搭档羁绊修正](bond-mechanics-fix.md) | 已实施。记录相济、合围、传令的机制和回归验证。 |
+| [资源、背包与材料副本设计](resource-backpack-design.md) | v10 设计记录，包含钱包收敛、经验书、五行技能材料和三档强化石。 |
+| [资源、背包与材料副本实现计划](resource-backpack-implementation.md) | v10 迁移、开发顺序和验收记录。 |
+| [挂机系统改版](idle-redesign-plan.md) | v11 的独立副本、已通关内容直接掷奖及三通道挂机设计。 |
+| [遗物副本](relic-dungeon-plan.md) | v12 的遗物来源、第四条挂机通道与每日额度。 |
+| [技能材料阀门](skill-material-valve-design.md) | 已实施。记录 Lv50 技能曲线的设计、取舍与标定入口。 |
 | [art-style.md](art-style.md) | 英灵卡面的画风、生产和校验规范。 |
 | [roadmap.md](roadmap.md) | P1、P2 的执行顺序、交付物与验收条件。 |
 | [deploy.md](deploy.md) | 试玩部署手册：托管形态、持久化、备份恢复演练、回滚、HTTPS、兼容性实测、扩容边界。 |
 | [phase11-gate.md](phase11-gate.md) | Phase 11 决策闸门（roadmap P2-3）：判据、实测证据、缺口清单与复审触发条件。 |
-| [pvp-sampling.md](pvp-sampling.md) | 对局样本采集方案：样本口径、判据阈值、真实样本的采集点 / 开关 / 脱敏 / 留存期。 |
-| [baselines/](baselines/) | 实测基线：新号数值基线（`newplayer.json`）、浏览器兼容实测（`browser-compat.json`）、三队天梯标定（`ladder.json`）、竞技对局样本（`pvp-sample.json`）。 |
+| [竞技场先手偏差整改](arena-first-move-fairness.md) | 回合末结算死亡的设计与实施记录，当前样本数据见决策闸门。 |
+| [pvp-sampling.md](pvp-sampling.md) | 合成采样口径，以及真实玩家样本的待实施采集方案。 |
+| [baselines/](baselines/) | [新号数值](baselines/newplayer.json)、[主线重标](baselines/recalibrate.json)、[三队天梯](baselines/ladder.json)、[竞技合成样本](baselines/pvp-sample.json)和 [浏览器引擎兼容记录](baselines/browser-compat.json)。 |
 | [2026-11-18 合并验收记录](acceptance-2026-11-18-886b7c8.md) | `main` 提交 `886b7c8` 的权威链路整改、测试修复与验证结果。 |
 
-`plan.md` 是**不可变快照式基线**：实施过程中发现方案与实现不一致时，先在 `plan.md`
-对应章节追加「实施修正」说明（保留原决策意图），再改代码，不要回头静默改写方案决策。
+实现变更时，在 `plan.md` 对应章节追加实施修正，并同步当前实现、路线图和受影响的工程约定。阶段性设计稿中的数据与取舍保留为当时的记录。

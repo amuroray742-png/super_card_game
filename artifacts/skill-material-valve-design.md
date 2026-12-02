@@ -1,10 +1,8 @@
-# 技能材料阀门 · 设计稿（待拍板）
+# 技能材料阀门 · 设计与实施记录
 
-> **状态：待拍板**（2026-12-02）· 尚未实施任何代码改动。
-> 关联：`artifacts/roadmap.md` P1-2「养成深度仍待补 ①」· 实施细节见本文 §5。
-> 配套：`artifacts/plan.md` §5.4（养成线）· AGENTS.md「数值调参的既定流程」。
->
-> **拍板后才动手**（AGENTS.md：玩法/系统级改造要先出设计稿 → 拍板 → 实施）。
+**已实施（2026-12-02）**。最终选择全名册养成口径，技能上限 Lv50，Lv21 起每级收益 +0.5%、材料单价按 1.15 的幂次递增。技能上限随英灵等级单调增加，材料供给沿用原配置。主线与副本已重标，三队天梯随后重标 24 个锚点。实施、指标与验证命令见 [设计基线](plan.md) §12.19、§12.20。
+
+以下章节保留拍板前的分析、候选方案和验收预案。当时的模拟结果见本稿相应日期和口径。
 
 ---
 
@@ -19,7 +17,7 @@
 | 供给端 | **本轮不动**（数值由标定反推，见 §4.3） |
 | 验收尺子 | 逐章「产出 ÷ 需求」**处处 ≥ 1**（不许中段卡关）+ 终局余量有明确去处 |
 | 代价 | 技能效果 +10.9% ⇒ **主线与竞技都要重标定**（`balance:recalibrate` / `balance:battle` / `balance:pvp`） |
-| 待拍板 | **4 个**（§6），其中 §6.1 是总开关 |
+| 原决策项 | **4 个**（§6），其中 §6.1 是总开关 |
 
 ---
 
@@ -372,20 +370,22 @@ npm run balance:pvp                            # 竞技：养成隔离 / 先手�
 npx playwright test tests/e2e/growth.spec.ts   # 养成链路 E2E
 ```
 
-> ⚠ `npm run balance:recalibrate` **会改写** `economy.ts` 的锚点块与基线文件，
-> 实施时准备好回滚（`git stash` / 改前先 commit）。
+> `npm run balance:recalibrate` 打印主线锚点，默认刷新 `artifacts/baselines/recalibrate.json`。
+> 用 `-- --out <路径>` 可指定输出位置。主线锚点经核对后回填配置，副本脚本
+> `npm run balance:recalibrate:dungeon` 默认写入 `economy.ts` 的 `DUNGEON` 锚点块。
+> 两个命令均可加 `-- --dry` 仅查看报告。
 
 ### 5.3 建议的标定顺序
 
 1. 先只改**需求侧**（轨道 + 上限 + 成本 + 收益），跑 `balance:report` 看新的需求曲线；
-2. 用 `balance:recalibrate` 跑出新锚点与实际产出（它会改写锚点 ⇒ 单独提交，便于回滚）；
+2. 用 `balance:recalibrate` 跑出新锚点与实际产出，经核对后回填主线锚点；
 3. 用实际产出**反推** `DUNGEON_DROPS` 的目标产量（解 R1 / R2）；
 4. 复跑 `balance:battle` / `balance:pvp`，必要时调 `ARENA_CAPS.SKILL_SCALE`；
 5. `balance:newplayer` 复核首日；E2E 补技能淬炼段用例。
 
 ---
 
-## 6. 待拍板的取舍点
+## 6. 拍板前的取舍选项
 
 ### 6.1 【总开关】材料的定位
 
