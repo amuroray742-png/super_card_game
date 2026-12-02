@@ -20,6 +20,8 @@ import { HEROES } from '../../src/core/config/heroes/index.ts'
 import '../../src/core/config/relics.ts'
 import '../../src/core/config/enemies.ts'
 import type { HeroRuntime, HeroState } from '../../src/core/model/types.ts'
+// 养成档位的**唯一来源**（与难度标定、守护单测同一把尺，铁律 #4）
+import { referenceGearAt } from './reference-build.ts'
 
 /** 模拟用的遗物 uid 计数器（不入存档，但同批内必须唯一） */
 let relicSeq = 0
@@ -30,7 +32,6 @@ function buildTeam(
   star: number,
   skillLevel: number,
   relicLevel: number,
-  permBoost = 0,
 ): HeroRuntime[] {
   const rng = new Rng(20261110)
   const roster = HEROES.filter((h) => h.rarity === 'SSR').slice(0, 6)
@@ -75,7 +76,7 @@ function powerAt(
   relicLevel: number,
   permBoost = 0,
 ): number {
-  const team = buildTeam(level, star, skillLevel, relicLevel, permBoost)
+  const team = buildTeam(level, star, skillLevel, relicLevel)
   const progressMods =
     permBoost > 0
       ? (['atk', 'def', 'hp', 'spd'] as const).map((stat) => ({
@@ -131,20 +132,34 @@ for (let chapter = 1; chapter <= STAGE.CHAPTERS; chapter++) {
 // ── 2. 养成曲线 ──
 console.log('\n【养成曲线】6 人编队战力（按投入水平）\n')
 
-const profiles: Array<[number, number, number, number, number]> = [
-  [1, 1, 1, 1, 0],
-  [30, 2, 5, 10, 0],
-  [60, 3, 10, 25, 0],
-  [120, 4, 15, 40, 0.03],
-  [180, 5, 18, 50, 0.09],
-  [240, 6, 20, 60, 0.18],
-  [240, 6, 20, 60, 0.6],
+/**
+ * 展示用的投入档位：[等级, 永久加成]
+ *
+ * ⚠ 星级 / 技能等级 / 遗物强化等级**不在这里另写一份**——
+ *   一律走 `referenceGearAt(level)` 取（与难度标定 `recalibrate.ts`、
+ *   守护单测 `stage-balance.test.ts` 同一把尺，铁律 #4 单一数据源）。
+ *
+ *   以前这里硬编码了一份副本：技能上限从 20 提到 50 之后它就过期了——
+ *   「满养成」那一行还写着技能 20 ⇒ 报告里的最大战力被系统性低估，
+ *   卡点分析与竞技预校都跟着失真。
+ *
+ * 永久加成是**玩家维度**（不在参考标定口径内），仍保留在本表。
+ */
+const profiles: Array<[number, number]> = [
+  [1, 0],
+  [30, 0],
+  [60, 0],
+  [120, 0.03],
+  [180, 0.09],
+  [240, 0.18],
+  [240, 0.6],
 ]
 
 console.log('  等级  星级  技能  遗物强化  永久加成     战力         可推进至')
 console.log('  ' + '-'.repeat(66))
 
-for (const [level, star, skill, relic, boost] of profiles) {
+for (const [level, boost] of profiles) {
+  const [star, skill, relic] = referenceGearAt(level)
   const power = powerAt(level, star, skill, relic, boost)
   const stage = stageForPower(power)
   console.log(
@@ -155,7 +170,8 @@ for (const [level, star, skill, relic, boost] of profiles) {
 
 // ── 3. 卡点分析 ──
 console.log('\n【卡点分析】各投入水平的卡关位置\n')
-for (const [level, star, skill, relic, boost] of profiles) {
+for (const [level, boost] of profiles) {
+  const [star, skill, relic] = referenceGearAt(level)
   const power = powerAt(level, star, skill, relic, boost)
   const stage = stageForPower(power)
   const next = STAGES.find((s) => s.id === stage + 1)
@@ -169,8 +185,11 @@ for (const [level, star, skill, relic, boost] of profiles) {
 // ── 4. 竞技平衡预校（§15.1 隔离阈值） ──
 console.log('\n【竞技平衡预校】养成差距 → 归一化后战力差（阈值 15%）\n')
 
-const naked = buildTeam(1, 1, 1, 1)
-const maxed = buildTeam(240, 6, 20, 60)
+// 「裸装 / 满养成」两支队伍同样走参考档位（不再硬编码技能 20）。
+const [nakedStar, nakedSkill, nakedRelic] = referenceGearAt(1)
+const [maxStar, maxSkill, maxRelic] = referenceGearAt(240)
+const naked = buildTeam(1, nakedStar, nakedSkill, nakedRelic)
+const maxed = buildTeam(240, maxStar, maxSkill, maxRelic)
 
 const arenaProfile = {
   runeSlots: 3,

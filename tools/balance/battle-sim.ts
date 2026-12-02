@@ -21,6 +21,8 @@ import { HEROES } from '../../src/core/config/heroes/index.ts'
 import { generateRelic, makeRelicUid } from '../../src/core/systems/relic.ts'
 import { Rng } from '../../src/core/rng.ts'
 import type { EnemyDef, HeroRuntime, HeroState } from '../../src/core/model/types.ts'
+// 养成档位的**唯一来源**（与难度标定、守护单测同一把尺，铁律 #4）
+import { referenceGearAt } from './reference-build.ts'
 // 加载遗物配置（内部会注册到遗物索引）
 import '../../src/core/config/relics.ts'
 
@@ -81,12 +83,22 @@ function pct(v: number): string {
   return `${(v * 100).toFixed(0)}%`
 }
 
-const profiles: Array<[string, number, number, number, number]> = [
-  ['L30/2★', 30, 2, 5, 10],
-  ['L60/3★', 60, 3, 10, 25],
-  ['L120/4★', 120, 4, 15, 40],
-  ['L180/5★', 180, 5, 18, 50],
-  ['L240/6★', 240, 6, 20, 60],
+/**
+ * 实战模拟的档位：[标签, 等级]
+ *
+ * ⚠ 星级 / 技能等级 / 遗物强化等级**不在这里另写一份**——
+ *   一律走 `referenceGearAt(level)`（与难度标定 `recalibrate.ts`、
+ *   守护单测 `stage-balance.test.ts`、战力模拟 `simulate.ts` 同一把尺，铁律 #4）。
+ *
+ *   以前这里硬编码了一份副本（技能列止于 20）：技能上限提到 50 之后它就过期了——
+ *   「满养成 L240」那一档实测的其实还是旧技能水平 ⇒ 实战验证跑的是**假的满养成**。
+ */
+const profiles: Array<[string, number]> = [
+  ['L30/2★', 30],
+  ['L60/3★', 60],
+  ['L120/4★', 120],
+  ['L180/5★', 180],
+  ['L240/6★', 240],
 ]
 
 console.log('='.repeat(78))
@@ -99,10 +111,13 @@ console.log('\n【逐章 BOSS 实战通关率】每关 ' + TRIALS + ' 场')
 console.log('  召唤开 = 机制生效；召唤关 = 去掉机制（等价于「召唤从未触发」的旧行为）\n')
 
 const bossStages = STAGES.filter((s) => s.isBoss)
-const teams = profiles.map(([label, level, star, skill, relic]) => ({
-  label,
-  heroes: buildTeam(level, star, skill, relic),
-}))
+const teams = profiles.map(([label, level]) => {
+  const [star, skill, relic] = referenceGearAt(level)
+  return {
+    label,
+    heroes: buildTeam(level, star, skill, relic),
+  }
+})
 
 console.log('  档位'.padEnd(11) + '战力可达'.padEnd(11) + 'BOSS 关'.padEnd(11) + '召唤开'.padEnd(16) + '召唤关')
 
