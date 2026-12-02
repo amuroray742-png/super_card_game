@@ -4352,6 +4352,91 @@ npx playwright test tests/e2e/arena.spec.ts        # 4 passed
 
 ---
 
+### 12.19 技能材料阀门：技能轨道从「Lv10 就结束」变成「Lv50 长期轨道」
+
+> 设计稿：`artifacts/skill-material-valve-design.md`（2026-12-02 · 拍板四项取舍后实施）
+> 铁律：AGENTS.md **#89**
+
+#### 12.19.1 缺口是怎么来的（实测，不是推演）
+
+| # | 事实 | 证据 |
+|---|---|---|
+| 1 | **技能在 Lv10 就封顶 20 级** | 上限公式 `min(20, 等级 - 境界起点 + 1 + 10)`；主线 310 关 / Lv1~240，技能维度只占 **4%** |
+| 2 | **三段纯冻结**（Lv61~70 / Lv121~130 / Lv181~190） | 境界突破**只改等级、不改技能等级** ⇒ 上限回落 11 < 已有 20 ⇒ `applySkillUp` 直接拒绝 |
+| 3 | **材料过剩 49.9×** | 39 天产出 **204,674** vs 实际花费 **4,104**（正好 6 名主力 × 3 技能 × 19 级 × 12 材料）；**第 6 章起花费恒为 0** |
+| 4 | roadmap 的「最小 8.06×」是 **v10 旧口径** | 现行 `balance:report` 的闸门已不把材料计入（打「不在口径内」）⇒ 按同一份基线重算是 49.9× |
+
+#### 12.19.2 拍板的四项取舍
+
+| # | 取舍 | 决定 |
+|---|---|---|
+| §6.1 | 材料定位 | **A 全名册口径**（材料 = 收集型货币，溢出 = 养更多英灵） |
+| §6.2 | 轨道深度与收益 | **A 上限 Lv50，Lv21+ 每级 +0.5%** |
+| §6.3 | 供给端收口 | **不适用**（§6.1 选 A ⇒ 供给本轮不动，数值由标定反推） |
+| §6.4 | 境界回落 | **A 删掉**（上限公式改单调） |
+
+#### 12.19.3 落地的曲线（数值全在 `core/config/economy.ts` 的 `SKILL`）
+
+| 维度 | 标准段（Lv ≤ 20） | 淬炼段（Lv > 20） |
+|---|---|---|
+| 上限 | `min(20, 等级 + 10)` | `min(50, 20 + floor((等级 - 40) / 4))` |
+| 材料成本 | 恒定 12/级 | `round(12 × 1.15^(目标等级 - 20))` |
+| 效果收益 | +2%/级 | +0.5%/级（递减） |
+
+- **Lv1~43 的上限与旧公式逐位一致** ⇒ 早期手感零变化（设计稿 R6，实测「新号首日 Lv94 / 第 96 关 / 第 9 小时突破」全同）。
+- 单英灵 Lv1→50 = **6,230** 个材料；主线技能效果 ×1.38 → **×1.53**（+10.9%）。
+
+#### 12.19.4 实施中发现并修掉的两处真问题
+
+| # | 问题 | 修法 |
+|---|---|---|
+| 1 | **回收判定的容差漏了「结转余额」** | `recycle-verdict.ts` 的注释写着「玩家可以靠上一章的结余撑过去（并没有卡住）」，**公式却从来没算过那个结余** ⇒ 淬炼段（第 6 章流量比 0.34×，但累计净额始终为正、玩家技能 34→50 全程没卡住）被误报成「欠账 42,147」。⇒ 容差改为「一次会话产出 **+ 结转余额**」；`balance:report` 的速度口径闸门同口径修正（分子 = 本章产出 + 标准曲线的结转余额） |
+| 2 | **参考队伍的技能等级止步于 20 ⇒ 难度锚点不会动** | 真实玩家技能已到 Lv50，而难度仍按 Lv20 标定 ⇒ 后半程偏易。⇒ 按**实测轨迹**重取 `tools/balance/reference-build.ts` 的技能列 ⇒ 主线与副本锚点全部重标 |
+
+> ⚠ **供给端本轮不动**（`DUNGEON_DROPS` 保持原值）：实测 R3 成立 ——
+> 40 天产出 204,674 ÷ 单英灵满级 6,230 = **32.9 名英灵**（全名册 72 人的 **46%**），
+> ⇒ 材料**永远不够**（全名册口径成立），且主力 6 人**第 27 天就把技能推到 Lv50**
+> （材料被真实消耗 112,140 个，改动前只有 4,104）⇒ 阀门确实在咬合。
+> 若把供给上调到「逐章流量比 ≥1」所需的 2.9×，全名册就能养满 ⇒ **阀门反而会在终局合拢** ⇒ 不做。
+
+#### 12.19.5 文件清单
+
+| 文件 | 差异点 |
+|---|---|
+| `src/core/config/economy.ts` | `SKILL` 新增 `BASE_MAX_LEVEL` / `PCT_PER_LEVEL_OVER` / `COST_GROWTH` / `OVER_SEGMENT_START` / `CAP_BASE_OFFSET` / `CAP_OPEN_LEVEL` / `CAP_STEP`；`MAX_LEVEL` 20→50；**主线与副本锚点重标** |
+| `src/core/systems/growth.ts` | `skillLevelCap` 改单调两段式；`skillUpCost` 走淬炼段曲线；新增 `skillMaterialPrice` / `skillMaterialCostBetween`；`skillEffectPct` 改两段收益 |
+| `src/core/systems/battle.ts` | `effectiveRatio` 改走 `skillEffectPct`（口径只有一份） |
+| `src/core/config/items.ts` | 五行材料描述加淬炼段说明；`ITEM_TEXT_VARS` 加 `skillOverSegmentStart` / `skillCostGrowth` |
+| `src/presentation/utils/skill-hint.ts` | 新增：淬炼段规则提示（与 `relic-hint.ts` 同构） |
+| `src/presentation/views/HeroDetailView.vue` | 按钮写真实单价 + 淬炼段提示（`data-testid="skill-temper-hint"`） |
+| `tools/balance/{report,recalibrate,newplayer,dungeon-loop}.ts` | 需求模型改走新曲线；回收判定的结转容差；报告的技能材料列进闸门 |
+| `tools/balance/recycle-verdict.ts` | `RecycleCell` 加 `carryOver`；容差 = 一次会话产出 + 结转余额 |
+| `tools/balance/reference-build.ts` | 技能列按实测轨迹重取 |
+| `tools/validate-config.ts` | 三条曲线的**形状**校验（单调不减 / 收益递减 / 成本倍数 > 1） |
+| `tests/unit/growth.test.ts` | 上限逐位一致 / 单调 / 两段成本与收益 |
+| `tests/unit/dungeon-loop.test.ts` | 需求模型按逐级真实单价 |
+| `tests/unit/recycle-verdict.test.ts` | 结转 vs 卡手（新增 3 条） |
+| `tests/unit/stage-balance.test.ts` | `MIN_LADDER` 同步新标定 |
+| `tests/e2e/growth.spec.ts` | 淬炼段用例（公示 = 真实扣费 + 规则提示可见） |
+
+#### 12.19.6 验收
+
+```powershell
+npm run check              # 配置 ✓ 禁用词 ✓ 1189 单测 ✓ vue-tsc ✓ 构建 ✓
+npm run balance            # 310 关单调递增 ✓ · 竞技归一化战力差 5.60% ✓
+npm run balance:battle     # 各章 BOSS 实战通关率 100% · 实战能过到第 310 关 ✓
+npm run balance:report     # 速度口径闸门 ✓（技能材料逐章最小回收比 1.76×）
+npm run balance:pvp        # 养成隔离 0.00% ✓ · 胜率偏差 1.25pp ✓ · 先手偏差 4.17pp ✓
+npm run balance:newplayer  # 首日 Lv94 / 第 96 关 / 第 9 小时突破（与改动前一致 ✓）
+npx playwright test tests/e2e/growth.spec.ts   # 9 passed（含淬炼段新用例）
+```
+
+> ⚠ **竞技不用调 `ARENA_CAPS.SKILL_SCALE`**：设计稿预计技能上限提高会让竞技相对量级 +39%
+> （0.114 → 0.159），但 `balance:pvp` 实测**全部通过**（养成隔离 0.00%、胜率偏差 1.25pp、
+> 先手偏差 4.17pp 均在阈值内）⇒ 按「由实测决定、不手填」的约定**不动**。
+
+---
+
 ## 13. 后端（原二期计划与首发实现）
 
 | 模块 | 职责 | 优先级 |

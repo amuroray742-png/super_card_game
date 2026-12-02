@@ -34,14 +34,14 @@ import type {
   StatusEffect,
   TacticPrefs,
 } from '../model/types.ts'
-import { ARENA_CAPS, BATTLE, ELEMENT_BEATS, SKILL } from '../config/economy.ts'
+import { ARENA_CAPS, BATTLE, ELEMENT_BEATS } from '../config/economy.ts'
 import { BattlePartners, cleanse, tacticalHighlight } from './partner-battle.ts'
 import { BOARD_SLOTS, COLUMNS, enemyPositions, gridTargets, living, singleOffensive, threatenedUnits } from './battle-grid.ts'
 import { TARGET_NAMES } from '../config/pve-skills.ts'
 import { PVE_TACTICS as P } from '../config/economy.ts'
 import { Rng } from '../rng.ts'
-import { clamp, deriveStats, elementFactor, resolveStats, supportFactor } from './stats.ts'
-import { getHeroPassiveMods } from './growth.ts'
+import { deriveStats, elementFactor, resolveStats, supportFactor } from './stats.ts'
+import { getHeroPassiveMods, skillEffectPct } from './growth.ts'
 import { getHeroSetMods } from './relic.ts'
 import { isAreaSkill, resolveTacticPrefs } from '../config/tactics.ts'
 import {
@@ -807,16 +807,20 @@ function releaseChargedSkill(
 
 /**
  * 技能效果强度。
- * PVE：每级 +2%。
- * 竞技：每级 +2% × skillScale（0.3），且总加成不超过 skillScale 上限（+30%）。
+ *
+ * PVE：走 core 的 `skillEffectPct`（标准段每级 +2%，淬炼段每级 +0.5%）。
+ * 竞技：同一份 pct 乘 `skillScale`（0.3），且总加成不超过 `skillScale` 上限（+30%）。
+ *
+ * ⚠ **实施修正（技能材料阀门）**：pct 的两段曲线**必须**取 `growth.ts` 的
+ *   `skillEffectPct`，禁止在这里再写一套「等级 → 加成」映射——
+ *   两处各写一套 ⇒ 淬炼段收益会与实际花费对不上（铁律 #4：口径只有一份）。
  */
 export function effectiveRatio(
   skill: SkillDef,
   skillLevel: number,
   ctx: BattleContext,
 ): number {
-  const lv = clamp(skillLevel, SKILL.MIN_LEVEL, SKILL.MAX_LEVEL) - 1
-  let pct = lv * SKILL.PCT_PER_LEVEL
+  let pct = skillEffectPct(skillLevel)
   if (ctx.mode === 'arena') {
     const cap = ctx.arenaProfile?.skillScale ?? 0.3
     pct = Math.min(pct * cap, cap)

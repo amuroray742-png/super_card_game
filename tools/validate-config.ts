@@ -71,6 +71,7 @@ import {
   relicPoolOf,
 } from '../src/core/config/dungeons.ts'
 import { computeOfflineEfficiency } from '../src/core/systems/idle.ts'
+import { skillLevelCap, skillMaterialPrice } from '../src/core/systems/growth.ts'
 import type { Rarity } from '../src/core/model/types.ts'
 import { relicIdsBySet } from '../src/core/config/relics.ts'
 
@@ -376,6 +377,54 @@ if (LEVEL.MIN < 1 || LEVEL.MAX < LEVEL.MIN) err('C/NUM', '等级区间非法')
 if (SKILL.MAX_LEVEL < SKILL.MIN_LEVEL) err('C/NUM', '技能等级区间非法')
 if (RELIC.MAX_LEVEL < RELIC.MIN_LEVEL) err('C/NUM', '遗物等级区间非法')
 if (ZONE.MAX_PCT <= 0) err('C/NUM', '乘区上限必须为正')
+
+/**
+ * ⚠ **实施修正（技能材料阀门）**：技能曲线的**形状**校验。
+ *
+ * 为什么要单独校验形状（而不是只校验区间）：
+ *   上限公式、材料成本曲线、收益曲线三条曲线互相咬合——
+ *   任何一条被改成非单调 / 倒挂，养成链路就会静默失效
+ *   （材料越贵反而收益越高、上限回落导致技能永远升不动），
+ *   而这些**都不影响任何单个常量的合法性** ⇒ 只能靠形状校验拦住。
+ */
+if (SKILL.BASE_MAX_LEVEL < SKILL.MIN_LEVEL || SKILL.BASE_MAX_LEVEL > SKILL.MAX_LEVEL) {
+  err('C/NUM', '技能标准段上限必须落在 [MIN_LEVEL, MAX_LEVEL] 内')
+}
+if (SKILL.OVER_SEGMENT_START < SKILL.MIN_LEVEL || SKILL.OVER_SEGMENT_START > SKILL.MAX_LEVEL) {
+  err('C/NUM', '技能淬炼段起点必须落在 [MIN_LEVEL, MAX_LEVEL] 内')
+}
+if (SKILL.CAP_BASE_OFFSET < 0) err('C/NUM', '技能上限基础偏移不能为负')
+if (SKILL.CAP_STEP < 1) err('C/NUM', '技能上限每档级数必须 ≥ 1')
+if (SKILL.CAP_OPEN_LEVEL < SKILL.MIN_LEVEL) err('C/NUM', '技能淬炼段打开的等级线不能低于最小等级')
+if (SKILL.COST_GROWTH <= 1) err('C/NUM', '技能淬炼段成本倍数必须 > 1（否则不构成回收阀门）')
+if (SKILL.PCT_PER_LEVEL_OVER <= 0) err('C/NUM', '技能淬炼段每级收益必须为正')
+if (SKILL.PCT_PER_LEVEL_OVER >= SKILL.PCT_PER_LEVEL) {
+  err('C/NUM', '技能淬炼段每级收益必须低于标准段（递减，否则战力曲线被单方面拉爆）')
+}
+// 上限公式必须全程单调不减（境界回落已被删掉：曾经的 Lv61~70 三段纯冻结）
+{
+  let prev = skillLevelCap(LEVEL.MIN)
+  for (let lv = LEVEL.MIN + 1; lv <= LEVEL.MAX; lv++) {
+    const cap = skillLevelCap(lv)
+    if (cap < prev) {
+      err('C/NUM', `技能上限在 Lv${lv} 回落到 ${cap}（上限 ${prev}）——上限必须单调不减`)
+      break
+    }
+    prev = cap
+  }
+}
+// 材料成本曲线必须全程单调不减（否则「越贵越便宜」）
+{
+  let prev = skillMaterialPrice(SKILL.MIN_LEVEL + 1)
+  for (let lv = SKILL.MIN_LEVEL + 2; lv <= SKILL.MAX_LEVEL; lv++) {
+    const price = skillMaterialPrice(lv)
+    if (price < prev) {
+      err('C/NUM', `技能材料单价在 Lv${lv} 回落到 ${price}（上一级 ${prev}）——单价必须单调不减`)
+      break
+    }
+    prev = price
+  }
+}
 
 if (STAGE.SCALE_ANCHORS.length !== STAGE.CHAPTERS) {
   err('C/NUM', `敌人缩放锚点数量 ${STAGE.SCALE_ANCHORS.length} 与章节数不符`)

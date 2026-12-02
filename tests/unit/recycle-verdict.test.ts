@@ -66,4 +66,55 @@ describe('投放回收比判定（§5.8 速度口径）', () => {
     expect(v.ok).toBe(true)
     expect(v.ratio).toBe(Number.POSITIVE_INFINITY)
   })
+
+  /**
+   * ⚠ **实施修正（技能材料阀门）**：结转余额能覆盖的差额**不是卡手**。
+   *
+   * 实测形态：淬炼段成本指数递增 ⇒ 需求后重（第 6 章一次性吃掉前 5 章存下的
+   * 7 万材料），而供给是平的 ⇒ 逐章流量比必然跌破 1.0（实测 0.34×）。
+   * 但累计净额始终为正、玩家技能等级一路 34 → 50 ⇒ 那是**结转**，不是卡手。
+   */
+  it('差额由结转余额覆盖 → 判过（是结转，不是卡手）', () => {
+    const v = judgeRecycle({
+      produced: 21943,
+      spent: 64090,
+      cumNet: 29500,
+      step: 5576,
+      carryOver: 71700,
+    })
+    expect(v.ratio).toBeLessThan(1)
+    expect(v.ok).toBe(true)
+    // 同样的格子，不给结转余额（旧的公式）就会误报卡手
+    const strict = judgeRecycle({
+      produced: 21943,
+      spent: 64090,
+      cumNet: 29500,
+      step: 5576,
+    })
+    expect(strict.ok).toBe(false)
+  })
+
+  it('差额超过「一次动作 + 结转余额」→ 仍然判红（结转也补不上才是卡手）', () => {
+    const v = judgeRecycle({
+      produced: 21943,
+      spent: 64090,
+      cumNet: 29500,
+      step: 5576,
+      carryOver: 1000,
+    })
+    expect(v.ok).toBe(false)
+    expect(v.reason).toContain('欠账')
+  })
+
+  it('结转余额只放宽「欠账」判定，不放宽「累计入不敷出」判定', () => {
+    const v = judgeRecycle({
+      produced: 1000,
+      spent: 2000,
+      cumNet: -500,
+      step: 100,
+      carryOver: 999999,
+    })
+    expect(v.ok).toBe(false)
+    expect(v.reason).toContain('入不敷出')
+  })
 })

@@ -33,7 +33,7 @@ import { Rng } from '../../src/core/rng.ts'
 import { applyAction, syncRngState, type ActionContext } from '../../src/core/systems/actions.ts'
 import { buildPveContext, buildTeam } from '../../src/core/systems/derive.ts'
 import { getTeamPower } from '../../src/core/systems/team.ts'
-import { atRealmGate, realmBreakCost, skillLevelCap } from '../../src/core/systems/growth.ts'
+import { atRealmGate, realmBreakCost, skillLevelCap, skillMaterialPrice } from '../../src/core/systems/growth.ts'
 import { relicUpgradeCost } from '../../src/core/systems/relic.ts'
 import { simulateWinRate } from '../../src/core/systems/battle.ts'
 import { computeOfflineEfficiency } from '../../src/core/systems/idle.ts'
@@ -581,16 +581,20 @@ function spendGrowth(
       // ⚠ 技能材料按**英灵五行**取（唯一口径 `ITEM_BY_ELEMENT`）
       const materialId = ITEM_BY_ELEMENT[element]
       for (let index = 0; index < state.skillLevels.length; index++) {
-        if ((state.skillLevels[index] ?? 0) >= skillLevelCap(state.level)) continue
-        if ((save.items[materialId] ?? 0) < SKILL.MATERIAL_PER_LEVEL) continue
+        const cur = state.skillLevels[index] ?? 0
+        if (cur >= skillLevelCap(state.level)) continue
+        // ⚠ **实施修正（技能材料阀门）**：单价随等级递增（淬炼段），
+        //   余额校验与消耗统计都必须按**当前等级的真实单价**算，不能用常数。
+        const price = skillMaterialPrice(cur + 1)
+        if ((save.items[materialId] ?? 0) < price) continue
         if (save.player.silver < SKILL.SILVER_PER_LEVEL) continue
         const up = applyAction(save, { type: 'hero.upgradeSkill', heroId, index }, ctx)
         if (up.ok) {
-          spent.skillMats += SKILL.MATERIAL_PER_LEVEL
-          spent.items[materialId] = (spent.items[materialId] ?? 0) + SKILL.MATERIAL_PER_LEVEL
+          spent.skillMats += price
+          spent.items[materialId] = (spent.items[materialId] ?? 0) + price
           spent.silver += SKILL.SILVER_PER_LEVEL
           maxAction.silver = Math.max(maxAction.silver, SKILL.SILVER_PER_LEVEL)
-          maxAction.skillMats = Math.max(maxAction.skillMats, SKILL.MATERIAL_PER_LEVEL)
+          maxAction.skillMats = Math.max(maxAction.skillMats, price)
           upgraded = true
           break
         }
@@ -987,7 +991,9 @@ for (const d of final.details) {
 }
 
 console.log('\n【SCALE_ANCHORS】（敌方缩放锚点）')
-console.log(`  [${final.scales.map((v) => v.toFixed(2)).join(', ')}],`)
+// ⚠ 打印 **4 位小数**：`economy.ts` 的锚点块就是 4 位，打印 2 位会让人抄错值
+//   （抄错 ⇒ 难度整体错位，而 `npm run balance` 只比战力数字，看不出来）。
+console.log(`  [${final.scales.map((v) => v.toFixed(4)).join(', ')},],`)
 console.log('\n【POWER_ANCHORS】（每章 BOSS 战力门槛）')
 console.log(`  [${final.powers.join(', ')},]`)
 console.log('\n【设计阶梯】（每章 BOSS 的目标等级）')
@@ -1239,6 +1245,9 @@ for (const [index, v] of velocity.entries()) {
     const produced = v.produced[key]
     const spent = v.spent[key]
     const net = produced - spent
+    // ⚠ **实施修正（技能材料阀门）**：本章开始时的**结转余额**——
+    //   存量资源可以跨章结转 ⇒ 余额能补上的差额不是卡手（口径见 recycle-verdict.ts）。
+    const carryOver = Math.max(0, cumNet[key])
     cumNet[key] += net
     // ⚠ 经验维度要加上英灵身上**存着**的经验（已投入、未兑现）——
     //   它是玩家可用的经验，不加就会误报「入不敷出」。
@@ -1252,7 +1261,14 @@ for (const [index, v] of velocity.entries()) {
     )
     // ⚠ 判定口径只有一份：`tools/balance/recycle-verdict.ts`
     //   （工具与单测共用，铁律 #4 / #29）。
-    const verdict = judgeRecycle({ produced, spent, cumNet: cum, step })
+    const verdict = judgeRecycle({
+      produced,
+      spent,
+      cumNet: cum,
+      step,
+      // ⚠ 经验是**流量资源**（到账即喂）⇒ 不存在结转 ⇒ 传 0。
+      carryOver: key === 'exp' ? 0 : carryOver,
+    })
     return {
       produced,
       spent,

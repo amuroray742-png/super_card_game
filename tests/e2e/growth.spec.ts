@@ -4,7 +4,7 @@ import type { FeedBooksResult } from '../../src/core/systems/growth.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
 import { createNewSave } from '../../src/core/save/schema.ts'
 import { exportSave } from '../../src/core/save/serialize.ts'
-import { createHeroState, expToNext, realmBreakCost } from '../../src/core/systems/growth.ts'
+import { createHeroState, expToNext, realmBreakCost, skillMaterialPrice } from '../../src/core/systems/growth.ts'
 import { EXP_BOOK, SKILL } from '../../src/core/config/economy.ts'
 import { ITEM_BY_ELEMENT, ITEM_DEFS, type ItemId } from '../../src/core/config/items.ts'
 import { HERO_INDEX } from '../../src/core/config/heroes/index.ts'
@@ -436,6 +436,46 @@ test.describe('英灵养成（属性面板 + 技能升级）', () => {
     const btn = page.locator('button', { hasText: '提升等级' }).first()
     await expect(btn).toBeDisabled()
     await expect(page.getByText(new RegExp(`${ITEM_DEFS[PROTAGONIST_MATERIAL].name}不足`)).first()).toBeVisible()
+  })
+
+  /**
+   * ⚠ **实施修正（技能材料阀门）**：淬炼段的**单价递增 + 收益递减**是一条
+   *   **会改变战斗结果**的规则 ⇒ 三件事必须同时成立：
+   *   ① 按钮上写的单价 = **真实扣费**（不再是常数 `MATERIAL_PER_LEVEL`）；
+   *   ② 规则提示出现在玩家眼前（铁律 #27）；
+   *   ③ 实际扣费 = 按钮上写的那个数（公示 = 实际）。
+   */
+  test('技能淬炼段：按钮写真实单价、给出规则提示，扣费与公示一致', async ({ page }) => {
+    // 等级取到淬炼段已打开的档位（上限 > 标准段上限），技能等级站在淬炼段起点
+    const temperLevel = SKILL.CAP_OPEN_LEVEL + SKILL.CAP_STEP
+    const accountId = await importFixture(page, 'skill-temper', (save) => {
+      save.heroes[PROTAGONIST] = {
+        ...createHeroState(PROTAGONIST, Date.now()),
+        level: temperLevel,
+        skillLevels: [SKILL.OVER_SEGMENT_START, SKILL.OVER_SEGMENT_START, SKILL.OVER_SEGMENT_START],
+      }
+      save.items[PROTAGONIST_MATERIAL] = 500
+    })
+    await openHeroDetail(page, PROTAGONIST)
+
+    // ② 规则提示必须在界面上（否则玩家只看到「价格莫名变贵」）
+    await expect(page.getByTestId('skill-temper-hint').first()).toBeVisible()
+
+    // ① 按钮写的单价 = 淬炼段的真实单价（target = 当前等级 + 1）
+    const overPrice = skillMaterialPrice(SKILL.OVER_SEGMENT_START + 1)
+    expect(overPrice).toBeGreaterThan(SKILL.MATERIAL_PER_LEVEL)
+    const btn = page.locator('button', { hasText: '提升等级' }).first()
+    await expect(btn).toBeEnabled()
+    await expect(btn).toContainText(`${ITEM_DEFS[PROTAGONIST_MATERIAL].name} ${overPrice}`)
+
+    // ③ 点一次 → 扣费必须正好是公示的那个价
+    const matBefore = await itemCountOf(page, accountId, PROTAGONIST_MATERIAL)
+    await btn.click()
+    await expect
+      .poll(() => skillLevelOf(page), { timeout: 8_000 })
+      .toBe(SKILL.OVER_SEGMENT_START + 1)
+    const matAfter = await itemCountOf(page, accountId, PROTAGONIST_MATERIAL)
+    expect(matAfter).toBe(matBefore - overPrice)
   })
 })
 

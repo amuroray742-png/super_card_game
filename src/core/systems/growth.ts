@@ -277,7 +277,49 @@ export interface SkillUpCost {
 }
 
 /**
+ * 升到**目标等级** `targetLevel` 的那一次升级所需的**五行技能材料**数量。
+ *
+ * ⚠ **实施修正（技能材料阀门）**：**标准段**（`targetLevel ≤ OVER_SEGMENT_START`）
+ *   恒定 `MATERIAL_PER_LEVEL`；**淬炼段**按 `COST_GROWTH` 指数递增：
+ *   `round(MATERIAL_PER_LEVEL × COST_GROWTH^(targetLevel - OVER_SEGMENT_START))`。
+ *
+ *   ⚠ 这是**唯一**的材料单价口径：`skillUpCost`（单次升级）、`skillMaterialCostBetween`
+ *   （一段区间）、`tools/balance/*` 的需求模型全部走它（铁律 #4）。
+ */
+export function skillMaterialPrice(targetLevel: number): number {
+  if (targetLevel <= SKILL.OVER_SEGMENT_START) return SKILL.MATERIAL_PER_LEVEL
+  const overSteps = targetLevel - SKILL.OVER_SEGMENT_START
+  return Math.max(1, Math.round(SKILL.MATERIAL_PER_LEVEL * Math.pow(SKILL.COST_GROWTH, overSteps)))
+}
+
+/**
+ * 把技能从 `fromLevel` 升到 `toLevel` 的**材料总花费**（按逐级真实价格累加）。
+ *
+ * ⚠ **实施修正（技能材料阀门）**：淬炼段的单价是**逐级递增**的，
+ *   所以总花费**不能**用「级数 × 常数」算（那是旧口径，会把需求算低几十倍）。
+ *
+ * @param fromLevel 起始技能等级（含）
+ * @param toLevel   目标技能等级（不含）
+ */
+export function skillMaterialCostBetween(fromLevel: number, toLevel: number): number {
+  let total = 0
+  const from = Math.max(SKILL.MIN_LEVEL, Math.floor(fromLevel))
+  const to = Math.min(SKILL.MAX_LEVEL, Math.floor(toLevel))
+  for (let lv = from; lv < to; lv++) total += skillMaterialPrice(lv + 1)
+  return total
+}
+
+/**
  * 技能升级消耗。
+ *
+ * ⚠ **实施修正（技能材料阀门 · 设计稿 `artifacts/skill-material-valve-design.md` §4.2）**：
+ *   **标准段**（升到 Lv ≤ `SKILL.OVER_SEGMENT_START`）单价**恒定**（`MATERIAL_PER_LEVEL`），
+ *   **淬炼段**（升到 Lv > `OVER_SEGMENT_START`）按 `SKILL.COST_GROWTH` **逐级指数递增**。
+ *
+ *   ⚠ 标准段刻意不动：早期经济逐位不变（玩家前几章的养成节奏不受影响）。
+ *   淬炼段的价格在 Lv21 处与标准段**连续**（不跳价）。
+ *
+ *   单英灵 Lv1 → Lv50 合计 **6,230** 个材料（标准段 228 + 淬炼段 6,002）。
  *
  * @param currentLevel 当前技能等级
  * @param element     英灵**五行**——决定用哪种材料
@@ -285,26 +327,35 @@ export interface SkillUpCost {
 export function skillUpCost(currentLevel: number, element: Element): SkillUpCost | null {
   if (currentLevel >= SKILL.MAX_LEVEL) return null
   return {
-    material: SKILL.MATERIAL_PER_LEVEL,
+    material: skillMaterialPrice(currentLevel + 1),
     materialId: ITEM_BY_ELEMENT[element],
     silver: SKILL.SILVER_PER_LEVEL,
   }
 }
 
 /**
- * 技能升级。同时受境界门槛约束（技能等级上限 = min(20, 境界内等级 + 10)）。
+ * 技能等级上限（**单调**，无境界回落）。
  *
- * ⚠ 原实现写作 `realm.maxLevel - realm.minLevel + 1 + 10`，
- * 而每个境界的等级区间恒为 60 关，该表达式恒等于 70，
- * 导致**境界门槛完全失效**——英雄 1 级就能把技能升满 20 级，
- * 技能维度对养成深度没有任何约束力。
- * 正确语义是「在当前境界内已推进的等级数 + 10」，
- * 即进入新境界后技能上限回落到 11 级，随境界推进逐步解锁到 20 级。
+ * ⚠ **实施修正（技能材料阀门 · 设计稿 §4.2）**：原公式是
+ *   `min(20, 等级 - 境界起点 + 1 + 10)`，它有两个致命后果：
+ *   1. **Lv10 就封顶 20 级**（凡阶内 `等级 + 10` 到 20 封顶）——
+ *      主线 310 关、等级 Lv1~240，技能维度只覆盖 **4%**；
+ *   2. **每进新境界上限回落到 11**（境界是 60 级一档），而境界突破**只改等级、
+ *      不改技能等级**（`applyRealmBreak`）⇒ Lv61~70 / Lv121~130 / Lv181~190
+ *      三段**纯冻结**（上限 11 < 已有 20 ⇒ `applySkillUp` 直接拒绝）。
+ *
+ *   新公式分两段，**Lv1~43 与旧公式逐位一致**（R6：早期手感零变化）：
+ *   - `Lv ≤ CAP_OPEN_LEVEL`：`min(BASE_MAX_LEVEL, 等级 + CAP_BASE_OFFSET)`
+ *   - `Lv > CAP_OPEN_LEVEL`：`min(MAX_LEVEL, BASE_MAX_LEVEL + floor((等级 - CAP_OPEN_LEVEL) / CAP_STEP))`
+ *
+ *   ⇒ 淬炼段从 Lv44 起打开，三段冻结期彻底消失，技能轨道覆盖到 Lv160。
  */
 export function skillLevelCap(level: number): number {
-  const realm = getRealm(level)
-  const cap = Math.min(SKILL.MAX_LEVEL, level - realm.minLevel + 1 + 10)
-  return cap
+  if (level <= SKILL.CAP_OPEN_LEVEL) {
+    return Math.min(SKILL.BASE_MAX_LEVEL, level + SKILL.CAP_BASE_OFFSET)
+  }
+  const opened = Math.floor((level - SKILL.CAP_OPEN_LEVEL) / SKILL.CAP_STEP)
+  return Math.min(SKILL.MAX_LEVEL, SKILL.BASE_MAX_LEVEL + opened)
 }
 
 export function applySkillUp(hero: HeroState, index: number): boolean {
@@ -315,9 +366,28 @@ export function applySkillUp(hero: HeroState, index: number): boolean {
   return true
 }
 
-/** 技能等级带来的效果强度（PVE 全额） */
+/**
+ * 技能等级带来的效果强度（PVE 全额）。
+ *
+ * ⚠ **实施修正（技能材料阀门）**：**两段收益**——
+ *   标准段（Lv ≤ `OVER_SEGMENT_START`）每级 +`PCT_PER_LEVEL`（2%），
+ *   淬炼段每级 +`PCT_PER_LEVEL_OVER`（0.5%，递减）。
+ *
+ *   ⇒ Lv20 = ×1.38（与改动前一致）、Lv50 = ×1.53（+10.9%）。
+ *   递减的意义：淬炼段是**回收阀门**而不是新的战力来源
+ *   （与遗物淬炼段 `RELIC.PCT_PER_LEVEL_OVER` 同一量级）。
+ *
+ * ⚠ **战斗侧必须走这个函数**（`battle.ts` 的 `effectiveRatio`），
+ *   禁止在别处再写一套「等级 → 加成」映射（铁律 #4：口径只有一份）。
+ */
 export function skillEffectPct(level: number): number {
-  return (Math.max(SKILL.MIN_LEVEL, Math.min(SKILL.MAX_LEVEL, level)) - 1) * SKILL.PCT_PER_LEVEL
+  const lv = Math.max(SKILL.MIN_LEVEL, Math.min(SKILL.MAX_LEVEL, level))
+  const base = Math.min(lv, SKILL.OVER_SEGMENT_START)
+  let pct = (base - 1) * SKILL.PCT_PER_LEVEL
+  if (lv > SKILL.OVER_SEGMENT_START) {
+    pct += (lv - SKILL.OVER_SEGMENT_START) * SKILL.PCT_PER_LEVEL_OVER
+  }
+  return pct
 }
 
 // ─────────────────────────── 初始化 ───────────────────────────

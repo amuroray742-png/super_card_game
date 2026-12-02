@@ -28,7 +28,7 @@ import { Rng } from '../../src/core/rng.ts'
 import { applyAction, syncRngState, type ActionContext, type IdleActionResult } from '../../src/core/systems/actions.ts'
 import { buildPveContext, buildTeam } from '../../src/core/systems/derive.ts'
 import { getTeamPower } from '../../src/core/systems/team.ts'
-import { atRealmGate, expToNext, realmBreakCost, skillLevelCap } from '../../src/core/systems/growth.ts'
+import { atRealmGate, expToNext, realmBreakCost, skillLevelCap, skillMaterialCostBetween, skillMaterialPrice } from '../../src/core/systems/growth.ts'
 import { relicUpgradeCost } from '../../src/core/systems/relic.ts'
 import { simulateWinRate } from '../../src/core/systems/battle.ts'
 import { computePower, resolveStats } from '../../src/core/systems/stats.ts'
@@ -334,8 +334,12 @@ function spendGrowth(save: SaveData, ctx: ActionContext, teamIds: string[]): Spe
       // ⚠ 技能材料按**英灵五行**取（唯一口径 `ITEM_BY_ELEMENT`）
       const materialId = ITEM_BY_ELEMENT[element]
       for (let index = 0; index < state.skillLevels.length; index++) {
-        if ((state.skillLevels[index] ?? 0) >= skillLevelCap(state.level)) continue
-        if ((save.items[materialId] ?? 0) < SKILL.MATERIAL_PER_LEVEL) continue
+        const cur = state.skillLevels[index] ?? 0
+        if (cur >= skillLevelCap(state.level)) continue
+        // ⚠ **实施修正（技能材料阀门）**：单价随等级递增（淬炼段），
+        //   余额校验必须按**当前等级的真实单价**算，不能用常数。
+        const price = skillMaterialPrice(cur + 1)
+        if ((save.items[materialId] ?? 0) < price) continue
         if (save.player.silver < SKILL.SILVER_PER_LEVEL) continue
         const up = applyAction(save, { type: 'hero.upgradeSkill', heroId, index }, ctx)
         if (up.ok) {
@@ -568,7 +572,8 @@ function computeGaps(
     const cap = skillLevelCap(state.level)
     let need = 0
     for (let i = 0; i < state.skillLevels.length; i++) {
-      need += Math.max(0, cap - (state.skillLevels[i] ?? 0)) * SKILL.MATERIAL_PER_LEVEL
+      // ⚠ **实施修正（技能材料阀门）**：按**逐级真实单价**累加（淬炼段逐级递增）。
+      need += skillMaterialCostBetween(state.skillLevels[i] ?? 0, cap)
     }
     skillShort[materialId] = (skillShort[materialId] ?? 0) + need
   }

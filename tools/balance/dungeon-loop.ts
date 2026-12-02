@@ -81,7 +81,7 @@ import {
 } from '../../src/core/config/dungeons.ts'
 import { applyAction, type ActionContext, type IdleActionResult } from '../../src/core/systems/actions.ts'
 import { buildPveContext, buildTeam } from '../../src/core/systems/derive.ts'
-import { atRealmGate, expToNext, skillLevelCap } from '../../src/core/systems/growth.ts'
+import { atRealmGate, expToNext, skillEffectPct, skillLevelCap, skillMaterialCostBetween } from '../../src/core/systems/growth.ts'
 import {
   relicMainMultiplier,
   relicQuotaLeft,
@@ -109,9 +109,12 @@ export interface MaterialDemand {
  * 队伍里所有上阵英灵的**技能材料缺口**（按道具 id 分列）。
  *
  * ⚠ 口径：
- *   技能等级上限 = `skillLevelCap(level)`（受境界压制），
- *   每级消耗 = `SKILL.MATERIAL_PER_LEVEL`，
+ *   技能等级上限 = `skillLevelCap(level)`，
+ *   每级消耗 = `skillMaterialCostBetween()`（**逐级真实单价**，淬炼段逐级递增），
  *   材料 id 按英灵**五行**取（唯一口径 `ITEM_BY_ELEMENT`）。
+ *
+ * ⚠ **实施修正（技能材料阀门）**：旧口径是「级数 × 常数」，
+ *   会把淬炼段的需求算低几十倍 ⇒ 副本模型会误判「材料够了，不用刷」。
  */
 export function skillMaterialDemand(
   save: SaveData,
@@ -127,12 +130,37 @@ export function skillMaterialDemand(
     const cap = skillLevelCap(state.level)
     let need = 0
     for (const level of state.skillLevels) {
-      need += Math.max(0, cap - (level ?? 0))
+      need += skillMaterialCostBetween(level ?? 0, cap)
     }
     if (need <= 0) continue
-    demand[materialId] = (demand[materialId] ?? 0) + need * SKILL.MATERIAL_PER_LEVEL
+    demand[materialId] = (demand[materialId] ?? 0) + need
   }
   return demand
+}
+
+/**
+ * 队伍里各五行英灵，把技能升到上限需要的**材料总花费**（按五行分列）。
+ *
+ * ⚠ **实施修正（技能材料阀门）**：淬炼段单价逐级递增 ⇒ 总花费必须逐级累加，
+ *   不能用「级数 × 常数」。副本模型用它换算「这一夜的材料能买几级」。
+ */
+export function skillMaterialCostByElement(
+  save: SaveData,
+  teamIds: readonly string[],
+): Record<string, number> {
+  const cost: Record<string, number> = {}
+  for (const heroId of teamIds) {
+    const state = save.heroes[heroId]
+    if (!state) continue
+    const element = HERO_INDEX.get(heroId)?.element
+    if (!element) continue
+    const cap = skillLevelCap(state.level)
+    let need = 0
+    for (const level of state.skillLevels) need += skillMaterialCostBetween(level ?? 0, cap)
+    if (need <= 0) continue
+    cost[element] = (cost[element] ?? 0) + need
+  }
+  return cost
 }
 
 /**
@@ -273,8 +301,7 @@ export function skillHeadroomByElement(
     for (const level of state.skillLevels) levels += Math.max(0, cap - (level ?? 0))
     headroom[element] = (headroom[element] ?? 0) + levels
   }
-  return headroom
-}
+  return headroom}
 
 // ─────────────────────────── 副本关卡选择 ───────────────────────────
 
@@ -611,6 +638,7 @@ export function decideChannels(
 
   // ── 技能副本：五行材料换技能等级 ──
   const headroom = skillHeadroomByElement(save, teamIds)
+  const elementCost = skillMaterialCostByElement(save, teamIds)
   const avgSkill = teamSkillLevel(save, teamIds)
   let bestElement: Element | null = null
   let bestGain = 0
@@ -631,11 +659,17 @@ export function decideChannels(
      *   而玩家根本买不起（材料够了、银两不够）。
      */
     const affordable = Math.floor(save.player.silver / SKILL.SILVER_PER_LEVEL)
-    const bought = Math.min(levels, material / SKILL.MATERIAL_PER_LEVEL, affordable)
+    /**
+     * ⚠ **实施修正（技能材料阀门）**：淬炼段的单价**逐级递增** ⇒ 用该五行
+     *   「剩余全部等级」的平均单价换算能买几级（而不是除以一个常数）。
+     */
+    const avgPrice = (elementCost[element] ?? 0) / levels
+    const bought = Math.min(levels, avgPrice > 0 ? material / avgPrice : 0, affordable)
     if (bought <= 0) continue
-    // 技能强度倍率 = 1 + 0.02 × (等级 - 1)，每级的相对增益 = 0.02 / 倍率
+    // 技能强度倍率 = 1 + skillEffectPct(等级)，每级的相对增益 = Δpct ÷ 倍率
+    // ⚠ 淬炼段每级收益递减 ⇒ 增益必须走 core 的两段曲线，不能用常数 `PCT_PER_LEVEL`。
     const perLevel =
-      SKILL.PCT_PER_LEVEL / (1 + SKILL.PCT_PER_LEVEL * Math.max(0, avgSkill - 1))
+      (skillEffectPct(avgSkill + 1) - skillEffectPct(avgSkill)) / (1 + skillEffectPct(avgSkill))
     // ⚠ 队伍口径：`bought` 是**受影响英灵**的技能等级总数 ⇒ 除以队伍人数得人均值
     const gain = (bought / teamSize) * perLevel
     if (gain > bestGain) {

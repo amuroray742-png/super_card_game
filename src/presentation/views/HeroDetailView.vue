@@ -26,11 +26,13 @@ import {
   skillUpCost,
   realmBreakCost,
   atRealmGate,
+  type SkillUpCost,
 } from '../../core/systems/growth.ts'
 import { findDungeonVariant, dungeonDropAmount } from '../../core/config/dungeons.ts'
 import { RELIC_DEFS, RELIC_SETS, relicUpgradeCost } from '../../core/systems/relic.ts'
 import type { RelicAdvice } from '../../core/systems/relic-advice.ts'
 import { relicIconPath, resourceIconPath } from '../../core/config/art.ts'
+import { skillTemperRuleHint } from '../utils/skill-hint.ts'
 import { computePower, getRealm, nextRealm } from '../../core/systems/stats.ts'
 import { RELIC_SLOT_COUNT } from '../../core/systems/loadout.ts'
 import { heroFinalStats, heroRuntime } from '../utils/hero-view.ts'
@@ -449,6 +451,21 @@ async function applyRecommendation() {
 }
 
 /**
+ * 当前技能升 1 级的**实际花费**。
+ *
+ * ⚠ **实施修正（技能材料阀门）**：淬炼段（Lv > `SKILL.OVER_SEGMENT_START`）
+ *   每级材料按 `COST_GROWTH` 递增 ⇒ 按钮上写的价格**不能**再是常数
+ *   `SKILL.MATERIAL_PER_LEVEL`，必须取 core 的 `skillUpCost()` 真值
+ *   （铁律 #62：界面只能少写，不能多写；公示 = 实际）。
+ */
+function skillCostOf(index: number): SkillUpCost | null {
+  const s = state.value
+  const element = def.value?.element
+  if (!s || !element) return null
+  return skillUpCost(s.skillLevels[index] ?? 0, element)
+}
+
+/**
  * 技能升级按钮的可用性与提示。
  *
  * ⚠ **实施修正（资源/背包版本 v10）**：消耗的是**该英灵五行对应的技能材料**
@@ -752,7 +769,7 @@ const skillDungeon = computed(() => {
           <!--
             ⚠ 技能**不再有解锁门槛**（2026-12：星级与等级门槛全部取消）⇒
               不再显示「解锁：X★ · LvY」——那行现在是误导。
-              改显**等级上限**：那才是真正会挡住玩家升级的东西（随境界推进 11 → 20）。
+              改显**等级上限**：那才是真正会挡住玩家升级的东西。
             ⚠ 终结技 `cooldown = 0`（以蓄满为释放间隔），
               写「冷却 0 回合」不友好 ⇒ 分支成「无冷却 · 蓄满释放」。
             ⚠ **普攻的冷却也是 0**，但它不是「蓄满释放」——
@@ -774,11 +791,24 @@ const skillDungeon = computed(() => {
             :disabled="!skillUpHint(i).ok"
             @click="store.upgradeSkill(heroId, i)"
           >
-            提升等级（{{ skillMaterialName }} {{ SKILL.MATERIAL_PER_LEVEL }} · 银两
+            提升等级（{{ skillMaterialName }} {{ skillCostOf(i)?.material ?? '—' }} · 银两
             {{ formatNumber(SKILL.SILVER_PER_LEVEL) }}）
           </button>
           <div v-if="state && !skillUpHint(i).ok" class="tiny warn-text" style="margin-top: 3px">
             {{ skillUpHint(i).text }}
+          </div>
+          <!--
+            ⚠ **实施修正（技能材料阀门）**：淬炼段的「价格递增 + 收益递减」是
+              一条**会改变战斗结果**的规则 ⇒ 必须写在玩家眼前（铁律 #27）。
+              文案与数字取 core 配置（表现层不自己写 0.5% / ×1.15）。
+          -->
+          <div
+            v-if="state && skillTemperRuleHint(state.skillLevels[i] ?? 0)"
+            class="tiny muted"
+            style="margin-top: 3px"
+            data-testid="skill-temper-hint"
+          >
+            {{ skillTemperRuleHint(state.skillLevels[i] ?? 0) }}
           </div>
           <!--
             闭环（设计稿 §3）：材料不足时**直接打开匹配的副本**，

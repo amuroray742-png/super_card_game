@@ -113,7 +113,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   skillMatGold: {
     id: 'skillMatGold',
     name: '金系技能材料',
-    desc: '金属性英灵升级技能所需材料，每级消耗 {skillMaterialCost} 个（另需 {skillSilverCost} 银两）。'
+    desc: '金属性英灵升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
       + '在「技能副本 · 金」中刷取。',
     category: 'skillMat',
     iconKey: 'skillMatGold',
@@ -123,7 +123,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   skillMatWood: {
     id: 'skillMatWood',
     name: '木系技能材料',
-    desc: '木属性英灵升级技能所需材料，每级消耗 {skillMaterialCost} 个（另需 {skillSilverCost} 银两）。'
+    desc: '木属性英灵升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
       + '在「技能副本 · 木」中刷取。',
     category: 'skillMat',
     iconKey: 'skillMatWood',
@@ -133,7 +133,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   skillMatWater: {
     id: 'skillMatWater',
     name: '水系技能材料',
-    desc: '水属性英灵升级技能所需材料，每级消耗 {skillMaterialCost} 个（另需 {skillSilverCost} 银两）。'
+    desc: '水属性英灵升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
       + '在「技能副本 · 水」中刷取。',
     category: 'skillMat',
     iconKey: 'skillMatWater',
@@ -143,7 +143,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   skillMatFire: {
     id: 'skillMatFire',
     name: '火系技能材料',
-    desc: '火属性英灵升级技能所需材料，每级消耗 {skillMaterialCost} 个（另需 {skillSilverCost} 银两）。'
+    desc: '火属性英灵升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
       + '在「技能副本 · 火」中刷取。',
     category: 'skillMat',
     iconKey: 'skillMatFire',
@@ -153,7 +153,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   skillMatEarth: {
     id: 'skillMatEarth',
     name: '土系技能材料',
-    desc: '土属性英灵升级技能所需材料，每级消耗 {skillMaterialCost} 个（另需 {skillSilverCost} 银两）。'
+    desc: '土属性英灵升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
       + '在「技能副本 · 土」中刷取。',
     category: 'skillMat',
     iconKey: 'skillMatEarth',
@@ -273,6 +273,16 @@ export const ITEM_TEXT_VARS = {
   expBookLargeExp: EXP_BOOK.large.exp,
   skillMaterialCost: SKILL.MATERIAL_PER_LEVEL,
   skillSilverCost: SKILL.SILVER_PER_LEVEL,
+  /**
+   * 技能**淬炼段**的起点等级（标准段与淬炼段的分界）。
+   *
+   * ⚠ **实施修正（技能材料阀门）**：升到 `OVER_SEGMENT_START` 为止每级恒定，
+   *   之后每级按 `skillCostGrowth` 递增 ⇒ 描述里必须把这条规则写出来，
+   *   否则玩家只会看到「价格莫名其妙变贵了」（铁律 #27）。
+   */
+  skillOverSegmentStart: SKILL.OVER_SEGMENT_START,
+  /** 淬炼段每级的价格倍数 */
+  skillCostGrowth: SKILL.COST_GROWTH,
   relicStoneCost: RELIC.STONES_PER_LEVEL,
   relicSilverCost: RELIC.SILVER_PER_LEVEL,
   relicStoneTier1Max: RELIC.STONE_TIERS[0].maxLevel,

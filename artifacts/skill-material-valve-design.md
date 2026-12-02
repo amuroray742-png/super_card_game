@@ -207,7 +207,7 @@ export function skillLevelCap(level: number): number {
 
 | 配置项 | 现状 | **默认值** | 说明 |
 |---|---|---|---|
-| `SKILL.MAX_LEVEL` | 20 | **50** | 护栏：40 天主线（Lv240）**碰不到**（同遗物 Lv200 的护栏口径） |
+| `SKILL.MAX_LEVEL` | 20 | **50** | 护栏。⚠ **实测更正**：上限在 **Lv160 就到 50**（第 7 章），不是「Lv240 碰不到」——见下方「护栏口径更正」 |
 | `SKILL.PCT_PER_LEVEL`（Lv1~20） | +2% | **+2%（不变）** | 逐位不变 ⇒ 现有锚点不受牵连（R6） |
 | 淬炼段每级收益（Lv21~50） | — | **+0.5%** | 递减（遗物淬炼段是 +3% → +0.6%） |
 | 淬炼段每级材料（Lv21~50） | — | **`round(12 × 1.15^(lv-20))`** | 指数成本 ⇒ 回收阀门 |
@@ -220,7 +220,7 @@ export function skillLevelCap(level: number): number {
 export function skillLevelCap(level: number): number {
   // ① Lv1~40：**与现状逐位一致**（凡阶 level + 10；跨境界不再回落）
   if (level <= 40) return Math.min(SKILL.BASE_MAX_LEVEL, level + SKILL.CAP_BASE_OFFSET)
-  // ② Lv40 起：每 4 级 +1，Lv160 到 50（护栏，40 天主线碰不到）
+  // ② Lv40 起：每 4 级 +1，Lv160 到 50（护栏；⚠ 实测：第 7 章就碰满，见下方更正）
   return Math.min(SKILL.MAX_LEVEL, SKILL.BASE_MAX_LEVEL + Math.floor((level - SKILL.CAP_OPEN_LEVEL) / SKILL.CAP_STEP))
 }
 ```
@@ -236,6 +236,21 @@ export function skillLevelCap(level: number): number {
 
 > ⚠ 上限公式里的 `+10` 来自「境界内进度 + 10」的原设计。
 > 新公式保留「Lv40 之前逐位不变、之后每 4 级 +1」的口径 ⇒ **早期手感零变化**。
+
+> #### 护栏口径更正（实测）
+>
+> 本稿初版写「上限 50，40 天主线（Lv240）**碰不到**」——**这条是错的**，
+> 且它错在同一个地方：**上限公式自己算出来的**。
+> 按上面的两段式公式：`skillLevelCap(160) = 20 + floor((160-40)/4) = 50`
+> ⇒ 上限在 **Lv160**（第 7 章）就满了，不是 Lv240。
+>
+> 标定实测（`npm run balance:recalibrate --dry`，40 天）：理性玩家的队伍技能等级
+> **第 27 天到达 Lv50**（护栏），第 7 章之后不再上涨。
+>
+> ⇒ 这**不影响**本稿的口径选择（§4.4 的逐章表本来就假设「第 7 章到顶、
+> 第 8~10 章无新增需求」），只是把「护栏」从「碰不到」改成「**第 7 章碰到**」。
+> 后果与对策见 §4.4 的 R3：**溢出部分的去处是「养更多英灵」**（全名册口径），
+> 而 6 人主力队到第 7 章就把技能顶满是**预期内**的。
 
 ### 4.3 供给端默认值（方案 C）：**本轮先不动**
 
@@ -280,7 +295,7 @@ export function skillLevelCap(level: number): number {
   ⇒ 材料**永远不够** ⇒ 「过剩」在玩法上**不存在**（推荐口径）。
 
 **R3（余量有去处）**：
-- 40 天产出 204,674 ÷ 单英灵满级 6,227 = **32.9 名英灵**
+- 40 天产出 204,674 ÷ 单英灵满级 **6,230**（实测值；初稿手算 6,227，差 3 个不影响结论）= **32.9 名英灵**
   ⇒ 主力 6 人 + **26 名**非主力英灵可以技能满级，**其余 40 名留着**（收集进度 46%）。
 ⇒ 这条就是「材料不是废物」的**可验证口径**：数字大，但**换算成英灵数是有意义的**。
 
@@ -332,7 +347,7 @@ export function skillLevelCap(level: number): number {
 | `src/core/config/dungeons.ts` / `economy.ts` | `DUNGEON_DROPS.skillMatX` 产量区间（**数值由标定反推**，本轮默认不动） |
 | `src/core/systems/growth.ts` | `skillLevelCap()` 改单调公式；`skillUpCost()` 支持淬炼段曲线；`skillEffectPct()` 支持递减收益 |
 | `src/core/systems/battle.ts` | `effectiveRatio()` 的 `pct` 计算支持两段曲线（竞技封顶逻辑不变） |
-| `src/core/config/items.ts` | `RESOURCE_TEXT_VARS.skillMaterialCost` 由常数改为「按等级取值」的说明（铁律 #8：资源说明只有一份） |
+| `src/core/config/items.ts` | `ITEM_TEXT_VARS.skillMaterialCost` 由常数改为「按等级取值」的说明（铁律 #8：资源说明只有一份；实施时另加 `skillOverSegmentStart` / `skillCostGrowth` 两个占位符） |
 | `src/presentation/views/HeroDetailView.vue` | 技能面板显示「当前等级每级 X 材料」+ 淬炼段提示（`presentation/utils/` 里加一个 `skill-hint.ts`，与 `relic-hint.ts` 同构） |
 | `src/core/systems/dungeons.ts` | `dungeonUnlocked()` 的「技能还有可升的层级」判定改用新上限公式 |
 | `tools/balance/dungeon-loop.ts` | 需求/增益模型改用新曲线（否则模拟的玩家会按旧口径决策） |

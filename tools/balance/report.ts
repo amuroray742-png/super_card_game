@@ -55,7 +55,7 @@ import {
   type DungeonDifficultyId,
 } from '../../src/core/config/economy.ts'
 import { STAGES } from '../../src/core/config/stages.ts'
-import { totalExpToReach, starUpCost, expToNext } from '../../src/core/systems/growth.ts'
+import { totalExpToReach, starUpCost, expToNext, skillMaterialCostBetween, skillMaterialPrice } from '../../src/core/systems/growth.ts'
 import { relicTotalCost, relicDropRates, RELIC_SETS } from '../../src/core/systems/relic.ts'
 import { referenceGearAt, referenceTeam } from './reference-build.ts'
 import { relicExpectedPieces } from './dungeon-loop.ts'
@@ -295,9 +295,15 @@ for (const realm of REALMS) {
   breakSilverPerHero += realm.breakCost.silver
 }
 
-/** 单个英灵 3 个技能升满（1 → 20 级） */
+/**
+ * 单个英灵 3 个技能升满（1 → `SKILL.MAX_LEVEL`）。
+ *
+ * ⚠ **实施修正（技能材料阀门）**：淬炼段单价**逐级递增** ⇒ 总花费必须逐级累加
+ *   （`skillMaterialCostBetween`），不能用「级数 × 常数」——
+ *   旧口径会把需求算低一个数量级，投放回收表会误判「材料过剩」。
+ */
 const skillLevelsPerHero = SKILL.MAX_LEVEL - SKILL.MIN_LEVEL
-const skillMaterialPerHero = skillLevelsPerHero * SKILL.MATERIAL_PER_LEVEL
+const skillMaterialPerHero = skillMaterialCostBetween(SKILL.MIN_LEVEL, SKILL.MAX_LEVEL)
 const skillSilverPerHero = skillLevelsPerHero * SKILL.SILVER_PER_LEVEL
 
 /**
@@ -587,6 +593,24 @@ for (const id of SKILL_MAT_IDS) {
       `${ratio(yieldPer, SKILL.MATERIAL_PER_LEVEL).padStart(9)}`,
   )
 }
+/**
+ * ⚠ **实施修正（技能材料阀门）**：技能材料的**单级消耗不再是常数**——
+ *   标准段恒定 `SKILL.MATERIAL_PER_LEVEL`，淬炼段按 `COST_GROWTH` 逐级递增。
+ *   ⇒ 「单次供给 ÷ 单次消耗」按**标准段**给，并把**淬炼段最贵的一级**单独说明，
+ *   否则玩家在淬炼段看到的比值会与本表对不上。
+ */
+{
+  const first = DUNGEON_DROPS[SKILL_MAT_IDS[0]]
+  const yieldPer = first ? ((first.min + first.max) / 2) * normalMul : 0
+  const topPrice = skillMaterialPrice(SKILL.MAX_LEVEL)
+  console.log(
+    `  ⚠ 技能材料的「单次消耗」按**标准段**（Lv ≤ ${SKILL.OVER_SEGMENT_START}）计 = `
+      + `${SKILL.MATERIAL_PER_LEVEL} 个/级；**淬炼段**（Lv > ${SKILL.OVER_SEGMENT_START}）`
+      + `每级 ×${SKILL.COST_GROWTH.toFixed(2)} 递增，`
+      + `最贵一级（升到 Lv${SKILL.MAX_LEVEL}）= ${topPrice} 个/级`
+      + ` ⇒ 那一档的比值是 ${ratio(yieldPer, topPrice)}。`,
+  )
+}
 for (const id of RELIC_STONE_IDS) {
   const base = DUNGEON_DROPS[id]
   if (!base) continue
@@ -838,7 +862,9 @@ function standardCost(fromLevel: number, toLevel: number): StandardCost {
       skillLevels * SKILL_COUNT * SKILL.SILVER_PER_LEVEL * TEAM_SIZE +
       (relicCost.silver - relicCostFrom.silver) * RELIC_SLOTS * TEAM_SIZE +
       breakSilver,
-    skillMats: skillLevels * SKILL_COUNT * SKILL.MATERIAL_PER_LEVEL * TEAM_SIZE,
+    // ⚠ **实施修正（技能材料阀门）**：淬炼段单价逐级递增 ⇒ 走 core 的**区间累计**，
+    //   不能写「级数 × 常数」（旧口径会把需求算低一个数量级）。
+    skillMats: skillMaterialCostBetween(skillFrom, skillTo) * SKILL_COUNT * TEAM_SIZE,
     relicStones,
     shards,
   }
@@ -857,6 +883,8 @@ const dailySupply = {
 console.log('\n【速度口径】产出速度 vs 消耗速度（§5.8 · 逐章 · 闸门口径）\n')
 console.log(
   '  产出 = 真实挂机回放的奖励包（含主线首通掉落）+ 日常投放；消耗 = 标准养成曲线在该章的消耗。\n' +
+  '  比 = （本章产出 **+ 结转余额**）÷ 本章消耗 —— 存量资源可跨章结转，'
+    + '结转能补上的差额不是卡手（口径同 recycle-verdict.ts）。\n' +
     '  数据源：artifacts/baselines/recalibrate.json（npm run balance:recalibrate 产出）\n',
 )
 
@@ -879,15 +907,20 @@ if (!pace) {
   )
   console.log('  ' + '-'.repeat(104))
   /**
-   * 速度口径的**闸门维度**：只有「产出源是主线挂机」的维度才进闸门。
+   * 速度口径的**闸门维度**：产出源在**主线挂机**里的维度才进闸门。
    *
-   * ⚠ 五行技能材料 / 三档强化石 → 产出源是**副本**；
-   *   同名碎片 → 产出源是**抽卡重复转化**（主线一条都不掉）。
-   *   这三维在「主线挂机回放 vs 标准养成曲线」的口径里**没有分子**，
-   *   打 0.00× 会被误读成「断供」，所以判成「不在口径内」：
-   *   副本产量见【副本材料投放】，碎片的产出口径见【非主线产出维度】。
+   * ⚠ **实施修正（技能材料阀门）**：五行技能材料**进闸门**了。
+   *   旧口径说「材料的产出源是副本 ⇒ 没有分子 ⇒ 不在口径内」——
+   *   那说的是「主线挂机回放」这一个子集，但基线里的 `produced.skillMats`
+   *   **本来就含副本产出**（`addItemsToFlow` → `materialTotals`）⇒ 分子是有的。
+   *   技能材料阀门要的就是「逐章产出 ÷ 逐章需求 ≥ 1」（设计稿 R1/R2），
+   *   不进闸门 ⇒ 这条口径就没有机器判定，改了数值也没人拦（铁律：口径要可机读）。
+   *
+   * ⚠ 三档强化石 / 同名碎片仍**不在口径内**：强化石同产自副本但走**每日额度**、
+   *   碎片的产出口径在抽卡重复转化，两者的分母与「标准养成曲线」不同源，
+   *   混进来会打出一个没有含义的比值。
    */
-  const PACE_GATE_KEYS = new Set<string>(['exp', 'silver'])
+  const PACE_GATE_KEYS = new Set<string>(['exp', 'silver', 'skillMats'])
 
   const mins: Array<{ name: string; value: number; scoped: boolean }> = [
     { name: '经验', value: Infinity, scoped: PACE_GATE_KEYS.has('exp') },
@@ -898,6 +931,17 @@ if (!pace) {
   ]
   // 实际花费（模拟里理性玩家真正扣掉的量）与标准曲线的对比
   const actualTight: Array<{ chapter: number; name: string; ratio: number }> = []
+  /**
+   * **标准曲线口径**的累计产出 / 累计消耗（顺序与 `pairs` 一致）。
+   *
+   * ⚠ 用它们算**结转余额**（累计产出 − 累计消耗）——
+   *   存量资源可以跨章结转 ⇒ 本章「产出 < 消耗」时，结转能补上的差额不是卡手
+   *   （与 `tools/balance/recycle-verdict.ts` 同一口径，见那里的说明）。
+   * ⚠ **不混用**基线里的实测累计净额：那是「理性玩家」的实际花法，
+   *   与「标准养成曲线」的需求不同源，两条序列混在一起比没有意义。
+   */
+  const cumSupply = [0, 0, 0, 0, 0]
+  const cumCost = [0, 0, 0, 0, 0]
   for (const row of pace.velocity) {
     const c = row.chapter
     const days = row.days
@@ -914,8 +958,18 @@ if (!pace) {
     //   本章一天都没待过（没推到这一章）⇒ **没有数据**，同样打印「—」——
     //   「没去过」不等于「产出为 0」，把它算成 0.00× 会凭空报一个不存在的卡手；
     //   不在口径内的维度（材料 / 碎片）⇒ 同样打印「—」，不参与闸门。
-    const cell = (value: number, need: number, scoped: boolean): string =>
-      days <= 0 || need <= 0 || !scoped ? '—' : ratio(value, need)
+    //
+    // ⚠ **实施修正（技能材料阀门）**：比值的分子是「**本章产出 + 结转余额**」。
+    //
+    //   存量资源（银两 / 五行材料）存在钱包/背包里，**可以跨章结转** ⇒
+    //   本章「产出 < 消耗」时，只要结转余额够补上差额，就**不是卡手**。
+    //   淬炼段成本是**指数递增**的 ⇒ 需求天然后重（第 8 章的标准需求
+    //   5.95 万 > 本章产出 1.65 万），不把结转算进来就会凭空报一个「卡手」。
+    //
+    //   ⚠ 结转余额按**标准曲线自己的两条序列**算（累计产出 − 累计标准消耗），
+    //   **不混用**实测累计净额（那是「理性玩家」的实际花法，与标准需求不同源）。
+    const cell = (value: number, need: number, scoped: boolean, carryOver: number): string =>
+      days <= 0 || need <= 0 || !scoped ? '—' : ratio(value + carryOver, need)
     const pairs: Array<[string, number, number, boolean]> = [
       ['经验', supply.exp, cost.exp, mins[0].scoped],
       ['银两', supply.silver, cost.silver, mins[1].scoped],
@@ -925,7 +979,11 @@ if (!pace) {
     ]
     pairs.forEach(([, value, need, scoped], i) => {
       if (days <= 0 || need <= 0 || !scoped) return
-      mins[i].value = Math.min(mins[i].value, value / need)
+      // 经验是**流量资源**（经验书到账即喂）⇒ 不存在结转；其余是存量资源。
+      const carryOver = i === 0 ? 0 : Math.max(0, cumSupply[i] - cumCost[i])
+      mins[i].value = Math.min(mins[i].value, (value + carryOver) / need)
+      cumSupply[i] += value
+      cumCost[i] += need
     })
     // 实际花费（贪心强化）比标准曲线激进 ⇒ 记下最紧的一处
     const actual = row.spent
@@ -943,11 +1001,12 @@ if (!pace) {
     }
     console.log(
       `  ${String(c).padStart(2)} | ${String(days).padStart(4)} | ` +
-        `${fmt(supply.exp).padStart(9)}/${fmt(cost.exp).padEnd(9)} ${cell(supply.exp, cost.exp, mins[0].scoped).padStart(7)} | ` +
-        `${fmt(supply.silver).padStart(9)}/${fmt(cost.silver).padEnd(9)} ${cell(supply.silver, cost.silver, mins[1].scoped).padStart(7)} | ` +
-        `${cell(supply.skillMats, cost.skillMats, mins[2].scoped).padStart(10)} | ` +
-        `${cell(supply.relicStones, cost.relicStones, mins[3].scoped).padStart(8)} | ` +
-        `${cell(supply.shards, cost.shards, mins[4].scoped).padStart(7)}`,
+        `${fmt(supply.exp).padStart(9)}/${fmt(cost.exp).padEnd(9)} ${cell(supply.exp, cost.exp, mins[0].scoped, 0).padStart(7)} | ` +
+        `${fmt(supply.silver).padStart(9)}/${fmt(cost.silver).padEnd(9)} ${cell(supply.silver, cost.silver, mins[1].scoped, Math.max(0, cumSupply[1] - cumCost[1])).padStart(7)} | ` +
+        `${fmt(supply.skillMats).padStart(8)}/${fmt(cost.skillMats).padEnd(8)} ` +
+        `${cell(supply.skillMats, cost.skillMats, mins[2].scoped, Math.max(0, cumSupply[2] - cumCost[2])).padStart(7)} | ` +
+        `${cell(supply.relicStones, cost.relicStones, mins[3].scoped, 0).padStart(8)} | ` +
+        `${cell(supply.shards, cost.shards, mins[4].scoped, 0).padStart(7)}`,
     )
   }
   console.log(

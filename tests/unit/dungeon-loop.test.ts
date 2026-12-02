@@ -19,7 +19,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { createNewSave } from '../../src/core/save/schema.ts'
-import { createHeroState } from '../../src/core/systems/growth.ts'
+import { createHeroState, skillEffectPct, skillLevelCap, skillMaterialCostBetween } from '../../src/core/systems/growth.ts'
 import { Rng } from '../../src/core/rng.ts'
 import { applyAction, type ActionContext } from '../../src/core/systems/actions.ts'
 import { SKILL, RELIC } from '../../src/core/config/economy.ts'
@@ -118,23 +118,30 @@ function markCleared(save: SaveData, stageId: string): void {
 }
 
 describe('副本口径：需求侧', () => {
-  it('技能材料缺口按五行分列，且受境界上限约束', () => {
+  it('技能材料缺口按五行分列，且受等级上限约束', () => {
     const save = makeSave(50)
-    // Lv50 在凡阶：技能上限 = min(20, 50-1+1+10) = 20
     const demand = skillMaterialDemand(save, TEAM)
     const earth = demand[ITEM_BY_ELEMENT.土]
-    // 两名英灵 × 3 个技能 × (20-1) 级 × 每级 12 材料
-    expect(earth).toBe(2 * 3 * 19 * SKILL.MATERIAL_PER_LEVEL)
+    // 两名英灵 × 3 个技能 × 逐级真实单价累加（Lv1 → 上限）
+    expect(earth).toBe(2 * 3 * skillMaterialCostBetween(1, skillLevelCap(50)))
     // 只有土系英灵 ⇒ 别的五行没有缺口
     expect(Object.keys(demand)).toEqual([ITEM_BY_ELEMENT.土])
   })
 
-  it('技能等级上限用 core 的 skillLevelCap（进新境界会回落）', () => {
+  it('⚠ 技能材料缺口按**逐级真实单价**算（不是「级数 × 常数」）', () => {
     const save = makeSave(50)
-    save.heroes.hannibal.level = 61 // 名阶起点 ⇒ 上限回落到 11
+    const demand = skillMaterialDemand(save, TEAM)
+    const cap = skillLevelCap(50)
+    const flat = 2 * 3 * (cap - 1) * SKILL.MATERIAL_PER_LEVEL
+    // 淬炼段的单价高于标准段 ⇒ 真实需求必须显著高于「级数 × 常数」
+    expect(demand[ITEM_BY_ELEMENT.土]).toBeGreaterThan(flat)
+  })
+
+  it('技能等级上限用 core 的 skillLevelCap（境界切换不再回落）', () => {
+    const save = makeSave(50)
+    save.heroes.hannibal.level = 61 // 名阶起点 ⇒ 上限继续打开（不再回落到 11）
     const headroom = skillHeadroomByElement(save, TEAM)
-    // xiangyu(Lv50, 上限 20) 差 19 级 × 3；hannibal(Lv61, 上限 11) 差 10 级 × 3
-    expect(headroom.土).toBe(3 * 19 + 3 * 10)
+    expect(headroom.土).toBe(3 * (skillLevelCap(50) - 1) + 3 * (skillLevelCap(61) - 1))
   })
 
   it('强化石缺口按逐级真实价格累加（不是「每级 2 颗」糊弄）', () => {
@@ -155,8 +162,10 @@ describe('副本口径：多通道并行（不再分配一份时间）', () => {
 
   it('技能已满 ⇒ 技能通道关闭（没有值得刷的缺口）', () => {
     const save = makeSave(50)
-    save.heroes.xiangyu.skillLevels = [20, 20, 20]
-    save.heroes.hannibal.skillLevels = [20, 20, 20]
+    // ⚠ **实施修正（技能材料阀门）**：「满」= 达到**当前等级的上限**（不再恒为 20）
+    const cap = skillLevelCap(50)
+    save.heroes.xiangyu.skillLevels = [cap, cap, cap]
+    save.heroes.hannibal.skillLevels = [cap, cap, cap]
     save.player.silver = 1_000_000
     const decision = decideChannels(save, makeCtx(), TEAM, NIGHT_ROLLS)
     expect(decision.plans.skill).toBeNull()
@@ -238,11 +247,15 @@ describe('副本口径：多通道并行（不再分配一份时间）', () => {
     const save = makeSave(50)
     save.player.silver = 160_000
     const decision = decideChannels(save, makeCtx(), TEAM, NIGHT_ROLLS)
-    // 两名土系英灵 × 3 技能 × (Lv50 上限 20 − 当前 1) = 114 级 ⇒ 人均 57 级 × 每级 2%
-    expect(decision.gains.skill).toBeCloseTo(
-      (114 / TEAM.length) * SKILL.PCT_PER_LEVEL,
-      6,
-    )
+    // 两名土系英灵 × 3 技能 × (Lv50 上限 − 当前 1) ⇒ 人均级数 × 每级相对增益
+    // ⚠ **实施修正（技能材料阀门）**：每级相对增益走 core 的两段曲线
+    //   （`skillEffectPct`），不再用常数 `PCT_PER_LEVEL`。
+    const cap = skillLevelCap(50)
+    const levels = 2 * 3 * (cap - 1)
+    const avgSkill = teamSkillLevel(save, TEAM)
+    const perLevel =
+      (skillEffectPct(avgSkill + 1) - skillEffectPct(avgSkill)) / (1 + skillEffectPct(avgSkill))
+    expect(decision.gains.skill).toBeCloseTo((levels / TEAM.length) * perLevel, 6)
   })
 
   it('⚠ 银两不够时，技能增益按「买得起的级数」算', () => {

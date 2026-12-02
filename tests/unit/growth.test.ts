@@ -2,9 +2,13 @@
  * 养成系统（§5.4）回归测试。
  *
  * 重点覆盖三个曾经出错的地方：
- *   1. skillLevelCap 的境界门槛（曾恒等于 20，等于没有门槛）
+ *   1. skillLevelCap 的等级门槛（曾恒等于 20，等于没有门槛）
  *   2. expToNext 的境界间经验缩放（expScale）
  *   3. 境界突破链路（曾只有配置没有实现，英灵实测卡死在 Lv60）
+ *
+ * ⚠ **实施修正（技能材料阀门）**：技能上限公式已改成**单调**两段式
+ *   （旧公式有境界回落 ⇒ Lv61~70 / Lv121~130 / Lv181~190 三段纯冻结），
+ *   且淬炼段（Lv21 起）的**成本递增 + 收益递减**。
  */
 import { describe, it, expect } from 'vitest'
 import {
@@ -12,6 +16,9 @@ import {
   totalExpToReach,
   skillLevelCap,
   skillEffectPct,
+  skillUpCost,
+  skillMaterialPrice,
+  skillMaterialCostBetween,
   starUpCost,
   applyExp,
   applyRealmBreak,
@@ -23,36 +30,95 @@ import {
 import { getRealm } from '../../src/core/systems/stats.ts'
 import { LEVEL, REALMS, SKILL, STAR } from '../../src/core/config/economy.ts'
 
-describe('技能等级上限（境界门槛）', () => {
-  it('刚入境界时上限回落到 11 级', () => {
-    for (const realm of REALMS) {
-      expect(skillLevelCap(realm.minLevel)).toBe(11)
+describe('技能等级上限（单调两段式）', () => {
+  it('Lv1~43 的上限与旧公式逐位一致（早期手感零变化 · R6）', () => {
+    // 旧公式 = min(20, 等级 - 境界起点 + 1 + 10)，凡阶内等价于 min(20, 等级 + 10)
+    const oldCap = (level: number) => {
+      const realm = getRealm(level)
+      return Math.min(SKILL.BASE_MAX_LEVEL, level - realm.minLevel + 1 + 10)
+    }
+    for (let lv = 1; lv <= 43; lv++) {
+      expect(skillLevelCap(lv), `Lv${lv} 的上限应与旧公式一致`).toBe(oldCap(lv))
     }
   })
 
-  it('境界内推进时上限逐步解锁到 20 级', () => {
+  it('境界切换**不再**让上限回落（三段冻结期消失）', () => {
+    for (const realm of REALMS) {
+      const before = skillLevelCap(realm.minLevel - 1)
+      const after = skillLevelCap(realm.minLevel)
+      expect(after, `${realm.id} 起点不应让上限回落`).toBeGreaterThanOrEqual(before)
+    }
+  })
+
+  it('境界内推进时上限逐步解锁', () => {
     expect(skillLevelCap(1)).toBe(11)
-    expect(skillLevelCap(10)).toBe(20)
+    expect(skillLevelCap(10)).toBe(SKILL.BASE_MAX_LEVEL)
     expect(skillLevelCap(10)).toBeLessThanOrEqual(SKILL.MAX_LEVEL)
   })
 
-  it('上限永不超过 MAX_LEVEL', () => {
+  it('上限全程单调不减（任何等级都回不去）', () => {
+    let prev = skillLevelCap(LEVEL.MIN)
+    for (let lv = LEVEL.MIN + 1; lv <= LEVEL.MAX; lv++) {
+      const cap = skillLevelCap(lv)
+      expect(cap, `Lv${lv} 的上限不应低于 Lv${lv - 1}`).toBeGreaterThanOrEqual(prev)
+      prev = cap
+    }
+  })
+
+  it('上限永不超过 MAX_LEVEL，且 Lv1 不能满技能', () => {
     for (let lv = LEVEL.MIN; lv <= LEVEL.MAX; lv++) {
       const cap = skillLevelCap(lv)
       expect(cap).toBeGreaterThan(0)
       expect(cap).toBeLessThanOrEqual(SKILL.MAX_LEVEL)
     }
-  })
-
-  it('境界切换会使上限回落（不能靠跨境界囤积）', () => {
-    // 名阶末级技能上限已解锁
-    expect(skillLevelCap(120)).toBe(SKILL.MAX_LEVEL)
-    // 进入圣阶后回落到 11
-    expect(skillLevelCap(121)).toBe(11)
-  })
-
-  it('LV1 英雄不能直接满技能', () => {
     expect(skillLevelCap(LEVEL.MIN)).toBeLessThan(SKILL.MAX_LEVEL)
+  })
+
+  it('淬炼段从 Lv44 起打开，Lv160 到护栏上限', () => {
+    expect(skillLevelCap(43)).toBe(SKILL.BASE_MAX_LEVEL)
+    expect(skillLevelCap(SKILL.CAP_OPEN_LEVEL + SKILL.CAP_STEP)).toBe(SKILL.BASE_MAX_LEVEL + 1)
+    expect(skillLevelCap(160)).toBe(SKILL.MAX_LEVEL)
+  })
+})
+
+describe('技能淬炼段（成本递增 + 收益递减）', () => {
+  it('标准段单价恒定，淬炼段按 COST_GROWTH 指数递增', () => {
+    expect(skillMaterialPrice(SKILL.OVER_SEGMENT_START)).toBe(SKILL.MATERIAL_PER_LEVEL)
+    expect(skillMaterialPrice(SKILL.OVER_SEGMENT_START + 1)).toBe(
+      Math.round(SKILL.MATERIAL_PER_LEVEL * SKILL.COST_GROWTH),
+    )
+    for (let lv = SKILL.OVER_SEGMENT_START + 1; lv <= SKILL.MAX_LEVEL; lv++) {
+      expect(skillMaterialPrice(lv)).toBeGreaterThan(skillMaterialPrice(lv - 1))
+    }
+  })
+
+  it('单次升级消耗走 skillUpCost（与单价口径一致）', () => {
+    expect(skillUpCost(19, '金')?.material).toBe(SKILL.MATERIAL_PER_LEVEL)
+    expect(skillUpCost(20, '金')?.material).toBe(skillMaterialPrice(21))
+    expect(skillUpCost(SKILL.MAX_LEVEL, '金')).toBeNull()
+  })
+
+  it('区间累计消耗 = 逐级单价之和（不是「级数 × 常数」）', () => {
+    let sum = 0
+    for (let lv = SKILL.MIN_LEVEL; lv < SKILL.MAX_LEVEL; lv++) sum += skillMaterialPrice(lv + 1)
+    expect(skillMaterialCostBetween(SKILL.MIN_LEVEL, SKILL.MAX_LEVEL)).toBe(sum)
+    // 淬炼段的单价远高于标准段 ⇒ 用常数算会低估一个数量级
+    expect(skillMaterialCostBetween(SKILL.MIN_LEVEL, SKILL.MAX_LEVEL)).toBeGreaterThan(
+      (SKILL.MAX_LEVEL - SKILL.MIN_LEVEL) * SKILL.MATERIAL_PER_LEVEL * 5,
+    )
+  })
+
+  it('收益递减：标准段 +2%/级，淬炼段 +0.5%/级', () => {
+    expect(skillEffectPct(SKILL.OVER_SEGMENT_START)).toBeCloseTo(
+      (SKILL.OVER_SEGMENT_START - 1) * SKILL.PCT_PER_LEVEL,
+      10,
+    )
+    expect(skillEffectPct(SKILL.OVER_SEGMENT_START + 1) - skillEffectPct(SKILL.OVER_SEGMENT_START)).toBeCloseTo(
+      SKILL.PCT_PER_LEVEL_OVER,
+      10,
+    )
+    // 淬炼段的每级收益必须低于标准段
+    expect(SKILL.PCT_PER_LEVEL_OVER).toBeLessThan(SKILL.PCT_PER_LEVEL)
   })
 })
 
@@ -199,8 +265,23 @@ describe('星级与技能强度', () => {
 
   it('技能效果强度在满级封顶', () => {
     expect(skillEffectPct(SKILL.MIN_LEVEL)).toBe(0)
-    expect(skillEffectPct(SKILL.MAX_LEVEL)).toBeCloseTo((SKILL.MAX_LEVEL - 1) * SKILL.PCT_PER_LEVEL, 10)
+    // ⚠ **实施修正（技能材料阀门）**：满级 = 标准段 + 淬炼段两段累加，
+    //   不再是「(MAX-1) × 常数」。
+    expect(skillEffectPct(SKILL.MAX_LEVEL)).toBeCloseTo(
+      (SKILL.OVER_SEGMENT_START - 1) * SKILL.PCT_PER_LEVEL +
+        (SKILL.MAX_LEVEL - SKILL.OVER_SEGMENT_START) * SKILL.PCT_PER_LEVEL_OVER,
+      10,
+    )
     // 超出上限不再增长
     expect(skillEffectPct(999)).toBeCloseTo(skillEffectPct(SKILL.MAX_LEVEL), 10)
+  })
+
+  it('Lv20 的技能效果与改动前一致（主线倍率 ×1.38 · R6）', () => {
+    expect(skillEffectPct(20)).toBeCloseTo(19 * 0.02, 10)
+    expect(1 + skillEffectPct(20)).toBeCloseTo(1.38, 10)
+  })
+
+  it('Lv50 的技能效果 ×1.53（相对 +10.9%）', () => {
+    expect(1 + skillEffectPct(50)).toBeCloseTo(1.53, 10)
   })
 })

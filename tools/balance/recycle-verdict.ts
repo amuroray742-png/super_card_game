@@ -26,6 +26,23 @@
  *   - **流量资源**（经验）：经验书到账即喂（喂书动作是贪婪的），
  *     经验维度天然贴着 1.0 走 ⇒ 容差取「一次喂书」的面值即可。
  *
+ * ⚠ **实施修正（技能材料阀门）**：容差必须**加上「结转余额」**。
+ *
+ *   上面这段注释说「玩家可以靠上一章的结余撑过去（并没有卡住）」，
+ *   但**公式从来没算过那个结余**——只算了「一次会话的产出」。
+ *   ⇒ 只要某章的消耗大于产出（而余额足够），就会被误判成「欠账 / 卡手」。
+ *
+ *   技能材料阀门把这个口子放大了：淬炼段的成本是**指数递增**的，
+ *   需求天然**后重**（第 6 章一次性吃掉前 5 章存下的 7 万材料），
+ *   而供给是平的 ⇒ 逐章流量比必然在淬炼段跌破 1.0。
+ *   实测（`balance:recalibrate --dry`，40 天）：第 6 章流量比 **0.34×**，
+ *   但**累计净额始终为正**（该章末仍剩 2.95 万），玩家技能等级一路 34 → 50，
+ *   全程没被卡住 ⇒ 那不是卡手，是**结转**。
+ *
+ *   ⇒ 容差 = 「一次会话的产出」+「**本章开始时的结转余额**」。
+ *   这不是把闸门放松，而是把闸门**判的到底是「卡手」还是「结转」这件事说清楚**：
+ *   结转余额能覆盖的差额 = 不是卡手；覆盖不了的差额 = 仍然是卡手。
+ *
  * ⚠ 本模块是**纯函数**（无 DOM / 无时钟 / 无随机），
  *   判定口径只有这一份，`tools/balance/recalibrate.ts` 与单测共用
  *   （铁律 #4：单一数据源；铁律 #29：编排下沉后两端同源）。
@@ -41,6 +58,14 @@ export interface RecycleCell {
   cumNet: number
   /** 「一次消费动作」的粒度（容差） */
   step: number
+  /**
+   * **本章开始时的结转余额**（上一章末剩下的量）。
+   *
+   * ⚠ 存量资源专用：玩家把资源存在背包/钱包里，可以跨章结转 ⇒
+   *   本章「产出 < 消耗」时，只要这个余额够补上差额，就**不是卡手**。
+   * ⚠ 流量资源（经验）传 0 ——经验书到账即喂，不存在结转。
+   */
+  carryOver?: number
 }
 
 export interface RecycleVerdict {
@@ -67,13 +92,16 @@ export function judgeRecycle(cell: RecycleCell): RecycleVerdict {
   const ratio = spent > 0 ? produced / spent : Number.POSITIVE_INFINITY
   const net = produced - spent
   const deficit = -net
+  // ⚠ **结转余额**：存量资源可以跨章结转 ⇒ 余额能补上的差额不是卡手
+  //   （见文件头「实施修正（技能材料阀门）」）。
+  const tolerance = step + Math.max(0, cell.carryOver ?? 0)
   const saturated = deficit > 0 && deficit <= step
 
   let reason = ''
   if (cumNet < 0) {
     reason = `累计余额 ${cumNet}（入不敷出）`
-  } else if (ratio < 1 && !saturated) {
-    reason = `欠账 ${deficit}（超过一次动作 ${step}）`
+  } else if (ratio < 1 && deficit > tolerance) {
+    reason = `欠账 ${deficit}（超过一次动作 ${step} + 结转余额 ${Math.max(0, cell.carryOver ?? 0)}）`
   }
   return { ratio, net, saturated, ok: reason === '', reason }
 }
