@@ -9,22 +9,7 @@
 import type { EnemyDef, SkillTarget } from '../model/types.ts'
 import { BATTLE } from '../config/economy.ts'
 
-/** 作用范围的中文名。 */
-function scopeText(scope: SkillTarget): string {
-  switch (scope) {
-    case 'enemy':
-      return '单体'
-    case 'allEnemies':
-      return '全体敌人'
-    case 'ally':
-      return '单个友方'
-    case 'allAllies':
-      return '全体友方'
-    case 'self':
-      return '自身'
-  }
-}
-
+import { TARGET_NAMES } from '../config/pve-skills.ts'
 /**
  * **单个敌人的机制规则**（逐条）。
  *
@@ -62,7 +47,9 @@ export function describeEnemyMechanics(enemy: EnemyDef): string[] {
   for (const skill of enemy.skills) {
     if (!skill.windUp || skill.windUp <= 0) continue
     lines.push(
-      `预告重击「${skill.name}」：蓄力 ${skill.windUp} 回合后对${scopeText(skill.target)}发动，` +
+      (skill.target === 'middleColumn' ? `${enemy.name}开场蓄力时，第 ${1 + skill.windUp} 回合贯穿中列两格。分列可少受一次命中。` :
+        skill.target === 'rear' ? '越阵优先点名后排单体，同列援护可拦截。' : '') +
+      `预告重击「${skill.name}」：蓄力 ${skill.windUp} 回合后对${TARGET_NAMES[skill.target]}发动，` +
         `造成约 ${Math.round(skill.ratio * 100)}% 攻击力的伤害；蓄力期间可被打断。`,
     )
   }

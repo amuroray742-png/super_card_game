@@ -16,12 +16,13 @@
  */
 import { computed, ref } from 'vue'
 import { useGameStore } from '../stores/game'
-import { CHAPTERS, STAGES } from '../../core/config/stages.ts'
-import { ENEMY_INDEX, getEnemy } from '../../core/config/enemies.ts'
+import { CHAPTERS, STAGES, stageEncounter } from '../../core/config/stages.ts'
+import { BOARD_SLOTS, COLUMNS } from '../../core/systems/battle-grid.ts'
 import { DROP_TABLES } from '../../core/config/economy.ts'
 import { resourceIconPath } from '../../core/config/art.ts'
 import { runBattle } from '../../core/systems/battle.ts'
 import { buildPveContext } from '../../core/systems/derive.ts'
+import { previewDanger } from '../../core/systems/formation-preview.ts'
 import { describeStageMechanics } from '../../core/systems/mechanics.ts'
 import { formatNumber, formatPower } from '../utils/format'
 import { dropTableLines } from '../utils/reward-text'
@@ -38,10 +39,10 @@ const stage = computed(() => STAGES.find((s) => s.id === props.stageId) ?? null)
 const chapter = computed(() => CHAPTERS.find((c) => c.id === stage.value?.chapter) ?? null)
 
 /** 敌人定义（配置保证存在，取用时仍做一次保护） */
-const enemies = computed<EnemyDef[]>(() => {
-  const ids = stage.value?.enemyIds ?? []
-  return ids.map((id) => (ENEMY_INDEX.has(id) ? getEnemy(id) : null)).filter((e): e is EnemyDef => !!e)
-})
+const encounter = computed(() => stage.value ? stageEncounter(stage.value) : { enemies: [], enemySlots: [] })
+const enemies = computed(() => encounter.value.enemies)
+const threats = computed(() => previewDanger(store.save,enemies.value,encounter.value.enemySlots))
+const enemyBoard = computed(() => BOARD_SLOTS.map(slot => enemies.value[encounter.value.enemySlots.indexOf(slot)]?.name ?? '空位'))
 
 /** 掉落表预览 */
 const drops = computed(() => (stage.value ? DROP_TABLES[stage.value.dropTableId] : null))
@@ -91,6 +92,8 @@ function previewBattle() {
   preview.value = runBattle({
     allies: store.team,
     enemies: list,
+    enemySlots: encounter.value.enemySlots,
+    tactics: store.save.team.tactics,
     enemyScale: stage.value?.enemyScale ?? 1,
     ctx: buildPveContext(store.save, store.nextBattleSeed()),
   })
@@ -193,6 +196,13 @@ async function setIdleTarget() {
           <span class="tiny muted">属性缩放 ×{{ stage.enemyScale.toFixed(2) }}</span>
         </div>
         <p class="tiny muted" style="margin: 0 0 6px">敌人均为非历史人物形象。</p>
+        <div class="enemy-board" data-testid="enemy-formation">
+          <span v-for="(name, slot) in enemyBoard" :key="slot">{{ slot < 3 ? '前' : '后' }}·{{ COLUMNS[slot % 3] }}<b>{{ name }}</b></span>
+        </div>
+        <div v-for="threat in threats" :key="threat.id" class="tiny" data-testid="opening-threat">
+          {{ threat.name }} · 开场{{ threat.scope }} · 预计第 {{ threat.round }} 回合命中
+          <div class="enemy-board danger-grid"><span v-for="cell in threat.cells" :key="cell.slot" :class="{ danger: cell.danger }">{{ cell.label }}</span></div>
+        </div>
         <div v-for="enemy in enemies" :key="enemy.id" class="list-item">
           <div class="enemy-mark" :class="`el-${enemy.element}`">{{ enemy.element }}</div>
           <div style="flex: 1; min-width: 0">
@@ -314,6 +324,8 @@ async function setIdleTarget() {
   color: #e0a06a;
 }
 
+.enemy-board {display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0}.enemy-board span {padding:4px;background:var(--c-panel);font-size:11px}.enemy-board b {display:block}
+.danger-grid .danger { background:#674030;color:#ffe4bf;font-weight:700; }
 .enemy-mark {
   flex: 0 0 auto;
   width: 34px;

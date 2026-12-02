@@ -205,6 +205,7 @@ function draw() {
 
   const state = projectState(tl, t)
   const effects = collectEffects(tl, t)
+  const impact = tl.events[state.eventIndex - 1]?.entry.impact
   lastState.value = state
 
   // 单位
@@ -212,6 +213,10 @@ function draw() {
     const us = state.units[unit.id]
     if (!us || !us.visible) continue
     const { x, y } = positionOf(unit)
+    if (impact?.actual.includes(unit.id)) {
+      c.fillStyle = 'rgba(225,166,58,0.32)'
+      c.fillRect(x - UNIT_R - 4, y - UNIT_R - 4, UNIT_R * 2 + 8, UNIT_R * 2 + 8)
+    }
     const alive = us.alive
     const isBoss = !!unit.mechanic
     const radius = UNIT_R

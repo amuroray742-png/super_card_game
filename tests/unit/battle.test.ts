@@ -248,12 +248,12 @@ describe('参战名册（roster）', () => {
     expect(xiangyu.maxHp).toBeGreaterThan(0)
     expect(caiwenji.maxHp).toBeGreaterThan(0)
 
-    // 敌方槽位是该阵营内的出场序号（0 起），不会画到画布外
+    // 单敌默认中前格，ID 序号独立从 0 起
     const enemy = result.roster.find((u) => u.side === 'enemy')!
-    expect(enemy.slot).toBe(0)
+    expect(enemy.slot).toBe(1)
   })
 
-  it('名册覆盖全部参战单位，敌方槽位连续', () => {
+  it('名册覆盖全部参战单位，两名敌人分列', () => {
     const result = runBattle({
       allies: [makeHero('xiangyu'), makeHero('hanxin')],
       enemies: [getEnemy('boss_mirage'), getEnemy('wanderer')],
@@ -261,8 +261,9 @@ describe('参战名册（roster）', () => {
       ctx: { mode: 'pve', seed: 31 },
     })
     const enemies = result.roster.filter((u) => u.side === 'enemy')
-    // 名册必须覆盖全部敌方单位，且槽位按出场序号连续（不会画到画布外）
-    enemies.forEach((u, i) => expect(u.slot).toBe(i))
+    // 双敌默认分列，包含召唤物的所有位置必须落在本方六格
+    expect(enemies.slice(0, 2).map(u => u.slot)).toEqual([0, 2])
+    expect(enemies.every(u => u.slot >= 0 && u.slot < 6)).toBe(true)
     // 名册条目数 = 敌方单位数（不得漏人）
     const enemyIdsInLog = new Set(
       result.log
@@ -291,7 +292,7 @@ describe('参战名册（roster）', () => {
 
     // 敌人：defId 去掉 `#序号` 后缀（表现层不得自行剥，AGENTS.md 铁律 #16）
     const enemy = result.roster.find((u) => u.side === 'enemy')!
-    expect(enemy.id).toBe(`${enemy.defId}#${enemy.slot}`)
+    expect(enemy.id).toBe(`${enemy.defId}#0`)
     expect(enemy.defId).toMatch(/^[a-z_]+$/)
 
     // BOSS 携带机制类型（战斗演出据此加描边与分段血条）

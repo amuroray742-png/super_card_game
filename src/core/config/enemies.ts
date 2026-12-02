@@ -5,6 +5,8 @@
  * 命名不得指向任何真实历史人物、族群或军队。BOSS 为原创幻象名。
  */
 import type { Element, EnemyDef, Role, SkillDef } from '../model/types.ts'
+import { PVE_TACTICS as P } from './economy.ts'
+import { TARGET_NAMES } from './pve-skills.ts'
 import { registerEnemyTemplates } from '../systems/battle.ts'
 
 function attackSkill(name: string, ratio: number, cooldown = 0, unlockLevel = 1): SkillDef {
@@ -41,7 +43,7 @@ function aoeSkill(name: string, ratio: number, cooldown = 3): SkillDef {
 interface WindUpSpec {
   name: string
   ratio: number
-  scope: 'enemy' | 'allEnemies'
+  scope: 'enemy' | 'allEnemies' | 'column' | 'middleColumn' | 'rear'
   /** 蓄力回合数 */
   turns: number
   /** 冷却回合数 */
@@ -55,8 +57,8 @@ interface WindUpSpec {
  *   预告期间被施加控制效果 ⇒ **取消**这次蓄力。
  *   关卡详情页会按同一份配置显示这条规则（铁律 #27）。
  */
-function windUpSkill(spec: WindUpSpec): SkillDef {
-  const scopeText = spec.scope === 'allEnemies' ? '全体敌人' : '单体敌人'
+export function windUpSkill(spec: WindUpSpec): SkillDef {
+  const scopeText = TARGET_NAMES[spec.scope]
   return {
     id: `windup_${spec.name}`,
     name: spec.name,
@@ -82,6 +84,7 @@ interface EnemySpec {
   def: number
   hp: number
   spd: number
+  cover?: boolean
   aoe?: boolean
   /** 预告重击 */
   windUp?: WindUpSpec
@@ -91,7 +94,7 @@ interface EnemySpec {
 const SPECS: EnemySpec[] = [
   // 第 1 章 荒原之息
   { id: 'wanderer', name: '游荡残魂', element: '水', role: '猛将', atk: 30, def: 12, hp: 520, spd: 92 },
-  { id: 'dust_shade', name: '黄沙之影', element: '土', role: '谋士', atk: 26, def: 10, hp: 480, spd: 98 },
+  { id: 'dust_shade', name: '黄沙之影', element: '土', role: '谋士', atk: 26, def: 10, hp: 480, spd: 98, windUp: { name: '流沙贯阵', scope: 'middleColumn', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
   { id: 'boss_wasteland', name: '荒原巨影', element: '土', role: '统帅', atk: 38, def: 18, hp: 2400, spd: 96, aoe: true, mechanic: { type: 'shieldPhase', threshold: 0.3 } },
 
   // 第 2 章 沙海回响
@@ -100,7 +103,7 @@ const SPECS: EnemySpec[] = [
   { id: 'boss_mirage', name: '沙海之蜃', element: '水', role: '谋士', atk: 46, def: 22, hp: 3400, spd: 104, aoe: true, mechanic: { type: 'summon', everyTurns: 3, enemyId: 'sand_mirage', count: 2 } },
 
   // 第 3 章 潮汐遗构
-  { id: 'tide_construct', name: '潮汐遗构', element: '水', role: '器者', atk: 42, def: 22, hp: 780, spd: 95 },
+  { id: 'tide_construct', name: '潮汐遗构', element: '水', role: '器者', atk: 42, def: 22, hp: 780, spd: 95, windUp: { name: '潮压贯列', scope: 'column', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
   { id: 'brine_wisp', name: '盐雾之灵', element: '水', role: '谋士', atk: 40, def: 16, hp: 700, spd: 104, aoe: true },
   { id: 'boss_tide', name: '潮汐主宰', element: '水', role: '统帅', atk: 52, def: 28, hp: 4600, spd: 100, aoe: true, mechanic: { type: 'regen', ratio: 0.04 } },
 
@@ -111,7 +114,7 @@ const SPECS: EnemySpec[] = [
 
   // 第 5 章 幽林
   { id: 'thorn_beast', name: '荆棘兽灵', element: '木', role: '猛将', atk: 62, def: 34, hp: 1080, spd: 92 },
-  { id: 'spore_drake', name: '孢雾翼', element: '木', role: '谋士', atk: 56, def: 24, hp: 940, spd: 106, aoe: true },
+  { id: 'spore_drake', name: '孢雾翼', element: '木', role: '谋士', atk: 56, def: 24, hp: 940, spd: 106, aoe: true, windUp: { name: '飞翼点袭', scope: 'rear', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
   { id: 'boss_grove', name: '万木之影', element: '木', role: '统帅', atk: 68, def: 38, hp: 7000, spd: 98, aoe: true, mechanic: { type: 'thorns', ratio: 0.1 } },
 
   // 第 6 章 熔火地脉
@@ -121,7 +124,7 @@ const SPECS: EnemySpec[] = [
 
   // 第 7 章 霜寂山原
   { id: 'frost_wraith', name: '霜寂幽影', element: '水', role: '谋士', atk: 78, def: 36, hp: 1220, spd: 116 },
-  { id: 'ice_guard', name: '冻岩守卫', element: '水', role: '猛将', atk: 84, def: 48, hp: 1440, spd: 88, windUp: { name: '碎岩重击', ratio: 1.8, scope: 'enemy', turns: 2, cooldown: 4 } },
+  { id: 'ice_guard', cover: true, name: '冻岩守卫', element: '水', role: '猛将', atk: 84, def: 48, hp: 1440, spd: 88, windUp: { name: '碎岩重击', ratio: 1.8, scope: 'enemy', turns: 2, cooldown: 4 } },
   { id: 'boss_frost', name: '霜寂之主', element: '水', role: '统帅', atk: 92, def: 52, hp: 10200, spd: 104, aoe: true, mechanic: { type: 'elementImmunity', element: '水' } },
 
   // 第 8 章 织梦之境
@@ -130,18 +133,21 @@ const SPECS: EnemySpec[] = [
   { id: 'boss_dream', name: '织梦者', element: '木', role: '谋士', atk: 104, def: 54, hp: 12400, spd: 118, aoe: true, mechanic: { type: 'summon', everyTurns: 4, enemyId: 'dream_weaver', count: 2 } },
 
   // 第 9 章 沉渊
-  { id: 'abyss_lurker', name: '深渊潜伏者', element: '水', role: '猛将', atk: 110, def: 50, hp: 1560, spd: 104 },
+  { id: 'abyss_lurker', name: '深渊潜伏者', element: '水', role: '猛将', atk: 110, def: 50, hp: 1560, spd: 104, windUp: { name: '潜影越阵', scope: 'rear', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
   { id: 'void_echo', name: '虚空回响', element: '金', role: '谋士', atk: 102, def: 44, hp: 1440, spd: 124, aoe: true, windUp: { name: '虚空震荡', ratio: 1.6, scope: 'allEnemies', turns: 2, cooldown: 4 } },
   { id: 'boss_abyss', name: '沉渊之瞳', element: '水', role: '统帅', atk: 118, def: 62, hp: 14800, spd: 112, aoe: true, mechanic: { type: 'enrage', threshold: 0.5, atkBonus: 0.5 }, windUp: { name: '沉渊凝视', ratio: 1.8, scope: 'allEnemies', turns: 2, cooldown: 4 } },
 
   // 第 10 章 星陨
-  { id: 'star_shard', name: '星屑残片', element: '金', role: '器者', atk: 116, def: 54, hp: 1680, spd: 118 },
+  { id: 'star_shard', name: '星屑残片', element: '金', role: '器者', atk: 116, def: 54, hp: 1680, spd: 118, windUp: { name: '碎星贯阵', scope: 'column', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
   { id: 'void_mirror', name: '虚像之镜', element: '金', role: '谋士', atk: 112, def: 50, hp: 1600, spd: 126, aoe: true },
   { id: 'boss_star', name: '星陨幻象', element: '金', role: '统帅', atk: 132, def: 70, hp: 18000, spd: 120, aoe: true, mechanic: { type: 'shieldPhase', threshold: 0.25 } },
 ]
 
 function buildEnemy(spec: EnemySpec): EnemyDef {
   const skills: SkillDef[] = [attackSkill('撕咬', 1.0)]
+  if (spec.cover) skills.push({ ...attackSkill('冰垒援护',1,P.cooldown), effects: [
+    {type:'cover',target:'self'}, {type:'shield',ratio:P.shield,target:'self'}, {type:'damage',ratio:1,target:'enemy'},
+  ], perEffectRatio:true })
   if (spec.aoe) skills.push(aoeSkill('横扫', 1.35, 3))
   if (spec.windUp) skills.push(windUpSkill(spec.windUp))
   return {

@@ -15,7 +15,7 @@
  */
 import { simulateWinRate } from '../../src/core/systems/battle.ts'
 import { getEnemy } from '../../src/core/config/enemies.ts'
-import { STAGES, getStage } from '../../src/core/config/stages.ts'
+import { stageEncounter, STAGES, getStage } from '../../src/core/config/stages.ts'
 import { getTeamPower, preferredSlotForRole } from '../../src/core/systems/team.ts'
 import { HEROES } from '../../src/core/config/heroes/index.ts'
 import { generateRelic, makeRelicUid } from '../../src/core/systems/relic.ts'
@@ -143,9 +143,9 @@ const maxed = buildTeam(240, 6, 20, 60)
 let lastWin = 0
 const bossRates: string[] = []
 for (const stage of STAGES) {
-  const enemies = stage.enemyIds.map((id) => getEnemy(id))
+  const encounter = stageEncounter(stage)
   const s = simulateWinRate(
-    { allies: maxed, enemies, enemyScale: stage.enemyScale, ctx: { mode: 'pve' } },
+    { allies: maxed, ...encounter, enemyScale: stage.enemyScale, ctx: { mode: 'pve' } },
     SCAN_TRIALS,
   )
   if (s.winRate >= 0.5) lastWin = stage.id

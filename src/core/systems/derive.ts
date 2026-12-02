@@ -21,7 +21,7 @@ import type {
 import { HEROES, HERO_INDEX } from '../config/heroes/index.ts'
 import { getEquippedRelics } from './loadout.ts'
 import { buildArenaLoadout } from './arena.ts'
-import { FRONT_SLOTS, preferredSlotForRole, TEAM_SIZE, getBondMods, getTeamPower } from './team.ts'
+import { FRONT_SLOTS, preferredSlotForRole, TEAM_SIZE, getTeamPower } from './team.ts'
 import { computePower, resolveStats } from './stats.ts'
 import { getHeroPassiveMods } from './growth.ts'
 import type { BattleContext, StatMod } from '../model/types.ts'
@@ -33,7 +33,7 @@ export function buildPveContext(save: SaveData, seed = 1): BattleContext {
   const progress: StatMod[] = (['hp', 'atk', 'def', 'spd'] as const).map(stat => ({
     stat, value: save.player.permBoost, kind: 'pct', zone: 'progress',
   }))
-  return { mode: 'pve', seed, teamMods: { bond: getBondMods(buildTeam(save)), progress } }
+  return { mode: 'pve', seed, teamMods: { progress } }
 }
 
 /** 存档 → 英灵状态表 */

@@ -10,6 +10,7 @@
  * ⚠ 列表范围是**时间的纯函数**：`visibleCount` 由 `projectState(t).eventIndex` 给出，
  *   与画面同源——倍速 / 跳转 / 重播都不会让列表和画面对不上（铁律 #20）。
  */
+import { TARGET_NAMES } from '../../core/config/pve-skills.ts'
 import { computed, nextTick, ref, watch } from 'vue'
 import type { BattleBeneficiary, BattleLogEntry, BattleUnitRosterEntry } from '../../core/model/types.ts'
 import { chargeProgressText } from '../../core/utils/charge.ts'
@@ -81,22 +82,7 @@ function beneficiaryText(b: BattleBeneficiary): string {
 }
 
 /** 作用范围的中文名（预告条目用）。 */
-function scopeLabel(scope: string): string {
-  switch (scope) {
-    case 'enemy':
-      return '单体'
-    case 'allEnemies':
-      return '全体敌人'
-    case 'ally':
-      return '单个友方'
-    case 'allAllies':
-      return '全体友方'
-    case 'self':
-      return '自身'
-    default:
-      return scope
-  }
-}
+
 
 /** 自动跟底时忽略 scroll 事件（程序化滚动也会派发 scroll） */
 let autoScrolling = false
@@ -163,7 +149,7 @@ watch(
       <template v-for="(e, i) in visibleEntries" :key="i">
         <!-- 回合分隔 -->
         <div v-if="e.kind === 'round'" class="log-round">第 {{ e.round }} 回合</div>
-        <div v-else class="log-line" :class="`k-${e.kind}`">
+        <div v-else class="log-line" :data-action="e.actionId" :class="[`k-${e.kind}`, { linked: e.bond }]">
           <!--
             施法条目可展开：展开后看到「这次施法给了谁、给了多少」。
             ⚠ 明细来自 core 的 `beneficiaries`，表现层不自己算（铁律 #16）。
@@ -195,7 +181,7 @@ watch(
 
           <!-- 预告：作用范围 + 执行时点（玩家据此判断要不要打断） -->
           <span v-if="e.telegraph" class="tiny muted log-extra">
-            范围 {{ scopeLabel(e.telegraph.scope) }} · 第 {{ e.telegraph.executeAtRound }} 回合发动
+            范围 {{ TARGET_NAMES[e.telegraph.scope] }} · 第 {{ e.telegraph.executeAtRound }} 回合发动
           </span>
 
           <!-- 受益者明细：标称量 → 实际量（相生 / 满血截断的差额就在这行里） -->
@@ -216,6 +202,7 @@ watch(
 </template>
 
 <style scoped>
+.log-line.linked { border-left: 2px solid var(--c-gold-2); padding-left: 6px; color: var(--c-gold-2); }
 .log-panel {
   border-top: 1px solid var(--c-line);
   background: var(--c-bg-2);

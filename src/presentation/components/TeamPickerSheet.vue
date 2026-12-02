@@ -26,6 +26,8 @@
  * 这里是「**即时生效**」（选人就是要立刻看到筛完的结果）。
  * 所以**只复用口径函数，不复用那个组件**。
  */
+import { previewGuardLinks } from '../../core/systems/formation-preview.ts'
+import HeroPartner from './HeroPartner.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../stores/game'
 import { HERO_INDEX } from '../../core/config/heroes/index.ts'
@@ -86,6 +88,7 @@ const rows = computed<PickRow[]>(() => {
 const visible = computed(() => filterTempleRows(rows.value, filters.value))
 
 /** 当前槽位上的英灵 */
+const guardLink = computed(() => previewGuardLinks(store.save).find(link => link.front === props.slot || link.rear === props.slot))
 const currentId = computed(() => store.save.team.slots[props.slot] ?? null)
 const currentRow = computed(() =>
   currentId.value ? (rows.value.find((r) => r.id === currentId.value) ?? null) : null,
@@ -224,6 +227,8 @@ onBeforeUnmount(() => unlockBodyScroll())
           <span class="tag">当前</span>
         </div>
 
+        <HeroPartner v-if="currentId" :hero-id="currentId" />
+        <div class="tiny" v-if="guardLink">{{ guardLink.text }}</div>
         <!-- 换位区（只有该槽有人时才出现） -->
         <div v-if="currentId" class="picker-swap">
           <div class="tiny muted" style="margin-bottom: 4px">换到别的槽位</div>
@@ -232,6 +237,7 @@ onBeforeUnmount(() => unlockBodyScroll())
               v-for="i in otherSlots"
               :key="i"
               class="chip-sm"
+              :class="{ 'guard-target': guardLink?.rear === i }"
               :data-testid="`team-picker-swap-${i}`"
               @click="swapTo(i)"
             >
@@ -365,7 +371,7 @@ onBeforeUnmount(() => unlockBodyScroll())
 
         <!-- 结果计数 -->
         <div class="tiny muted picker-count" data-testid="team-picker-count">
-          共 {{ visible.length }} 位符合条件的英灵（战力不含羁绊加成）
+          共 {{ visible.length }} 位符合条件的英灵
         </div>
 
         <!-- 一个英灵都没有 -->
@@ -428,6 +434,7 @@ onBeforeUnmount(() => unlockBodyScroll())
 </template>
 
 <style scoped>
+.guard-target { outline: 2px solid var(--c-gold-2); outline-offset: -2px; }
 .picker-current {
   display: flex;
   align-items: center;

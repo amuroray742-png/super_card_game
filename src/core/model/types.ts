@@ -67,6 +67,9 @@ export type SkillKind = 'normal' | 'battle' | 'ultimate'
 export type SkillTarget =
   | 'enemy'
   | 'allEnemies'
+  | 'alternatingColumn' | 'sniper' | 'sniped' | 'frontUnshielded' | 'lostShield'
+  | 'attacker' | 'repeatCaster' | 'column' | 'middleColumn' | 'rear' | 'weak' | 'shielded' | 'charging' | 'exposed'
+  | 'allyColumn' | 'frontAllies' | 'rearAllies' | 'otherColumn' | 'endangered' | 'threatened' | 'openLane' | 'flank' | 'pressuredColumn' | 'woundedColumn' | 'poisoned' | 'controlled'
   | 'ally'
   | 'allAllies'
   | 'self'
@@ -80,7 +83,8 @@ export type SkillTarget =
  *   实际只打中一个（见 `core/systems/battle.ts` 的 `selectTargets`）。
  */
 export type SkillEffect =
-  | { type: 'damage'; ratio: number; target: SkillTarget }
+  | { type: 'designate' | 'cleanse' | 'renew' | 'extend' | 'cover' | 'coverWounded' | 'volley'; target: SkillTarget }
+  | { type: 'damage'; ratio: number; target: SkillTarget; shieldBonus?: boolean }
   | { type: 'heal'; ratio: number; target: SkillTarget }
   | { type: 'shield'; ratio: number; target: SkillTarget }
   | { type: 'buff'; stat: StatKey; value: number; turns: number; target: SkillTarget }
@@ -116,6 +120,8 @@ export interface SkillDef {
    * ⚠ 用于「蓄力重击」与普通战技共存时的取舍：默认 0，
    *   蓄力技给 1 ⇒ 冷却好了优先蓄力。
    */
+  /** 逐效果倍率乘技能等级系数；旧竞技模板沿用技能整体倍率。 */
+  perEffectRatio?: boolean
   priority?: number
 }
 
@@ -197,6 +203,7 @@ export interface HeroDef {
   baseStats: Stats
   growth: { atk: number; def: number; hp: number; spd: number }
   skills: SkillDef[]
+  arenaSkills?: SkillDef[]
   passives: PassiveDef[]
   /**
    * **个人特长**（战斗系统按 `kind` 独家执行，界面只渲染 `name` / `desc`）。
@@ -285,6 +292,7 @@ export interface RelicInstance {
 // ─────────────────────────── 羁绊 ───────────────────────────
 
 export type BondCondition =
+  | { type: 'pair'; members: [string, string]; count: 2 }
   | { type: 'role'; role: Role; count: number }
   | { type: 'element'; element: Element; count: number }
   | { type: 'distinctElements'; count: number }
@@ -486,7 +494,7 @@ export interface BattleContext {
 }
 
 export interface StatusEffect {
-  kind: 'buff' | 'debuff' | 'control' | 'dot' | 'mark'
+  kind: 'buff' | 'debuff' | 'control' | 'dot' | 'mark' | 'designate' | 'renew'
   stat?: StatKey
   value: number
   turns: number
@@ -572,6 +580,16 @@ export interface BattleUnit {
    * ⚠ **每回合重置**——「每回合首次」是按**回合**算的，不是整场算一次。
    */
   guardUsedThisRound?: boolean
+  lastShieldSlot?: number
+  lostShieldAt?: number
+  guardWoundedOnly?: boolean
+  guardedBySkill?: boolean
+  suppressNextHit?: boolean
+  denyNextGuard?: boolean
+  commandReady?: boolean
+  lockedColumn?: number
+  windUpCount?: number
+  lastAttackerId?: string
   /**
    * 护盾阶段是否已经发过盾（§6.5）。
    *
@@ -665,10 +683,15 @@ export interface BattleLogEntry {
   /** **保留满格宝具的原因**（`kind === 'tactic'` 时给出） */
   held?: string
   /** **预告的作用范围与执行时点**（`kind === 'telegraph'` 时给出） */
-  telegraph?: { scope: SkillTarget; executeAtRound: number }
+  hits?: NonNullable<BattleLogEntry['impact']>[]
+  actionId?: number
+  bond?: { name: string; initiator: string; partner: string }
+  impact?: { scope: SkillTarget; intended: string[]; actual: string[]; slots: number[] }
+  telegraph?: { scope: SkillTarget; executeAtRound: number; column?: number }
 }
 
 export interface BattleResult {
+  tacticalHighlight?: string
   win: boolean
   rounds: number
   log: BattleLogEntry[]

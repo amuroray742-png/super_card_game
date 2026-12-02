@@ -17,12 +17,12 @@ import { makeBattleUnit } from './helpers.ts'
 import type { EnemyDef, SkillDef } from '../../src/core/model/types.ts'
 
 describe('配置层：蓄力重击挂在真实敌人身上', () => {
-  it('四个敌人带预告重击', () => {
+  it('已登记敌人带预告重击', () => {
     const withWindUp = [...ENEMY_INDEX.values()].filter((e) =>
       e.skills.some((s) => (s.windUp ?? 0) > 0),
     )
     const ids = withWindUp.map((e) => e.id).sort()
-    expect(ids).toEqual(['boss_abyss', 'boss_storm', 'ice_guard', 'void_echo'])
+    expect(ids).toEqual(['abyss_lurker', 'boss_abyss', 'boss_storm', 'dust_shade', 'ice_guard', 'spore_drake', 'star_shard', 'tide_construct', 'void_echo'])
   })
 
   it('预告技能都带作用范围与蓄力回合', () => {
@@ -30,7 +30,7 @@ describe('配置层：蓄力重击挂在真实敌人身上', () => {
       for (const skill of enemy.skills) {
         if ((skill.windUp ?? 0) <= 0) continue
         expect(skill.windUp).toBeGreaterThan(0)
-        expect(['enemy', 'allEnemies']).toContain(skill.target)
+        expect(['enemy', 'allEnemies', 'middleColumn', 'rear', 'column']).toContain(skill.target)
         expect(skill.effects[0].target).toBe(skill.target)
       }
     }

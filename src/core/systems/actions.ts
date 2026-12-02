@@ -43,6 +43,7 @@ import type {
   TacticPrefs,
   TeamPreset,
 } from '../model/types.ts'
+import { stageEncounter } from '../config/stages.ts'
 import { GAME_ERROR_CODES, type GameErrorCode } from '../config/game-errors.ts'
 import {
   DAILY,
@@ -71,7 +72,6 @@ import {
 import { dungeonStageUnlocked, dungeonUnlocked, runDungeonLevel } from './dungeons.ts'
 import { grantFirstClearCrystals } from './first-clear.ts'
 import { STAGE_INDEX } from '../config/stages.ts'
-import { getEnemy } from '../config/enemies.ts'
 import { runBattle } from './battle.ts'
 import { HERO_INDEX } from '../config/heroes/index.ts'
 import { arenaWeekIndex, dayIndex } from '../time.ts'
@@ -888,15 +888,13 @@ function actionCampaignChallenge(
   const stage = STAGE_INDEX.get(stageId)!
   const seed = ctx.rng.nextSeed()
   const pve = buildPveContext(save)
-  const enemies = stage.enemyIds
-    .map((id) => getEnemy(id))
-    .filter((e): e is NonNullable<typeof e> => e !== null)
+  const { enemies, enemySlots } = stageEncounter(stage)
   if (enemies.length === 0) {
     return fail(GAME_ERROR_CODES.NOT_FOUND, '关卡配置异常')
   }
   const battle = runBattle({
     allies: team,
-    enemies,
+    enemies, enemySlots,
     enemyScale: stage.enemyScale,
     ctx: { ...pve, mode: 'pve', seed },
     // ⚠ 战术偏好随存档走（服务端权威）——客户端不参与选招（铁律 #11）。

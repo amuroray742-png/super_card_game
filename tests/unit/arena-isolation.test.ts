@@ -245,7 +245,7 @@ describe('4. 封顶系数生效', () => {
       maxedHero('zhangfei'),
       maxedHero('weiqing'),
     ]
-    const bondMods = getBondMods(team)
+    const bondMods = getBondMods(team, 'arena')
     expect(bondMods.length).toBeGreaterThan(0)
     const pveBase = resolveStats(maxedHero('xiangyu'), { mode: 'pve', seed: 1 }).atk
     const pveFull = resolveStats(maxedHero('xiangyu'), {

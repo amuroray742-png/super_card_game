@@ -7,8 +7,9 @@
  * 章主题通过**环境氛围**表达，不指向任何真实历史人物或族群。
  */
 import type { ChapterDef, StageDef } from '../model/types.ts'
-import { STAGE } from './economy.ts'
-import { getEnemy } from './enemies.ts'
+import { BATTLE, STAGE, PVE_TACTICS as P } from './economy.ts'
+import { enemyPositions } from '../systems/battle-grid.ts'
+import { windUpSkill, getEnemy } from './enemies.ts'
 import { computePower } from '../systems/stats.ts'
 
 interface ChapterSpec {
@@ -285,6 +286,43 @@ export function stageMonotonicityIssues(
   return issues
 }
 
+/** 第一章的三个固定教学阵容；敌人美术、掉落与身份仍来自原定义。 */
+interface OpeningEncounter {
+  ids: string[]
+  slots: number[]
+  attack?: { slot: number; skill: Parameters<typeof windUpSkill>[0] }
+}
+
+const OPENING_ENCOUNTERS: Record<number, OpeningEncounter> = {
+  1: { ids: ['wanderer'], slots: [1] },
+  2: {
+    ids: ['dust_shade'], slots: [1],
+    attack: { slot: 1, skill: {
+      name: '流沙贯阵', scope: 'middleColumn', turns: P.tutorialWindUp,
+      ratio: P.openingColumnStrike, cooldown: BATTLE.MAX_ROUNDS,
+    } },
+  },
+  3: {
+    ids: ['wanderer', 'dust_shade'], slots: [1, 4],
+    attack: { slot: 4, skill: {
+      name: '飞沙越阵', scope: 'rear', turns: P.tutorialWindUp,
+      ratio: P.tutorialStrike, cooldown: P.tutorialCooldown,
+    } },
+  },
+}
+
+export function stageEncounter(stage: StageDef) {
+  const opening = OPENING_ENCOUNTERS[stage.id]
+  const enemySlots = opening?.slots ?? enemyPositions(stage.enemyIds.length)
+  const enemies = stage.enemyIds.map((id, index) => {
+    const enemy = getEnemy(id)
+    const attack = opening?.attack
+    if (!attack || attack.slot !== enemySlots[index]) return enemy
+    return { ...enemy, skills: [...enemy.skills.filter(s => !s.windUp), windUpSkill(attack.skill)] }
+  })
+  return { enemies, enemySlots }
+}
+
 function buildStages(): StageDef[] {
   const stages: StageDef[] = []
   for (const spec of CHAPTER_SPECS) {
@@ -294,12 +332,12 @@ function buildStages(): StageDef[] {
       const word = spec.stageWords[(index - 1) % spec.stageWords.length]
       const cycle = Math.floor((index - 1) / spec.stageWords.length)
 
-      const enemyIds = isBoss
+      const enemyIds = OPENING_ENCOUNTERS[globalId]?.ids ?? (isBoss
         ? [spec.bossEnemyId]
         : [spec.enemyPool[index % spec.enemyPool.length], spec.enemyPool[(index + 1) % spec.enemyPool.length]].slice(
             0,
             index % 3 === 0 ? 2 : 1,
-          )
+          ))
 
       const scale = stageEnemyScale(spec.id, index, isBoss)
 

@@ -17,6 +17,8 @@
  *   `bond.condition.count`（激活阈值）、`bond.desc` / `bond.effects[].desc`（配置表原文）。
  *   表现层**不自己拼**条件文案（铁律 #8）。
  */
+import { PARTNERS } from '../../core/config/partners.ts'
+import { getHero } from '../../core/config/heroes/index.ts'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useGameStore } from '../stores/game'
 import { bondProgressList, sortBondProgress } from '../utils/team-view.ts'
@@ -30,6 +32,11 @@ const store = useGameStore()
 const list = computed(() => sortBondProgress(bondProgressList(store.bondStates)))
 
 /** 已激活数 */
+function memberStatus(id: string) {
+  if (store.save.team.slots.includes(id)) return '已上阵'
+  return store.save.heroes[id] ? '已持有，待上阵' : '未持有'
+}
+const members = new Map(PARTNERS.map(pair => [pair.id, pair.members]))
 const activeCount = computed(() => list.value.filter((b) => b.active).length)
 
 onMounted(() => lockBodyScroll())
@@ -47,6 +54,7 @@ onBeforeUnmount(() => unlockBodyScroll())
       </div>
 
       <div class="sheet-body">
+        <p class="tiny muted">指定两人同时上阵且存活时可联动，每对每回合至多一次。</p>
         <div v-if="list.length === 0" class="empty">暂无羁绊</div>
 
         <div v-for="b in list" :key="b.id" class="bond-line" :class="{ dim: !b.active }">
@@ -57,8 +65,9 @@ onBeforeUnmount(() => unlockBodyScroll())
             </span>
           </div>
           <div class="tiny muted" style="margin-top: 3px">{{ b.desc }}</div>
+          <div class="tiny muted"><span v-for="id in members.get(b.id)" :key="id">{{ getHero(id).name }} · {{ memberStatus(id) }}　</span></div>
           <div v-for="(e, i) in b.effects" :key="i" class="tiny effect">· {{ e }}</div>
-          <div v-if="!b.active" class="tiny bond-missing">还差 {{ b.missing }} 个</div>
+          <div v-if="!b.active" class="tiny bond-missing">还差 {{ b.missing }} 位上阵</div>
         </div>
       </div>
 

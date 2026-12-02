@@ -98,9 +98,7 @@ export interface TacticOption {
 export function tacticOptionsFor(
   def: Pick<HeroDef, 'id' | 'role' | 'skills'>,
 ): TacticOption[] {
-  const hasAoe = def.skills.some(
-    (s) => s.target === 'allEnemies' || s.effects.some((e) => e.target === 'allEnemies'),
-  )
+  const hasAoe = def.skills.some(isAreaSkill)
   const hasControl = def.skills.some((s) => s.effects.some((e) => e.type === 'control'))
   return [
     {
@@ -119,4 +117,8 @@ export function tacticOptionsFor(
       choices: [],
     },
   ]
+}
+
+export function isAreaSkill(skill: HeroDef['skills'][number]): boolean {
+  return skill.effects.some(e => ['allEnemies','column','middleColumn'].includes(e.target))
 }

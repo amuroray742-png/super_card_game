@@ -9,7 +9,7 @@ import { makeHero } from './helpers.ts'
 describe('羁绊阈值（§5.5）', () => {
   it('未达阈值时不生效', () => {
     const team = [makeHero('xiangyu'), makeHero('hannibal'), makeHero('zhangfei')]
-    const states = computeBondState(team)
+    const states = computeBondState(team, 'arena')
     const hundred = states.find((s) => s.bond.id === 'hundred_warriors')!
     expect(hundred.count).toBe(3)
     expect(hundred.active).toBe(false)
@@ -22,7 +22,7 @@ describe('羁绊阈值（§5.5）', () => {
       makeHero('zhangfei'),
       makeHero('weiqing'),
     ]
-    const states = computeBondState(team)
+    const states = computeBondState(team, 'arena')
     const hundred = states.find((s) => s.bond.id === 'hundred_warriors')!
     expect(hundred.count).toBe(4)
     expect(hundred.active).toBe(true)
@@ -35,7 +35,7 @@ describe('羁绊阈值（§5.5）', () => {
       makeHero('libai'), // 火
       makeHero('luban'), // 木
       makeHero('xiangyu'), // 土
-    ])
+    ], 'arena')
     const five = states.find((s) => s.bond.id === 'five_elements')!
     expect(five.count).toBe(5)
     expect(five.active).toBe(true)
@@ -49,7 +49,7 @@ describe('羁绊阈值（§5.5）', () => {
       makeHero('weiqing'),
     ]
     const reduced = full.slice(0, 3)
-    expect(getBondMods(full).length).toBeGreaterThan(getBondMods(reduced).length)
+    expect(getBondMods(full, 'arena').length).toBeGreaterThan(getBondMods(reduced, 'arena').length)
   })
 
   it('全部羁绊条件可满足（有明确阈值与可达性）', () => {

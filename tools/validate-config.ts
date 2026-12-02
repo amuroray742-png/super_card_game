@@ -23,6 +23,7 @@ import { packCost, resolvePackPayment } from '../src/core/systems/gacha.ts'
 import { STAGES, stageMonotonicityIssues } from '../src/core/config/stages.ts'
 import { RELIC_DEFS, RELIC_SETS } from '../src/core/systems/relic.ts'
 import { ENEMY_INDEX, getEnemy } from '../src/core/config/enemies.ts'
+import { PARTNERS } from '../src/core/config/partners.ts'
 import { BONDS } from '../src/core/config/bonds.ts'
 import {
   ARENA,
@@ -114,7 +115,11 @@ function checkUnique(name: string, ids: string[]): void {
 checkUnique('英灵', HEROES.map((h) => h.id))
 checkUnique('遗物', [...RELIC_DEFS.keys()])
 checkUnique('遗物套装', [...RELIC_SETS.keys()])
-checkUnique('羁绊', BONDS.map((b) => b.id))
+checkUnique('竞技羁绊', BONDS.map((b) => b.id))
+checkUnique('PvE 搭档', PARTNERS.map(p => p.id))
+const members = PARTNERS.flatMap(p => p.members)
+checkUnique('搭档成员',members)
+if (members.length !== HEROES.length || HEROES.some(h => !members.includes(h.id))) err('B/REF','搭档表必须逐人覆盖名册')
 checkUnique('敌人', [...ENEMY_DEFS.keys()])
 checkUnique('BOSS', [...BOSS_DEFS.keys()])
 checkUnique('关卡', STAGES.map((s) => String(s.id)))
@@ -1199,7 +1204,7 @@ console.log('='.repeat(78))
 console.log('《超级圣杯战争》配置校验')
 console.log('='.repeat(78))
 console.log(
-  `\n  英灵 ${HEROES.length} · 遗物 ${RELIC_DEFS.size} · 套装 ${RELIC_SETS.size} · 羁绊 ${BONDS.length}`,
+  `\n  英灵 ${HEROES.length} · 遗物 ${RELIC_DEFS.size} · 套装 ${RELIC_SETS.size} · PvE 搭档 ${PARTNERS.length} 对 · 竞技羁绊 ${BONDS.length}`,
 )
 console.log(
   `  敌人 ${ENEMY_DEFS.size} · BOSS ${BOSS_DEFS.size} · 关卡 ${STAGES.length} · 卡池 ${POOLS.length} · 掉落表 ${Object.keys(DROP_TABLES).length}`,

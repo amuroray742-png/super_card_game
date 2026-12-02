@@ -50,7 +50,7 @@ const LADDER = [24, 48, 72, 96, 120, 144, 168, 192, 216, 240]
  *   ⚠ 这张表与 `STAGE.POWER_ANCHORS` 是**同一份标定结果的两个出口**，
  *     改锚点必须同时改这里，否则门槛与「打得赢」对不上（铁律 #4 单一数据源）。
  */
-const MIN_LADDER = [11, 29, 52, 69, 105, 121, 147, 175, 193, 221]
+const MIN_LADDER = [11, 30, 53, 70, 97, 121, 147, 175, 193, 220]
 
 const bossStages = STAGES.filter((s) => s.isBoss)
 

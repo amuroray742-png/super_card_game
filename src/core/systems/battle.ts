@@ -35,11 +35,15 @@ import type {
   TacticPrefs,
 } from '../model/types.ts'
 import { ARENA_CAPS, BATTLE, ELEMENT_BEATS, SKILL } from '../config/economy.ts'
+import { BattlePartners, cleanse, tacticalHighlight } from './partner-battle.ts'
+import { BOARD_SLOTS, COLUMNS, enemyPositions, gridTargets, living, singleOffensive, threatenedUnits } from './battle-grid.ts'
+import { TARGET_NAMES } from '../config/pve-skills.ts'
+import { PVE_TACTICS as P } from '../config/economy.ts'
 import { Rng } from '../rng.ts'
 import { clamp, deriveStats, elementFactor, resolveStats, supportFactor } from './stats.ts'
 import { getHeroPassiveMods } from './growth.ts'
 import { getHeroSetMods } from './relic.ts'
-import { resolveTacticPrefs } from '../config/tactics.ts'
+import { isAreaSkill, resolveTacticPrefs } from '../config/tactics.ts'
 import {
   afterDirectDamage,
   chargingEnemy,
@@ -58,20 +62,12 @@ import {
   type TraitEnv,
 } from './traits.ts'
 
-/**
- * 战报最大条数，防止长战斗内存膨胀。
- *
- * ⚠ 上限必须容得下**最长的战斗**，否则回放会在中途被截断
- *   （血条停在半血、没有死亡演出、回合数对不上）。
- *   实测：第 10 章 BOSS（真实关卡缩放 1288）会打满 30 回合，
- *   战报条数 8/8 场撞上旧的 400 上限 → 上限提到 1500。
- *   内存无压力：同一时刻只存活一个 BattleResult（挂机逐场的战报立即丢弃）。
- */
-const MAX_LOG = 1500
+const ARENA_LOG_LIMIT = 1500
 
 export interface BattleSetup {
   allies: HeroRuntime[]
   enemies: EnemyDef[]
+  enemySlots?: readonly number[]
   /** 敌人属性缩放倍率（与关卡难度同曲线，见 config/stages.ts） */
   enemyScale: number
   ctx: BattleContext
@@ -126,6 +122,7 @@ export function skillUnlocked(
 
 export function buildAllyUnits(heroes: HeroRuntime[], ctx: BattleContext): BattleUnit[] {
   return heroes.map((hero) => {
+    const skills = ctx.mode === 'arena' ? hero.def.arenaSkills ?? hero.def.skills : hero.def.skills
     const stats = resolveStats(hero, ctx, {
       passives: getHeroPassiveMods(hero),
       setMods: getHeroSetMods(hero),
@@ -139,15 +136,15 @@ export function buildAllyUnits(heroes: HeroRuntime[], ctx: BattleContext): Battl
       element: hero.def.element,
       role: hero.def.role,
       stats,
-      skills: hero.def.skills,
+      skills,
       skillLevels: hero.state.skillLevels,
       alive: true,
       hp: stats.hp,
       maxHp: stats.hp,
       shield: 0,
       statuses: [],
-      cooldowns: hero.def.skills.map(() => 0),
-      unlocked: hero.def.skills.map((s) =>
+      cooldowns: skills.map(() => 0),
+      unlocked: skills.map((s) =>
         skillUnlocked(s, hero.state.star, hero.state.level, ctx.mode),
       ),
       trait: hero.def.trait,
@@ -171,15 +168,20 @@ export function buildEnemyUnits(
   enemies: EnemyDef[],
   scale: number,
   offset: number,
-  options?: { summoned?: boolean; appearRound?: number },
+  options?: { summoned?: boolean; appearRound?: number; slots?: readonly number[] },
 ): BattleUnit[] {
+  const positions = options?.slots?.slice(0,enemies.length) ?? enemyPositions(enemies.length)
+  if (positions.length !== enemies.length || new Set(positions).size !== positions.length ||
+      positions.some(slot => !Number.isInteger(slot) || slot < 0 || slot >= BOARD_SLOTS.length)) {
+    throw new Error('敌方阵位须为各不重复的阵营内六格')
+  }
   return enemies.map((def, i) => {
     // 召唤物是模板怪物的削弱版：攻防血一起折算（只砍血会造出满攻玻璃炮）
     const stats = scaleEnemyStats(def, scale, options?.summoned ? BATTLE.SUMMON_STAT_RATIO : 1)
     return {
       id: `${def.id}#${offset + i}`,
       side: 'enemy' as const,
-      slot: offset + i,
+      slot: positions[i],
       name: def.name,
       element: def.element,
       role: def.role,
@@ -210,7 +212,7 @@ export function buildEnemyUnits(
 
 export function runBattle(setup: BattleSetup): BattleResult {
   const allies = buildAllyUnits(setup.allies, setup.ctx)
-  const enemies = buildEnemyUnits(setup.enemies, setup.enemyScale, 0)
+  const enemies = buildEnemyUnits(setup.enemies, setup.enemyScale, 0, { slots: setup.enemySlots })
   return simulateBattle(
     allies,
     enemies,
@@ -258,6 +260,7 @@ export function simulateBattle(
   const damageById: Record<string, number> = {}
   const healById: Record<string, number> = {}
   const all = [...allies, ...enemies]
+  const partners = ctx.mode === 'arena' ? undefined : new BattlePartners(all)
   /** 敌人出场序号：召唤物用它生成唯一 id（`def.id#序号`） */
   let enemySerial = all.filter((u) => u.side === 'enemy').length
 
@@ -276,8 +279,13 @@ export function simulateBattle(
       : 'enemy'
   ctx = { ...ctx, initiativeSide }
 
+  let actionId = 0
+  let inAction = false
   const push = (entry: BattleLogEntry) => {
-    if (log.length < MAX_LOG) log.push(entry)
+    if (entry.kind === 'skill') { actionId++; inAction = true }
+    if (inAction && partners) entry.actionId = actionId
+    // 条件联动会产生多条同源事件，PvE 回放保存完整事件流。
+    if (partners || log.length < ARENA_LOG_LIMIT) log.push(entry)
   }
 
   let round = 0
@@ -301,13 +309,14 @@ export function simulateBattle(
     const order = computeTurnOrder(all, allyFirstOnTie)
 
     for (const unit of order) {
+      inAction = false
       if (!unit.alive) continue
       if (all.every((u) => u.side !== unit.side || !u.alive)) break
 
       // 蓄力中：本回合只等待蓄力结束；到点则发动已预告的技能
       if (unit.chargingSkillIndex >= 0) {
         if (unit.chargeTurns > 0) continue
-        releaseChargedSkill(unit, all, ctx, rng, { round, push, damageById, healById }, tactics)
+        releaseChargedSkill(unit, all, ctx, rng, { round, push, damageById, healById, partners }, tactics)
         continue
       }
 
@@ -334,18 +343,20 @@ export function simulateBattle(
 
       // 蓄力技：先发预告，不立即结算
       if (plan.skill.windUp && plan.skill.windUp > 0) {
-        beginWindUp(unit, skillIndex, plan.skill, round, { push })
+        beginWindUp(unit, skillIndex, plan.skill, round, { push }, all)
         continue
       }
 
       performSkill(unit, plan.skill, skillIndex, ratio, all, ctx, rng, {
         round,
         push,
+        partners,
         damageById,
         healById,
       }, plan.forcedTarget)
     }
 
+    inAction = false
     // 回合末：持续伤害、冷却、状态、蓄力倒数
     for (const unit of all) {
       if (!unit.alive) continue
@@ -407,14 +418,15 @@ export function simulateBattle(
       if (!def) continue
 
       const liveSummons = all.filter((u) => u.side === 'enemy' && u.alive && u.summoned).length
-      const want = Math.min(mech.count, Math.max(0, BATTLE.MAX_LIVE_SUMMONS - liveSummons))
+      const free = BOARD_SLOTS.filter(slot => !all.some(u => living(u) && u.side === boss.side && u.slot === slot))
+      const want = Math.min(free.length, mech.count, Math.max(0, BATTLE.MAX_LIVE_SUMMONS - liveSummons))
       if (want <= 0) continue
 
       const spawned = buildEnemyUnits(
         Array.from({ length: want }, () => def),
         enemyScale,
         enemySerial,
-        { summoned: true, appearRound: round },
+        { summoned: true, appearRound: round, slots: free },
       )
       enemySerial += spawned.length
       for (const s of spawned) all.push(s)
@@ -491,6 +503,7 @@ export function simulateBattle(
     mvpId,
     survivors: all.filter((u) => u.side === 'ally' && u.alive).map((u) => u.id),
     roster: buildRoster(allies, all),
+    tacticalHighlight: partners ? tacticalHighlight(log, all) : undefined,
   }
 }
 
@@ -541,24 +554,9 @@ export function computeTurnOrder(units: BattleUnit[], allyFirstOnTie: boolean): 
  * 就会查不到单位，血条永远不变。
  *
  * 敌方槽位按**该阵营内的出场序号**重排（0 起）：
- * 战斗内部的 slot 是全局序号（敌方带 offset，召唤怪还会更大），
- * 拿它当画面行号会让怪画到画布外。
- *
- * `appearRound` 描述「援军何时入场」：召唤物出场回合 > 1，
- * 回放据此在召唤事件发生前不显示该单位。
- *
- * `defId` 是**基础定义 id**（敌人 id 去掉 `#序号` 后缀），美术路径由 core 侧
- * 按它给出——表现层不得自行剥后缀（AGENTS.md 铁律 #8 / #16）。
- * `role` / `element` / `mechanic` 供战斗演出取色与判定 BOSS（§6.3）。
+ * 双方使用独立六格；召唤序号只用于身份，存活单位释放的格子可以再次占用。
  */
 function buildRoster(allies: BattleUnit[], all: BattleUnit[]): BattleUnitRosterEntry[] {
-  const enemyOrder = new Map<string, number>()
-  let n = 0
-  for (const u of all) {
-    if (u.side !== 'enemy') continue
-    enemyOrder.set(u.id, n++)
-  }
-
   const entries: BattleUnitRosterEntry[] = []
   for (const u of allies) {
     entries.push({
@@ -578,7 +576,7 @@ function buildRoster(allies: BattleUnit[], all: BattleUnit[]): BattleUnitRosterE
     entries.push({
       id: u.id,
       side: 'enemy',
-      slot: enemyOrder.get(u.id) ?? 0,
+      slot: u.slot,
       name: u.name,
       maxHp: u.maxHp,
       appearRound: u.appearRound ?? 1,
@@ -650,7 +648,7 @@ function decideAction(
   for (let i = 0; i < unit.skills.length; i++) {
     const skill = unit.skills[i]
     if (!unit.unlocked[i]) continue
-    if (unit.cooldowns[i] > 0) continue
+    if (unit.cooldowns[i] > 0 && !(skill.kind === 'battle' && unit.commandReady)) continue
     if (silenced && skill.kind !== 'normal') continue
     candidates.push({ skill, index: i })
   }
@@ -708,7 +706,7 @@ function decideAction(
   const enemyCount = all.filter((u) => u.side !== unit.side && u.alive).length
   const usable = battleSkills.filter((c) => {
     if (prefs.interrupt && c.skill.effects.some((e) => e.type === 'control')) return false
-    if (!isAoeSkill(c.skill)) return true
+    if (!isAreaSkill(c.skill)) return true
     if (prefs.aoe === 'atLeastTwo') return enemyCount >= 2
     return true
   })
@@ -722,10 +720,8 @@ function decideAction(
   return null
 }
 
-/** 技能是否是群体攻击（范围随存活敌人数变化的偏好只对它生效）。 */
-function isAoeSkill(skill: SkillDef): boolean {
-  if (skill.target === 'allEnemies') return true
-  return skill.effects.some((e) => e.target === 'allEnemies')
+export function previewOpeningAction(unit: BattleUnit, all: BattleUnit[], ctx: BattleContext) {
+  return decideAction(unit,all,ctx)?.skill
 }
 
 /**
@@ -761,12 +757,15 @@ function beginWindUp(
   skill: SkillDef,
   round: number,
   hooks: { push: (e: BattleLogEntry) => void },
+  all: BattleUnit[],
 ): void {
   const windUp = skill.windUp ?? 1
   unit.chargingSkillIndex = skillIndex
+  unit.windUpCount = (unit.windUpCount ?? 0) + 1
   unit.chargeTurns = windUp
   if (unit.cooldowns[skillIndex] !== undefined) unit.cooldowns[skillIndex] = skill.cooldown
-  const scopeText = skill.target === 'allEnemies' ? '全体敌人' : '单体敌人'
+  unit.lockedColumn = skill.target === 'middleColumn' ? 1 : skill.target === 'column' ? (gridTargets(unit,all,'column')[0]?.slot ?? unit.slot) % 3 : undefined
+  const scopeText = unit.lockedColumn !== undefined ? COLUMNS[unit.lockedColumn] + '贯列' : TARGET_NAMES[skill.target]
   hooks.push({
     round,
     kind: 'telegraph',
@@ -774,7 +773,7 @@ function beginWindUp(
     targetId: '',
     amount: 0,
     text: `${unit.name} 开始蓄力「${skill.name}」：${scopeText} · 第 ${round + windUp} 回合发动`,
-    telegraph: { scope: skill.target, executeAtRound: round + windUp },
+    telegraph: { scope: skill.target, executeAtRound: round + windUp, column: unit.lockedColumn },
   })
 }
 
@@ -798,6 +797,7 @@ function releaseChargedSkill(
   const ratio = effectiveRatio(skill, unit.skillLevels[index] ?? 1, ctx)
   // ⚠ 蓄力技的「发动回合」不额外产格（那回合单位在等待，不是主动行动）
   performSkill(unit, skill, index, ratio, all, ctx, rng, hooks, undefined, { produceCharge: false })
+  unit.lockedColumn = undefined
   void tactics
 }
 
@@ -883,6 +883,7 @@ function expireStatuses(unit: BattleUnit) {
 // ─────────────────────────── 效果结算 ───────────────────────────
 
 interface EffectHooks {
+  partners?: BattlePartners
   round: number
   push: (e: BattleLogEntry) => void
   damageById: Record<string, number>
@@ -936,14 +937,20 @@ function performSkill(
     },
   }
 
+  if (skill.kind === 'battle' && source.commandReady) source.commandReady = false
   for (const effect of skill.effects) {
-    applyEffect(effect, source, all, ratio, ctx, rng, hooks, {
+    const strength = skill.perEffectRatio && 'ratio' in effect ? ratio * effect.ratio : ratio
+    applyEffect(effect, source, all, strength, ctx, rng, hooks, {
       beneficiaries,
+      cast: entry,
+      scaleEffects: skill.perEffectRatio ?? false,
       state,
       env,
       forcedTarget,
     })
   }
+
+  if (skill.kind === 'ultimate') hooks.partners?.ultimate(source,env)
 
   // 冷却
   if (skillIndex >= 0 && source.cooldowns[skillIndex] !== undefined) {
@@ -1006,10 +1013,21 @@ function holdReason(unit: BattleUnit, all: BattleUnit[]): string | null {
 }
 
 interface EffectOptions {
+  scaleEffects: boolean
+  cast: BattleLogEntry
   beneficiaries: NonNullable<BattleLogEntry['beneficiaries']>
   state: ActionState
   env: TraitEnv
   forcedTarget?: BattleUnit
+}
+
+function intercept(all: BattleUnit[], attacker: BattleUnit, target: BattleUnit, hooks: EffectHooks): BattleUnit {
+  const {guard} = resolveGuardTarget(all,attacker,target)
+  if (!guard) return target
+  guard.guardUsedThisRound = true
+  hooks.push({round:hooks.round, kind:'guard', actorId:guard.id, targetId:target.id,
+    amount:0, text:`${guard.name} 替 ${target.name} 挡下这一击`})
+  return guard
 }
 
 function applyEffect(
@@ -1022,30 +1040,23 @@ function applyEffect(
   hooks: EffectHooks,
   options: EffectOptions,
 ) {
-  const targets = selectTargets(effect, source, all, options.forcedTarget)
+  const aimed = effect.type === 'damage' && singleOffensive(effect.target) ? hooks.partners?.aim(source,options.env) : undefined
+  const forced = aimed ?? (singleOffensive(effect.target) ? options.forcedTarget : undefined)
+  const targets = selectTargets(effect, source, all, forced, ctx)
+  const actual: BattleUnit[] = []
   for (const target of targets) {
     switch (effect.type) {
       case 'damage': {
-        let dmgTarget = target
-        // 韩信同列援护：敌方单体直接攻击改由同列前排队友承受
-        if (effect.target === 'enemy') {
-          const guard = resolveGuardTarget(all, source, target)
-          if (guard.guard) {
-            dmgTarget = guard.target
-            guard.guard.guardUsedThisRound = true
-            hooks.push({
-              round: hooks.round,
-              kind: 'guard',
-              actorId: guard.guard.id,
-              targetId: target.id,
-              amount: 0,
-              text: `${guard.guard.name} 替 ${target.name} 挡下这一击`,
-            })
-          }
+        const dmgTarget = singleOffensive(effect.target) ? intercept(all,source,target,hooks) : target
+        const outcome = dealDamage(source, dmgTarget, ratio, ctx, rng, hooks, effect.shieldBonus)
+        if (outcome.hit) {
+          actual.push(dmgTarget)
+          dmgTarget.lastAttackerId = source.id
+          if (outcome.shieldBroken) dmgTarget.lostShieldAt = hooks.round
+          hooks.partners?.hit(source,dmgTarget,outcome,options.env)
         }
-        const outcome = dealDamage(source, dmgTarget, ratio, ctx, rng, hooks)
         afterDirectDamage(source, dmgTarget, ratio, outcome, options.env, options.state, {
-          singleTarget: effect.target === 'enemy',
+          singleTarget: singleOffensive(effect.target),
           all,
         })
         break
@@ -1057,6 +1068,7 @@ function applyEffect(
         const before = target.hp
         target.hp = Math.min(target.maxHp, target.hp + scaled)
         const healed = target.hp - before
+        if (healed > 0) hooks.partners?.support(source,target,before,true,options.env)
         hooks.healById[source.id] = (hooks.healById[source.id] ?? 0) + healed
         options.beneficiaries.push({
           id: target.id,
@@ -1080,6 +1092,8 @@ function applyEffect(
         const base = Math.max(1, Math.round(source.maxHp * ratio))
         const scaled = Math.max(1, Math.round(base * factor))
         target.shield += scaled
+        if (effect.target === 'alternatingColumn') source.lastShieldSlot = target.slot
+        hooks.partners?.support(source,target,target.hp,false,options.env)
         options.beneficiaries.push({
           id: target.id,
           baseAmount: base,
@@ -1153,6 +1167,7 @@ function applyEffect(
         break
       }
       case 'debuff': {
+        if (effect.stat === 'def') hooks.partners?.weakenDefense(source,target)
         addStatus(target, {
           kind: 'debuff',
           stat: effect.stat,
@@ -1166,7 +1181,7 @@ function applyEffect(
           actorId: source.id,
           targetId: target.id,
           amount: effect.value,
-          text: `${target.name} 受到削弱`,
+          text: `${source.name}削弱${target.name}的${effect.stat === 'def' ? '防御' : effect.stat === 'atk' ? '攻击' : '属性'}`,
         })
         break
       }
@@ -1189,6 +1204,8 @@ function applyEffect(
         })
         // 蓄力被打断 ⇒ 取消已预告的那次重击
         if (target.chargingSkillIndex >= 0) {
+          hooks.partners?.interrupt(source,threatenedUnits(target,all),options.env)
+          target.lockedColumn = undefined
           target.chargingSkillIndex = -1
           target.chargeTurns = 0
           hooks.push({
@@ -1202,10 +1219,43 @@ function applyEffect(
         }
         break
       }
+      case 'volley': {
+        const [aim] = gridTargets(target,all,'rear')
+        if (!aim) break
+        const victim = intercept(all,target,aim,hooks)
+        hooks.push({round:hooks.round,kind:'followup',actorId:target.id,targetId:victim.id,amount:0,text:target.name+' 响应齐射，瞄准'+victim.name})
+        options.env.dealDamage(target,victim,P.linkStrike)
+        break
+      }
+      case 'designate': case 'cleanse': case 'extend': case 'cover': case 'coverWounded': case 'renew': {
+        let detail: string
+        if (effect.type === 'designate') {
+          addStatus(target,{kind:'designate',value:0,turns:P.turns,sourceId:source.id})
+          hooks.partners?.designate(source,target)
+          detail = '被标定'
+        } else if (effect.type === 'cleanse') {
+          if (!cleanse(target,effect.target === 'poisoned')) break
+          detail = '清除了一项持续伤害'
+        } else if (effect.type === 'extend') {
+          const buff = target.statuses.find(s => s.kind === 'buff' || s.kind === 'renew')
+          if (!buff) break
+          buff.turns++
+          detail = '支援效果延长一回合'
+        } else if (effect.type === 'renew') {
+          addStatus(target,{kind:'renew',value:source.maxHp * P.renew,turns:P.turns,sourceId:source.id})
+          detail = '获得持续治疗'
+        } else {
+          target.guardedBySkill = true
+          target.guardWoundedOnly = effect.type === 'coverWounded'
+          detail = '准备同列援护'
+        }
+        hooks.push({round:hooks.round,kind:'tactic',actorId:source.id,targetId:target.id,amount:0,text:target.name + detail})
+        break
+      }
       case 'dot': {
         if (!target.alive) break
         const srcStats = effectiveStats(source)
-        const value = srcStats.atk * effect.ratio
+        const value = srcStats.atk * (options.scaleEffects ? ratio : effect.ratio)
         // 毕昇：持续伤害落为「墨印」（可随召唤物扩散）
         const isMark = source.trait?.kind === 'markSpread'
         addStatus(target, {
@@ -1228,6 +1278,29 @@ function applyEffect(
         })
         break
       }
+    }
+  }
+  if (effect.type === 'damage' && ctx.mode !== 'arena') {
+    const columnAttack = effect.target === 'column' || effect.target === 'middleColumn'
+    if (columnAttack) hooks.partners?.column(actual, options.env)
+    const impact = {
+      scope: effect.target,
+      intended: targets.map(u => u.id),
+      actual: actual.map(u => u.id),
+      slots: actual.map(u => u.slot),
+    }
+    options.cast.hits ??= []
+    options.cast.hits.push(impact)
+    if (effect.target !== 'enemy' || actual.some((unit, i) => targets[i] !== unit)) {
+      const column = source.lockedColumn ?? (effect.target === 'middleColumn' ? 1 : (targets[0]?.slot ?? source.slot) % 3)
+      const move = columnAttack ? '贯穿' + COLUMNS[column] : '攻击' + TARGET_NAMES[effect.target]
+      const result = actual.length
+        ? (columnAttack && actual.length === 1 ? '只命中' : '命中') + actual.map(u => u.name).join('、')
+        : columnAttack && targets.length === 0 ? '该列无人' : '未命中'
+      hooks.push({
+        round: hooks.round, kind: 'tactic', actorId: source.id, targetId: actual[0]?.id ?? '',
+        amount: 0, text: source.name + move + '，' + result, impact,
+      })
     }
   }
 }
@@ -1254,9 +1327,11 @@ function selectTargets(
   effect: SkillEffect,
   source: BattleUnit,
   all: BattleUnit[],
-  forcedTarget?: BattleUnit,
+  forcedTarget: BattleUnit | undefined,
+  ctx: BattleContext,
 ): BattleUnit[] {
   if (forcedTarget && forcedTarget.alive && forcedTarget.hp > 0) return [forcedTarget]
+  if (ctx.mode !== 'arena') return gridTargets(source,all,effect.target)
   // ⚠ 「同时结算」下，被打倒的单位血量已归零但尚未死亡 ⇒ **不能再被选为目标**
   //   （否则后续攻击会白白浪费在它身上，等于凭空少打一次）。
   const enemies = all.filter((u) => u.side !== source.side && u.alive && u.hp > 0)
@@ -1281,6 +1356,7 @@ function selectTargets(
       )
       return sorted.slice(0, 1)
     }
+    default: return []
     case 'allEnemies':
       return enemies
     case 'ally': {
@@ -1315,6 +1391,7 @@ export function dealDamage(
   ctx: BattleContext,
   rng: Rng,
   hooks: EffectHooks,
+  shieldStrike = false,
 ): DamageOutcome {
   const outcome: DamageOutcome = { shieldBroken: false, killed: false }
   // ⚠ 「同时结算」模式下，被打倒的单位血量已归零 ⇒ 后续伤害不再落到它身上。
@@ -1355,6 +1432,12 @@ export function dealDamage(
   const denom = src.atk + defEff
   let dmg = denom > 0 ? src.atk * (src.atk / denom) * ratio : 0
 
+  outcome.hit = true
+  if (source.suppressNextHit) {
+    dmg *= P.suppress
+    source.suppressNextHit = false
+    hooks.push({round:hooks.round, kind:'tactic', actorId:source.id,targetId:target.id,amount:0,text:source.name+' 的这次直伤受到破阵压制'})
+  }
   // 暴击
   const crit = rng.next() < src.crit
   if (crit) dmg *= 1 + src.cdmg
@@ -1369,9 +1452,10 @@ export function dealDamage(
 
   // 护盾吸收
   if (shieldRemaining > 0) {
-    const absorbed = Math.min(shieldRemaining, amount)
+    const bonus = shieldStrike ? Math.min(shieldRemaining, Math.round(amount * (P.shieldStrike - 1))) : 0
+    const absorbed = Math.min(shieldRemaining, amount + bonus)
     target.shield -= absorbed
-    amount -= absorbed
+    amount -= absorbed - bonus
     if (target.shield <= 0) outcome.shieldBroken = true
     if (amount <= 0) {
       hooks.push({
@@ -1442,6 +1526,13 @@ export function dealDamage(
 }
 
 function applyDot(unit: BattleUnit, all: BattleUnit[], ctx: BattleContext, hooks: EffectHooks) {
+  for (const regen of unit.statuses.filter(s => s.kind === 'renew')) {
+    const amount = Math.min(unit.maxHp-unit.hp,Math.round(regen.value))
+    if (amount <= 0) continue
+    unit.hp += amount
+    hooks.healById[regen.sourceId] = (hooks.healById[regen.sourceId] ?? 0) + amount
+    hooks.push({round:hooks.round, kind:'heal', actorId:regen.sourceId, targetId:unit.id, amount, text:unit.name + ' 持续治疗 +' + amount})
+  }
   const dots = unit.statuses.filter((s) => s.kind === 'dot' || s.kind === 'mark')
   for (const dot of dots) {
     if (!unit.alive) return

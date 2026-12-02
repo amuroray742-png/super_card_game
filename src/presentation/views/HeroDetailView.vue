@@ -3,6 +3,7 @@
  * 英灵详情：属性 / 技能 / 被动 / 传记 / 羁绊 / 遗物槽。
  * 规则一律取自 core，组件只做展示与调用 store 的 action。
  */
+import HeroPartner from '../components/HeroPartner.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
@@ -738,6 +739,7 @@ const skillDungeon = computed(() => {
       <!-- 技能 -->
       <section class="panel" data-testid="hero-skills">
         <div class="panel-title"><span>技能</span></div>
+        <HeroPartner :hero-id="def.id" />
         <div v-for="(skill, i) in def.skills" :key="skill.id" class="skill">
           <div class="row-between">
             <div class="row" style="gap: 6px">

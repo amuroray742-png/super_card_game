@@ -5,6 +5,7 @@
  * 羁绊按编队内标签自动计数，实时重算。
  */
 import type {
+  BattleMode,
   BondDef,
   BondEffect,
   Element,
@@ -13,13 +14,14 @@ import type {
   SaveData,
   StatMod,
 } from '../model/types.ts'
+import { PARTNERS } from '../config/partners.ts'
 import { BONDS } from '../config/bonds.ts'
 import { computePower, resolveStats } from './stats.ts'
 import { getHeroPassiveMods } from './growth.ts'
 import { getHeroSetMods } from './relic.ts'
 
-export const TEAM_SIZE = 6
-export const FRONT_SLOTS = 3
+import { FRONT_SLOTS, TEAM_SIZE } from './battle-grid.ts'
+export { FRONT_SLOTS, TEAM_SIZE }
 
 export function slotKind(index: number): 'front' | 'back' {
   return index < FRONT_SLOTS ? 'front' : 'back'
@@ -48,7 +50,7 @@ export interface BondState {
 }
 
 /** 计算编队羁绊状态 */
-export function computeBondState(heroes: (HeroRuntime | null)[]): BondState[] {
+export function computeBondState(heroes: (HeroRuntime | null)[], mode: BattleMode = 'pve'): BondState[] {
   const list = heroes.filter((h): h is HeroRuntime => !!h)
   const roleCount = new Map<Role, number>()
   const elementCount = new Map<Element, number>()
@@ -58,10 +60,14 @@ export function computeBondState(heroes: (HeroRuntime | null)[]): BondState[] {
   }
   const distinctElements = elementCount.size
 
-  return BONDS.map((bond) => {
+  const table = mode === 'arena' ? BONDS : PARTNERS
+  return table.map((bond) => {
     let count = 0
     const cond = bond.condition
     switch (cond.type) {
+      case 'pair':
+        count = cond.members.filter(id => list.some(h => h.def.id === id)).length
+        break
       case 'role':
         count = roleCount.get(cond.role) ?? 0
         break
@@ -80,9 +86,10 @@ export function computeBondState(heroes: (HeroRuntime | null)[]): BondState[] {
 }
 
 /** 生效羁绊的属性修正 */
-export function getBondMods(heroes: (HeroRuntime | null)[]): StatMod[] {
+export function getBondMods(heroes: (HeroRuntime | null)[], mode: BattleMode = 'pve'): StatMod[] {
+  if (mode !== 'arena') return []
   const mods: StatMod[] = []
-  for (const state of computeBondState(heroes)) {
+  for (const state of computeBondState(heroes, mode)) {
     if (!state.active) continue
     for (const effect of state.bond.effects) mods.push(...effect.mods)
   }
@@ -92,7 +99,7 @@ export function getBondMods(heroes: (HeroRuntime | null)[]): StatMod[] {
 /** 生效羁绊的非属性规则修正（治疗加成、异常伤害、冷却缩减） */
 export function getBondExtras(heroes: (HeroRuntime | null)[]): NonNullable<BondEffect['extra']>[] {
   const extras: NonNullable<BondEffect['extra']>[] = []
-  for (const state of computeBondState(heroes)) {
+  for (const state of computeBondState(heroes, 'arena')) {
     if (!state.active) continue
     for (const effect of state.bond.effects) {
       if (effect.extra) extras.push(effect.extra)
@@ -120,7 +127,7 @@ export function getTeamPower(
   heroes: (HeroRuntime | null)[],
   ctx: { mode: 'pve' | 'arena' | 'tower'; teamMods?: { bond?: StatMod[]; set?: StatMod[]; progress?: StatMod[] } },
 ): number {
-  const bondMods = getBondMods(heroes)
+  const bondMods = getBondMods(heroes, ctx.mode)
   const sum = heroes.reduce((acc, hero) => {
     if (!hero) return acc
     const stats = resolveStats(hero, {
@@ -151,7 +158,7 @@ export function breakdownTeamPower(
   heroes: (HeroRuntime | null)[],
   ctx: { mode: 'pve' | 'arena' | 'tower' },
 ): PowerBreakdown {
-  const bondMods = getBondMods(heroes)
+  const bondMods = getBondMods(heroes, ctx.mode)
   const perHero = heroes
     .filter((h): h is HeroRuntime => !!h)
     .map((hero) => {

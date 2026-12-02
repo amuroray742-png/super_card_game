@@ -7,6 +7,7 @@
 import type { HeroDef, Rarity, SlotKind, Stats } from '../../model/types.ts'
 import { ROSTER, type RosterEntry, type Tier } from './roster.ts'
 import { buildPassives, buildSkills } from '../skills.ts'
+import { buildPveSkills } from '../pve-skills.ts'
 import { getHeroTrait } from '../traits.ts'
 import { getHeroPanel } from './panels.ts'
 import { TIER_PROFILES, type TierProfile } from './tiers.ts'
@@ -89,6 +90,7 @@ function applyPanelBias(profile: TierProfile, entry: RosterEntry): {
 function buildHero(entry: RosterEntry): HeroDef {
   const profile = TIER_PROFILES[entry.tier]
   const panel = applyPanelBias(profile, entry)
+  const arenaSkills = buildSkills(entry.role, entry.ultimateEffect, entry.tier, entry.ultimate, entry.ultimateDesc)
   return {
     id: entry.id,
     name: entry.name,
@@ -100,7 +102,8 @@ function buildHero(entry: RosterEntry): HeroDef {
     element: entry.element,
     baseStats: panel.base,
     growth: panel.growth,
-    skills: buildSkills(entry.role, entry.ultimateEffect, entry.tier, entry.ultimate, entry.ultimateDesc),
+    skills: buildPveSkills(entry.id, arenaSkills),
+    arenaSkills,
     passives: buildPassives(entry.role, entry.tier),
     trait: getHeroTrait(entry.id),
     panel: getHeroPanel(entry.id),

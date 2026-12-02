@@ -430,3 +430,25 @@ test.describe('手动挑战主线关卡（挂机改版 v11）', () => {
     await expect(page.locator('.toast')).toContainText('挑战失败', { timeout: 8000 })
   })
 })
+
+test('360px 中列预告、服务端实际命中与结算回放一致', async ({ page }) => {
+  await page.setViewportSize({width:360,height:640})
+  await importFixture(page,'columnreport',save => {
+    giveTeam(save,['hanxin','libai'],1)
+    save.team.slots = [null,'hanxin',null,'libai',null,null]
+    save.campaign.clearedStage = 1
+  })
+  await openStageDetail(page,2)
+  const threat = page.getByTestId('opening-threat')
+  await expect(threat).toContainText('固定中列')
+  await expect(threat.locator('.danger')).toHaveText(['前中列','后中列'])
+  const response = await waitForAction(page,'campaign.challenge',{trigger:() => page.getByTestId('stage-challenge').click()})
+  const replay = response.replay as BattleResult
+  const blow = replay.log.find(e => e.impact?.scope === 'middleColumn')
+  expect(blow?.impact?.actual).toEqual(['hanxin'])
+  expect(blow?.round).toBe(2)
+  const panel = page.getByTestId('challenge-replay')
+  await panel.getByTestId('battle-skip').click()
+  await expect(panel.getByTestId('battle-log-list')).toContainText(blow!.text)
+  await expect(panel.getByTestId('battle-highlight')).toHaveText(replay.tacticalHighlight!)
+})

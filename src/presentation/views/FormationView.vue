@@ -38,6 +38,7 @@ import {
 import { formatNumber, formatPower } from '../utils/format'
 import { chargeRuleText } from '../../core/utils/charge.ts'
 import TeamPickerSheet from '../components/TeamPickerSheet.vue'
+import { previewGuardLinks } from '../../core/systems/formation-preview.ts'
 import TeamBondSheet from '../components/TeamBondSheet.vue'
 import TeamPresetSheet from '../components/TeamPresetSheet.vue'
 import TeamOrderSheet from '../components/TeamOrderSheet.vue'
@@ -47,6 +48,9 @@ const router = useRouter()
 
 /** 槽位行（按真实槽位序：0-2 前排 / 3-5 后排） */
 const rows = computed(() => formationSlotRows(store.save))
+const guardLinks = computed(() => previewGuardLinks(store.save))
+const focusedSlot = ref<number | null>(null)
+const guardHint = computed(() => guardLinks.value.find(link => link.front === focusedSlot.value || link.rear === focusedSlot.value))
 const frontRows = computed(() => rows.value.filter((r) => r.kind === 'front'))
 const backRows = computed(() => rows.value.filter((r) => r.kind === 'back'))
 
@@ -94,6 +98,7 @@ const orderOpen = ref(false)
 const autoConfirmOpen = ref(false)
 
 function openPicker(index: number): void {
+  focusedSlot.value = index
   pickerSlot.value = index
 }
 
@@ -161,7 +166,8 @@ async function applyAuto(): Promise<void> {
       class="tiny formation-hint"
       data-testid="formation-bond-hint"
     >
-      <template v-if="nearest">
+      <template v-if="guardHint"><b>{{ guardHint.text }}</b></template>
+      <template v-else-if="nearest">
         离激活最近：<b>{{ nearest.name }}</b> · 还差 {{ nearest.missing }} 个
         <span class="muted">（{{ nearest.desc }}）</span>
       </template>
@@ -196,7 +202,7 @@ async function applyAuto(): Promise<void> {
             v-for="row in frontRows"
             :key="row.index"
             class="formation-slot"
-            :class="{ filled: !!row.heroId }"
+            :class="{ filled: !!row.heroId, guarded: guardHint?.rear === row.index }"
             :data-testid="`formation-slot-${row.index}`"
             @click="openPicker(row.index)"
           >
@@ -227,7 +233,7 @@ async function applyAuto(): Promise<void> {
             v-for="row in backRows"
             :key="row.index"
             class="formation-slot"
-            :class="{ filled: !!row.heroId }"
+            :class="{ filled: !!row.heroId, guarded: guardHint?.rear === row.index }"
             :data-testid="`formation-slot-${row.index}`"
             @click="openPicker(row.index)"
           >
@@ -303,3 +309,7 @@ async function applyAuto(): Promise<void> {
     </div>
   </div>
 </template>
+
+<style scoped>
+.formation-slot.guarded { outline: 2px solid var(--c-gold-2); outline-offset: -2px; }
+</style>

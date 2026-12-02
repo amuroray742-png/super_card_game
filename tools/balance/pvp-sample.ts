@@ -110,11 +110,11 @@ function makeAccount(
 
   // 双方羁绊各自独立计算（与 arena.ts 的对局结算同口径：
   // 这里用同一批 runtime 算出该阵容自己的羁绊，再喂进竞技上下文）
-  const bond = getBondMods(runtimes)
+  const bond = getBondMods(runtimes, 'arena')
 
   // PVE 口径战力（仅用于「证明养成差 100 倍」，不进竞技结算）
   const pvePower = runtimes.reduce((sum, hero) => {
-    const stats = resolveStats(hero, { mode: 'pve', seed: 1, teamMods: { bond } })
+    const stats = resolveStats(hero, { mode: 'pve', seed: 1 })
     return sum + computePower(stats)
   }, 0)
 

@@ -209,7 +209,7 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
       // 兜底：援军若因战报截断而没有出场事件，最迟下一回合也要出现，
       // 否则画面上会永远少一个人。正常情况下由 summon 事件精确控制。
       for (const u of timeline.roster) {
-        if (u.appearRound < e.round) units[u.id].visible = true
+        if (u.appearRound < e.round && units[u.id].alive) units[u.id].visible = true
       }
       continue
     }
@@ -229,6 +229,7 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
     switch (e.kind) {
       case 'damage':
       case 'dot': {
+        if (e.absorbed) break
         setHp(target, Math.max(0, target.hp - e.amount), ev.at)
         if (target.hp <= 0) target.alive = false
         break
@@ -243,6 +244,10 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
         break
       }
       case 'summon': {
+        const arrival = timeline.roster.find(u => u.id === e.targetId)
+        if (arrival) for (const old of timeline.roster) {
+          if (old.side === arrival.side && old.slot === arrival.slot && !units[old.id].alive) units[old.id].visible = false
+        }
         target.visible = true
         break
       }

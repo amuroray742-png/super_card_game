@@ -19,6 +19,7 @@
  * ⚠ 本抽屉**只读**：不提供任何会改存档的操作（铁律 #11 / #28）——
  *   养成操作留在详情页，编队操作留在阵位页。
  */
+import HeroPartner from './HeroPartner.vue'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
@@ -168,6 +169,7 @@ function goDetail() {
           </div>
         </div>
 
+        <HeroPartner :hero-id="heroId" />
         <!-- 技能等级 -->
         <div v-if="skillRows.length" class="peek-block">
           <div class="tiny muted" style="margin-bottom: 4px">技能</div>

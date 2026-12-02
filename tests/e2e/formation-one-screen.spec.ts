@@ -184,8 +184,8 @@ test.describe('阵位页：整页零滚动 + 三个抽屉', () => {
     const sheet = page.getByTestId('team-bond-sheet')
     await expect(sheet).toBeVisible()
     await expect(sheet).toContainText('还差')
-    // 前置队伍 3 猛将 ⇒ 百战之师（4 猛将）还差 1
-    await expect(sheet).toContainText('百战之师')
+    // 指定人物组合必须写出两位英灵
+    await expect(sheet).toContainText('项羽 × 樊哙')
   })
 
   test('预设抽屉：应用预设 → 槽位逐位还原（读服务端存档）', async ({ page }) => {

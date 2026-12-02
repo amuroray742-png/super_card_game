@@ -77,6 +77,7 @@ const aliveCount = computed(() => props.battle.survivors.length)
     </div>
 
     <!-- MVP -->
+    <p v-if="battle.tacticalHighlight" class="tiny" data-testid="battle-highlight">{{ battle.tacticalHighlight }}</p>
     <div v-if="mvp" class="mvp">
       <img :src="mvp.art" class="mvp-art" width="36" height="36" alt="" />
       <div class="mvp-info">

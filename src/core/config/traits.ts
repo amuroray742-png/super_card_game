@@ -7,6 +7,7 @@
  * ⚠ 每条特长都必须被战斗代码真正读取 —— 「配置齐全 ≠ 功能可用」
  *   （历史教训同铁律 #18 / #22）。`tests/unit/traits.test.ts` 逐条守护。
  */
+import { PVE_TACTICS } from './economy.ts'
 import type { TraitDef, TraitKind } from '../model/types.ts'
 
 /** 特长定义表（key = 英灵 id）。 */
@@ -100,7 +101,7 @@ export const HERO_TRAITS: Record<string, TraitDef> = {
       /** 墨印每回合结算的持续伤害占施术者攻击的比例（0 = 与技能倍率一致） */
       markRatio: 0,
       /** 墨印持续回合 */
-      turns: 3,
+      turns: PVE_TACTICS.inkTurns,
     },
   },
 }

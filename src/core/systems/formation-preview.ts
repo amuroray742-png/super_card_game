@@ -13,16 +13,19 @@
 import type {
   BattleContext,
   BattleUnit,
+  EnemyDef,
   Element,
   RelicInstance,
   SaveData,
 } from '../model/types.ts'
-import { buildAllyUnits, computeTurnOrder } from './battle.ts'
+import { buildAllyUnits, buildEnemyUnits, computeTurnOrder, effectiveRatio, previewOpeningAction } from './battle.ts'
 import { buildHeroRuntime, buildPveContext, buildTeam } from './derive.ts'
 import { getEquippedRelics } from './loadout.ts'
 import { getHeroPassiveMods } from './growth.ts'
 import { getHeroSetMods } from './relic.ts'
 import { resolveStats, supportFactor } from './stats.ts'
+import { BOARD_SLOTS, COLUMNS, gridTargets } from './battle-grid.ts'
+import { TARGET_NAMES } from '../config/pve-skills.ts'
 import { BATTLE } from '../config/economy.ts'
 
 /** 顺序预览里的一项。 */
@@ -122,6 +125,7 @@ export function previewSupportLinks(save: SaveData): SupportLink[] {
   if (heroes.length < 2) return links
   const ctx = buildPveContext(save)
 
+  const units = buildAllyUnits(heroes,ctx)
   for (const source of heroes) {
     // ⚠ 最大生命一律经 `resolveStats` 取（属性解析单一入口，铁律 #2）
     const srcStats = resolveStats(source, ctx, {
@@ -131,9 +135,10 @@ export function previewSupportLinks(save: SaveData): SupportLink[] {
     for (const skill of source.def.skills) {
       for (const effect of skill.effects) {
         if (effect.type !== 'heal' && effect.type !== 'shield' && effect.type !== 'buff') continue
-        if (effect.target !== 'ally' && effect.target !== 'allAllies') continue
+        const caster = units.find(u => u.id === source.def.id)!
+        const recipients = gridTargets(caster,units,effect.target)
         for (const target of heroes) {
-          if (target.def.id === source.def.id) continue
+          if (target.def.id === source.def.id || !recipients.some(u => u.id === target.def.id)) continue
           const factor = supportFactor(source.def.element, target.def.element)
           if (factor <= 1) continue
           let baseAmount = 0
@@ -142,7 +147,9 @@ export function previewSupportLinks(save: SaveData): SupportLink[] {
             baseAmount = effect.value
             unit = 'percent'
           } else {
-            baseAmount = Math.round(srcStats.hp * effect.ratio)
+            const level = source.state.skillLevels[source.def.skills.indexOf(skill)] ?? 1
+            const ratio = effectiveRatio(skill,level,ctx) * (skill.perEffectRatio ? effect.ratio : 1)
+            baseAmount = Math.round(srcStats.hp * ratio)
             unit = 'point'
           }
           links.push({
@@ -155,7 +162,7 @@ export function previewSupportLinks(save: SaveData): SupportLink[] {
             factor,
             skillName: skill.name,
             baseAmount,
-            amount: Math.round(baseAmount * factor),
+            amount: unit === 'percent' ? baseAmount * factor : Math.round(baseAmount * factor),
             unit,
           })
         }
@@ -199,3 +206,35 @@ export function heroRuntimeOf(save: SaveData, heroId: string) {
  *   别再留「注释说接线了、实际没接」的坑。
  */
 export const ULTIMATE_CHARGE_MAX = BATTLE.ULTIMATE_CHARGE_MAX
+
+export function previewGuardLinks(save: SaveData) {
+  const team = buildTeam(save)
+  return team.filter(hero => hero.slot < 3 && (hero.def.trait?.kind === 'columnGuard' ||
+    hero.def.skills.some(skill => skill.effects.some(e => e.type === 'cover' || e.type === 'coverWounded')))).map(hero => {
+    const rearSlot = hero.slot + 3
+    const rear = team.find(candidate => candidate.slot === rearSlot)
+    const timing = hero.def.trait?.kind === 'columnGuard' ? '' : '施放援护后'
+    const threshold = hero.def.skills.some(skill => skill.effects.some(e => e.type === 'coverWounded')) ? '（半血以下）' : ''
+    return {front:hero.slot, rear:rearSlot, text: hero.def.name + timing + '可替' +
+      (rear?.def.name ?? '同列后排') + threshold + '挡一次单体攻击'}
+  })
+}
+
+export function previewDanger(save: SaveData, enemies: EnemyDef[], slots: number[]) {
+  const ctx = buildPveContext(save)
+  const allies = buildAllyUnits(buildTeam(save),ctx)
+  const threats = buildEnemyUnits(enemies,1,0,{slots})
+  const all = [...allies,...threats]
+  return threats.flatMap(enemy => {
+    const skill = previewOpeningAction(enemy,all,ctx)
+    if (!skill) return []
+    const scope = skill.effects.find(effect => effect.type === 'damage')?.target ?? skill.target
+    const targets = gridTargets(enemy,all,scope)
+    const column = scope === 'middleColumn' ? 1 : scope === 'column' && targets.length ? targets[0].slot % 3 : undefined
+    const marked = column === undefined ? targets.map(u => u.slot) : BOARD_SLOTS.filter(slot => slot % 3 === column)
+    return {
+      id:enemy.id, name:enemy.name, scope:TARGET_NAMES[scope], round:1+(skill.windUp ?? 0),
+      cells:BOARD_SLOTS.map(slot => ({slot, label:(slot < 3 ? '前' : '后') + COLUMNS[slot % 3], danger:marked.includes(slot)})),
+    }
+  })
+}

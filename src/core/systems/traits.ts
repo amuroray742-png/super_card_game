@@ -15,7 +15,7 @@ import type {
   StatusEffect,
   TraitDef,
 } from '../model/types.ts'
-import { BATTLE } from '../config/economy.ts'
+import { BATTLE, PVE_TACTICS } from '../config/economy.ts'
 import type { Rng } from '../rng.ts'
 
 /** 战斗环境（由 `battle.ts` 组装后传入）。 */
@@ -38,6 +38,7 @@ export interface ActionState {
 
 /** 本次直接伤害的结果（供特长判定）。 */
 export interface DamageOutcome {
+  hit?: boolean
   /** 本次是否**击碎**了目标的护盾 */
   shieldBroken: boolean
   /** 本次是否击败了目标 */
@@ -115,7 +116,10 @@ export function resolveGuardTarget(
     if (unit.slot % 3 !== column) continue
     if (unit.guardUsedThisRound) continue
     const trait = traitOf(unit)
-    if (!trait || trait.kind !== 'columnGuard') continue
+    if (trait?.kind !== 'columnGuard' && !unit.guardedBySkill) continue
+    if (unit.guardWoundedOnly && target.hp >= target.maxHp * PVE_TACTICS.rescueThreshold) continue
+    if (unit.denyNextGuard) { unit.denyNextGuard = false; continue }
+    unit.guardedBySkill = false
     return { target: unit, guard: unit }
   }
   return { target, guard: null }
@@ -134,7 +138,7 @@ export function chargingEnemy(unit: BattleUnit, all: BattleUnit[]): BattleUnit |
     if (other.side === unit.side) continue
     if (!other.alive) continue
     if (other.chargingSkillIndex < 0) continue
-    if (other.chargeTurns <= 0) continue
+    // 倒数归零后至施法者实际行动前，预告仍可被打断。
     return other
   }
   return null

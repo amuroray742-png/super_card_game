@@ -163,7 +163,8 @@ describe('相生支援链预览', () => {
     const link = links.find((l) => l.targetName === '项羽')
     expect(link).toBeDefined()
     expect(link!.factor).toBe(1.2)
-    expect(link!.amount).toBe(Math.round(link!.baseAmount * 1.2))
+    expect(link!.unit).toBe('percent')
+    expect(link!.amount).toBeCloseTo(0.18)
   })
 
   it('队伍里没有支援技 ⇒ 没有链', () => {

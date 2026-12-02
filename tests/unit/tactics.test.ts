@@ -67,8 +67,8 @@ describe('偏好合并', () => {
 })
 
 describe('开关可用性（由技能配置决定）', () => {
-  it('有群攻 ⇒ 「群攻时机」可用', () => {
-    const def = HERO_INDEX.get('xiangyu')!
+  it('有贯列攻击 ⇒ 「群攻时机」可用', () => {
+    const def = HERO_INDEX.get('zhouyu')!
     const options = tacticOptionsFor(def)
     const aoe = options.find((o) => o.key === 'aoe')!
     expect(aoe.available).toBe(true)

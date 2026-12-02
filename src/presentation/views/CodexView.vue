@@ -133,7 +133,7 @@ onMounted(() => {
           :key="h.id"
           class="hero-cell"
           :class="{ locked: !owned(h.id) }"
-          @click="owned(h.id) && router.push(`/hero/${h.id}`)"
+          @click="router.push(`/hero/${h.id}`)"
         >
           <img
             :src="h.portrait"

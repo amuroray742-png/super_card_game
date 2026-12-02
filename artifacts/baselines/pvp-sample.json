@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T08:42:08.744Z",
+  "generatedAt": "2026-12-01T13:28:07.401Z",
   "trials": 240,
   "thresholds": {
     "NORMALIZED_POWER_GAP": 0.15,
@@ -50,9 +50,9 @@
     }
   },
   "e1": {
-    "pvePowerHigh": 14229354,
-    "pvePowerLow": 5783,
-    "pveGap": 0.9995936189197814,
+    "pvePowerHigh": 12761179,
+    "pvePowerLow": 5231,
+    "pveGap": 0.9995900855746318,
     "arenaMaxGap": 0,
     "attackerWinRate": 0.4875,
     "firstMoveWinRate": 0.4791666666666667,

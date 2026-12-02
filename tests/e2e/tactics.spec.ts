@@ -64,16 +64,16 @@ test.describe('入口一：编队与预设（战术偏好 + 出手顺序）', ()
     const block = page.getByTestId('team-tactics')
     await expect(sheet).toContainText('战术偏好')
 
-    // 项羽有群攻 ⇒ 「群攻时机」这个开关对它可用
-    const row = page.getByTestId('team-tactic-xiangyu')
+    // 拿破仑的炮阵有群攻 ⇒ 「群攻时机」这个开关对它可用
+    const row = page.getByTestId('team-tactic-napoleon')
     await expect(row).toBeVisible()
     await expect(row).toContainText('群攻时机')
 
-    await page.getByTestId('team-tactic-xiangyu-aoe-atLeastTwo').click()
+    await page.getByTestId('team-tactic-napoleon-aoe-atLeastTwo').click()
 
     // ⚠ 落库走服务端动作（铁律 #11）：读**服务端存档**，不读 DOM
     await expect
-      .poll(async () => (await pullSave(token))?.team?.tactics?.xiangyu?.aoe, { timeout: 10_000 })
+      .poll(async () => (await pullSave(token))?.team?.tactics?.napoleon?.aoe, { timeout: 10_000 })
       .toBe('atLeastTwo')
   })
 
@@ -94,7 +94,7 @@ test.describe('入口一：编队与预设（战术偏好 + 出手顺序）', ()
     }
 
     // 相生支援链：拿破仑（火）→ 项羽（土）
-    const link = page.getByTestId('team-support-link-napoleon-xiangyu')
+    const link = page.getByTestId('team-support-link-napoleon-xiangyu').filter({hasText:'整军'})
     await expect(link).toBeVisible()
     await expect(link).toContainText('×1.2')
     // 相生链写明「标称量 → 实际量」（设计稿 §6 的算例）

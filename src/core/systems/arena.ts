@@ -146,6 +146,7 @@ export function buildArenaUnits(
     const def = HERO_INDEX.get(heroId)
     if (!def) continue
 
+    const skills = def.arenaSkills ?? def.skills
     const star = loadout.stars[i] ?? 1
     const skillLevels = loadout.skills[i] ?? [1, 1, 1]
 
@@ -176,16 +177,16 @@ export function buildArenaUnits(
       element: def.element,
       role: def.role,
       stats,
-      skills: def.skills,
+      skills,
       skillLevels,
       alive: true,
       hp: stats.hp,
       maxHp: stats.hp,
       shield: 0,
       statuses: [],
-      cooldowns: def.skills.map(() => 0),
+      cooldowns: skills.map(() => 0),
       // ⚠ 竞技的等级被归一化掉了（runtime.level 恒为 1）⇒ 技能资格**只按星级**判
-      unlocked: def.skills.map((s) => skillUnlocked(s, star, 1, 'arena')),
+      unlocked: skills.map((s) => skillUnlocked(s, star, 1, 'arena')),
       trait: def.trait,
       charge: 0,
       chargeMax: BATTLE.ULTIMATE_CHARGE_MAX,
@@ -277,7 +278,7 @@ export function resolveArenaMatch(input: {
         relics: [],
         slot,
       } : null
-    }))
+    }), 'arena')
     return { ...ctx, teamMods: { bond } }
   }
   const attackerCtx = contextFor(input.attacker)

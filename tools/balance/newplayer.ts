@@ -32,7 +32,7 @@ import { atRealmGate, expToNext, realmBreakCost, skillLevelCap } from '../../src
 import { relicUpgradeCost } from '../../src/core/systems/relic.ts'
 import { simulateWinRate } from '../../src/core/systems/battle.ts'
 import { computePower, resolveStats } from '../../src/core/systems/stats.ts'
-import { getStage, STAGES } from '../../src/core/config/stages.ts'
+import { stageEncounter, getStage, STAGES } from '../../src/core/config/stages.ts'
 import { getEnemy } from '../../src/core/config/enemies.ts'
 import { HERO_INDEX } from '../../src/core/config/heroes/index.ts'
 import { ITEM_BY_ELEMENT, type ItemId } from '../../src/core/config/items.ts'
@@ -770,7 +770,7 @@ function simulateProfile(template: SaveData, profile: TeamProfile): ProfileResul
   const boss = simulateWinRate(
     {
       allies,
-      enemies: bossStage.enemyIds.map((id) => getEnemy(id)),
+      ...stageEncounter(bossStage),
       enemyScale: bossStage.enemyScale,
       ctx: ctxBattle,
     },
@@ -783,7 +783,7 @@ function simulateProfile(template: SaveData, profile: TeamProfile): ProfileResul
     const r = simulateWinRate(
       {
         allies,
-        enemies: st.enemyIds.map((eid) => getEnemy(eid)),
+        ...stageEncounter(st),
         enemyScale: st.enemyScale,
         ctx: ctxBattle,
       },
