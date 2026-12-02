@@ -289,11 +289,20 @@ export async function openHeroDetailFromTemple(page: Page, index = 0): Promise<v
  *
  * ⚠ `save.import` 的校验要求队里的英灵**都在 `save.heroes` 里**，
  *   这里一并写入（等级可调——等级决定能不能打赢）。
+ *
+ * @param slots 可选的**真实编队槽位**（0-2 前排 / 3-5 后排）。
+ *   羁绊规则的触发条件常常和站位有关（分列、同列、护盾位），
+ *   省略时按 0,1,2… 顺序落位。
  */
-export function giveTeam(save: SaveData, ids: readonly string[], level = 60): void {
-  ids.forEach((id, slot) => {
+export function giveTeam(
+  save: SaveData,
+  ids: readonly string[],
+  level = 60,
+  slots?: readonly number[],
+): void {
+  ids.forEach((id, index) => {
     save.heroes[id] = { ...createHeroState(id, Date.now()), level }
-    save.team.slots[slot] = id
+    save.team.slots[slots?.[index] ?? index] = id
   })
 }
 

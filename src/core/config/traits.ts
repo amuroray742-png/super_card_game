@@ -118,3 +118,30 @@ export function traitByKind(kind: TraitKind): TraitDef {
 export function getHeroTrait(heroId: string): TraitDef | undefined {
   return HERO_TRAITS[heroId]
 }
+
+/**
+ * **敌方特长**（key = 敌人 id）。
+ *
+ * ⚠ 与英灵特长**同一套机制**（战斗系统按 `TraitDef.kind` 分派，铁律 #3）。
+ *   敌人也能援护，只是默认布局把敌人都放在前排 ⇒ 敌方从不同列互相援护
+ *   ⇒「合围：封住它的下一次援护」的机制后果永远不会被消费。
+ */
+export const ENEMY_TRAITS: Record<string, TraitDef> = {
+  // ─────────── 冻岩守卫 · 第 7 章「霜寂山原」 ───────────
+  ice_guard: {
+    kind: 'columnGuard',
+    name: '同列相护',
+    desc:
+      '本人在前排且存活时，每回合首次指向同列后排队友的敌方单体直接攻击，改由本人承受。' +
+      '需要同列存在后排同伴时才会触发。',
+    params: {
+      /** 每回合可触发次数（与英灵同列援护一致） */
+      perRound: 1,
+    },
+  },
+}
+
+/** 取敌方特长定义（没有则 undefined）。 */
+export function getEnemyTrait(enemyId: string): TraitDef | undefined {
+  return ENEMY_TRAITS[enemyId]
+}

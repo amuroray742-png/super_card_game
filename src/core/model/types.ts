@@ -335,6 +335,14 @@ export interface EnemyDef {
   baseStats: Stats
   skills: SkillDef[]
   bossMechanic?: BossMechanic
+  /**
+   * **敌方特长**（与英灵的个人特长同一套机制）。
+   *
+   * ⚠ 敌人也会援护（`columnGuard`）：默认布局把敌人都放在前排 ⇒ 敌方无法互相援护，
+   *   「合围：封住它的下一次援护」这条羁绊的机制后果永远不会被消费
+   *   （实测 930 场真实战斗，敌方援护条目 = 0）。
+   */
+  trait?: TraitDef
 }
 
 export interface ChapterDef {

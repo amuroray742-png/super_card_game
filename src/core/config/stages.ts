@@ -311,9 +311,28 @@ const OPENING_ENCOUNTERS: Record<number, OpeningEncounter> = {
   },
 }
 
+/**
+ * **敌方站位覆盖**（按关卡 id）：只改站位，**不改敌人**。
+ *
+ * ⚠ 为什么需要它：默认布局 `enemyPositions(2) = [0, 2]` 把两只敌人都放在**前排**，
+ *   而「援护」（`resolveGuardTarget`）要求**被保护者在后排** ⇒
+ *   **敌方永远不会援护** ⇒「合围：封住它的下一次援护」这条羁绊的机制后果
+ *   永远不会被消费（实测 930 场真实战斗，敌方援护条目 = 0）。
+ *   配一个「前排 + 同列后排」的布局，敌方援护才第一次成立。
+ *
+ * ⚠ 槽位口径：**真实编队槽位**（0-2 前排 / 3-5 后排），
+ *   `slot % 3` 是列号 ⇒ 前排 1 与后排 4 同列（列 1），可互相援护。
+ */
+const ENEMY_LAYOUTS: Record<number, number[]> = {
+  // 第 7 章「霜寂山原·雪谷」：冻岩守卫（前排中列，带 cover 技能 ⇒ 会援护）
+  // + 霜寂幽影（后排中列）⇒ 敌方援护首次成立，「合围」才封得住东西。
+  189: [1, 4],
+}
+
 export function stageEncounter(stage: StageDef) {
   const opening = OPENING_ENCOUNTERS[stage.id]
-  const enemySlots = opening?.slots ?? enemyPositions(stage.enemyIds.length)
+  const enemySlots =
+    opening?.slots ?? ENEMY_LAYOUTS[stage.id] ?? enemyPositions(stage.enemyIds.length)
   const enemies = stage.enemyIds.map((id, index) => {
     const enemy = getEnemy(id)
     const attack = opening?.attack

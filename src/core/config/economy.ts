@@ -1311,6 +1311,15 @@ export const PVE_TACTICS = {
   heal: 0.15, shield: 0.12, supportUltimate: 1.6, dot: 0.18, buff: 0.15,
   turns: 3, inkTurns: 4, buffTurns: 2, cooldown: 3, rescueThreshold: 0.5, linkHeal: 0.06,
   linkShield: 0.06, linkStrike: 0.5, suppress: 0.7, renew: 0.06,
+  /**
+   * **传令搭档的战技冷却**（比通用战技慢一轮）。
+   *
+   * ⚠ 为什么不是通用冷却（3）：终结技固定在**第 4 回合**放出（每回合产 1 格、攒 3 格），
+   *   而通用战技在**第 1 回合**就放掉 ⇒ 冷却 3 恰好在第 4 回合到期
+   *   ⇒「传令：搭档下次主动战技可忽略剩余冷却」到账时**根本没有冷却可忽略**。
+   *   冷却改成 5 之后，传令落下时搭档的战技**还在冷却中** ⇒ 这半句规则才真的生效。
+   */
+  commandCooldown: 5,
   // 第二关只释放一次重击，侧列的低等级主力可以活到首次终结技。
   openingColumnStrike: 7.5,
   tutorialStrike: 1.45, tutorialWindUp: 1, tutorialCooldown: 3,

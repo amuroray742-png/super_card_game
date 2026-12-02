@@ -7,6 +7,7 @@
 import type { Element, EnemyDef, Role, SkillDef } from '../model/types.ts'
 import { PVE_TACTICS as P } from './economy.ts'
 import { TARGET_NAMES } from './pve-skills.ts'
+import { getEnemyTrait } from './traits.ts'
 import { registerEnemyTemplates } from '../systems/battle.ts'
 
 function attackSkill(name: string, ratio: number, cooldown = 0, unlockLevel = 1): SkillDef {
@@ -33,6 +34,40 @@ function aoeSkill(name: string, ratio: number, cooldown = 3): SkillDef {
     ratio,
     target: 'allEnemies',
     effects: [{ type: 'damage', ratio, target: 'allEnemies' }],
+    cooldown,
+    unlockStar: 1,
+    unlockLevel: 1,
+  }
+}
+
+/**
+ * **持续伤害战技**（敌人侧）。
+ *
+ * ⚠ 用途：**让敌方也能给我方挂持续伤害**。
+ *   「相济：一人支援半血以下队友，搭档清除该队友最早的持续伤害」的
+ *   前提是「队友身上有持续伤害」—— 而在此之前，全项目**没有任何玩法**
+ *   会给友方挂 DoT（敌人技能只有伤害）⇒ 那条羁绊在真实 PvE 里**永远不触发**
+ *   （实测 930 场真实战斗，友方身上的持续伤害条目 = 0）。
+ *
+ * ⚠ 目标作用域写 `weak`：它是**相对施法者**的敌方里血量最低的那个
+ *   （`selectTargets → gridTargets → offensiveTargets`）⇒ 敌人放这个效果，
+ *   命中的就是我方；**引擎不需要任何改动**，只加内容即可。
+ *
+ * ⚠ 为什么是**单体**而不是群体：AOE 覆盖不到「支援半血以下队友」这个前提
+ *   （最需要被救的那个人必须带毒），而单体对整体血线的冲击小得多
+ *   ⇒ 平衡改动更小。详见 `artifacts/bond-mechanics-fix.md` §1.2。
+ *
+ * ⚠ 数值全部取 `PVE_TACTICS`（铁律 #5：数值只在 `economy.ts` 一处）。
+ */
+function dotSkill(name: string, kind: 'poison' | 'burn', cooldown: number): SkillDef {
+  return {
+    id: `dot_${name}`,
+    name,
+    kind: 'battle',
+    desc: `使${TARGET_NAMES.weak}陷入${kind === 'poison' ? '中毒' : '灼烧'}，每回合损失约 ${Math.round(P.dot * 100)}% 攻击力的生命。`,
+    ratio: P.dot,
+    target: 'weak',
+    effects: [{ type: 'dot', kind, ratio: P.dot, turns: P.turns, target: 'weak' }],
     cooldown,
     unlockStar: 1,
     unlockLevel: 1,
@@ -86,6 +121,8 @@ interface EnemySpec {
   spd: number
   cover?: boolean
   aoe?: boolean
+  /** 给敌方挂持续伤害的战技（让**我方**也会带持续伤害 ⇒ 支撑「相济」等羁绊） */
+  dot?: { name: string; kind: 'poison' | 'burn' }
   /** 预告重击 */
   windUp?: WindUpSpec
   mechanic?: EnemyDef['bossMechanic']
@@ -108,13 +145,13 @@ const SPECS: EnemySpec[] = [
   { id: 'boss_tide', name: '潮汐主宰', element: '水', role: '统帅', atk: 52, def: 28, hp: 4600, spd: 100, aoe: true, mechanic: { type: 'regen', ratio: 0.04 } },
 
   // 第 4 章 雷壑
-  { id: 'spark_wisp', name: '电芒游丝', element: '火', role: '谋士', atk: 52, def: 18, hp: 720, spd: 112 },
+  { id: 'spark_wisp', name: '电芒游丝', element: '火', role: '谋士', atk: 52, def: 18, hp: 720, spd: 112, dot: { name: '电弧灼烧', kind: 'burn' } },
   { id: 'storm_golem', name: '雷髓巨灵', element: '火', role: '猛将', atk: 60, def: 30, hp: 960, spd: 86 },
   { id: 'boss_storm', name: '雷髓之主', element: '火', role: '猛将', atk: 64, def: 32, hp: 5800, spd: 104, aoe: true, mechanic: { type: 'enrage', threshold: 0.6, atkBonus: 0.4 }, windUp: { name: '落雷重击', ratio: 2.2, scope: 'enemy', turns: 2, cooldown: 4 } },
 
   // 第 5 章 幽林
   { id: 'thorn_beast', name: '荆棘兽灵', element: '木', role: '猛将', atk: 62, def: 34, hp: 1080, spd: 92 },
-  { id: 'spore_drake', name: '孢雾翼', element: '木', role: '谋士', atk: 56, def: 24, hp: 940, spd: 106, aoe: true, windUp: { name: '飞翼点袭', scope: 'rear', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
+  { id: 'spore_drake', name: '孢雾翼', element: '木', role: '谋士', atk: 56, def: 24, hp: 940, spd: 106, aoe: true, dot: { name: '孢子毒雾', kind: 'poison' }, windUp: { name: '飞翼点袭', scope: 'rear', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
   { id: 'boss_grove', name: '万木之影', element: '木', role: '统帅', atk: 68, def: 38, hp: 7000, spd: 98, aoe: true, mechanic: { type: 'thorns', ratio: 0.1 } },
 
   // 第 6 章 熔火地脉
@@ -150,6 +187,9 @@ function buildEnemy(spec: EnemySpec): EnemyDef {
   ], perEffectRatio:true })
   if (spec.aoe) skills.push(aoeSkill('横扫', 1.35, 3))
   if (spec.windUp) skills.push(windUpSkill(spec.windUp))
+  // ⚠ **放在最后**：战技的选取规则是「第一个可用的战技」，
+  //   排前面会把群攻 / 蓄力重击顶掉（那两条各自扛着关卡机制，机制空转＝隐形 bug）。
+  if (spec.dot) skills.push(dotSkill(spec.dot.name, spec.dot.kind, P.cooldown))
   return {
     id: spec.id,
     name: spec.name,
@@ -157,6 +197,9 @@ function buildEnemy(spec: EnemySpec): EnemyDef {
     role: spec.role,
     baseStats: { atk: spec.atk, def: spec.def, hp: spec.hp, spd: spec.spd, crit: 0.05, cdmg: 0.5 },
     skills,
+    // ⚠ 敌方特长走**同一张表**（`config/traits.ts` 的 `ENEMY_TRAITS`），
+    //   不在敌人配置里另写一份（铁律 #3 / #4）。
+    trait: getEnemyTrait(spec.id),
     bossMechanic: spec.mechanic,
   }
 }

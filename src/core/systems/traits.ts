@@ -98,15 +98,26 @@ export function needsHealing(unit: BattleUnit, all: BattleUnit[]): boolean {
  * 5. 韩信本回合**尚未**援护过（「每回合首次」）。
  *
  * ⚠ 改判后按**韩信自身属性**结算一次（正常的伤害流程）。
+ *
+ * ## `denied`：被「合围」封住的那次援护
+ *
+ * ⚠ 敌方**也会**援护（带 `cover` 技能的敌人会替同列后排挡刀），
+ *   所以 `denyNextGuard` 不只会作用在我方身上——
+ *   「合围」封住敌方援护时，这里要把**被拦下的那个援护者**报回去，
+ *   由调用方（`battle.ts` 的 `intercept`）产出一条战报，
+ *   否则玩家看不见「援护被吞了」（铁律 #27）。
  */
 export function resolveGuardTarget(
   all: BattleUnit[],
   attacker: BattleUnit,
   target: BattleUnit,
-): { target: BattleUnit; guard: BattleUnit | null } {
+): { target: BattleUnit; guard: BattleUnit | null; denied?: BattleUnit } {
   if (attacker.side === target.side) return { target, guard: null }
   if (target.slot < 3) return { target, guard: null }
   const column = target.slot % 3
+  // ⚠ 「合围」封住的那一次援护要报回去（供调用方产出战报）；
+  //   被封住的是**那一个单位**，同列的别的援护者仍然可以顶上（语义不变）。
+  let denied: BattleUnit | undefined
   for (const unit of all) {
     if (!unit.alive) continue
     // ⚠ 「同时结算」下，血量已归零的单位不能作为援护对象。
@@ -118,11 +129,15 @@ export function resolveGuardTarget(
     const trait = traitOf(unit)
     if (trait?.kind !== 'columnGuard' && !unit.guardedBySkill) continue
     if (unit.guardWoundedOnly && target.hp >= target.maxHp * PVE_TACTICS.rescueThreshold) continue
-    if (unit.denyNextGuard) { unit.denyNextGuard = false; continue }
+    if (unit.denyNextGuard) {
+      unit.denyNextGuard = false
+      denied = unit
+      continue
+    }
     unit.guardedBySkill = false
     return { target: unit, guard: unit }
   }
-  return { target, guard: null }
+  return { target, guard: null, denied }
 }
 
 // ─────────────────────────── 诸葛亮 · 打断 ───────────────────────────

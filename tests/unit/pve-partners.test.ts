@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { HEROES } from '../../src/core/config/heroes/index.ts'
+import { HEROES, HERO_INDEX } from '../../src/core/config/heroes/index.ts'
 import { PARTNERS, type PartnerDef } from '../../src/core/config/partners.ts'
 import { getStage, stageEncounter } from '../../src/core/config/stages.ts'
+import { ENEMIES } from '../../src/core/config/enemies.ts'
+import { ENEMY_TRAITS } from '../../src/core/config/traits.ts'
+import { PVE_TACTICS as P } from '../../src/core/config/economy.ts'
 import {
   buildAllyUnits,
   buildEnemyUnits,
@@ -9,6 +12,7 @@ import {
   simulateBattle,
 } from '../../src/core/systems/battle.ts'
 import { gridTargets } from '../../src/core/systems/battle-grid.ts'
+import { resolveGuardTarget } from '../../src/core/systems/traits.ts'
 import { makeBattleUnit, makeHero } from './helpers.ts'
 import type { BattleUnit, SkillDef, SkillEffect } from '../../src/core/model/types.ts'
 
@@ -310,4 +314,276 @@ describe('36 对搭档使用名册中的实际技能联动', () => {
       expect(result.log.some((e) => e.bond?.name === pair.name)).toBe(true)
     })
   }
+})
+
+/**
+ * **三条「空壳」羁绊的机制后果**（设计稿 `artifacts/bond-mechanics-fix.md`）。
+ *
+ * ⚠ 这三条规则此前**配置齐全、行为空转**：
+ *   - 「相济」：全项目**没有任何玩法**给我方挂持续伤害 ⇒ `cleanse()` 永远返回 false
+ *     ⇒ 羁绊条目都不会出现（实测 930 场真实战斗，友方身上的持续伤害条目 = 0）。
+ *   - 「合围」：敌方**从不援护** ⇒ `denyNextGuard` 挂上了永远不会被读。
+ *   - 「传令」：战技冷却 3 与终结技固定第 4 回合释放恰好重合
+ *     ⇒ 传令到达时**没有冷却可忽略**。
+ *
+ * ⚠ 本组单测钉的是**机制后果**（不是「羁绊条目出现过」）：
+ *   配置写对了 ≠ 行为真的发生（历史教训同铁律 #18 / #22 / #87）。
+ */
+describe('三条「空壳」羁绊的机制后果（真实 PvE 可观测）', () => {
+  /**
+   * 用**真实关卡 + 真实英灵 + 真实敌方配置**打一场。
+   *
+   * ⚠ 走 `runBattle`（存档 → 编队 → 战斗）而不是手工造单位：
+   *   手工单位会绕开「敌方配置 ⇒ 敌方战技 ⇒ 我方真的带毒」这条链路。
+   */
+  function realBattle(
+    team: readonly (readonly [string, number])[],
+    stageId: number,
+    level: number,
+    seed: number,
+  ) {
+    const stage = getStage(stageId)
+    const { enemies, enemySlots } = stageEncounter(stage)
+    const allies = buildAllyUnits(
+      team.map(([id, slot]) => makeHero(id, { level, star: 1, skillLevels: [1, 1, 1] }, slot)),
+      ctx,
+    )
+    const foes = buildEnemyUnits(enemies, stage.enemyScale, 0, { slots: enemySlots })
+    return simulateBattle(allies, foes, ctx, seed)
+  }
+
+  describe('相济：敌方持续伤害是真实前提，搭档真的会把它清掉', () => {
+    // 敌方孢雾翼的毒雾（关 141「幽林·枯木 2」）
+    const AID_TEAM = [
+      ['fanli', 0],
+      ['xianfuren', 1],
+      ['zhangliang', 2],
+      ['hanxin', 3],
+      ['xiangyu', 4],
+      ['libai', 5],
+    ] as const
+    const AID_STAGE = 141
+
+    it('敌方配置里真的有持续伤害战技（给友方挂毒的引擎能力已存在）', () => {
+      // 敌人里至少有一只会挂持续伤害，且战技的目标作用域落在**施法者的敌方**（我方）
+      const withDot = ENEMIES.filter((e) =>
+        e.skills.some((s) => s.effects.some((f) => f.type === 'dot')),
+      )
+      expect(withDot.length, '没有任何敌人会挂持续伤害 ⇒「相济」不可能触发').toBeGreaterThan(0)
+      for (const enemy of withDot) {
+        const dotSkill = enemy.skills.find((s) => s.effects.some((f) => f.type === 'dot'))!
+        expect(dotSkill.kind, '持续伤害必须是主动战技（能被敌方选中释放）').toBe('battle')
+        // ⚠ 目标作用域写 'weak'（相对施法者的敌方）⇒ 敌人放这个效果，命中的就是我方
+        expect(dotSkill.target).toBe('weak')
+        expect(dotSkill.effects.some((f) => f.type === 'dot' && f.target === 'weak')).toBe(true)
+      }
+    })
+
+    it('真实战斗里我方真的带上持续伤害，且「相济」触发后被净化者当回合不再掉毒', () => {
+      const allyIds = new Set<string>(AID_TEAM.map(([id]) => id))
+      let bonds = 0
+      for (const seed of [47, 3, 11, 29, 101]) {
+        const result = realBattle(AID_TEAM, AID_STAGE, 80, seed)
+        // 前提：我方身上真的带毒（敌方孢雾翼的毒雾）
+        const poisoned = result.log.filter(
+          (e) => e.kind === 'dot' && e.amount > 0 && allyIds.has(e.targetId ?? ''),
+        )
+        expect(poisoned.length, `第 ${seed} 个种子：我方一次都没中持续伤害`).toBeGreaterThan(0)
+        // 后果：相济条目出现，且被净化者**净化当回合不再掉毒**（毒被清掉了）
+        for (const bond of result.log.filter((e) => e.bond?.name === '相济')) {
+          bonds++
+          expect(bond.text).toContain('净化')
+          const before = poisoned.filter(
+            (d) => d.targetId === bond.targetId && d.round < bond.round,
+          )
+          expect(before.length, '相济的前提是被支援者身上带着持续伤害').toBeGreaterThan(0)
+          expect(
+            poisoned.filter((d) => d.targetId === bond.targetId && d.round === bond.round),
+            '相济净化之后，被净化者当回合不该再掉持续伤害',
+          ).toHaveLength(0)
+        }
+      }
+      expect(bonds, '「相济」在这几个种子下必须真的触发').toBeGreaterThan(0)
+    })
+
+    it('没有搭档时毒照样上、支援照样发生，但零羁绊条目', () => {
+      const solo = [
+        ['fanli', 0],
+        ['sunwu', 1],
+        ['nangdengel', 2],
+        ['jeannedarc', 3],
+        ['zhangliang', 4],
+        ['hanxin', 5],
+      ] as const
+      const allyIds = new Set<string>(solo.map(([id]) => id))
+      for (const seed of [47, 3, 11]) {
+        const result = realBattle(solo, AID_STAGE, 80, seed)
+        // 反例必须证明「前置真的发生」——否则「没触发」证明不了任何事
+        expect(
+          result.log.filter((e) => e.kind === 'dot' && e.amount > 0 && allyIds.has(e.targetId ?? ''))
+            .length,
+          '没有搭档时，敌方那层毒雾照样会挂上来',
+        ).toBeGreaterThan(0)
+        expect(
+          result.log.filter((e) => e.kind === 'heal' && e.actorId === 'fanli' && e.amount > 0).length,
+          '没有搭档时，支援者照样会治疗队友',
+        ).toBeGreaterThan(0)
+        expect(result.log.filter((e) => e.bond?.name === '相济')).toHaveLength(0)
+      }
+    })
+  })
+
+  describe('合围：敌方真的会援护，被封住时战报点名', () => {
+    const ENC_STAGE = 189
+    const ENC_TEAM = [
+      ['hanxin', 0],
+      ['zhangliang', 1],
+      ['banchao', 2],
+      ['nangdengel', 3],
+      ['libai', 4],
+      ['zhugeliang', 5],
+    ] as const
+
+    it('第 189 关的敌方布局是「前排 + 同列后排」（敌方援护的前提）', () => {
+      const { enemySlots, enemies } = stageEncounter(getStage(ENC_STAGE))
+      expect(enemySlots, '关卡布局必须有一只敌人在后排').toContain(4)
+      const front = enemySlots.find((s) => s < 3)!
+      expect(front % 3, '前排与后排必须同列才能互相援护').toBe(4 % 3)
+      // 援护者还得有「同列相护」特长或 cover 技能
+      const guarders = enemies.filter(
+        (e, i) => enemySlots[i] < 3 && (e.trait?.kind === 'columnGuard' || e.skills.some((s) => s.id === 'cover')),
+      )
+      expect(guarders.length, '前排必须有一只带援护能力的敌人').toBeGreaterThan(0)
+    })
+
+    it('敌方援护真的发生（没有合围时照常替同列后排挡刀）', () => {
+      const solo = [
+        ['hanxin', 0],
+        ['banchao', 1],
+        ['nangdengel', 2],
+        ['libai', 3],
+        ['zhugeliang', 4],
+        ['xiangyu', 5],
+      ] as const
+      for (const seed of [47, 3, 11]) {
+        const result = realBattle(solo, ENC_STAGE, 150, seed)
+        expect(
+          result.log.filter((e) => e.kind === 'guard').length,
+          `第 ${seed} 个种子：敌方一次都没援护 ⇒ 这条用例是空转`,
+        ).toBeGreaterThan(0)
+      }
+    })
+
+    it('合围封住敌方援护 ⇒ 战报点名被封者，且敌方一次都没援护成功', () => {
+      for (const seed of [47, 3, 11, 29]) {
+        const result = realBattle(ENC_TEAM, ENC_STAGE, 150, seed)
+        const bonds = result.log.filter((e) => e.bond?.name === '合围')
+        expect(bonds.length, `第 ${seed} 个种子：「合围」没有触发`).toBeGreaterThan(0)
+        // 后果：被封住的那次援护必须**留痕**（点名是谁没能挡下）
+        const denied = result.log.filter((e) => e.text.includes('援护被封住'))
+        expect(denied.length, `第 ${seed} 个种子：没有任何援护被封住`).toBeGreaterThan(0)
+        // 被封的应当就是被围的那只敌人
+        for (const d of denied) {
+          expect(bonds.some((b) => b.targetId === d.actorId), '被封住援护的应当就是被围的那只敌人').toBe(
+            true,
+          )
+        }
+        // ⇒ 援护既然被封，敌方这局就不该再援护成功
+        expect(
+          result.log.filter((e) => e.kind === 'guard'),
+          `第 ${seed} 个种子：「合围」生效时敌方不该再援护成功`,
+        ).toHaveLength(0)
+      }
+    })
+
+    it('resolveGuardTarget：被「合围」封住时把被封者报回去，且同列别的援护者仍可顶上', () => {
+      // 敌方前排援护者（带同列相护）+ 敌方后排被保护者 + 我方打手
+      const denied = makeBattleUnit({
+        id: 'foe_guard',
+        side: 'enemy',
+        slot: 1, // 前排中列
+        name: '冻岩守卫',
+        trait: ENEMY_TRAITS.ice_guard,
+        skills: [],
+      })
+      const back = makeBattleUnit({
+        id: 'foe_back',
+        side: 'enemy',
+        slot: 4, // 后排中列 ⇒ 与前排同列
+        name: '霜寂幽影',
+        skills: [],
+      })
+      const foe = makeBattleUnit({
+        id: 'ally_foe',
+        side: 'ally',
+        slot: 0,
+        name: '打手',
+        skills: [],
+      })
+      // ① 正常情况 ⇒ 援护成立
+      expect(resolveGuardTarget([denied, back, foe], foe, back).guard?.id).toBe('foe_guard')
+      // ② 被「合围」封住 ⇒ 援护不成立，但**被封者要被报回去**（供战报留痕）
+      denied.denyNextGuard = true
+      const sealed = resolveGuardTarget([denied, back, foe], foe, back)
+      expect(sealed.guard, '被封住的那一次援护不该成立').toBeNull()
+      expect(sealed.denied?.id, '被封住的援护者必须被报回去').toBe('foe_guard')
+      expect(sealed.target.id, '被封住时伤害仍落在原目标身上').toBe('foe_back')
+      // ③ 封住的是**那一个单位** ⇒ 同列别的援护者仍可顶上（语义不变）
+      denied.denyNextGuard = false
+      const other = makeBattleUnit({
+        id: 'foe_guard2',
+        side: 'enemy',
+        slot: 1,
+        name: '另一个守卫',
+        trait: ENEMY_TRAITS.ice_guard,
+        skills: [],
+      })
+      other.denyNextGuard = true
+      const replaced = resolveGuardTarget([other, denied, back, foe], foe, back)
+      expect(replaced.guard?.id, '同列别的援护者仍可顶上').toBe('foe_guard')
+    })
+  })
+
+  describe('传令：搭档战技冷却真的还在，「无视冷却」真的发生', () => {
+    it('传令搭档的战技冷却比通用战技长（否则「忽略冷却」无冷却可忽略）', () => {
+      const commandIds = new Set(
+        PARTNERS.filter((p) => p.rule === 'command').flatMap((p) => [...p.members]),
+      )
+      expect(commandIds.size, '名单必须从 partners.ts 推导，不能硬编码').toBeGreaterThan(0)
+      for (const id of commandIds) {
+        const battleSkill = HERO_INDEX.get(id)!.skills.find((s) => s.kind === 'battle')!
+        expect(battleSkill.cooldown, `${id} 的战技冷却`).toBe(P.commandCooldown)
+      }
+      // 其余英灵仍是通用冷却
+      const other = HEROES.find((h) => !commandIds.has(h.id))!
+      const otherSkill = other.skills.find((s) => s.kind === 'battle')!
+      expect(otherSkill.cooldown, '非传令搭档的战技冷却不应被改').toBe(P.cooldown)
+      // ⚠ 这条规则的**根因**：冷却必须比通用值长，否则传令到达时冷却已到期
+      expect(P.commandCooldown, '传令冷却必须大于通用冷却').toBeGreaterThan(P.cooldown)
+    })
+
+    it('真实战斗里传令落下时冷却确实还在 ⇒ 战报出现「无视冷却施展」', () => {
+      const team = [
+        ['shangyang', 0],
+        ['likui', 1],
+        ['zhangliang', 2],
+        ['hanxin', 3],
+        ['nangdengel', 4],
+        ['libai', 5],
+      ] as const
+      for (const seed of [47, 3, 11]) {
+        const result = realBattle(team, 124, 150, seed)
+        const bonds = result.log.filter((e) => e.bond?.name === '传令')
+        expect(bonds.length, `第 ${seed} 个种子：「传令」没有触发`).toBeGreaterThan(0)
+        // 后果：搭档**真的绕过了冷却**（战报点名）
+        const bypassed = result.log.filter((e) => e.text.includes('无视冷却施展'))
+        expect(bypassed.length, `第 ${seed} 个种子：传令没有让搭档无视冷却`).toBeGreaterThan(0)
+        // 无视冷却的那一记必须发生在传令**之后**，且主角就是被传令的那位
+        for (const b of bypassed) {
+          const bond = bonds.find((x) => x.round <= b.round && x.bond!.partner === b.actorId)
+          expect(bond, '「无视冷却施展」必须跟在对应的传令之后').toBeTruthy()
+        }
+      }
+    })
+  })
 })

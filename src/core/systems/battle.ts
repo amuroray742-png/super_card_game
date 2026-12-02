@@ -202,6 +202,8 @@ export function buildEnemyUnits(
       chargeTurns: 0,
       guardUsedThisRound: false,
       bossMechanic: def.bossMechanic,
+      // ⚠ 敌方也有特长（例：冻岩守卫的「同列相护」）⇒ 敌方也会援护。
+      trait: def.trait,
       summoned: options?.summoned ?? false,
       appearRound: options?.appearRound ?? 1,
     }
@@ -937,7 +939,23 @@ function performSkill(
     },
   }
 
-  if (skill.kind === 'battle' && source.commandReady) source.commandReady = false
+  if (skill.kind === 'battle' && source.commandReady) {
+    // ⚠ **「传令」无视冷却要留痕**：冷却真的还没到期却被放了出来，
+    //   玩家必须看得见这条规则生效了（铁律 #27）。
+    //   ⚠ 冷却是在本次行动**之后**才写入的（见下方「冷却」段），
+    //   所以这里读到的还是「本回合开始时的剩余冷却」。
+    if (skillIndex >= 0 && (source.cooldowns[skillIndex] ?? 0) > 0) {
+      hooks.push({
+        round: hooks.round,
+        kind: 'tactic',
+        actorId: source.id,
+        targetId: '',
+        amount: 0,
+        text: `${source.name} 无视冷却施展「${skill.name}」（传令生效）`,
+      })
+    }
+    source.commandReady = false
+  }
   for (const effect of skill.effects) {
     const strength = skill.perEffectRatio && 'ratio' in effect ? ratio * effect.ratio : ratio
     applyEffect(effect, source, all, strength, ctx, rng, hooks, {
@@ -1022,7 +1040,20 @@ interface EffectOptions {
 }
 
 function intercept(all: BattleUnit[], attacker: BattleUnit, target: BattleUnit, hooks: EffectHooks): BattleUnit {
-  const {guard} = resolveGuardTarget(all,attacker,target)
+  const { guard, denied } = resolveGuardTarget(all,attacker,target)
+  // ⚠ **「合围」封住了援护** ⇒ 产出一条战报，玩家看得见这条规则生效了（铁律 #27）。
+  //   ⚠ 敌方也会援护（带 `cover` 技能的敌人替同列后排挡刀），
+  //   所以这条战报的主体可能是敌人。
+  if (denied) {
+    hooks.push({
+      round: hooks.round,
+      kind: 'tactic',
+      actorId: denied.id,
+      targetId: target.id,
+      amount: 0,
+      text: `${denied.name} 的援护被封住，未能替 ${target.name} 挡下这一击`,
+    })
+  }
   if (!guard) return target
   guard.guardUsedThisRound = true
   hooks.push({round:hooks.round, kind:'guard', actorId:guard.id, targetId:target.id,

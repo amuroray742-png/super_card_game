@@ -1,6 +1,7 @@
 import type { SkillDef, SkillEffect, SkillTarget } from '../model/types.ts'
 import { chargeHintOf } from '../utils/charge.ts'
 import { PVE_TACTICS as P } from './economy.ts'
+import { PARTNERS } from './partners.ts'
 
 export const TARGET_NAMES: Record<SkillTarget, string> = {
   alternatingColumn: '同列轮换的一位友方',
@@ -227,7 +228,7 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
     return {
       ...base,
       perEffectRatio: true,
-      cooldown: ultimate ? base.cooldown : P.cooldown,
+      cooldown: ultimate ? base.cooldown : battleCooldownOf(id),
       name: ultimate ? base.name : name,
       ratio: 1,
       effects,
@@ -235,4 +236,24 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
       desc: effects.map(effectText).join('；') + '。' + chargeHintOf(base.kind),
     }
   })
+}
+
+/**
+ * **传令搭档的英灵 id 集合**（从 `partners.ts` 的 `command` 配对表推导）。
+ *
+ * ⚠ 名单**只能从配置来**（铁律 #3：禁止硬编码角色 id）——
+ *   往 `partners.ts` 加一对传令搭档，这里自动跟上。
+ */
+const COMMAND_PARTNER_IDS: ReadonlySet<string> = new Set(
+  PARTNERS.filter((pair) => pair.rule === 'command').flatMap((pair) => [...pair.members]),
+)
+
+/**
+ * **战技冷却**：传令搭档用更长的冷却（`P.commandCooldown`），其余走通用值。
+ *
+ * ⚠ 原因见 `economy.ts` 的 `commandCooldown` 注释：通用冷却 3 会让
+ *   「传令：搭档下次主动战技可忽略剩余冷却」永远没有冷却可忽略。
+ */
+function battleCooldownOf(id: string): number {
+  return COMMAND_PARTNER_IDS.has(id) ? P.commandCooldown : P.cooldown
 }
