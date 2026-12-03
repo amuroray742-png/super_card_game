@@ -92,10 +92,20 @@ test.describe('挂机通道：全部领取的次数显示', () => {
 
   test('未通关时主线通道没有目标，按钮显示 0 次', async ({ page }) => {
     // 新号：主线通道跟随模式，但 `clearedStage = 0` ⇒ 没有可挂的关卡
-    await importFixture(page, 'idlepend0', (save) => {
-      giveTeam(save, TEAM, 60)
-      save.campaign.clearedStage = 0
-    })
+    //
+    // ⚠ `openingDone: false`：这份存档**故意一个关都没通**，
+    //   不能让 helper 把 `clearedStage` 抬到 1（那正是本用例要否定的前提）。
+    //   代价是账号仍在开场阶段（第 3 步：编了队、只差首战）⇒
+    //   `/expedition` 仍在放行名单里，页面照常可开。
+    await importFixture(
+      page,
+      'idlepend0',
+      (save) => {
+        giveTeam(save, TEAM, 60)
+        save.campaign.clearedStage = 0
+      },
+      { openingDone: false },
+    )
     await page.goto('/#/expedition')
     await expect(page.getByTestId('idle-claim-all')).toBeVisible()
     await dismissOfflineReport(page)

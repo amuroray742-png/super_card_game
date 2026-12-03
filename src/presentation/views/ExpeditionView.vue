@@ -248,6 +248,7 @@ async function challenge() {
         class="btn btn-primary btn-block"
         style="margin-top: 10px"
         data-testid="campaign-challenge"
+        data-guide-anchor="campaign-challenge"
         :disabled="store.offline"
         @click="challenge"
       >

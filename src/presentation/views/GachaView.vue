@@ -12,6 +12,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import { useGuideStore } from '../stores/guide'
 import { POOLS, resolvePoolHeroIds } from '../../core/config/pools.ts'
 import { packSubtitle, packTitle, visibleShelves } from '../../core/config/packs.ts'
 import { GACHA } from '../../core/config/economy.ts'
@@ -27,6 +28,7 @@ import { resourceName } from '../../core/config/resources.ts'
 import type { Rarity } from '../../core/model/types.ts'
 
 const store = useGameStore()
+const guide = useGuideStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -145,6 +147,24 @@ const result = ref<{ shards: Record<string, number>; newHeroes: string[] } | nul
  */
 const revealItems = ref<RevealItem[] | null>(null)
 const revealPack = ref<PackDef | null>(null)
+
+/**
+ * **开包演出 / 结果弹窗打开时，引导层让位**（细化稿 §7.4）。
+ *
+ * ⚠ 必须让位：这两层都是全屏的，引导层的说明卡浮在上面会挡住点击，
+ *   而且它指向的锚点（购买按钮）在演出期间根本没意义。
+ * ⚠ 让位**不是取消**：弹窗关掉后引导层回到原步骤，不重置进度。
+ */
+watch(
+  () => revealItems.value,
+  (v) => (v ? guide.suspend('gacha-reveal') : guide.resume('gacha-reveal')),
+  { immediate: true },
+)
+watch(
+  () => resultOpen.value,
+  (v) => (v ? guide.suspend('gacha-result') : guide.resume('gacha-result')),
+  { immediate: true },
+)
 /** 本次是否触发新手保底（演出结束后再提示，避免盖住演出） */
 const guaranteeTriggered = ref(false)
 
@@ -278,6 +298,7 @@ const revealTitle = computed(() => {
               class="btn btn-primary btn-block buy-btn"
               :class="{ 'btn-sm': pack.count !== 10 }"
               :data-testid="`gacha-buy-${pack.id}`"
+              :data-guide-anchor="pack.id === 'pack_newbie_ten' ? 'gacha-buy-pack_newbie_ten' : undefined"
               :disabled="!canBuy(pack)"
               @click.stop="openPack(pack)"
             >

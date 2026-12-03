@@ -93,17 +93,25 @@ async function challengeStage(
   team: readonly Member[],
   level: number,
 ): Promise<{ result: { stageId: number; win: boolean }; replay: BattleResult }> {
-  await importFixture(page, prefix, (save) => {
-    giveTeam(
-      save,
-      team.map((m) => m.id),
-      level,
-      team.map((m) => m.slot),
-    )
-    // ⚠ 主线推进的唯一路径是**手动挑战**，且只能打「下一关」（不能跳关）
-    //   ⇒ 想打某一关，得先把进度垫到它前一关。
-    save.campaign.clearedStage = stageId - 1
-  })
+  await importFixture(
+    page,
+    prefix,
+    (save) => {
+      giveTeam(
+        save,
+        team.map((m) => m.id),
+        level,
+        team.map((m) => m.slot),
+      )
+      // ⚠ 主线推进的唯一路径是**手动挑战**，且只能打「下一关」（不能跳关）
+      //   ⇒ 想打某一关，得先把进度垫到它前一关。
+      save.campaign.clearedStage = stageId - 1
+    },
+    // ⚠ **打第 1 关**时前置进度必须是 0 ⇒ 不能让 helper 把它抬到 1
+    //   （抬了就会变成打第 2 关，`stage-detail-open` 指到的关卡就错了）。
+    //   代价是账号仍在开场阶段（第 3 步）⇒ `/expedition` 在放行名单里，页面照常可开。
+    { openingDone: stageId > 1 },
+  )
 
   await page.goto('/#/expedition')
   await page.waitForLoadState('networkidle')
@@ -257,10 +265,16 @@ const CASES: readonly BondCase[] = [
       const denied = replay.log.find((e) => e.kind === 'tactic' && e.text.includes('援护被封住'))
       expect(denied, '「合围」没有封住任何一次援护 ⇒ 机制后果没发生').toBeTruthy()
       expect(denied!.actorId, '被封住援护的应当就是被围的那只敌人').toBe(bond.targetId)
-      // ⇒ 既然援护被封，敌方这局就**一次都没援护成功**
+      // ⚠ **「封住下一次援护」是一次性的**（`denyNextGuard` 用掉即清，
+      //   见 `core/systems/traits.ts` 的 `resolveGuardTarget`）⇒
+      //   敌方**之后**仍可照常援护 ⇒ 只断言「**被封的那一次**没有真的挡下」。
+      //   旧断言写的是「敌方这局一次都没援护成功」⇒ 与规则文案矛盾，
+      //   敌方多一次援护机会的种子就会随机挂（实测约 1/10）。
       expect(
-        replay.log.filter((e) => e.kind === 'guard' && e.actorId.startsWith('ice_guard')),
-        '「合围」生效时敌方不该再援护成功',
+        replay.log.filter(
+          (e) => e.kind === 'guard' && e.actorId === denied!.actorId && e.round === denied!.round,
+        ),
+        '被封住的那一次援护不该真的挡下这一击',
       ).toHaveLength(0)
     },
     soloEffect: (replay) => {

@@ -503,6 +503,18 @@ export function parseGameAction(raw: unknown): GameAction | null {
       // legacy = 存量旧档迁移（服务端据此记账号标记，防止旧档被迁给第二个账号）
       return { type: 'save.import', payload, legacy: raw.legacy === true }
     }
+    case 'tutorial.ack': {
+      const moduleId = str(raw.moduleId)
+      if (!moduleId || moduleId.length > 64) return null
+      const out: Extract<GameAction, { type: 'tutorial.ack' }> = { type: 'tutorial.ack', moduleId }
+      // 目标可选：需要目标的模块（队员 / 物资）没给就由 core 拒绝
+      if (raw.targetId !== undefined && raw.targetId !== null) {
+        const targetId = str(raw.targetId)
+        if (!targetId || targetId.length > 64) return null
+        out.targetId = targetId
+      }
+      return out
+    }
     default:
       return null
   }

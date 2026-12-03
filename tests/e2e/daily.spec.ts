@@ -14,10 +14,10 @@ import {
   E2E_API_BASE,
   E2E_PASSWORD,
   cachedSaveOf,
+  importFixture,
   loginViaUi,
   registerAccount,
   seedApiBase,
-  seedSession,
   skipGachaReveal,
   uniqueUsername,
  buyPack, } from './helpers.ts'
@@ -59,8 +59,9 @@ async function accessTokenOf(refreshToken: string): Promise<string> {
 
 test.describe('每日任务与周目标', () => {
   test('任务页列出每日任务与周目标', async ({ page }) => {
-    const session = await registerAccount(uniqueUsername('daily'))
-    await seedSession(page, session)
+    // ⚠ 前置存档**已过开场**（`clearedStage = 1`）：
+    //   开场门禁期间 `/daily` 会被重定向回当前步骤 ⇒ 每日页根本进不去。
+    await importFixture(page, 'daily', () => {})
     await page.goto('/#/daily')
     await page.waitForLoadState('networkidle')
 
@@ -81,11 +82,11 @@ test.describe('每日任务与周目标', () => {
   })
 
   test('「前往」真的把玩家带到对应玩法', async ({ page }) => {
-    const session = await registerAccount(uniqueUsername('daily'))
-    await seedSession(page, session)
+    // ⚠ 已过开场：`/daily` `/forge` 在开场期间都被门禁挡住（细化稿 §5.0）
+    await importFixture(page, 'daily', () => {})
 
-    // ⚠ 先抽一次：新账号**没有英灵**时进 /expedition 会被首启引导接管
-    //   （router 守卫：无英灵 + 从主入口落地 → 进 /guide）。
+    // 先抽一次：新账号**没有英灵**时进 /expedition 会被首启引导接管
+    //   （router 守卫：从主入口落地 ⇒ 送到当前步骤的目标路由）。
     await page.goto('/#/gacha')
     await page.waitForLoadState('networkidle')
     await buyPack(page)
@@ -106,8 +107,7 @@ test.describe('每日任务与周目标', () => {
   })
 
   test('签到达成任务 → 领取 → 训练手册到账，裂隙结晶不动', async ({ page }) => {
-    const session = await registerAccount(uniqueUsername('daily'))
-    await seedSession(page, session)
+    const { accountId } = await importFixture(page, 'daily', () => {})
     await page.goto('/#/daily')
     await page.waitForLoadState('networkidle')
 
@@ -119,11 +119,11 @@ test.describe('每日任务与周目标', () => {
     await expect(page.getByTestId('task-d_signin')).toContainText('1 / 1')
     await expect(page.getByTestId('task-claim-d_signin')).toBeEnabled()
 
-    const before = await cachedSaveOf(page, session.user.id)
+    const before = await cachedSaveOf(page, accountId)
     await page.getByTestId('task-claim-d_signin').click()
     await expect(page.getByTestId('task-claim-d_signin')).toHaveText('已领取')
 
-    const after = await cachedSaveOf(page, session.user.id)
+    const after = await cachedSaveOf(page, accountId)
     // ⚠ 任务奖励口径（资源/背包版本 v10）：只发**通用经验书**，
     //   术式结晶 / 遗物强化石已退役，副本材料与竞技资源也不在任务奖励里。
     expect(after?.items?.expBookSmall).toBe((before?.items?.expBookSmall ?? 0) + 1)
@@ -132,8 +132,8 @@ test.describe('每日任务与周目标', () => {
   })
 
   test('招募推进「完成招募」任务', async ({ page }) => {
-    const session = await registerAccount(uniqueUsername('daily'))
-    await seedSession(page, session)
+    // ⚠ 已过开场：`/daily` 在开场期间被门禁挡住（细化稿 §5.0）
+    await importFixture(page, 'daily', () => {})
     await page.goto('/#/gacha')
     await page.waitForLoadState('networkidle')
 
@@ -181,14 +181,13 @@ test.describe('每日任务与周目标', () => {
 
   test('换设备看到同一份任务进度（服务端权威）', async ({ browser }) => {
     const username = uniqueUsername('daily')
-    const session = await registerAccount(username, E2E_PASSWORD)
 
     // 设备 A：抽一次 → 「完成召唤」进度 +1
     const contextA = await browser.newContext()
     const pageA = await contextA.newPage()
-    await seedSession(pageA, session)
-    await pageA.goto('/#/gacha')
-    await pageA.waitForLoadState('networkidle')
+    // ⚠ 前置存档**已过开场**（`clearedStage = 1`）：
+    //   开场门禁期间 `/daily` 会被重定向回当前步骤 ⇒ 设备 B 根本进不了每日页。
+    await importFixture(pageA, 'daily', () => {}, { username })
     await buyPack(pageA)
     await skipGachaReveal(pageA)
     await pageA.getByRole('button', { name: '收下' }).click()
@@ -198,7 +197,7 @@ test.describe('每日任务与周目标', () => {
     const pageB = await contextB.newPage()
     await seedApiBase(pageB)
     await loginViaUi(pageB, username, E2E_PASSWORD)
-    await pageB.waitForURL(/#\/(expedition|guide)/)
+    await pageB.waitForURL(/#\/(gacha|formation|expedition)/)
     await pageB.goto('/#/daily')
     await pageB.waitForLoadState('networkidle')
     await expect(pageB.getByTestId('task-d_pull')).toContainText('10 / 1')

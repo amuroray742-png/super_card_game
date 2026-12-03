@@ -1835,6 +1835,51 @@
       它的**产出/消耗比**是多少（49.9× ⇒ 阀门形同虚设）？
       三件事都不看，只看「公式看起来合理」，就会造出一个**配了不生效**的养成维度。
 
+90. **开场门禁：进度读服务端，路由判定读 core，浏览器返回也要拦住**（新手引导 P1 · 2026-12-03）：
+    - **开场进度只有一处**：`save.tutorial.openingStep`（存档 v15，服务端权威）。
+      客户端**不许**再持有 `guideStep` / `guideSeen` 之类本地真相源
+      （旧的三步静态引导页已改为**回看页**：只查阅、不推进）。
+    - **「已过开场」的唯一凭据是 `campaign.clearedStage >= 1`**
+      （导入档与迁移档都由 `deriveTutorialState` 重推）⇒
+      E2E 的 `importFixture` 默认把主线进度抬到 ≥ 1；
+      需要「一个关都没通」的用例必须显式传 `{ openingDone: false }`。
+      ⚠ **「专打第 1 关」的用例一定要显式关闭**
+      （`partner-bond.spec.ts` 两条）：否则前置进度被抬到 1 ⇒ 实际打的是第 2 关。
+    - **放行集合由 core 独家产出**：`core/systems/tutorial.ts` 的 `openingAllowedRoutes`，
+      表现层（底栏灰化、守卫）**不许自己推导**（铁律 #3 / #8）。
+      放行 = 远征 + 营地 + **当前步骤的目标** + 已完成步骤的目标。
+    - ⚠ **vue-router 4.6.4 的 `redirectedFrom` 会在守卫重定向时继续传播**
+      （`pushWithRedirect(目标, redirectedFrom || toLocation)` 传的是**最初那个**）：
+      「`/` → 记录重定向到 `/expedition` → 守卫再重定向到 `/gacha`」这条链上，
+      **每一轮的 `to.redirectedFrom.path` 都还是 `/`**
+      ⇒ 拿它判「是不是从主入口落地」会把**守卫自己发起的重定向**也当成落地
+      ⇒ **无限重定向**（页面卡死、URL 不更新、Chromium 100% CPU）。
+      ⇒ 落地判定必须能认出「这一轮是我自己重定向的」（实现见 `router.ts` 的 `gateRedirectTo`）。
+    - ⚠ **浏览器「返回 / 前进」也要拦**：守卫拿不到 `info.delta` ⇒ 自己记 popstate 标记，
+      且**必须在守卫第一个 `await` 之后读**（popstate 派发时 vue-router 的监听器先跑，
+      守卫的同步前缀会在标记写入之前执行）。
+      - ⚠⚠ **「返回键」必须靠 `event.state` 认，不能只看「有没有 popstate」**：
+        浏览器**自己改 URL**（地址栏输入 / 外链 / E2E 的 `page.goto`）**也会**派发 popstate，
+        但那种事件的 `event.state` 是 `null`；真正的历史遍历会带上 vue-router 存的状态对象
+        （带 `position`）⇒ 与 vue-router 自己算 `delta` 的口径**完全一致**。
+        不这么判的后果：玩家（或脚本）正常跳到**白名单 / 已放行**页面会被当成「按了返回键」
+        ⇒ 强行拽回当前步骤 ⇒ **白名单形同虚设**。
+        历史教训：E2E「离线只读」用例只是 `page.goto('/#/gacha')`（同一个 hash），
+        就被拽到「阵位」页 ⇒ 后面所有断言都在错误的页面上跑（看着像后端坏了）。
+      - ⚠ **标记会漏**：「重复导航」（目标路由 == 当前路由）被 vue-router 判为
+        `NAVIGATION_DUPLICATED`，**守卫根本不跑** ⇒ 没人读走标记 ⇒ 标记漏到下一次导航
+        ⇒ 那次正常跳转被误判成返回键。⇒ 必须在 `router.afterEach` 里把标记作废。
+    - **门禁改写历史用 `replace`**：不攒出一串「被拦过的地址」。
+    - **底栏被挡的入口灰掉 + 给一句说明**（不隐藏、不静默拒绝），
+      ⚠ 带 `aria-disabled="true"` 的按钮**Playwright 判为不可点**
+      ⇒ 用例要点它必须 `click({ force: true })`（真人点得到，只是 AT 会念成「禁用」）。
+    - **导入档的每日签到口径**：`save.import` 原先把 `daily.lastSignInDay` 写成「今天」
+      ⇒ 导入出来的账号**当天签不了到**（界面显示「今日已签到」）而连续天数又是 0（自相矛盾），
+      连带每日签到教学在导入当天不触发 ⇒ 已归零（与新号档同口径）。
+    - **守护**：`tests/e2e/tutorial.spec.ts`（11 例：开场三步 8 + 战败兜底 3）、
+      `tests/unit/tutorial.test.ts`、`tests/unit/tutorial-ack.test.ts`、
+      `tests/unit/import-validation.test.ts`（导入档签到归零）。
+
 
 ## 数值调参的既定流程
 

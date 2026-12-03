@@ -53,6 +53,9 @@ async function importFixture(
   const session = await registerAccount(uniqueUsername(prefix))
   const token = await accessTokenOf(session)
   const save = createNewSave(Date.now())
+  // ⚠ **已过开场**（`clearedStage = 1`）：开场门禁（细化稿 §5.0）期间
+  //   `/forge` 会被重定向回当前步骤 ⇒ 背包页根本进不去。
+  save.campaign.clearedStage = 1
   mutate(save)
   const imported = await postAction(token, `${prefix}-fixture`, {
     type: 'save.import',

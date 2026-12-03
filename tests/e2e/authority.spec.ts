@@ -291,8 +291,8 @@ test.describe('离线只读', () => {
     await page.getByPlaceholder('3-16 位字母、数字或下划线').fill(username)
     await page.getByPlaceholder('至少 8 位').fill(E2E_PASSWORD)
     await page.getByRole('button', { name: '登录', exact: true }).last().click()
-    // 新号没有英灵 → 会被引导页劫持（这是预期行为），等落地即可
-    await page.waitForURL(/\/#\/(guide|expedition)/, { timeout: 15_000 })
+    // 新号 ⇒ 开场第 1 步 ⇒ 落地落在招募页（细化稿 §5.0 的落地判定），等落地即可
+    await page.waitForURL(/\/#\/(gacha|formation|expedition)/, { timeout: 15_000 })
 
     // 存量旧档槽位（迁移通道）不该被新版客户端写入新档：
     // 一旦写进去，第一个账号登录时会把这份新档当成「旧档」导入服务端，

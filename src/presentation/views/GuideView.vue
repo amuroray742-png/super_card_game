@@ -1,81 +1,45 @@
 <script setup lang="ts">
 /**
- * 新手引导：召唤 → 编队 → 推征，共 3 步。
- * 引导进度记录在 store.guideStep，存档中的首次开始时间用于展示。
+ * 新手引导的**回看页**。
+ *
+ * ⚠ **不再是进度真相源**（铁律 #11：只有服务端能写存档）：
+ *   进度一律读服务端存档里的 `save.tutorial.openingStep`；
+ *   本页**没有**「下一步 / 开始游戏」这类会改状态的按钮 ——
+ *   教学只能由真实的业务动作推进。
+ *
+ * ⚠ 文案一律取 `core/config/tutorial.ts`（**唯一一份**，细化稿 §8.3）。
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
-import { resourceName } from '../../core/config/resources.ts'
+import { TUTORIAL_OPENING_STEPS } from '../../core/config/tutorial.ts'
+import { openingStepOf } from '../../core/systems/tutorial.ts'
 
 const store = useGameStore()
 const router = useRouter()
 
-interface GuideStep {
-  title: string
-  desc: string
-  detail: string
-  action: string
-  to: string
+/** 当前开场步骤（4 = 开场已完成） */
+const step = computed(() => openingStepOf(store.save))
+
+/**
+ * 每一步是否已经走完。
+ *
+ * ⚠ **口径**：`openingStep` 是「**当前**该做的那一步」（1 = 还在第 1 步）。
+ *   所以第 i 步（i 从 0 起）走完的条件是 `openingStep >= i + 2`
+ *   —— 站在第 1 步时，第 1 步**还没**完成。
+ */
+function doneOf(index: number): boolean {
+  return step.value >= index + 2
 }
 
-const STEPS: GuideStep[] = [
-  {
-    title: '招募队员',
-    desc: `趁天还没亮，用${resourceName('crystals')}启动召唤装置，向历代人物求援。`,
-    detail: '在招募页购买并开启卡包，即可建立联络。概率与保底规则在招募页和合规页公示，重复联络会获得同名碎片。',
-    action: '前往招募',
-    to: '/gacha',
-  },
-  {
-    title: '编队入阵',
-    desc: '在阵位页把队员放入前排与后排共 6 个槽位。',
-    detail: '猛将与统帅适合前排，谋士、医者与器者适合后排；凑齐标签可以激活羁绊。',
-    action: '前往阵位',
-    to: '/formation',
-  },
-  {
-    title: '打通补给线',
-    desc: '在远征页手动挑战下一关。首胜打通路线，补给队就能从已通关的关卡运回物资。',
-    detail: '在远征页领取挂机补给。主线提供银两和训练手册，技能材料、强化石和遗物各有对应的补给入口。',
-    action: '前往远征',
-    to: '/expedition',
-  },
-]
-
-/** 当前步骤（0 起） */
-const step = ref(store.guideStep < 0 ? 0 : store.guideStep)
-const current = computed(() => STEPS[Math.min(step.value, STEPS.length - 1)])
-const isLast = computed(() => step.value >= STEPS.length - 1)
-
-/** 首次开始时间 */
-const firstStart = computed(() => {
-  const ts = store.save.stats.firstStartAt
-  if (!ts) return '—'
-  return new Date(ts).toLocaleDateString('zh-CN')
+/** 当前该做的一步（开场已完成 ⇒ null） */
+const currentStep = computed(() => {
+  if (step.value >= 4) return null
+  return TUTORIAL_OPENING_STEPS.find((s) => s.step === step.value) ?? null
 })
 
-function prev() {
-  if (step.value > 0) step.value -= 1
-}
-
-function next() {
-  if (isLast.value) {
-    finish()
-    return
-  }
-  step.value += 1
-  store.guideStep = step.value
-  store.persist()
-}
-
-function finish() {
-  store.markGuideDone()
-  router.push('/expedition')
-}
-
-function gotoStep() {
-  router.push(current.value.to)
+function goto(routeName: string) {
+  void router.push({ name: routeName })
 }
 </script>
 
@@ -83,97 +47,60 @@ function gotoStep() {
   <div class="page">
     <div class="page-title">新手引导</div>
 
-    <!-- 步骤指示 -->
     <section class="panel">
-      <div class="steps">
-        <div v-for="(s, i) in STEPS" :key="s.title" class="step-dot" :class="{ on: i === step }">
-          <span class="dot">{{ i + 1 }}</span>
-          <span class="tiny">{{ s.title }}</span>
-        </div>
-      </div>
-      <div class="bar" style="margin-top: 10px">
-        <i :style="{ width: `${((step + 1) / STEPS.length) * 100}%` }"></i>
-      </div>
-    </section>
-
-    <!-- 步骤内容 -->
-    <section class="panel guide-card">
-      <div class="guide-title">{{ current.title }}</div>
-      <p class="guide-desc">{{ current.desc }}</p>
-      <p class="tiny muted" style="line-height: 1.8">{{ current.detail }}</p>
-      <button class="btn btn-block" style="margin-top: 12px" @click="gotoStep">{{ current.action }}</button>
-    </section>
-
-    <!-- 导航 -->
-    <div class="row" style="gap: 8px">
-      <button class="btn" style="flex: 1" :disabled="step === 0" @click="prev">上一步</button>
-      <button class="btn btn-primary" style="flex: 1" @click="next">
-        {{ isLast ? '开始游戏' : '下一步' }}
+      <p class="tiny muted" style="margin: 0; line-height: 1.8">
+        开场三步：招募 → 编队 → 打通营地外沿。每一步都由实际的操作推进，这里只是回看。
+      </p>
+      <p v-if="currentStep" class="tiny" style="margin: 8px 0 0; line-height: 1.8">
+        当前进度：<b>{{ currentStep.title }}</b>
+      </p>
+      <p v-else class="tiny ok-text" style="margin: 8px 0 0; line-height: 1.8">
+        开场已完成，常规功能全部开放。
+      </p>
+      <button
+        v-if="currentStep"
+        class="btn btn-primary btn-block"
+        style="margin-top: 10px"
+        data-testid="guide-current-go"
+        @click="goto(currentStep.route)"
+      >
+        {{ currentStep.actionLabel }}
       </button>
-    </div>
+    </section>
 
-    <section class="panel" style="margin-top: 12px">
-      <div class="row-between tiny">
-        <span class="muted">首次开始时间</span>
-        <b>{{ firstStart }}</b>
+    <section
+      v-for="(s, i) in TUTORIAL_OPENING_STEPS"
+      :key="s.step"
+      class="panel guide-step"
+      :class="{ done: doneOf(i) }"
+      :data-testid="`guide-step-${s.step}`"
+    >
+      <div class="row-between">
+        <b class="guide-step-title">{{ s.title }}</b>
+        <span class="tiny muted">{{ doneOf(i) ? '已完成' : '未完成' }}</span>
       </div>
-      <div class="row-between tiny">
-        <span class="muted">当前步骤</span>
-        <b>{{ step + 1 }} / {{ STEPS.length }}</b>
-      </div>
+      <p class="guide-narrative">{{ s.narrative }}</p>
+      <p class="tiny muted" style="margin: 0; line-height: 1.8">{{ s.instruction }}</p>
     </section>
   </div>
 </template>
 
 <style scoped>
-.steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+.guide-step {
+  opacity: 0.62;
 }
 
-.step-dot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 4px;
-  border-radius: 8px;
-  border: 1px solid var(--c-line);
-  background: var(--c-bg-2);
-  color: var(--c-text-mute);
+.guide-step.done {
+  opacity: 1;
 }
 
-.step-dot.on {
-  border-color: var(--c-gold);
-  background: #2a2419;
+.guide-step-title {
   color: var(--c-gold-2);
+  font-size: 15px;
 }
 
-.dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  border: 1px solid currentColor;
-}
-
-.guide-card {
-  padding: 16px 12px;
-}
-
-.guide-title {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--c-gold-2);
-  margin-bottom: 6px;
-}
-
-.guide-desc {
-  margin: 0 0 8px;
+.guide-narrative {
+  margin: 8px 0 6px;
   font-size: 13px;
   line-height: 1.8;
   color: var(--c-text);

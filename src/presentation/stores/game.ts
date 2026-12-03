@@ -186,15 +186,11 @@ export const useGameStore = defineStore('game', () => {
   })
   /** 全局提示 */
   const toast = ref<{ text: string; kind: 'info' | 'ok' | 'warn' } | null>(null)
-  /** 新手引导步骤（-1 = 结束） */
-  const guideStep = ref(-1)
-  /**
-   * 本次会话是否已经触发过首启引导。
-   *
-   * 只在内存里：玩家本次游玩不该被引导反复打断；
-   * 跨会话是否再引导由「有没有英灵」决定（没英灵 = 还没真正开始玩）。
-   */
-  const guideSeen = ref(false)
+  // ⚠ **新手引导进度不再由客户端持有**（铁律 #11）：
+  //   旧实现的 `guideStep` / `guideSeen` 是客户端自己的真相源，
+  //   与服务端存档各写一套 ⇒ 两台设备进度不一致。
+  //   现在一律读 `save.tutorial.openingStep`（服务端权威），
+  //   引导层的会话内瞬时状态在 `stores/guide.ts`。
   /**
    * 存档是否已经载入。
    *
@@ -611,7 +607,6 @@ export const useGameStore = defineStore('game', () => {
     busy.value = false
     reconnecting.value = false
     loaded.value = false
-    guideSeen.value = false
     offline.value = false
     // 未登录 → 没有账号槽位：回到存量单槽位。
     // persist() 会跳过它（迁移通道不能被新档污染，见 persist 注释）。
@@ -1430,12 +1425,6 @@ export const useGameStore = defineStore('game', () => {
     return res !== null
   }
 
-  /** 标记新手引导已完成 */
-  function markGuideDone() {
-    guideStep.value = -1
-    void persist()
-  }
-
   return {
     // state
     save,
@@ -1445,8 +1434,6 @@ export const useGameStore = defineStore('game', () => {
     offlineReport,
     idlePending,
     toast,
-    guideStep,
-    guideSeen,
     loaded,
     slot,
     battleSpeed,
@@ -1539,6 +1526,5 @@ export const useGameStore = defineStore('game', () => {
     redeemCode,
     exportSaveText,
     importSaveText,
-    markGuideDone,
   }
 })

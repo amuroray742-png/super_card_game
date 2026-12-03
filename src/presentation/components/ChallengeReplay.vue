@@ -34,11 +34,13 @@ import { useGameStore } from '../stores/game'
 import { STAGES } from '../../core/config/stages.ts'
 import { dungeonStageById } from '../../core/config/dungeons.ts'
 import { resourceIconPath } from '../../core/config/art.ts'
+import { openingStepOf } from '../../core/systems/tutorial.ts'
 import { formatNumber } from '../utils/format'
 import { rewardLines } from '../utils/reward-text'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock'
 import BattleCanvas from './BattleCanvas.vue'
 import BattleResultPanel from './BattleResultPanel.vue'
+import DefeatAssist from './DefeatAssist.vue'
 
 const store = useGameStore()
 const route = useRoute()
@@ -96,6 +98,29 @@ const campaignStageId = computed(() => {
   const r = replay.value
   if (!r || r.kind !== 'campaign') return null
   return typeof r.stageId === 'number' ? r.stageId : Number(r.stageId)
+})
+
+/**
+ * **战斗是否已经结束**（演出播完，或压根没有演出可播）。
+ *
+ * ⚠ 战败兜底**只在战斗结束后**给 —— 演出还在播的时候把出口摆在画面里，
+ *   玩家会以为战斗已经输了（铁律 #27：规则写在玩家眼前，且要说对）。
+ */
+const battleDone = computed(() => finished.value || !replay.value?.battle)
+
+/**
+ * **要不要给「战败兜底」出口**（细化稿 §5.4）。
+ *
+ * ⚠ 只在**开场的第 1 关**战败时给：
+ *   - `openingStepOf(save) === 3` = 编队已完成、**只差首胜**（主线一关都没通）；
+ *   - 且打的就是第 1 关。
+ * ⇒ 开场之后（第 4 步）再输，不再给这两个出口（那是正常关卡，不是开场兜底）。
+ */
+const showDefeatAssist = computed(() => {
+  const r = replay.value
+  if (!r || r.kind !== 'campaign' || r.win !== false) return false
+  if (openingStepOf(store.save) !== 3) return false
+  return campaignStageId.value === 1
 })
 
 /** 换一场战斗 → 结算重新隐藏（新一轮演出重新播） */
@@ -231,6 +256,15 @@ async function retry() {
         </div>
       </div>
     </div>
+
+    <!--
+      **战败兜底**（细化稿 §5.4）：开场第 1 关打输了 ⇒ 给「调整阵容」与
+      「训练队员」两个出口。⚠ 不提供数值兜底（不送战力 / 不改难度）。
+
+      ⚠ 放在 `.overlay-body` **之外**：body 是可滚动的，而兜底出口必须
+      **始终看得见**（演出播完就要能立刻点「调整阵容」，不该先滚一屏）。
+    -->
+    <DefeatAssist :active="showDefeatAssist && battleDone" @retry="retry" @close="close" />
 
     <!-- 底部：回原位 / 接着推进 -->
     <div class="overlay-foot">

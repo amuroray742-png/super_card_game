@@ -111,6 +111,26 @@ describe('会话恢复', () => {
     expect(store.error).toBeTruthy()
   })
 
+  it('离线时没有令牌 ⇒ 报「连不上服务器」而不是「登录状态已失效」', async () => {
+    localStorage.setItem(
+      ACCOUNT_STORAGE_KEYS.SESSION,
+      JSON.stringify({ refreshToken: 'rt-old', user: { id: 3, username: 'tester' } }),
+    )
+    vi.spyOn(accountClient, 'refresh').mockRejectedValue(new AccountError('NETWORK', 0))
+
+    const store = useAccountStore()
+    await store.ensureRestored()
+    expect(store.offline).toBe(true)
+    expect(store.accessToken).toBeNull()
+
+    // ⚠ 离线时**没有令牌是正常状态**（连不上服务器 ⇒ 续不了期 ⇒ 拿不到令牌）：
+    //   这时若报「登录状态已失效，请重新登录」，玩家会以为自己被踢了，
+    //   白白重新登录一遍（而重登同样连不上）⇒ 必须报「连不上服务器」。
+    await expect(store.pullCloudSave()).rejects.toMatchObject({ code: 'NETWORK' })
+    expect(store.error).toContain('无法连接服务器')
+    expect(store.error).not.toContain('登录状态已失效')
+  })
+
   it('网络恢复后自动续上（离线模式在导航时重试恢复）', async () => {
     localStorage.setItem(
       ACCOUNT_STORAGE_KEYS.SESSION,

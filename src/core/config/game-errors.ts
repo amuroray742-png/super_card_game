@@ -87,6 +87,15 @@ export const GAME_ERROR_CODES = {
   MATERIAL_UNLOCKED: 'MATERIAL_UNLOCKED',
   /** 旧档的一次性分配权益已经分配过了 */
   LEGACY_ALREADY_ALLOCATED: 'LEGACY_ALREADY_ALLOCATED',
+  /**
+   * 教学确认通道调用不合法。
+   *
+   * ⚠ `tutorial.ack` 的三种拒绝理由共用这一个码（服务端会带更具体的 message）：
+   *   ① 该教学**没有**确认通道（只有纯查看型教学才有）；
+   *   ② 该教学**当前未触发**（前置条件不成立）；
+   *   ③ 确认目标**不属于玩家**（没拥有的队员 / 物资）。
+   */
+  TUTORIAL_ACK_INVALID: 'TUTORIAL_ACK_INVALID',
 } as const
 
 export type GameErrorCode = (typeof GAME_ERROR_CODES)[keyof typeof GAME_ERROR_CODES]
@@ -132,6 +141,7 @@ export const GAME_ERROR_MESSAGES: Record<GameErrorCode, string> = {
   CLIENT_OUTDATED: '客户端版本过旧，请刷新页面',
   MATERIAL_UNLOCKED: '该副本尚未解锁',
   LEGACY_ALREADY_ALLOCATED: '旧档权益已经分配过了',
+  TUTORIAL_ACK_INVALID: '该教学当前不可确认',
 }
 
 /** 是否属于「已知的动作错误码」 */

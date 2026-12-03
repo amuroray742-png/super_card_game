@@ -20,13 +20,17 @@ import {
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from './stores/game'
 import { useAccountStore } from './stores/account'
+import { useGuideStore } from './stores/guide'
+import { openingAllowedRoutes, openingStepOf } from '../core/systems/tutorial.ts'
 import { formatNumber } from './utils/format'
 import { rewardLines } from './utils/reward-text'
 import { richParts } from '../content/compliance/index.ts'
 import ChallengeReplay from './components/ChallengeReplay.vue'
+import GuideOverlay from './components/GuideOverlay.vue'
 
 const store = useGameStore()
 const account = useAccountStore()
+const guide = useGuideStore()
 const route = useRoute()
 const router = useRouter()
 const booted = ref(false)
@@ -43,6 +47,35 @@ const TABS = [
 ]
 
 const activeTab = computed(() => (route.meta.tab as string) ?? '')
+
+/**
+ * **开场期间的底栏放行**（细化稿 §5.0）。
+ *
+ * ⚠ 放行的入口 = 当前步骤的目标路由 + 已完成步骤的路由 + 远征 / 营地；
+ *   其余入口**灰掉并给一句说明**（不隐藏、不静默拒绝）。
+ * ⚠ 口径取自 core 的 `openingAllowedRoutes`（**唯一一份**，表现层不自己推导）。
+ */
+const openingStep = computed(() => openingStepOf(store.save))
+const openingAllowed = computed(() =>
+  openingStep.value >= 1 && openingStep.value <= 3
+    ? openingAllowedRoutes(openingStep.value)
+    : null,
+)
+
+/** 这个底栏入口此刻能不能点 */
+function tabBlocked(key: string): boolean {
+  const allowed = openingAllowed.value
+  if (!allowed) return false
+  return !allowed.has(key)
+}
+
+function onTab(tab: { key: string; to: string }) {
+  if (tabBlocked(tab.key)) {
+    store.notify('先完成当前的引导步骤', 'warn')
+    return
+  }
+  void router.push(tab.to)
+}
 
 /** 未登录 → 裸布局（无资源条、无标签栏） */
 const bare = computed(() => !account.isAuthenticated)
@@ -271,14 +304,23 @@ function goBackBare() {
       -->
       <ChallengeReplay />
 
+      <!--
+        引导层（描边高亮 + 底部说明卡）。
+        ⚠ **全局唯一挂载点**（与 `ChallengeReplay` 同款做法）——
+          引导层要能指向任意页面上的元素 ⇒ 只能挂一份。
+      -->
+      <GuideOverlay />
+
       <!-- 底部标签栏 -->
       <nav class="tabs">
         <button
           v-for="t in TABS"
           :key="t.key"
           class="tab"
-          :class="{ on: activeTab === t.key }"
-          @click="router.push(t.to)"
+          :class="{ on: activeTab === t.key, blocked: tabBlocked(t.key) }"
+          :data-testid="`tab-${t.key}`"
+          :aria-disabled="tabBlocked(t.key) ? 'true' : undefined"
+          @click="onTab(t)"
         >
           <i>{{ t.icon }}</i>
           <span>{{ t.label }}</span>
@@ -428,6 +470,15 @@ function goBackBare() {
 
 .tab.on i {
   text-shadow: 0 0 10px rgba(232, 200, 122, 0.5);
+}
+
+/* 开场期间被挡住的入口：**灰掉 + 给一句说明**（不隐藏、不静默拒绝） */
+.tab.blocked {
+  color: rgba(255, 255, 255, 0.22);
+}
+
+.tab.blocked i {
+  opacity: 0.5;
 }
 
 .toast {

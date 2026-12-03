@@ -33,8 +33,10 @@ test.describe('登录系统', () => {
   test('注册后自动进入游戏并出现首启引导', async ({ page }) => {
     await seedApiBase(page)
     await registerViaUi(page, uniqueUsername('reg'))
-    await page.waitForURL(/#\/guide/)
-    await expect(page.getByText('招募队员').first()).toBeVisible()
+    // 新号 ⇒ 开场第 1 步 ⇒ 主入口落地直接送到招募页（细化稿 §5.0）
+    await page.waitForURL(/#\/gacha/)
+    await expect(page.getByTestId('guide-card')).toBeVisible()
+    await expect(page.getByTestId('guide-narrative')).toContainText('守夜人')
     // 进入游戏后才有资源条与标签栏
     await expect(page.locator('.res-bar')).toBeVisible()
   })
@@ -42,7 +44,7 @@ test.describe('登录系统', () => {
   test('刷新页面保持登录（会话恢复）', async ({ page }) => {
     await seedApiBase(page)
     await registerViaUi(page, uniqueUsername('keep'))
-    await page.waitForURL(/#\/guide/)
+    await page.waitForURL(/#\/gacha/)
 
     await page.reload()
     await page.waitForLoadState('networkidle')
@@ -90,7 +92,9 @@ test.describe('登录系统', () => {
     const pageB = await contextB.newPage()
     await seedApiBase(pageB)
     await loginViaUi(pageB, username, E2E_PASSWORD)
-    await pageB.waitForURL(/#\/(expedition|guide)/)
+    // ⚠ 落点 = **当前开场步骤的目标路由**（第 1 步招募 / 第 2 步阵位 / 第 3 步远征），
+    //   开场已完成则是远征页 ⇒ 这里只断言「进了游戏内」。
+    await pageB.waitForURL(/#\/(gacha|formation|expedition)/)
 
     await pageB.goto('/#/settings')
     await pageB.waitForLoadState('networkidle')
@@ -111,7 +115,7 @@ test.describe('登录系统', () => {
     const username = uniqueUsername('logout')
     await seedApiBase(page)
     await registerViaUi(page, username)
-    await page.waitForURL(/#\/guide/)
+    await page.waitForURL(/#\/gacha/)
 
     await page.goto('/#/settings')
     await page.waitForLoadState('networkidle')
@@ -121,7 +125,7 @@ test.describe('登录系统', () => {
     await page.waitForURL(/#\/login/)
 
     await loginViaUi(page, username, E2E_PASSWORD)
-    await page.waitForURL(/#\/(expedition|guide)/)
+    await page.waitForURL(/#\/(gacha|formation|expedition)/)
   })
 
   test('设置页可以注销账号，注销后回到登录页', async ({ page }) => {

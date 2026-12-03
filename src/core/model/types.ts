@@ -4,6 +4,7 @@
  */
 
 import type { ItemId } from '../config/items.ts'
+import type { DungeonKind } from '../config/dungeons.ts'
 
 // ─────────────────────────── 基础标签 ───────────────────────────
 
@@ -938,6 +939,107 @@ export interface IdleChannelState {
   pendingOfflineMs: number
 }
 
+// ─────────────────────────── 新手引导 ───────────────────────────
+
+/**
+ * 开场任务「荒原之息」的步骤。
+ *
+ * 0 = 未开始 / 1 = 发出求援 / 2 = 编队出发 / 3 = 打通营地外沿 / 4 = 开场完成。
+ *
+ * ⚠ 步骤**单调前进**：完成状态不会因为任何重置类操作（每日 / 每周 / 赛季 /
+ *   队伍重整）被清零（AGENTS.md 铁律 #11：完成记录与业务结果一同提交）。
+ */
+export type OpeningStep = 0 | 1 | 2 | 3 | 4
+
+/**
+ * 单条模块教学的进度。
+ *
+ * ⚠ `done` 是**账号级**记录：跨设备、跨会话都在。
+ */
+export interface TutorialModuleProgress {
+  /** 玩家已进入过该模块（教学被触发过） */
+  started: boolean
+  /** 已完成（教学闭环） */
+  done: boolean
+  /** 完成时的业务证据（事件类型），供回看与排障 */
+  doneBy?: string
+  /** 完成时间戳（服务端时钟） */
+  doneAt?: number
+}
+
+/**
+ * 新手引导状态（存档 v15 起）。
+ *
+ * ⚠ **只有服务端能写**（AGENTS.md 铁律 #11）：客户端只是读这份状态的镜像。
+ *   它与业务结果**同一事务**落库 ⇒ 「操作成功了但教学没推进」不可能发生。
+ */
+export interface TutorialState {
+  /** 开场任务当前步骤 */
+  openingStep: OpeningStep
+  /** 开场完成时间戳 */
+  openingDoneAt?: number
+  /** 各模块教学进度，key = 模块 id */
+  modules: Record<string, TutorialModuleProgress>
+}
+
+/**
+ * 教学事件的**类型名**。
+ *
+ * ⚠ 事件名是**语义名**，不是动作名 —— 一个事件可能由多个动作产生
+ *   （例：`hero.fed` 由 `hero.feedBooks` 与 `hero.feedExp` 共同产生）。
+ */
+export type TutorialEventType =
+  | 'gacha.opened'
+  | 'team.saved'
+  | 'stage.cleared'
+  | 'idle.claimed'
+  | 'item.viewed'
+  | 'hero.fed'
+  | 'hero.starred'
+  | 'hero.realmBroken'
+  | 'skill.upgraded'
+  | 'preset.saved'
+  | 'tactics.set'
+  | 'dungeon.cleared'
+  | 'relic.equipped'
+  | 'relic.upgraded'
+  | 'daily.signed'
+  | 'task.claimed'
+  | 'temple.rosterViewed'
+  | 'codex.viewed'
+  | 'arena.settled'
+  | 'ladder.squadsSaved'
+  | 'rebirth.explained'
+
+/**
+ * 教学事件（业务动作成功后由动作层抛出）。
+ *
+ * ⚠ 负载只放**判定需要的事实**：守卫（`guard`）据此决定这次事件是否算数。
+ *   载荷字段随事件类型而异 ⇒ 联合类型而不是 `Record<string, unknown>`。
+ */
+export type TutorialEvent =
+  | { type: 'gacha.opened' }
+  | { type: 'team.saved' }
+  | { type: 'stage.cleared'; stageId: number }
+  | { type: 'idle.claimed'; channels: readonly IdleChannelKind[] }
+  | { type: 'item.viewed'; itemId: string }
+  | { type: 'hero.fed'; heroId: string }
+  | { type: 'hero.starred'; heroId: string }
+  | { type: 'hero.realmBroken'; heroId: string }
+  | { type: 'skill.upgraded'; heroId: string; index: number }
+  | { type: 'preset.saved' }
+  | { type: 'tactics.set' }
+  | { type: 'dungeon.cleared'; stageId: string; kind: DungeonKind }
+  | { type: 'relic.equipped'; heroId: string; slot: number }
+  | { type: 'relic.upgraded'; uid: string }
+  | { type: 'daily.signed' }
+  | { type: 'task.claimed'; taskId: string }
+  | { type: 'temple.rosterViewed'; heroId: string }
+  | { type: 'codex.viewed'; heroId: string }
+  | { type: 'arena.settled' }
+  | { type: 'ladder.squadsSaved' }
+  | { type: 'rebirth.explained' }
+
 export interface SaveData {
   version: number
   createdAt: number
@@ -1142,6 +1244,13 @@ export interface SaveData {
     ladder: LadderState
   }
   daily: DailyState
+  /**
+   * **新手引导状态**（存档 v15 起）。
+   *
+   * ⚠ 只存**进度**，不存任何玩法数值：教学不给资源、不改战力。
+   *   完成状态是**账号级**的，不随每日 / 每周 / 赛季 / 队伍重整清除。
+   */
+  tutorial: TutorialState
 }
 
 /**

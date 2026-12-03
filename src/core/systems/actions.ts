@@ -132,6 +132,7 @@ import {
   type ChannelSettlement,
 } from './idle.ts'
 import { advanceTasks, rollTasks, taskRewardBundle, taskView } from './tasks.ts'
+import { ackTutorialModule, advanceTutorial, eventForAction } from './tutorial.ts'
 import {
   emptyOverflow,
   enforceInventoryCap,
@@ -232,6 +233,13 @@ export type GameAction =
   | { type: 'save.create' }
   | { type: 'save.reset' }
   | { type: 'save.import'; payload: string; legacy?: boolean }
+  | {
+      type: 'tutorial.ack'
+      /** 被确认的教学模块 id */
+      moduleId: string
+      /** 确认时指明的目标（队员 id / 物资 id；不需要目标时可省略） */
+      targetId?: string
+    }
 
 export type GameActionType = GameAction['type']
 
@@ -420,6 +428,16 @@ export interface HeartbeatResult {
   pending: Record<IdleChannelKind, number>
 }
 
+/**
+ * **教学确认**的结果。
+ */
+export interface TutorialAckResult {
+  /** 被确认的教学模块 id */
+  moduleId: string
+  /** 本次是否真的完成了这条教学（此前已完成 ⇒ false） */
+  completed: boolean
+}
+
 export interface ActionResultMap {
   'gacha.openPack': PackOpenResult
   'idle.tick': IdleActionResult
@@ -460,6 +478,7 @@ export interface ActionResultMap {
   'save.create': true
   'save.reset': true
   'save.import': true
+  'tutorial.ack': TutorialAckResult
 }
 
 // ─────────────────────────── 调用上下文 ───────────────────────────
@@ -2105,6 +2124,27 @@ function actionImport(
   return ok<true>(true, '存档已导入')
 }
 
+/**
+ * **教学确认**（纯查看型教学的完成凭证）。
+ *
+ * ⚠ 服务端**没有**「玩家看了某个界面」这种凭证 ⇒ 这条通道是
+ *   「客户端声明 + 服务端校验归属」：模块存在、有确认通道、前置条件成立、
+ *   目标确实属于玩家 —— 四条都过才放行。
+ *
+ * ⚠ 本函数**不写教学进度**：进度由动作层统一出口推进
+ *   （`applyAction` → `eventForAction` → `advanceTutorial`），
+ *   与其它动作走同一条路 ⇒ 「业务结果与教学进度同一事务落库」（铁律 #11）。
+ */
+function actionTutorialAck(
+  save: SaveData,
+  payload: Extract<GameAction, { type: 'tutorial.ack' }>,
+  ctx: ActionContext,
+): ActionOutcome<TutorialAckResult> {
+  const outcome = ackTutorialModule(save, payload.moduleId, payload.targetId ?? null, ctx.now)
+  if (!outcome.ok) return fail(outcome.code, outcome.message)
+  return ok<TutorialAckResult>({ moduleId: payload.moduleId, completed: outcome.completed })
+}
+
 // ─────────────────────────── 分发 ───────────────────────────
 
 /** 单个动作的处理函数签名 */
@@ -2171,12 +2211,18 @@ const HANDLERS: { [K in GameActionType]: ActionHandler<K> } = {
   'save.create': actionCreate,
   'save.reset': actionReset,
   'save.import': actionImport,
+  'tutorial.ack': actionTutorialAck,
 }
 
 /**
  * 执行一个动作。
  *
  * 动作失败时**存档不变**（先校验后修改），调用方可安全地「失败即丢弃」。
+ *
+ * ⚠ **新手引导的推进挂在这里**（单一出口，漏不掉）：
+ *   只有动作**成功**才推进教学 ⇒ 失败的操作不会把教学带过去；
+ *   教学与业务结果**同一事务**落库（铁律 #11）
+ *   ⇒ 「操作成功了但教学没推进」不可能发生。
  */
 export function applyAction<T extends GameActionType>(
   save: SaveData,
@@ -2184,7 +2230,12 @@ export function applyAction<T extends GameActionType>(
   ctx: ActionContext,
 ): ActionOutcome<ActionResultMap[T]> {
   const handler = HANDLERS[action.type]
-  return handler(save, action, ctx)
+  const outcome = handler(save, action, ctx)
+  if (outcome.ok) {
+    const event = eventForAction(action, outcome.result, save)
+    if (event) advanceTutorial(save, event, ctx.now)
+  }
+  return outcome
 }
 
 /** 把随机数计数器写回存档（持久化时调用，保证序列只前进不复现） */

@@ -35,9 +35,9 @@ function legacyV13Save(): SaveData {
 }
 
 describe('v13 → v14 迁移', () => {
-  it('存档版本升到 14', () => {
-    expect(SAVE_VERSION).toBe(14)
-    expect(migrate(legacyV13Save()).version).toBe(14)
+  it('存档版本升到当前版本（v15）', () => {
+    expect(SAVE_VERSION).toBe(15)
+    expect(migrate(legacyV13Save()).version).toBe(15)
   })
 
   it('旧档没有凭据 ⇒ 迁移后是 null（不是空串）', () => {

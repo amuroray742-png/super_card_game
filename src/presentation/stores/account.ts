@@ -249,7 +249,13 @@ export const useAccountStore = defineStore('account', () => {
   /** 用当前 access token 调后端；遇 401 自动续期一次再重试 */
   async function authorized<T>(fn: (token: string) => Promise<T>): Promise<T> {
     const token = accessToken.value
-    if (!token) throw new AccountError(ACCOUNT_ERROR_CODES.UNAUTHORIZED, 401)
+    if (!token) {
+      // ⚠ **离线时「没有令牌」是正常状态**：连不上服务器 ⇒ 续不了期 ⇒ 拿不到 access token。
+      //   这时必须报「连不上服务器」，**不能**报「登录状态已失效，请重新登录」——
+      //   后者会让玩家以为自己被踢了，白白重新登录一遍（而重登同样连不上）。
+      if (offline.value) throw new AccountError(ACCOUNT_ERROR_CODES.NETWORK, 0)
+      throw new AccountError(ACCOUNT_ERROR_CODES.UNAUTHORIZED, 401)
+    }
     try {
       return await fn(token)
     } catch (err) {

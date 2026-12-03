@@ -8,8 +8,10 @@ import type {
   ArenaMatch,
   IdleChannelKind,
   IdleChannelTarget,
+  OpeningStep,
   SaveData,
   TacticPrefs,
+  TutorialModuleProgress,
 } from '../model/types.ts'
 import { IDLE_CHANNEL_KINDS, type ChannelRngState } from '../model/types.ts'
 import type { ItemId } from '../config/items.ts'
@@ -22,13 +24,15 @@ import {
 import { ITEM_IDS } from '../config/items.ts'
 import { STAGE_INDEX } from '../config/stages.ts'
 import { DUNGEON_INDEX, DUNGEON_STAGE_INDEX } from '../config/dungeons.ts'
+import { TUTORIAL_MODULE_INDEX, type TutorialModuleId } from '../config/tutorial.ts'
 import { arenaWeekIndex } from '../time.ts'
 import { Rng, hashSeed } from '../rng.ts'
 import { makeRelicUid, parseLegacyRelicUid, RELIC_DEFS, RELIC_SETS } from '../systems/relic.ts'
 import { emptyLadderSquads } from '../config/ladder.ts'
+import { deriveTutorialState } from '../systems/tutorial.ts'
 import '../config/relics.ts'
 
-export const SAVE_VERSION = 14
+export const SAVE_VERSION = 15
 
 export type Migration = (save: SaveData) => SaveData
 
@@ -366,6 +370,19 @@ export const MIGRATIONS: Record<number, Migration> = {
     }
     return save
   },
+  // v14 → v15：**新手引导状态**（`save.tutorial`）
+  //
+  // ⚠ **按存档现状推导**，而不是一刀切「全部已完成」：
+  //   - 已有主线首胜 ⇒ 开场直接完成，玩家不再被开场拦住；
+  //   - 已有编队成果 ⇒ 从「打通营地外沿」接续；
+  //   - 已有招募成果 ⇒ 从「编队出发」接续；
+  //   - 其余 ⇒ 从「发出求援」接续。
+  //
+  // 迁移**只算教学进度，不补发任何玩法奖励**（`plan.md` 行 2626）。
+  14: (save) => {
+    save.tutorial = deriveTutorialState(save)
+    return save
+  },
 }
 
 /** 战术偏好容错（存档 v13 起；非法枚举值一律丢弃）。 */
@@ -441,7 +458,7 @@ export function emptyIdleChannel(
  *             由服务端在载入时补种子。
  */
 export function createNewSave(now: number, seed = 0): SaveData {
-  return {
+  const save: SaveData = {
     version: SAVE_VERSION,
     createdAt: now,
     lastTickAt: now,
@@ -491,7 +508,53 @@ export function createNewSave(now: number, seed = 0): SaveData {
       taskDay: 0,
       taskWeek: 0,
     },
+    // ⚠ 新手引导状态（存档 v15）：开场从第 1 步「发出求援」起，
+    //   20 条模块教学全部待触发（新建档没有任何「已做过」的凭证）。
+    tutorial: { openingStep: 1, modules: {} },
   }
+  // ⚠ 教学状态由**现状推导**得出（而不是手写常量）⇒ 新建档与迁移档走同一份口径，
+  //   不会出现「两条路径算出不同结果」的分叉。
+  save.tutorial = deriveTutorialState(save)
+  return save
+}
+
+/**
+ * 规范化**新手引导状态**（存档 v15 起）。
+ *
+ * ⚠ 未知模块 id 一律丢弃：`modules` 是按 id 索引的记录表，
+ *   放任未知 id 会让它变成一个「可以随便塞东西」的黑洞。
+ * ⚠ `openingStep` 越界时回落到 1（= 发出求援）：宁可从头走一遍开场，
+ *   也不能落在一个「哪一步都不是」的非法状态上。
+ */
+function normalizeTutorial(raw: unknown): SaveData['tutorial'] {
+  const out: SaveData['tutorial'] = { openingStep: 1, modules: {} }
+  if (!raw || typeof raw !== 'object') return out
+  const r = raw as {
+    openingStep?: unknown
+    openingDoneAt?: unknown
+    modules?: unknown
+  }
+  const step = r.openingStep
+  if (step === 0 || step === 1 || step === 2 || step === 3 || step === 4) {
+    out.openingStep = step as OpeningStep
+  }
+  if (typeof r.openingDoneAt === 'number' && Number.isFinite(r.openingDoneAt)) {
+    out.openingDoneAt = r.openingDoneAt
+  }
+  if (!r.modules || typeof r.modules !== 'object') return out
+  for (const [id, value] of Object.entries(r.modules as Record<string, unknown>)) {
+    if (!TUTORIAL_MODULE_INDEX.has(id as TutorialModuleId)) continue
+    if (!value || typeof value !== 'object') continue
+    const m = value as { started?: unknown; done?: unknown; doneBy?: unknown; doneAt?: unknown }
+    const progress: TutorialModuleProgress = {
+      started: m.started === true,
+      done: m.done === true,
+    }
+    if (typeof m.doneBy === 'string') progress.doneBy = m.doneBy
+    if (typeof m.doneAt === 'number' && Number.isFinite(m.doneAt)) progress.doneAt = m.doneAt
+    out.modules[id] = progress
+  }
+  return out
 }
 
 /**
@@ -770,6 +833,9 @@ export function normalizeSave(raw: unknown): SaveData {
     relicSeq: Number.isFinite(save.relicSeq) ? Math.max(0, Math.floor(save.relicSeq!)) : 0,
     equipped: save.equipped ?? {},
     codes: Array.isArray(save.codes) ? save.codes : [],
+    // ⚠ 新手引导状态（v15）：逐字段兜底 + 丢弃未知模块 id。
+    //   旧档没有这个字段 ⇒ 走 base 的默认值；随后由 `MIGRATIONS[14]` 按现状重算。
+    tutorial: normalizeTutorial(save.tutorial),
   }
 
   // 旧档缺周期时按最后存档活动时间归属，保留已有计数；后续载入不再改写。

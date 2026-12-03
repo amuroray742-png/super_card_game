@@ -291,9 +291,16 @@ test.describe('战斗演出（关卡详情弹窗 · §6.3 数值型轻演出）'
  */
 test.describe('手动挑战主线关卡（挂机改版 v11）', () => {
   test('挑战胜利：推进 clearedStage，首胜发奖（经验书 + 银两 + 圣杯结晶）', async ({ page }) => {
-    const { accountId } = await importFixture(page, 'btlwin', (save) => {
-      giveTeam(save, STRONG_TEAM, 60)
-    })
+    // ⚠ `openingDone: false`：这份存档**主线一关都没通**（`clearedStage = 0`）——
+    //   「首胜」的前提就是没通关过；helper 默认会把进度抬到 1（为了「已过开场」）。
+    const { accountId } = await importFixture(
+      page,
+      'btlwin',
+      (save) => {
+        giveTeam(save, STRONG_TEAM, 60)
+      },
+      { openingDone: false },
+    )
 
     await page.goto('/#/expedition')
     await page.waitForLoadState('networkidle')
@@ -398,10 +405,17 @@ test.describe('手动挑战主线关卡（挂机改版 v11）', () => {
     await expect(panel).toContainText('本次获得')
   })
 
-  test('战败：win=false、不发奖、不推进进度', async ({ page }) => {    const { accountId } = await importFixture(page, 'btllose', (save) => {
-      // 一级小队打第 1 关 → 必败
-      giveTeam(save, ['libai'], 1)
-    })
+  test('战败：win=false、不发奖、不推进进度', async ({ page }) => {
+    // ⚠ `openingDone: false`：主线一关都没通 ⇒ 战败后进度**仍然是 0**
+    const { accountId } = await importFixture(
+      page,
+      'btllose',
+      (save) => {
+        // 一级小队打第 1 关 → 必败
+        giveTeam(save, ['libai'], 1)
+      },
+      { openingDone: false },
+    )
 
     await page.goto('/#/expedition')
     await page.waitForLoadState('networkidle')

@@ -9,6 +9,7 @@ import { BATTLE, LEVEL, STAR, SKILL, RELIC, REBIRTH, GACHA } from '../config/eco
 import { ITEM_IDS } from '../config/items.ts'
 import { DUNGEON_INDEX, DUNGEON_STAGE_INDEX } from '../config/dungeons.ts'
 import { IDLE_CHANNEL_KINDS } from '../systems/idle.ts'
+import { deriveTutorialState } from '../systems/tutorial.ts'
 import { parseEquipKey } from '../systems/loadout.ts'
 import { emptyLadderSquads } from '../config/ladder.ts'
 import { dayIndex, arenaWeekIndex } from '../time.ts'
@@ -264,7 +265,13 @@ export function validateImportedSave(text: string, now: number, seed: () => numb
   save.createdAt = save.savedAt = save.lastTickAt = save.stats.firstStartAt = now
   save.daily = {
     signInStreak: 0,
-    lastSignInDay: dayIndex(now),
+    // ⚠ **必须归零，不能写成 `dayIndex(now)`**：
+    //   `lastSignInDay` 是「上次签到的自然日」，与 `taskDay`（任务计数归属日）**不是一回事**。
+    //   写成今天 ⇒ 导入出来的账号**当天签不了到**（界面直接显示「今日已签到」），
+    //   而 `signInStreak` 又是 0 ⇒ 「连续 0 天 + 今天已签到」自相矛盾；
+    //   连带 `daily_signin` 教学在导入当天也不会触发（判据是 `lastSignInDay !== 今天`）。
+    //   归零 = 「从没签到过」⇒ 导入档与新号档的每日口径一致（与 `createNewSave` 同口径）。
+    lastSignInDay: 0,
     taskProgress: {},
     taskClaimed: [],
     taskDay: dayIndex(now),
@@ -300,5 +307,10 @@ export function validateImportedSave(text: string, now: number, seed: () => numb
   //   所以把「已发放首通结晶的关卡数」直接对齐到导入的高水位——
   //   否则下一次结算会把导入进度当成「本次首通」再发一遍（凭空几千万结晶）。
   save.campaign.creditedStages = save.campaign.clearedStage
+  // ⚠ **新手引导状态（存档 v15）**：导入档的 `tutorial` 是**客户端上传的数据**，
+  //   不能继承（和保底 / 随机序列同理）⇒ 一律按导入后的现状**重新推导**。
+  //   有主线首胜的导入档直接进游戏，有编队 / 招募成果的从首个未完成步骤接续。
+  //   推导**不补发任何玩法奖励**（只算教学进度）。
+  save.tutorial = deriveTutorialState(save)
   return save
 }

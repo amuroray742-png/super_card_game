@@ -243,17 +243,36 @@ export async function cachedSaveOf(page: Page, accountId: number | string): Prom
  *   - 主线通道恢复「跟随最新通关关卡」。
  *   ⇒ 想测「已通关的副本关卡才能挂机」，**必须真的打赢一次**，导入给不了。
  *
+ * ## ⚠ 开场门禁（细化稿 §5.0）
+ *
+ * 开场未完成时，路由守卫会把**除白名单外的深链**一律重定向回当前步骤的目标路由
+ * ⇒ 用例要访问 `/daily` `/forge` `/dungeon` 这类页面，
+ * 这份存档必须**已过开场**。
+ *
+ * 服务端按**主线第 1 关首胜**推导「已过开场」（`deriveOpeningStep`），
+ * 所以默认把 `clearedStage` 抬到 **≥ 1**。
+ * 需要「一个关都没通」的用例请传 `openingDone: false`（自己写 `clearedStage = 0`）——
+ * ⚠ 这类存档**只能访问开场期间可达的页面**（远征 / 营地 / 阵位 / 招募）。
+ *
+ * @param options.username 指定账号名（**跨设备用例需要**：
+ *   设备 B 要用同一个用户名口令登录同一份存档）
  * @returns 账号 id（读本地缓存槽位用）与 access token（直接调动作层用）
  */
 export async function importFixture(
   page: Page,
   prefix: string,
   mutate: (save: SaveData) => void,
-): Promise<{ accountId: number; token: string }> {
-  const session = await registerAccount(uniqueUsername(prefix))
+  options: { openingDone?: boolean; username?: string } = {},
+): Promise<{ accountId: number; token: string; username: string }> {
+  const username = options.username ?? uniqueUsername(prefix)
+  const session = await registerAccount(username)
   const token = await accessTokenOf(session)
   const save = createNewSave(Date.now())
   mutate(save)
+  // ⚠ **必须在 mutate 之后**：用例显式写的值优先（只抬 0 → 1，不动更大的值）
+  if (options.openingDone !== false) {
+    save.campaign.clearedStage = Math.max(1, save.campaign.clearedStage)
+  }
   const imported = await postAction(token, `${prefix}-fixture`, {
     type: 'save.import',
     payload: exportSave(save),
@@ -264,7 +283,32 @@ export async function importFixture(
   // （`cachedSaveOf` 读的就是它；不载入的话槽位还是空的）
   await page.goto('/#/gacha')
   await page.waitForLoadState('networkidle')
-  return { accountId: session.user.id, token }
+  return { accountId: session.user.id, token, username }
+}
+
+/**
+ * **不开页面**、直接经动作层导入一份**已过开场**的存档。
+ *
+ * ⚠ 什么时候用它：用例全程走 `POST /api/action`（不加载页面）时，
+ *   没法用 `importFixture`（那个要占一个 `page`）。
+ *
+ * ⚠ 为什么默认 `clearedStage = 1`：开场门禁（细化稿 §5.0）期间
+ *   `/daily` `/ladder` `/arena` 这些会被重定向回当前步骤 ⇒
+ *   账号必须先「过开场」，否则根本进不了被测页面。
+ */
+export async function importSaveOverApi(
+  accessToken: string,
+  actionId: string,
+  mutate: (save: SaveData) => void = () => {},
+): Promise<void> {
+  const save = createNewSave(Date.now())
+  save.campaign.clearedStage = 1
+  mutate(save)
+  const res = await postAction(accessToken, actionId, {
+    type: 'save.import',
+    payload: exportSave(save),
+  })
+  expect(res.ok, '前置存档导入失败').toBe(true)
 }
 
 /**

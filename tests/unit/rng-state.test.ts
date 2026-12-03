@@ -114,7 +114,8 @@ describe('存档：随机数状态字段', () => {
     // ⚠ 资源/背包版本 v10（抽卡券 / 印记 / 经验池退役 → 道具系统 + 副本）
     //   挂机改版 v11（三通道并行）→ 遗物副本 v12（四通道 + 保底 + 每日额度）
     //   战斗重设计 v13（战术偏好入存档）→ 竞技幂等 v14（arena.lastChallenge 入存档）
-    expect(SAVE_VERSION).toBe(14)
+    //   新手引导 v15（save.tutorial 入存档）
+    expect(SAVE_VERSION).toBe(15)
   })
 
   it('新建存档带随机种子', () => {

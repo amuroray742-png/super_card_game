@@ -47,9 +47,9 @@ function legacyV12Save(): SaveData {
 }
 
 describe('v12 → v13 迁移', () => {
-  it('存档版本升到当前版本（v13 的迁移跑完后继续往上走到 v14）', () => {
-    expect(SAVE_VERSION).toBe(14)
-    expect(migrate(legacyV12Save()).version).toBe(14)
+  it('存档版本升到当前版本（v13 的迁移跑完后继续往上走到 v15）', () => {
+    expect(SAVE_VERSION).toBe(15)
+    expect(migrate(legacyV12Save()).version).toBe(15)
   })
 
   it('旧档没有偏好 ⇒ 迁移后是空对象（缺省按卡牌默认开战）', () => {

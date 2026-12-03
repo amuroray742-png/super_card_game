@@ -54,6 +54,11 @@ describe('旧档导入边界', () => {
     expect(save.lastTickAt).toBe(5000)
     expect(save.createdAt).toBe(5000)
     expect(save.daily.lastSignInDay).not.toBe(999999)
+    // ⚠ **导入档的每日签到必须归零**（不是「今天」）：
+    //   写成今天 ⇒ 导入出来的账号**当天签不了到**（界面显示「今日已签到」），
+    //   而 `signInStreak` 又是 0 ⇒ 自相矛盾；`daily_signin` 教学也不会触发。
+    expect(save.daily.lastSignInDay).toBe(0)
+    expect(save.daily.signInStreak).toBe(0)
     // ⚠ 资源/背包版本 v10：抽卡券退役 → 新号起始结晶 6,000（= 20 抽）
     expect(save.player.crystals).toBe(START_RESOURCES.crystals)
   })

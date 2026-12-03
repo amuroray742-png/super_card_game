@@ -189,7 +189,9 @@ test.describe('副本挑战与通关记录', () => {
 
     // 通关记录写进 `dungeons.cleared`（**副本不写主线进度**）
     await expect.poll(() => dungeonClearedOf(page, accountId, FIRE_EASY), { timeout: 10_000 }).toBe(true)
-    expect(await clearedStageOf(page, accountId)).toBe(0)
+    // ⚠ 主线进度**原封不动**（前置存档的主线进度是 1 —— helper 为了「已过开场」
+    //   把它抬到了 1；副本挑战**不许**改动它）。
+    expect(await clearedStageOf(page, accountId)).toBe(1)
 
     // 页面上标成「已通关」
     await expect(page.getByTestId(`dungeon-stage-${FIRE_EASY}`)).toContainText('已通关')

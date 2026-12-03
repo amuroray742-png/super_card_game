@@ -15,10 +15,11 @@ import {
   E2E_API_BASE,
   E2E_PASSWORD,
   cachedSaveOf,
+  importFixture,
+  importSaveOverApi,
   loginViaUi,
   registerAccount,
   seedApiBase,
-  seedSession,
   skipGachaReveal,
   uniqueUsername,
  buyPack, } from './helpers.ts'
@@ -75,8 +76,9 @@ async function pullTen(page: import('@playwright/test').Page): Promise<void> {
 
 test.describe('三队天梯', () => {
   test('竞技场页有入口，演武场页可打开且写清玩法口径', async ({ page }) => {
-    const session = await registerAccount(uniqueUsername('ladder'))
-    await seedSession(page, session)
+    // ⚠ 前置存档**已过开场**（`clearedStage = 1`）：
+    //   开场门禁期间 `/arena` `/ladder` 会被重定向回当前步骤 ⇒ 竞技场根本进不去。
+    await importFixture(page, 'ladder', () => {})
     await page.goto('/#/arena')
     await page.waitForLoadState('networkidle')
 
@@ -98,8 +100,8 @@ test.describe('三队天梯', () => {
   })
 
   test('编队 → 保存 → 挑战 → 结算面板出现（首次参与）', async ({ page }) => {
-    const session = await registerAccount(uniqueUsername('ladder'))
-    await seedSession(page, session)
+    // ⚠ 已过开场：`/ladder` 在开场期间被门禁挡住（细化稿 §5.0）
+    await importFixture(page, 'ladder', () => {})
     await pullTen(page)
 
     await page.goto('/#/ladder')
@@ -155,8 +157,8 @@ test.describe('三队天梯', () => {
   })
 
   test('天梯产出隔离：银两 / 裂隙结晶 / 背包道具都不动', async ({ page }) => {
-    const session = await registerAccount(uniqueUsername('ladder'))
-    await seedSession(page, session)
+    // ⚠ 已过开场：`/ladder` 在开场期间被门禁挡住（细化稿 §5.0）
+    const { accountId } = await importFixture(page, 'ladder', () => {})
     await pullTen(page)
 
     await page.goto('/#/ladder')
@@ -166,10 +168,10 @@ test.describe('三队天梯', () => {
     await page.getByTestId('ladder-save').click()
     await expect(page.getByText('演武场阵容已保存')).toBeVisible()
 
-    const before = await cachedSaveOf(page, session.user.id)
+    const before = await cachedSaveOf(page, accountId)
     await page.getByTestId('ladder-challenge').click()
     await expect(page.getByTestId('ladder-result')).toBeVisible({ timeout: 15_000 })
-    const after = await cachedSaveOf(page, session.user.id)
+    const after = await cachedSaveOf(page, accountId)
 
     expect(after?.player?.silver).toBe(before?.player?.silver)
     expect(after?.player?.crystals).toBe(before?.player?.crystals)
@@ -219,7 +221,10 @@ test.describe('三队天梯', () => {
     const username = uniqueUsername('ladder')
     const session = await registerAccount(username, E2E_PASSWORD)
     const accessToken = await accessTokenOf(session.refreshToken)
-    await postAction(accessToken, 'l-create4', { type: 'save.create' })
+    // ⚠ 前置存档**已过开场**（`clearedStage = 1`）：
+    //   开场门禁期间 `/ladder` 会被重定向回当前步骤 ⇒ 设备 B 根本进不了演武场。
+    //   这个用例全程走动作层、不加载页面 ⇒ 用 `importSaveOverApi` 而不是 `importFixture`。
+    await importSaveOverApi(accessToken, 'l-create4')
     await postAction(accessToken, 'l-pull4', { type: 'gacha.openPack', packId: 'pack_standard_ten' })
 
     const save = await pullSave(accessToken)
@@ -237,7 +242,7 @@ test.describe('三队天梯', () => {
     const pageB = await contextB.newPage()
     await seedApiBase(pageB)
     await loginViaUi(pageB, username, E2E_PASSWORD)
-    await pageB.waitForURL(/#\/(expedition|guide)/)
+    await pageB.waitForURL(/#\/(gacha|formation|expedition)/)
     await pageB.goto('/#/ladder')
     await pageB.waitForLoadState('networkidle')
 

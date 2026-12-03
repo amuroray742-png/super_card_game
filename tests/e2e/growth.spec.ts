@@ -62,18 +62,20 @@ test.beforeEach(async ({ page }) => {
 })
 
 /**
- * 注册账号并注入会话，落到抽卡页（深链不会被新手引导劫持）。
+ * 注册账号并注入会话，落到抽卡页。
+ *
+ * ⚠ **前置存档已过开场**（`clearedStage = 1`）：开场门禁（细化稿 §5.0）期间
+ *   `/hero/:id` 会被重定向回当前步骤 ⇒ 英灵详情页根本进不去。
  *
  * 返回账号 id：本地缓存**按账号分槽位**（AGENTS.md 铁律 #15），
  * 读缓存必须按账号取槽位，不能取「第一个 `sgw.save.*` 键」
  * （浏览器里还可能有存量单槽位 `sgw.save.main`，键序不保证）。
  */
 async function bootLoggedIn(page: Page): Promise<number> {
-  const session = await registerAccount(uniqueUsername('growth'))
-  await seedSession(page, session)
+  const accountId = await importFixture(page, 'growth', () => {})
   await page.goto('/#/gacha')
   await page.waitForLoadState('networkidle')
-  return session.user.id
+  return accountId
 }
 
 /**
@@ -97,6 +99,9 @@ async function importFixture(
   const session = await registerAccount(uniqueUsername(prefix))
   const token = await accessTokenOf(session)
   const save = createNewSave(Date.now())
+  // ⚠ **已过开场**（`clearedStage = 1`）：开场门禁（细化稿 §5.0）期间
+  //   `/hero/:id` 会被重定向回当前步骤 ⇒ 英灵详情页根本进不去。
+  save.campaign.clearedStage = 1
   mutate(save)
   const imported = await postAction(token, `${prefix}-fixture`, {
     type: 'save.import',
@@ -204,7 +209,7 @@ async function farmBooks(
 ): Promise<number> {
   await page.goto('/#/expedition')
   await page.waitForLoadState('networkidle')
-  await ensureFirstClear(page)
+  await ensureFirstClear(page, accountId)
   let owned = await itemCountOf(page, accountId, EXP_BOOK.small.id)
   const deadline = Date.now() + timeout
   while (owned < target && Date.now() < deadline) {
@@ -220,7 +225,11 @@ async function farmBooks(
  *
  * ⚠ 已经通关过就不重复挑战（`campaign-challenge` 按钮在通关后会变成「再次挑战」）。
  */
-async function ensureFirstClear(page: Page): Promise<void> {
+async function ensureFirstClear(page: Page, accountId: number): Promise<void> {
+  // ⚠ 已经通关过第 1 关 ⇒ **不用再打**：主线通道已经跟随最新通关关卡，
+  //   有产出目标了（再打一场只会把目标推到下一关，还白等一次演出）。
+  const cleared = (await cachedSaveOf(page, accountId))?.campaign?.clearedStage ?? 0
+  if (cleared >= 1) return
   const challenge = page.getByTestId('campaign-challenge')
   if (!(await challenge.isVisible().catch(() => false))) return
   await waitForAction(page, 'campaign.challenge', {

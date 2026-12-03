@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { ARENA_CAPS } from '../../src/core/config/economy.ts'
-import { registerAccount, seedSession, skipGachaReveal, uniqueUsername , buyPack, } from './helpers'
+import { registerAccount, seedSession, skipGachaReveal, uniqueUsername , buyPack, importFixture, } from './helpers'
 
 /**
  * 端到端冒烟用例（§15.2）。
@@ -15,7 +15,23 @@ import { registerAccount, seedSession, skipGachaReveal, uniqueUsername , buyPack
  * 保证用例之间互不影响——等价于从前每个用例都是全新浏览器上下文。
  */
 
+/**
+ * 造一个**已过开场**的账号并落到指定页面。
+ *
+ * ⚠ **为什么不是新号**：开场门禁（细化稿 §5.0）期间只放行
+ *   「远征 / 营地 / 当前步骤的目标路由」，`/forge` `/legacy` `/hero/:id`
+ *   这些会被重定向回当前步骤 ⇒ 这条 helper 统一造**已过开场**的账号。
+ *   `importFixture` 会把 `clearedStage` 抬到 ≥ 1（服务端按「主线第 1 关首胜」
+ *   推导「已过开场」）。
+ */
 async function gotoApp(page: Page, hash = '#/expedition') {
+  await importFixture(page, 'smoke', () => {})
+  await page.goto(`/${hash}`)
+  await page.waitForLoadState('networkidle')
+}
+
+/** 造一个**全新账号**（仍在开场第 1 步）并落到指定页面 */
+async function gotoNewAccount(page: Page, hash = '#/expedition') {
   const session = await registerAccount(uniqueUsername('smoke'))
   await seedSession(page, session)
   await page.goto(`/${hash}`)
@@ -172,12 +188,14 @@ test.describe('抽卡入口可达（核心闭环）', () => {
     await expect(page).toHaveURL(/#\/gacha/)
   })
 
-  test('首启自动进入新手引导，第 1 步直达招募', async ({ page }) => {
-    await gotoApp(page, '#/expedition')
-    await expect(page).toHaveURL(/#\/guide/)
-    await expect(page.getByText('招募队员').first()).toBeVisible()
-    await page.getByRole('button', { name: '前往招募', exact: true }).click()
+  test('新号从主入口落地 ⇒ 开场第 1 步直达招募', async ({ page }) => {
+    // ⚠ 新号（未过开场）：落地判定把玩家送到**当前步骤的目标路由**
+    await gotoNewAccount(page, '#/')
     await expect(page).toHaveURL(/#\/gacha/)
+    await expect(page.getByTestId('guide-card')).toBeVisible()
+    await expect(page.getByTestId('guide-narrative')).toContainText('守夜人')
+    // 引导层指向「购买并开包」按钮
+    await expect(page.getByTestId('guide-highlight')).toBeVisible()
   })
 })
 

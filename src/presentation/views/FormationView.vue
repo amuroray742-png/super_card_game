@@ -146,7 +146,12 @@ async function applyAuto(): Promise<void> {
 
     <!-- 操作行：主操作都在这里（不许沉到第二屏） -->
     <div class="formation-actions">
-      <button class="chip-sm" data-testid="formation-autofill" @click="openAutoConfirm">
+      <button
+        class="chip-sm"
+        data-testid="formation-autofill"
+        data-guide-anchor="formation-autofill"
+        @click="openAutoConfirm"
+      >
         一键编队
       </button>
       <button class="chip-sm" data-testid="formation-preset-open" @click="presetOpen = true">
