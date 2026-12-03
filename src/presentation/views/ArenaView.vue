@@ -3,6 +3,7 @@
  * 竞技场：归一化对战。
  * 快照、段位与对局结果均来自 core；产出隔离文案为合规硬要求。
  */
+import { resourceName } from '../../core/config/resources.ts'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
@@ -118,7 +119,7 @@ function setName(ids: (string | null)[] | undefined): string {
         星级被动、羁绊与遗物套装效果按固定系数计入，仅保留策略维度。
       </p>
       <p class="tiny warn-text" style="margin: 8px 0 0; line-height: 1.8">
-        竞技场<b>不提供银两、经验、强化石、圣杯结晶</b>，产出不会回流主线养成经济。
+        竞技场<b>不提供银两、经验、强化石、{{ resourceName('crystals') }}</b>，产出不会回流主线养成经济。
       </p>
       <p class="tiny muted" style="margin: 8px 0 0; line-height: 1.8">
         {{ ARENA_CAPS.MAX_ROUNDS }} 回合仍未分胜负时，按<b>双方剩余血量比例</b>判定（血量比例高的一方获胜）。

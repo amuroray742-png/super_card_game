@@ -9,6 +9,7 @@ import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { useAccountStore } from '../stores/account'
 import { storage } from '../../platform/storage.ts'
+import { GAME_TITLE } from '../../core/config/game-terms.ts'
 import { BATTLE } from '../../core/config/economy.ts'
 import pkg from '../../../package.json'
 
@@ -231,14 +232,14 @@ async function doReset() {
       <div class="panel-title"><span>关于</span></div>
       <div class="row-between tiny">
         <span class="muted">游戏名称</span>
-        <b>超级圣杯战争</b>
+        <b>{{ GAME_TITLE }}</b>
       </div>
       <div class="row-between tiny">
         <span class="muted">版本</span>
         <b>v{{ VERSION }}</b>
       </div>
       <div class="row-between tiny">
-        <span class="muted">已召唤</span>
+        <span class="muted">已招募</span>
         <b>{{ store.save.stats.totalPulls }} 次</b>
       </div>
       <div class="row-between tiny">
@@ -258,7 +259,7 @@ async function doReset() {
       <div class="dialog">
         <div class="panel-title">重置确认</div>
         <p class="tiny muted" style="margin: 0 0 10px; line-height: 1.8">
-          重置后会清空英灵、遗物、关卡进度与召唤记录，并回到初始资源。
+          重置后会清空队员、遗物、关卡进度与招募记录，并回到初始资源。
           若需要保留进度，请先导出存档。
         </p>
         <div class="row" style="gap: 8px">

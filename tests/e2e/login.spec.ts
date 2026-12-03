@@ -34,7 +34,7 @@ test.describe('登录系统', () => {
     await seedApiBase(page)
     await registerViaUi(page, uniqueUsername('reg'))
     await page.waitForURL(/#\/guide/)
-    await expect(page.getByText('召唤英灵').first()).toBeVisible()
+    await expect(page.getByText('招募队员').first()).toBeVisible()
     // 进入游戏后才有资源条与标签栏
     await expect(page.locator('.res-bar')).toBeVisible()
   })
@@ -94,7 +94,7 @@ test.describe('登录系统', () => {
 
     await pageB.goto('/#/settings')
     await pageB.waitForLoadState('networkidle')
-    await expect(pageB.locator('body')).toContainText(/已召唤\s*10\s*次/)
+    await expect(pageB.locator('body')).toContainText(/已招募\s*10\s*次/)
 
     await contextA.close()
     await contextB.close()

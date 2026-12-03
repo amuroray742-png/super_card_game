@@ -99,7 +99,7 @@ onMounted(() => {
     <!-- 分页 -->
     <section class="panel">
       <div class="tabs-row">
-        <button class="tab-btn" :class="{ on: tab === 'heroes' }" @click="tab = 'heroes'">英灵</button>
+        <button class="tab-btn" :class="{ on: tab === 'heroes' }" @click="tab = 'heroes'">队员</button>
         <button class="tab-btn" :class="{ on: tab === 'relics' }" @click="tab = 'relics'">遗物</button>
         <button class="tab-btn" :class="{ on: tab === 'enemies' }" @click="tab = 'enemies'">敌人</button>
       </div>

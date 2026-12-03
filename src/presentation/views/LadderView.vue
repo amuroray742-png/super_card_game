@@ -10,6 +10,7 @@
  *
  * 战斗事实（胜负 / 回合 / 存活 / 名册）一律取 core 的结果，界面不自行推导。
  */
+import { resourceName } from '../../core/config/resources.ts'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
@@ -164,7 +165,7 @@ function enemyNames(squadId: string): string[] {
       </p>
       <p class="tiny warn-text" style="margin: 8px 0 0; line-height: 1.8">
         敌方梯队为 <b>灵体投影</b>（架空演武设定，非史实对决）。产出只有竞技勋章与竞技材料，
-        <b>不回流</b>银两 / 经验 / 强化石 / 圣杯结晶。
+        <b>不回流</b>银两 / 经验 / 强化石 / {{ resourceName('crystals') }}。
       </p>
     </section>
 
@@ -210,7 +211,7 @@ function enemyNames(squadId: string): string[] {
     <section v-if="store.returnPending" class="panel return">
       <div class="panel-title"><span>回流奖励</span></div>
       <p class="tiny" style="margin: 0; line-height: 1.8">
-        离线 {{ ladder.returnDays }} 天，欢迎回来！可领取通用经验书与竞技勋章。
+        离线 {{ ladder.returnDays }} 天，欢迎回来！可领取通用训练手册与竞技勋章。
       </p>
       <button
         class="btn btn-primary btn-block"
@@ -226,7 +227,7 @@ function enemyNames(squadId: string): string[] {
     <section class="panel">
       <div class="panel-title">
         <span>三队编成</span>
-        <span class="tiny muted">每队 {{ LADDER.SQUAD_SIZE }} 人 · 允许跨队复用英灵</span>
+        <span class="tiny muted">每队 {{ LADDER.SQUAD_SIZE }} 人 · 允许跨队复用队员</span>
       </div>
       <div v-for="(_, s) in LADDER.SQUAD_COUNT" :key="s" class="squad">
         <div class="row-between" style="margin-bottom: 6px">
@@ -267,7 +268,7 @@ function enemyNames(squadId: string): string[] {
         保存阵容
       </button>
       <p class="tiny muted" style="margin: 6px 0 0">
-        同一队内不能重复上阵；跨队复用同一名英灵是允许的（实测三支独立队伍的边际收益不明显）。
+        同一队内不能重复上阵；跨队复用同一名队员是允许的（实测三支独立队伍的边际收益不明显）。
       </p>
     </section>
 
@@ -340,7 +341,7 @@ function enemyNames(squadId: string): string[] {
           <span>第 {{ pickerSquad + 1 }} 队 · 第 {{ pickerSlot + 1 }} 槽</span>
           <button class="btn btn-sm btn-ghost" @click="pickerOpen = false">关闭</button>
         </div>
-        <div v-if="store.ownedHeroes.length === 0" class="empty">尚未拥有英灵</div>
+        <div v-if="store.ownedHeroes.length === 0" class="empty">尚未招募队员</div>
         <button
           v-for="hero in store.ownedHeroes"
           :key="hero.id"

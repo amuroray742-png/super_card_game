@@ -28,6 +28,7 @@ import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { TEAM_SIZE } from '../../core/systems/team.ts'
 import { type DungeonKind } from '../../core/config/dungeons.ts'
+import { DUNGEON_LABELS, IDLE_CHANNEL_LABELS } from '../../core/config/game-terms.ts'
 import { relicQuotaLeft } from '../../core/systems/relic.ts'
 import { formatNumber, formatPower } from '../utils/format'
 import { rewardLines } from '../utils/reward-text'
@@ -63,8 +64,6 @@ const powerGap = computed(() => {
 
 interface ChannelCard {
   kind: IdleChannelKind
-  /** 通道名 */
-  name: string
   /** 目标显示名（`null` = 未设置） */
   targetName: string | null
   /** 可结算次数 */
@@ -99,38 +98,34 @@ const channels = computed<ChannelCard[]>(() => {
   return [
     {
       kind: 'main',
-      name: '主线',
       targetName: mainIdleTargetName(store.save, store.clearedStage),
       rolls: store.idlePending.main,
-      perRoll: '经验书 / 银两',
+      perRoll: '训练手册 / 银两',
       hint: store.clearedStage <= 0 ? '首次手动通关后开始计量' : null,
       enabled: main.target !== null,
     },
     {
       kind: 'skill',
-      name: '技能副本',
       targetName: skillName,
       rolls: store.idlePending.skill,
       perRoll: '对应五行的技能材料',
-      hint: skillName ? null : '通关一个技能副本关卡后即可开启',
+      hint: skillName ? null : `通关一个${DUNGEON_LABELS.skill}关卡后即可开启`,
       enabled: skill.target !== null,
     },
     {
       kind: 'enhance',
-      name: '强化副本',
       targetName: enhanceName,
       rolls: store.idlePending.enhance,
       perRoll: '对应档位的强化石',
-      hint: enhanceName ? null : '通关一个强化副本关卡后即可开启',
+      hint: enhanceName ? null : `通关一个${DUNGEON_LABELS.enhance}关卡后即可开启`,
       enabled: enhance.target !== null,
     },
     {
       kind: 'relic',
-      name: '遗物副本',
       targetName: relicName,
       rolls: store.idlePending.relic,
       perRoll: '遗物实例',
-      hint: relicName ? null : '通关一个遗物副本关卡后即可开启',
+      hint: relicName ? null : `通关一个${DUNGEON_LABELS.relic}关卡后即可开启`,
       enabled: relic.target !== null,
     },
   ]
@@ -138,14 +133,6 @@ const channels = computed<ChannelCard[]>(() => {
 
 /** 全部可结算次数（四通道相加） */
 const totalRolls = computed(() => channels.value.reduce((sum, c) => sum + c.rolls, 0))
-
-/** 通道名（结算明细用；**唯一一份**，四处各写一套必然对不上） */
-const CHANNEL_LABELS: Record<IdleChannelKind, string> = {
-  main: '主线',
-  skill: '技能副本',
-  enhance: '强化副本',
-  relic: '遗物副本',
-}
 
 /**
  * **一键领取**（四通道同时结算）。
@@ -165,7 +152,7 @@ async function claimAll() {
   // ⚠ 结算明细的名称一律取登记表（铁律 #8：禁止就地写中文名）
   const parts: string[] = []
   for (const ch of res.channels) {
-    const label = CHANNEL_LABELS[ch.channel]
+    const label = IDLE_CHANNEL_LABELS[ch.channel]
     const lines = rewardLines(ch.rewards).map((l) => `${l.label} ${formatNumber(l.value)}`)
     parts.push(`${label} ${ch.rolls} 次：${lines.join('、') || '无产出'}`)
   }
@@ -250,7 +237,7 @@ async function challenge() {
       <div class="tiny" :class="powerGap.enough ? 'ok-text' : 'warn-text'">
         {{
           powerGap.empty
-            ? '尚未编队，无法推征'
+            ? '尚未编队，无法远征'
             : powerGap.enough
               ? '战力充足，可推进'
               : `战力不足，尚需 ×${(1 / powerGap.ratio).toFixed(2)}`
@@ -271,7 +258,7 @@ async function challenge() {
     <!-- ② 挂机卡：四通道摘要 + 领取 -->
     <section class="panel">
       <div class="panel-title">
-        <span>挂机</span>
+        <span>挂机补给</span>
         <button class="btn btn-sm btn-ghost" data-testid="idle-detail-open" @click="idleSheet = true">
           详情 ›
         </button>
@@ -287,7 +274,7 @@ async function challenge() {
       >
         <span class="chan-dot" :class="{ on: ch.enabled }"></span>
         <span class="chan-left">
-          <b class="tiny">{{ ch.name }}</b>
+          <b class="tiny">{{ IDLE_CHANNEL_LABELS[ch.kind] }}</b>
           <span class="tiny muted">{{ ch.targetName ?? '未设置目标' }}</span>
         </span>
         <span class="chan-right">
@@ -316,13 +303,13 @@ async function challenge() {
     <!-- ③ 副本入口行（遗物副本是遗物的唯一来源，入口必须显式存在） -->
     <div class="chip-row">
       <button class="chip" style="flex: 1" data-testid="dungeon-entry-skill" @click="gotoDungeon('skill')">
-        技能副本
+        {{ DUNGEON_LABELS.skill }}
       </button>
       <button class="chip" style="flex: 1" data-testid="dungeon-entry-enhance" @click="gotoDungeon('enhance')">
-        强化副本
+        {{ DUNGEON_LABELS.enhance }}
       </button>
       <button class="chip" style="flex: 1" data-testid="dungeon-entry-relic" @click="gotoDungeon('relic')">
-        遗物副本
+        {{ DUNGEON_LABELS.relic }}
       </button>
     </div>
 
@@ -330,7 +317,7 @@ async function challenge() {
     <div v-if="idleSheet" class="sheet-mask" @click.self="idleSheet = false">
       <div class="sheet" data-testid="idle-detail">
         <div class="panel-title">
-          <span>挂机通道</span>
+          <span>补给通道</span>
           <button class="btn btn-sm btn-ghost" data-testid="idle-detail-close" @click="idleSheet = false">关闭</button>
         </div>
 
@@ -341,7 +328,7 @@ async function challenge() {
           :data-testid="`idle-detail-${ch.kind}`"
         >
           <div class="row-between">
-            <b class="tiny">{{ ch.name }}</b>
+            <b class="tiny">{{ IDLE_CHANNEL_LABELS[ch.kind] }}</b>
             <span class="tag" :class="ch.enabled ? 'tag-sr' : ''">{{ ch.enabled ? '已开启' : '未开启' }}</span>
           </div>
           <div class="tiny" style="margin-top: 4px">{{ ch.targetName ?? '未设置目标' }}</div>

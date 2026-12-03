@@ -28,6 +28,7 @@
  *   - 稀有度概率公示 → `core/systems/relic.ts` 的 `relicDropRates`（**唯一一份**）；
  *   - 每日额度 → `core/systems/relic.ts` 的 `relicQuotaLeft`。
  */
+import { DUNGEON_LABELS } from '../../core/config/game-terms.ts'
 import { computed, nextTick, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
@@ -398,13 +399,13 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
     <!-- 种类切换 -->
     <div class="tabs">
       <button class="tab-btn" :class="{ on: kind === 'skill' }" data-testid="dungeon-kind-skill" @click="switchKind('skill')">
-        技能副本
+        {{ DUNGEON_LABELS.skill }}
       </button>
       <button class="tab-btn" :class="{ on: kind === 'enhance' }" data-testid="dungeon-kind-enhance" @click="switchKind('enhance')">
-        强化副本
+        {{ DUNGEON_LABELS.enhance }}
       </button>
       <button class="tab-btn" :class="{ on: kind === 'relic' }" data-testid="dungeon-kind-relic" @click="switchKind('relic')">
-        遗物副本
+        {{ DUNGEON_LABELS.relic }}
       </button>
     </div>
 
@@ -513,7 +514,7 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
               data-testid="dungeon-go-expedition"
               @click="router.push('/expedition')"
             >
-              去推征
+              去远征
             </button>
           </p>
 
@@ -603,7 +604,7 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
               data-testid="dungeon-go-relic-dungeon"
               @click="goRelicDungeon"
             >
-              去遗物副本
+              去遗物回收
             </button>
           </p>
 
@@ -635,11 +636,11 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
     <section class="panel">
       <div class="panel-title"><span>规则</span></div>
       <ul class="rules">
-        <li>副本胜利<b>只</b>发该副本的产出：技能副本发五行材料、强化副本发强化石、<b>遗物副本发遗物实例</b>。</li>
+        <li>副本胜利<b>只</b>发该副本的产出：技能补给发五行材料、强化补给发强化石、<b>遗物回收发遗物实例</b>。</li>
         <li>副本进度与主线记录<b>分开记账</b>，不会推进主线首通。</li>
         <li>技能 / 强化 / 遗物三条副本通道<b>各自独立</b>计量，可与主线同时挂机。</li>
         <li>只有<b>已通关</b>的关卡才能设为挂机通道（挂机永不卡关）。</li>
-        <li>遗物副本按<b>主线通关关卡</b>解锁；遗物挂机通道另有每日额度，手动挑战不受限。</li>
+        <li>遗物回收按<b>主线通关关卡</b>解锁；遗物挂机通道另有每日额度，手动挑战不受限。</li>
       </ul>
     </section>
   </div>

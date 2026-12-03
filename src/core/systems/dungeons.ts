@@ -99,7 +99,7 @@ export function dungeonUnlocked(
     return { unlocked: false, reason: '副本配置异常', hintRoute: 'dungeon' }
   }
   if (Object.keys(save.heroes).length === 0) {
-    return { unlocked: false, reason: '还没有英灵，无法进入技能副本', hintRoute: 'gacha' }
+    return { unlocked: false, reason: '还没有队员，无法进入技能补给', hintRoute: 'gacha' }
   }
   let usable = 0
   for (const state of Object.values(save.heroes)) {
@@ -111,7 +111,7 @@ export function dungeonUnlocked(
   if (usable === 0) {
     return {
       unlocked: false,
-      reason: `没有可升级技能的${element}属性英灵`,
+      reason: `没有可升级技能的${element}属性队员`,
       hintRoute: 'hero',
     }
   }

@@ -14,6 +14,7 @@
  *
  * 战斗事实 / 掉落口径 / 战力门槛 / 挂机资格全部来自 core，组件不参与判定（铁律 #2 / #4）。
  */
+import { resourceName } from '../../core/config/resources.ts'
 import { computed, ref } from 'vue'
 import { useGameStore } from '../stores/game'
 import { CHAPTERS, STAGES, stageEncounter } from '../../core/config/stages.ts'
@@ -153,7 +154,7 @@ async function setIdleTarget() {
         <div class="row-between">
           <div class="tiny muted">
             第 {{ stage.chapter }} 章 · 第 {{ stage.index }} 关
-            <span v-if="stage.isBoss" class="boss-tag">BOSS</span>
+            <span v-if="stage.isBoss" class="boss-tag">首领</span>
           </div>
           <span class="tag" :class="isCleared ? 'tag-sr' : ''">{{ isCleared ? '已通关' : '未通关' }}</span>
         </div>
@@ -187,7 +188,7 @@ async function setIdleTarget() {
           </div>
         </div>
         <p class="tiny muted" style="margin: 6px 0 0">
-          基础掉落每次结算都会掷一次（挂机同样产出）。首次手动通关额外发放<b>经验书保底</b>与<b>圣杯结晶</b>。
+          基础掉落也可从挂机补给获得。首次手动通关额外发放<b>训练手册</b>与<b>{{ resourceName('crystals') }}</b>。
         </p>
 
         <!-- 敌人 -->

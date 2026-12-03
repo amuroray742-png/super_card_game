@@ -477,7 +477,7 @@ function skillUpHint(index: number): { ok: boolean; text: string } {
   if (!s) return { ok: false, text: '' }
   const cur = s.skillLevels[index] ?? 0
   if (cur >= skillLevelCap(s.level)) {
-    return { ok: false, text: '当前等级无法继续提升（需先提升英灵等级）' }
+    return { ok: false, text: '当前等级无法继续提升（需先提升队员等级）' }
   }
   const element = def.value?.element
   if (!element) return { ok: false, text: '' }
@@ -532,8 +532,8 @@ const skillDungeon = computed(() => {
 <template>
   <div class="page">
     <div v-if="!def" class="empty">
-      未找到该英灵<br />
-      <span class="tiny">请返回圣殿重新选择</span>
+      未找到该队员<br />
+      <span class="tiny">请返回营地重新选择</span>
     </div>
 
     <template v-else>
@@ -584,7 +584,7 @@ const skillDungeon = computed(() => {
               <i :style="{ width: `${expPct}%` }"></i>
             </div>
             <div class="row-between tiny">
-              <span class="muted">境界</span>
+              <span class="muted">训练阶段</span>
               <span>{{ realmLabel }}</span>
             </div>
             <div class="row-between tiny">
@@ -651,7 +651,7 @@ const skillDungeon = computed(() => {
           <!-- 境界门槛：卡住时给出突破入口 -->
           <div v-if="realmGate" class="preview-box">
             <div class="tiny warn-text">
-              已达{{ realmGate.nextName }}门槛（Lv{{ realmGate.cost.targetLevel }}）——需突破境界才能继续升级
+              已达进阶门槛。完成训练进阶后进入{{ realmGate.nextName }}阶段（Lv{{ realmGate.cost.targetLevel }}）。
             </div>
             <button
               class="btn btn-sm btn-block"
@@ -660,7 +660,7 @@ const skillDungeon = computed(() => {
               :disabled="!realmGate.ok"
               @click="store.breakRealm(heroId)"
             >
-              境界突破（银两 {{ formatNumber(realmGate.cost.silver) }}）
+              训练进阶（银两 {{ formatNumber(realmGate.cost.silver) }}）
             </button>
             <div v-if="!realmGate.ok" class="tiny warn-text" style="margin-top: 3px">
               银两不足（{{ formatNumber(realmGate.silver) }} / {{ formatNumber(realmGate.cost.silver) }}）
@@ -673,7 +673,7 @@ const skillDungeon = computed(() => {
             预览走 core 的 `previewFeed()`，表现层不自己算能升几级（铁律 #4）。
           -->
           <div class="preview-box" style="margin-top: 8px">
-            <div class="tiny muted">喂经验书</div>
+            <div class="tiny muted">使用训练手册</div>
             <div class="row" style="gap: 6px; margin-top: 4px; flex-wrap: wrap">
               <button
                 v-for="book in bookList"
@@ -712,10 +712,10 @@ const skillDungeon = computed(() => {
               <template v-if="feedPreview.levelsGained > 0">
                 · 提升 {{ feedPreview.levelsGained }} 级
               </template>
-              <template v-else-if="feedPreview.blockedByRealm">· 已达境界门槛</template>
+              <template v-else-if="feedPreview.blockedByRealm">· 已达进阶门槛</template>
               <template v-else>· 不足以升 1 级</template>
               <template v-if="feedPreview.expRemaining > 0">
-                · 存于该英灵 {{ formatNumber(feedPreview.expRemaining) }} 经验
+                · 存于该队员 {{ formatNumber(feedPreview.expRemaining) }} 经验
               </template>
             </div>
             <div v-if="!feedHint().ok" class="tiny warn-text" style="margin-top: 3px">
@@ -748,8 +748,8 @@ const skillDungeon = computed(() => {
         </template>
 
         <div v-else class="empty" style="padding: 16px">
-          尚未获得该英灵<br />
-          <span class="tiny">可前往召唤获取</span>
+          尚未获得该队员<br />
+          <span class="tiny">可前往招募获取</span>
         </div>
       </section>
 
@@ -902,7 +902,7 @@ const skillDungeon = computed(() => {
           当前已是最优配置（仓库里没有更强的遗物可换）。
         </div>
         <div v-else class="tiny muted" style="margin-top: 4px">
-          推荐只在未装备在其他英灵身上的遗物中挑选，不会抢走别人的装备。
+          推荐只在未装备在其他队员身上的遗物中挑选，不会抢走别人的装备。
         </div>
 
         <p class="tiny muted" style="margin: 8px 0 0">

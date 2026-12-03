@@ -114,10 +114,10 @@ export interface Realm {
  *   升星碎片 + 突破银两。
  */
 export const REALMS: readonly Realm[] = [
-  { id: 'mortal', name: '凡阶', minLevel: 1, maxLevel: 60, bonusPct: 0, expScale: 1, breakCost: null },
-  { id: 'famed', name: '名阶', minLevel: 61, maxLevel: 120, bonusPct: 0.15, expScale: 5, breakCost: { silver: 20_000 } },
-  { id: 'saint', name: '圣阶', minLevel: 121, maxLevel: 180, bonusPct: 0.35, expScale: 15, breakCost: { silver: 40_000 } },
-  { id: 'divine', name: '神阶', minLevel: 181, maxLevel: 240, bonusPct: 0.6, expScale: 40, breakCost: { silver: 80_000 } },
+  { id: 'mortal', name: '预备', minLevel: 1, maxLevel: 60, bonusPct: 0, expScale: 1, breakCost: null },
+  { id: 'famed', name: '正式', minLevel: 61, maxLevel: 120, bonusPct: 0.15, expScale: 5, breakCost: { silver: 20_000 } },
+  { id: 'saint', name: '资深', minLevel: 121, maxLevel: 180, bonusPct: 0.35, expScale: 15, breakCost: { silver: 40_000 } },
+  { id: 'divine', name: '精锐', minLevel: 181, maxLevel: 240, bonusPct: 0.6, expScale: 40, breakCost: { silver: 80_000 } },
 ] as const
 
 /** 星级 → 基础属性倍率。重复抽卡不直接走这条路（合规 §2.1），只走同名碎片。 */

@@ -12,8 +12,8 @@ const RATES = { ...BASE_RATES }
 /** 常驻池：全部英灵 */
 export const POOL_STANDARD: PoolDef = {
   id: 'standard',
-  name: '万灵殿',
-  desc: '收录全部英灵的常驻卡池。保底计数与诸池共享继承。',
+  name: '常驻招募',
+  desc: '常驻联络范围覆盖所有可招募人物。各卡池共用保底计数。',
   heroIds: HEROES.map((h) => h.id),
   rates: RATES,
 }
@@ -21,8 +21,8 @@ export const POOL_STANDARD: PoolDef = {
 /** 纪元池 · 诸子百家：SR 及以上中国史英灵 */
 export const POOL_CHINA: PoolDef = {
   id: 'china',
-  name: '纪元池 · 诸子百家',
-  desc: '收录 SR 及以上的中国史英灵。保底计数与万灵殿共享继承。',
+  name: '华夏招募',
+  desc: '收录 SR 及以上的中国历史人物。与常驻招募共用保底计数。',
   heroIds: [],
   selection: { rarity: ['SSR', 'SR'], region: ['中国'] },
   rates: RATES,
@@ -31,8 +31,8 @@ export const POOL_CHINA: PoolDef = {
 /** 纪元池 · 寰宇纪年：SR 及以上全球英灵 */
 export const POOL_WORLD: PoolDef = {
   id: 'world',
-  name: '纪元池 · 寰宇纪年',
-  desc: '收录 SR 及以上的全球英灵。保底计数与万灵殿共享继承。',
+  name: '全球招募',
+  desc: '收录 SR 及以上的全球历史人物。与常驻招募共用保底计数。',
   heroIds: [],
   selection: { rarity: ['SSR', 'SR'], region: ['中国', '马其顿', '罗马', '迦太基', '古希腊', '法国', '英国', '英格兰', '美国', '意大利', '波兰', '蒙古', '法兰西', '中世纪', '近代', '文艺复兴'] },
   rates: RATES,
@@ -41,8 +41,8 @@ export const POOL_WORLD: PoolDef = {
 /** 新手池：首次可见，10 连保底 1 位指定 SSR */
 export const POOL_NEWBIE: PoolDef = {
   id: 'newbie',
-  name: '初临之赐',
-  desc: '仅在首次抽卡时可见。首次十连享 1 位传说英灵保底。',
+  name: '新手招募',
+  desc: '仅在首次抽卡时可见。首次十连享 1 位传说队员保底。',
   heroIds: [],
   selection: { rarity: ['SSR', 'SR', 'R', 'N'] },
   rates: RATES,

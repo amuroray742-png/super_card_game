@@ -26,6 +26,7 @@
  * - 遗物强化 / 分解的花费只读 `RELIC` 配置（铁律 #5）
  * - 竞技产出不回流 PVE 经济（合规红线）
  */
+import { resourceName } from '../config/resources.ts'
 import type {
   ArenaMatch,
   ArenaLoadout,
@@ -507,7 +508,7 @@ function ok<T>(result: T, message?: string, messageKind: 'info' | 'ok' | 'warn' 
 
 /** 英灵显示名（拿不到就退回通用文案） */
 function heroName(heroId: string): string {
-  return HERO_INDEX.get(heroId)?.name ?? '英灵'
+  return HERO_INDEX.get(heroId)?.name ?? '队员'
 }
 
 /**
@@ -640,7 +641,7 @@ function actionOpenPack(
     const required = packCost(pack)
     return fail(
       GAME_ERROR_CODES.INSUFFICIENT_FUNDS,
-      `余额不足（圣杯结晶 ${save.player.crystals}/${required.crystals}），无法开包`,
+      `余额不足（${resourceName('crystals')} ${save.player.crystals}/${required.crystals}），无法开包`,
     )
   }
 
@@ -662,7 +663,7 @@ function actionOpenPack(
     if (err instanceof InsufficientFundsError) {
       return fail(
         GAME_ERROR_CODES.INSUFFICIENT_FUNDS,
-        `余额不足（圣杯结晶 ${err.owned.crystals}/${err.required.crystals}），无法开包`,
+        `余额不足（${resourceName('crystals')} ${err.owned.crystals}/${err.required.crystals}），无法开包`,
       )
     }
     throw err
@@ -1070,14 +1071,14 @@ function actionFeedBooks(
   const state = save.heroes[payload.heroId]
   if (!state) return silentFail(GAME_ERROR_CODES.NOT_FOUND)
   if (!isExpBook(payload.bookId)) {
-    return fail(GAME_ERROR_CODES.NOT_FOUND, '该道具不是经验书')
+    return fail(GAME_ERROR_CODES.NOT_FOUND, '该道具不是训练手册')
   }
   const count = Math.floor(payload.count)
   if (!Number.isSafeInteger(count) || count <= 0) {
     return fail(GAME_ERROR_CODES.NOT_FOUND, '数量必须是正整数')
   }
   if (state.level >= LEVEL.MAX) {
-    return fail(GAME_ERROR_CODES.MAX_LEVEL, '该英灵已达最高等级')
+    return fail(GAME_ERROR_CODES.MAX_LEVEL, '该队员已达最高等级')
   }
   const owned = save.items[payload.bookId] ?? 0
   if (owned < count) {
@@ -1098,7 +1099,7 @@ function actionFeedBooks(
     res.levelsGained > 0
       ? `${name} 提升了 ${res.levelsGained} 级`
       : res.blockedByRealm
-        ? `${name} 已达境界门槛，需突破境界才能继续升级`
+        ? `${name} 已达进阶门槛，需完成训练进阶才能继续升级`
         : `已投入 ${formatNumber(res.applied)} 经验`
   return ok<FeedBooksResult>(
     {
@@ -1122,10 +1123,10 @@ function actionBreakRealm(
   if (!state) return silentFail(GAME_ERROR_CODES.NOT_FOUND)
   const cost = realmBreakCost(state.level)
   if (!cost) {
-    return fail(GAME_ERROR_CODES.MAX_REALM, '已达最高境界')
+    return fail(GAME_ERROR_CODES.MAX_REALM, '已达最高训练阶段')
   }
   if (!atRealmGate(state.level)) {
-    return fail(GAME_ERROR_CODES.REALM_GATE, '尚未达到境界门槛')
+    return fail(GAME_ERROR_CODES.REALM_GATE, '尚未达到进阶门槛')
   }
   const p = save.player
   // ⚠ **实施修正（资源/背包版本 v10）**：突破改扣**银两**（印记已退役）
@@ -1140,7 +1141,7 @@ function actionBreakRealm(
   if (!applyRealmBreak(state)) {
     // 兜底：状态不允许突破时把银两还回去
     p.silver += cost.silver
-    return fail(GAME_ERROR_CODES.REALM_GATE, '当前无法突破境界')
+    return fail(GAME_ERROR_CODES.REALM_GATE, '当前无法完成训练进阶')
   }
   // 突破前已投入但卡在门槛上的经验，立刻兑现成等级
   const res = applyExp(state, 0)
@@ -1148,8 +1149,8 @@ function actionBreakRealm(
   const name = heroName(payload.heroId)
   const message =
     res.levelsGained > 0
-      ? `${name} 突破境界，提升 ${res.levelsGained} 级`
-      : `${name} 已突破境界`
+      ? `${name} 完成训练进阶，提升 ${res.levelsGained} 级`
+      : `${name} 已完成训练进阶`
   return ok<{ levelsGained: number }>({ levelsGained: res.levelsGained }, message)
 }
 
@@ -1684,7 +1685,7 @@ function actionRebirth(
 ): ActionOutcome<RebirthPreview> {
   const preview = previewRebirth(save)
   if (!preview.eligible) {
-    return fail(GAME_ERROR_CODES.REBIRTH_LOCKED, preview.reason || '暂不可重启')
+    return fail(GAME_ERROR_CODES.REBIRTH_LOCKED, preview.reason || '暂不可重整队伍')
   }
   const result = performRebirth(save)
   // 挂机改版 v11 / 遗物副本 v12：重启后**四条通道**的计量水位与预算一并归零
@@ -1699,7 +1700,7 @@ function actionRebirth(
   save.lastTickAt = _ctx.now
   return ok<RebirthPreview>(
     result,
-    `圣杯重启完成 · 永久加成 ${Math.round(result.nextPermBoost * 100)}%`,
+    `队伍重整完成 · 永久加成 ${Math.round(result.nextPermBoost * 100)}%`,
   )
 }
 

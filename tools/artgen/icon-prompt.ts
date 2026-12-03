@@ -329,8 +329,8 @@ export const RESOURCE_ICONS: readonly ResourceIconSpec[] = [
   {
     key: 'crystals',
     subject:
-      '一只金边圣杯，杯托起一枚多面棱晶，棱晶从杯口升起、内部折射出淡金与青蓝的彩色光斑',
-    tone: '金与宝石蓝为主，圣杯托底是深色',
+        '一枚悬浮的多面棱晶，清晰的金色裂纹穿过核心，棱面折射出淡金与青蓝光斑，周围仅有两枚细小碎片',
+      tone: '淡金与青蓝晶面，深色干净背景',
   },
   {
     key: 'shards',

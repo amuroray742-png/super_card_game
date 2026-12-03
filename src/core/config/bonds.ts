@@ -57,7 +57,7 @@ export const BONDS: readonly BondDef[] = [
   {
     id: 'earth_bearing',
     name: '承天之土',
-    desc: '编入 3 名土属性英灵，防御提升',
+    desc: '编入 3 名土属性队员，防御提升',
     condition: { type: 'element', element: '土', count: 3 },
     effects: [
       {
@@ -86,7 +86,7 @@ export const BONDS: readonly BondDef[] = [
   {
     id: 'forged_steel',
     name: '百炼成钢',
-    desc: '编入 4 名金属性英灵，攻击与暴击提升',
+    desc: '编入 4 名金属性队员，攻击与暴击提升',
     condition: { type: 'element', element: '金', count: 4 },
     effects: [
       {
@@ -101,7 +101,7 @@ export const BONDS: readonly BondDef[] = [
   {
     id: 'evergreen',
     name: '生生不息',
-    desc: '编入 4 名木属性英灵，生命与治疗提升',
+    desc: '编入 4 名木属性队员，生命与治疗提升',
     condition: { type: 'element', element: '木', count: 4 },
     effects: [
       {
@@ -114,7 +114,7 @@ export const BONDS: readonly BondDef[] = [
   {
     id: 'wisdom',
     name: '智计百出',
-    desc: '编入 4 名水属性英灵，暴击与速度提升',
+    desc: '编入 4 名水属性队员，暴击与速度提升',
     condition: { type: 'element', element: '水', count: 4 },
     effects: [
       {
@@ -129,7 +129,7 @@ export const BONDS: readonly BondDef[] = [
   {
     id: 'blaze',
     name: '烈焰燎原',
-    desc: '编入 4 名火属性英灵，攻击与异常伤害提升',
+    desc: '编入 4 名火属性队员，攻击与异常伤害提升',
     condition: { type: 'element', element: '火', count: 4 },
     effects: [
       {
@@ -157,7 +157,7 @@ export const BONDS: readonly BondDef[] = [
   {
     id: 'full_roster',
     name: '众志成城',
-    desc: '编满 6 名英灵，全属性小幅提升',
+    desc: '编满 6 名队员，全属性小幅提升',
     condition: { type: 'rarity', rarity: 'N', count: 6 },
     effects: [
       {

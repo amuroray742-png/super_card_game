@@ -62,16 +62,16 @@ async function gotoTemple(page: Page): Promise<void> {
   await expect(page.locator('.hero-cell').first()).toBeVisible()
 }
 
-test.describe('圣殿页：首屏可达 + 速览抽屉', () => {
-  test('首屏：概览行 / 筛选行 / 英灵网格都在，主操作都在首屏内', async ({ page }) => {
+test.describe('营地页：首屏可达 + 速览抽屉', () => {
+  test('首屏：概览行 / 筛选行 / 队员网格都在，主操作都在首屏内', async ({ page }) => {
     await importTempleFixture(page, 'tmpfirst')
     await gotoTemple(page)
 
     // 主操作：召唤入口（核心循环，铁律 #10）+ 每日入口 + 筛选按钮
-    const gacha = page.getByRole('button', { name: '前往召唤', exact: true })
+    const gacha = page.getByRole('button', { name: '前往招募', exact: true })
     await expect(gacha).toBeVisible()
     const gachaBox = await gacha.boundingBox()
-    expect(gachaBox!.y + gachaBox!.height, '「前往召唤」落在首屏之外').toBeLessThanOrEqual(
+    expect(gachaBox!.y + gachaBox!.height, '「前往招募」落在首屏之外').toBeLessThanOrEqual(
       FIRST_SCREEN_BOTTOM,
     )
     expect(await inFirstScreen(page, 'daily-entry'), '「每日」入口落在首屏之外').toBe(true)
@@ -97,7 +97,7 @@ test.describe('圣殿页：首屏可达 + 速览抽屉', () => {
     await expect(dist).toContainText('上阵 6/6')
   })
 
-  test('点英灵 → 速览抽屉（**不跳页**），「查看详情」才进详情页', async ({ page }) => {
+  test('点队员 → 速览抽屉（**不跳页**），「查看详情」才进详情页', async ({ page }) => {
     await importTempleFixture(page, 'tmppeek')
     await gotoTemple(page)
 
@@ -232,7 +232,7 @@ test.describe('圣殿页：首屏可达 + 速览抽屉', () => {
       })
       return cells.indexOf(hit as Element)
     })
-    expect(index, '首屏里没有可见的英灵卡片').toBeGreaterThanOrEqual(0)
+    expect(index, '首屏里没有可见的队员卡片').toBeGreaterThanOrEqual(0)
 
     await page.locator('.hero-cell').nth(index).click()
     await expect(page.getByTestId('temple-peek-sheet')).toBeVisible()

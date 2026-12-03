@@ -170,7 +170,7 @@ onMounted(() => {
           每日
           <span v-if="!store.dailyStatus.signedToday" class="dot" data-testid="daily-dot" />
         </button>
-        <button class="btn btn-sm btn-primary" @click="router.push('/gacha')">前往召唤</button>
+        <button class="btn btn-sm btn-primary" @click="router.push('/gacha')">前往招募</button>
       </div>
 
       <!-- 收藏分布：**已拥有**口径 -->
@@ -187,7 +187,7 @@ onMounted(() => {
         <input
           v-model="keyword"
           class="temple-search"
-          placeholder="搜索英灵名或拼音"
+          placeholder="搜索队员名或拼音"
           data-testid="temple-search"
         />
         <button class="chip-sm temple-filter-btn" data-testid="temple-filter-open" @click="filterOpen = true">
@@ -199,15 +199,15 @@ onMounted(() => {
 
     <!-- 一个英灵都没有 -->
     <div v-if="ownedCount === 0" class="empty">
-      尚未拥有英灵<br />
+      尚未招募队员<br />
       <button class="btn btn-sm btn-primary" style="margin-top: 8px" @click="router.push('/gacha')">
-        前往召唤获取英灵
+        招募首批队员
       </button>
     </div>
 
     <!-- 筛选后一个都不剩 -->
     <div v-else-if="visible.length === 0" class="empty">
-      没有符合当前条件的英灵<br />
+      没有符合当前条件的队员<br />
       <button class="btn btn-sm" style="margin-top: 8px" data-testid="temple-clear-filters" @click="clearFilters">
         清除筛选条件
       </button>

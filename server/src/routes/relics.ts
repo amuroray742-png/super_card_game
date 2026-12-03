@@ -63,9 +63,9 @@ export function registerRelicRoutes(app: FastifyInstance, ctx: RelicContext): vo
     if (!auth) throw new ApiError(401, ERROR_CODES.UNAUTHORIZED, '请先登录')
     const query = req.query as Record<string, string | undefined>
     const heroId = query.heroId
-    if (!heroId) throw new ApiError(400, ERROR_CODES.INVALID_PAYLOAD, '缺少英灵编号')
+    if (!heroId) throw new ApiError(400, ERROR_CODES.INVALID_PAYLOAD, '缺少队员编号')
     const advice = await ctx.service.relicAdvice(auth.sub, heroId)
-    if (!advice) throw new ApiError(404, ERROR_CODES.NOT_FOUND, '找不到该英灵')
+    if (!advice) throw new ApiError(404, ERROR_CODES.NOT_FOUND, '找不到该队员')
     return reply.code(200).send(advice)
   })
 

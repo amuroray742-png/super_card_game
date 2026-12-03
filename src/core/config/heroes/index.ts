@@ -121,7 +121,7 @@ export const HERO_INDEX = new Map(HEROES.map((h) => [h.id, h]))
 
 export function getHero(id: string): HeroDef {
   const hero = HERO_INDEX.get(id)
-  if (!hero) throw new Error(`未知英灵：${id}`)
+  if (!hero) throw new Error(`未知队员：${id}`)
   return hero
 }
 

@@ -188,7 +188,7 @@ function effectText(effect: SkillEffect): string {
 
 export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
   const definition = SIGNATURES[id]
-  if (!definition) throw new Error('缺少英灵 PvE 战技配置：' + id)
+  if (!definition) throw new Error('缺少队员 PvE 战技配置：' + id)
   const [name, ...signature] = definition
   return original.map((base) => {
     if (base.kind === 'normal') return base

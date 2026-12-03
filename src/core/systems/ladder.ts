@@ -96,8 +96,8 @@ export function validateSquad(save: SaveData, ids: (string | null)[]): string | 
   const seen = new Set<string>()
   for (const id of ids) {
     if (id === null) continue
-    if (!HERO_INDEX.has(id)) return '存在未知英灵'
-    if (!save.heroes[id]) return '存在尚未获得的英灵'
+    if (!HERO_INDEX.has(id)) return '存在未知队员'
+    if (!save.heroes[id]) return '存在尚未获得的队员'
     if (seen.has(id)) return '同一队内不能重复上阵'
     seen.add(id)
   }

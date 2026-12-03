@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "超级圣杯战争 — 全球历史名人抽卡数值挂机游戏",
+  "description": "待旦 — 招募历代人物，在裂隙灾变后的荒原上打通聚落补给线",
   "scripts": {
     "dev": "vite",
     "dev:all": "node tools/dev-all.mjs",

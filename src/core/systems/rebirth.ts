@@ -41,7 +41,7 @@ export function previewRebirth(save: SaveData): RebirthPreview {
   const chapterOk = clearedChapter >= REBIRTH.MIN_CHAPTER
 
   const reason = !levelOk
-    ? `需要任一英灵达到 ${REBIRTH.MIN_LEVEL} 级（当前最高 ${maxLevel} 级）`
+    ? `需要任一队员达到 ${REBIRTH.MIN_LEVEL} 级（当前最高 ${maxLevel} 级）`
     : !chapterOk
       ? `需要通关第 ${REBIRTH.MIN_CHAPTER} 章（当前第 ${clearedChapter} 章）`
       : ''

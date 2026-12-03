@@ -360,7 +360,7 @@ const cleanupOpen = ref(false)
       data-testid="relic-go-dungeon"
       @click="goRelicDungeon"
     >
-      去遗物副本获取遗物
+      去遗物回收获取遗物
     </button>
 
     <!-- ⑤ 遗物列表（**裸网格**：不再套 panel —— 12px 内边距会把首屏又挤掉一行） -->
@@ -369,10 +369,10 @@ const cleanupOpen = ref(false)
       <div v-else-if="store.relicPageLoading" class="empty">加载中…</div>
       <div v-else-if="relics.length === 0" class="empty">
         仓库暂无遗物<br />
-        <span class="tiny">遗物只能从遗物副本获得（主线通关第 1 关即可进入第一个副本）</span>
+        <span class="tiny">遗物只能从遗物回收获得（主线通关第 1 关即可进入第一个副本）</span>
         <div style="margin-top: 8px">
           <button class="btn btn-sm btn-primary" data-testid="relic-go-dungeon-empty" @click="goRelicDungeon">
-            去遗物副本
+            去遗物回收
           </button>
         </div>
       </div>

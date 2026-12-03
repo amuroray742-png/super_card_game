@@ -64,19 +64,19 @@ export const RESOURCE_DEFS: Record<ResourceIconKey, ResourceDef> = {
   ...ITEM_RESOURCE_DEFS,
   silver: {
     name: '银两',
-    desc: '通用货币。用于遗物强化（每级 {relicSilverCost} 银两起，淬炼段递增）'
-      + '与英灵技能升级（每级 {skillSilverCost} 银两）；境界突破也消耗银两。',
+    desc: '聚落间通用的货币，用于遗物强化、队员技能升级和训练进阶。'
+      + '遗物强化每级 {relicSilverCost} 银两起，淬炼段递增。技能升级每级需 {skillSilverCost} 银两。',
   },
   crystals: {
-    name: '圣杯结晶',
-    desc: '召唤英灵的主要消耗，每抽 {gachaCost} 点，十连为 {tenPullCount} 抽。'
-      + '主线各关**首次通关**另有结晶赠送。',
+    name: '裂隙结晶',
+    desc: '从裂隙带回的物质，用于给召唤装置供能。购买并开启招募卡包时，每次联络消耗 {gachaCost} 点，十连联络 {tenPullCount} 次。'
+      + '主线各关**首次通关**可获得裂隙结晶。',
     gachaEntry: true,
   },
   shards: {
-    name: '卡碎片',
-    desc: '同名英灵碎片，用于提升该英灵的星级。重复获得的英灵会转化为同名碎片；'
-      + '升星只扣同名碎片，满星后碎片仍按同一规则入包。',
+    name: '同名碎片',
+    desc: '装置再次接收到已入队人物的信号时获得的记录，可用于提升该队员的星级。'
+      + '满星后仍按相同规则获得同名碎片。',
   },
   medals: {
     name: '竞技勋章',

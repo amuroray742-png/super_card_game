@@ -1,6 +1,7 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { GAME_TITLE } from './src/core/config/game-terms.ts'
 
 /**
  * 开发期后端地址（Vite dev server 代理目标）。
@@ -36,7 +37,10 @@ function apiProxy(target: string) {
 }
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), {
+    name: 'game-title',
+    transformIndexHtml: (html) => html.replaceAll('%GAME_TITLE%', GAME_TITLE),
+  }],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

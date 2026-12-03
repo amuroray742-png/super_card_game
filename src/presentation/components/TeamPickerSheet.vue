@@ -203,7 +203,7 @@ onBeforeUnmount(() => unlockBodyScroll())
   <div class="sheet-mask" @click.self="emit('close')">
     <div class="sheet-col" data-testid="team-picker-sheet">
       <div class="panel-title">
-        <span>选择英灵 · {{ slotLabel(slot) }}</span>
+        <span>选择队员 · {{ slotLabel(slot) }}</span>
         <button class="btn btn-sm btn-ghost" data-testid="team-picker-close" @click="emit('close')">
           关闭
         </button>
@@ -251,7 +251,7 @@ onBeforeUnmount(() => unlockBodyScroll())
           <input
             v-model="keyword"
             class="temple-search"
-            placeholder="搜索英灵名或拼音"
+            placeholder="搜索队员名或拼音"
             data-testid="team-picker-search"
           />
           <button
@@ -371,11 +371,11 @@ onBeforeUnmount(() => unlockBodyScroll())
 
         <!-- 结果计数 -->
         <div class="tiny muted picker-count" data-testid="team-picker-count">
-          共 {{ visible.length }} 位符合条件的英灵
+          共 {{ visible.length }} 位符合条件的队员
         </div>
 
         <!-- 一个英灵都没有 -->
-        <div v-if="rows.length === 0" class="empty">尚未拥有英灵</div>
+        <div v-if="rows.length === 0" class="empty">尚未招募队员</div>
 
         <!-- 英灵列表 -->
         <div v-else class="picker-list">

@@ -202,7 +202,8 @@ export type ResourceIconKey = (typeof RESOURCE_ICON_KEYS)[number]
  * @param key 资源字段名（如 `crystals`）
  */
 export function resourceIconPath(key: string): string {
-  return `/resources/${key}${RESOURCE_ICON_EXT}`
+  const filename = key === 'crystals' ? 'rift-crystal' : key
+  return `/resources/${filename}${RESOURCE_ICON_EXT}`
 }
 
 /**

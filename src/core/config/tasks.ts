@@ -100,7 +100,7 @@ export interface TaskDef {
 export const DAILY_TASKS: readonly TaskDef[] = [
   {
     id: 'd_battle',
-    title: '主线挂机结算 30 次',
+    title: '主线补给结算 30 次',
     metric: 'battle',
     period: 'daily',
     target: 30,
@@ -109,7 +109,7 @@ export const DAILY_TASKS: readonly TaskDef[] = [
   },
   {
     id: 'd_pull',
-    title: '完成 1 次召唤',
+    title: '完成 1 次招募',
     metric: 'pull',
     period: 'daily',
     target: 1,
@@ -147,7 +147,7 @@ export const DAILY_TASKS: readonly TaskDef[] = [
 export const WEEKLY_TASKS: readonly TaskDef[] = [
   {
     id: 'w_battle',
-    title: '累计主线挂机结算 200 次',
+    title: '累计主线补给结算 200 次',
     metric: 'battle',
     period: 'weekly',
     target: 200,
@@ -156,7 +156,7 @@ export const WEEKLY_TASKS: readonly TaskDef[] = [
   },
   {
     id: 'w_pull',
-    title: '累计召唤 5 次',
+    title: '累计招募 5 次',
     metric: 'pull',
     period: 'weekly',
     target: 5,

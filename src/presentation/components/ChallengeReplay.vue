@@ -72,7 +72,7 @@ const chapter = computed(() => {
 const rewardRows = computed(() => rewardLines(replay.value?.rewards))
 
 /** 底部「返回」按钮的文案（推征页说「返回推征」，其它页说「返回」） */
-const backLabel = computed(() => (route.path === '/expedition' ? '返回推征' : '返回'))
+const backLabel = computed(() => (route.path === '/expedition' ? '返回远征' : '返回'))
 
 /**
  * **能不能接着打下一关**（胜利 + 是主线战斗 + 后面还有关）。

@@ -11,6 +11,7 @@
  *
  * 界面**不自己算**「算不算完成」：那套判定在 core 里，服务端用的是同一份。
  */
+import { resourceName } from '../../core/config/resources.ts'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
@@ -222,7 +223,7 @@ function go(view: TaskView) {
         </button>
       </div>
       <p class="tiny muted" style="margin: 8px 0 0">
-        任务奖励只有通用经验书（辅助养成），不含圣杯结晶，不影响召唤节奏与竞技产出。
+        任务奖励只有通用训练手册（辅助养成），不含{{ resourceName('crystals') }}，不影响招募节奏与竞技产出。
       </p>
     </section>
 
@@ -231,7 +232,7 @@ function go(view: TaskView) {
       <div class="panel-title"><span>竞技产出提示</span></div>
       <p class="tiny" style="margin: 0; line-height: 1.8; color: var(--c-text-dim)">
         ⚠ 竞技勋章与竞技材料<b>已停止新增</b>，旧余额只作记录保留。
-        竞技只承接段位分与称号，不产出银两、经验、强化石与圣杯结晶。
+        竞技只承接段位分与称号，不产出银两、经验、强化石与{{ resourceName('crystals') }}。
       </p>
     </section>
   </div>

@@ -10,6 +10,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAccountStore } from '../stores/account'
+import { GAME_TITLE } from '../../core/config/game-terms.ts'
 import {
   ACCOUNT,
   validatePassword,
@@ -98,7 +99,7 @@ async function submit() {
 <template>
   <div class="login-page">
     <div class="login-card">
-      <div class="login-title">超级圣杯战争</div>
+      <div class="login-title">{{ GAME_TITLE }}</div>
       <p class="login-sub tiny muted">登录后进度随账号保存，可在其他设备继续</p>
 
       <div class="mode">

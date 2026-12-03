@@ -240,7 +240,7 @@ function equipTo(heroId: string) {
   if (!r) return
   const slot = firstEmptySlot(heroId)
   if (slot < 0) {
-    store.notify('该英灵的遗物槽已满，请先卸下遗物', 'warn')
+    store.notify('该队员的遗物槽已满，请先卸下遗物', 'warn')
     return
   }
   void store.equip(heroId, slot, r.uid)
@@ -269,12 +269,12 @@ function unequipFrom(heroId: string) {
   <!-- 选英灵视图（与详情**同一个容器**内切换，不叠第二层遮罩） -->
   <template v-else-if="pickerOpen">
     <div class="panel-title">
-      <span>装备到英灵</span>
+      <span>装备到队员</span>
       <button class="btn btn-sm btn-ghost" data-testid="relic-picker-back" @click="pickerOpen = false">
         返回详情
       </button>
     </div>
-    <div v-if="store.ownedHeroes.length === 0" class="empty">尚未拥有英灵</div>
+    <div v-if="store.ownedHeroes.length === 0" class="empty">尚未招募队员</div>
     <button
       v-for="hero in store.ownedHeroes"
       :key="hero.id"
@@ -324,7 +324,7 @@ function unequipFrom(heroId: string) {
       </span>
     </div>
     <p v-if="owner" class="tiny muted" style="margin: 0 0 6px">
-      当前装备在该英灵身上。
+      当前装备在该队员身上。
     </p>
 
     <!-- 主词条（带下一级预览） -->
@@ -356,7 +356,7 @@ function unequipFrom(heroId: string) {
         data-testid="relic-equip"
         @click="pickerOpen = true"
       >
-        装备到英灵
+        装备到队员
       </button>
     </div>
     <div v-if="upgradeCost" class="tiny muted" style="margin-top: 4px">
@@ -415,7 +415,7 @@ function unequipFrom(heroId: string) {
       分解
     </button>
     <p class="tiny muted" style="margin: 6px 0 0">
-      分解后该遗物将被移除，装备于英灵身上的对应槽位会同时清空，返还银两（不返还副本材料）。
+      分解后该遗物将被移除，装备于队员身上的对应槽位会同时清空，返还银两（不返还副本材料）。
     </p>
 
     <!-- 分解二次确认 -->
@@ -423,7 +423,7 @@ function unequipFrom(heroId: string) {
       <div class="dialog">
         <div class="panel-title">分解确认</div>
         <p class="tiny muted" style="margin: 0 0 10px">
-          分解后该遗物将被移除，装备于英灵身上的对应槽位会同时清空，返还银两（不返还副本材料）。
+          分解后该遗物将被移除，装备于队员身上的对应槽位会同时清空，返还银两（不返还副本材料）。
         </p>
         <div v-if="back" class="tiny" style="margin-bottom: 10px">
           预计返还：银两 {{ formatNumber(back.silver) }}

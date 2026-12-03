@@ -30,7 +30,7 @@ export const PACK_ART: readonly PackArtDef[] = [
   {
     id: 'art_standard',
     palette: { base: '#4a3a18', edge: '#c8a951', seal: '#f0d89a' },
-    sigil: '灵',
+    sigil: '援',
   },
   {
     id: 'art_china',
@@ -141,8 +141,8 @@ export function packTitle(pool: PoolDef, count: 1 | 10): string {
 /** 卡包副标题（规格说明，同一出处） */
 export function packSubtitle(pack: PackDef): string {
   return pack.count === GACHA.TEN_PULL_COUNT
-    ? `一次开启 ${GACHA.TEN_PULL_COUNT} 位英灵`
-    : '一次开启 1 位英灵'
+    ? `十连包 · 联络 ${GACHA.TEN_PULL_COUNT} 次`
+    : '单包 · 联络 1 次'
 }
 
 /**

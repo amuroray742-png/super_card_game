@@ -26,7 +26,7 @@ import {
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { hashSeed } from '../../src/core/rng.ts'
-import { RELIC_ICON_EXT, RESOURCE_ICON_EXT } from '../../src/core/config/art.ts'
+import { RELIC_ICON_EXT, resourceIconPath } from '../../src/core/config/art.ts'
 import { buildRelicPrompts, buildResourcePrompt, assertResourceIconCoverage, RESOURCE_ICONS } from './icon-prompt.ts'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -162,8 +162,7 @@ function run(): void {
 /**
  * 产物 PNG → 发布用 WebP。
  *
- * 遗物落到 `public/relics/<defId>.webp`，资源落到 `public/resources/<key>.webp`，
- * 与 `src/core/config/art.ts` 的 `relicIconPath()` / `resourceIconPath()` 同源。
+ * 遗物落到 `public/relics/<defId>.webp`，资源按 `resourceIconPath()` 发布。
  *
  * ⚠ 按 **jobs.json 清单**发布，不扫目录：
  *   目录里会残留提示词 A/B 试验的产物（`*_v2` / `*_v3` …），
@@ -202,7 +201,7 @@ async function publish(): Promise<void> {
     const outPath =
       item.kind === 'relic'
         ? join(relicsDir, `${item.id}${RELIC_ICON_EXT}`)
-        : join(resourcesDir, `${item.id}${RESOURCE_ICON_EXT}`)
+        : join(ROOT, 'public', resourceIconPath(item.id).slice(1))
     try {
       const raw = readFileSync(src)
       const encoded = await sharp(raw)

@@ -15,7 +15,6 @@ import {
   relicIconPath,
   RELIC_ICON_EXT,
   resourceIconPath,
-  RESOURCE_ICON_EXT,
   RESOURCE_ICON_KEYS,
   AVATAR_CROP,
 } from '../../src/core/config/art.ts'
@@ -61,21 +60,19 @@ describe('遗物图标约定', () => {
 
 describe('资源图标约定', () => {
   it('按资源 key 取图标路径', () => {
-    expect(resourceIconPath('crystals')).toBe('/resources/crystals.webp')
+    expect(resourceIconPath('crystals')).toBe('/resources/rift-crystal.webp')
     // ⚠ 资源/背包版本 v10：术式结晶退役 → 改用新的堆叠道具 key
     expect(resourceIconPath('skillMatGold')).toBe('/resources/skillMatGold.webp')
   })
 
   it('每一个资源 key 都有对应的图标文件（配置齐全 ≠ 资源齐全）', () => {
-    const dir = join(ROOT, 'public/resources')
-    const missing = RESOURCE_ICON_KEYS.filter((k) => !existsSync(join(dir, `${k}${RESOURCE_ICON_EXT}`)))
+    const missing = RESOURCE_ICON_KEYS.filter((k) => !existsSync(join(ROOT, 'public', resourceIconPath(k).slice(1))))
     expect(missing).toEqual([])
   })
 
   it('图标是有效的 WebP，尺寸覆盖 3x 高刷屏（≥128px）', async () => {
-    const dir = join(ROOT, 'public/resources')
     for (const key of RESOURCE_ICON_KEYS) {
-      const meta = await sharp(join(dir, `${key}${RESOURCE_ICON_EXT}`)).metadata()
+      const meta = await sharp(join(ROOT, 'public', resourceIconPath(key).slice(1))).metadata()
       expect(meta.format, `${key} 格式`).toBe('webp')
       expect(meta.width, `${key} 宽度`).toBeGreaterThanOrEqual(128)
       expect(meta.height, `${key} 高度`).toBeGreaterThanOrEqual(128)

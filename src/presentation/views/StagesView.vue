@@ -121,13 +121,13 @@ function enterPickMode(): void {
         @click="onStageClick(s.id)"
       >
         <span class="s-idx">{{ s.index }}</span>
-        <span v-if="s.isBoss" class="s-boss">BOSS</span>
+        <span v-if="s.isBoss" class="s-boss">首领</span>
         <span v-if="pickMode && isCleared(s.id)" class="s-pick">挂</span>
       </button>
     </div>
 
     <p v-if="pickMode" class="tiny muted" style="margin: 8px 0 0">
-      点已通关的关卡即可设为挂机目标；未通关的关卡要先手动挑战通关（挂机只挂已通关内容，永不卡关）。
+      选择已通关的关卡，设为补给队的挂机目标。手动打通新的关卡后，可切换补给路线。
     </p>
 
     <!-- 挂机目标 -->

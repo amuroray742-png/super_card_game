@@ -10,6 +10,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { IDLE } from '../core/config/economy.ts'
 import { STAGE_INDEX } from '../core/config/stages.ts'
 import { resourceIconPath } from '../core/config/art.ts'
+import { IDLE_CHANNEL_LABELS } from '../core/config/game-terms.ts'
 import {
   RESOURCE_DEFS,
   TOP_BAR_RESOURCE_KEYS,
@@ -19,7 +20,6 @@ import {
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from './stores/game'
 import { useAccountStore } from './stores/account'
-import type { IdleChannelKind } from '../core/model/types.ts'
 import { formatNumber } from './utils/format'
 import { rewardLines } from './utils/reward-text'
 import { richParts } from '../content/compliance/index.ts'
@@ -32,8 +32,8 @@ const router = useRouter()
 const booted = ref(false)
 
 const TABS = [
-  { key: 'expedition', label: '推征', icon: '⚔', to: '/expedition' },
-  { key: 'temple', label: '圣殿', icon: '◈', to: '/temple' },
+  { key: 'expedition', label: '远征', icon: '⚔', to: '/expedition' },
+  { key: 'temple', label: '营地', icon: '◈', to: '/temple' },
   { key: 'formation', label: '阵位', icon: '❖', to: '/formation' },
   // ⚠ **实施修正（资源/背包版本 v10）**：「铸造」升级为「背包」。
   //   路径与路由名 `forge` 全部保留（E2E / 截图工具 / 任务跳转都不用改），
@@ -106,17 +106,10 @@ function goGacha() {
 //   目标、结算次数与掉落明细（`ChannelSettlement`）。
 // ⚠ **存档 v12 增加遗物通道**：通道名映射漏一条 = 结算面板把遗物产出写成别的通道
 //   （四选一的写法曾让第四种通道默默落到「强化副本」上）。
-const CHANNEL_LABELS: Record<IdleChannelKind, string> = {
-  main: '主线',
-  skill: '技能副本',
-  enhance: '强化副本',
-  relic: '遗物副本',
-}
-
 const offlineChannels = computed(() =>
   (store.offlineReport?.channels ?? []).map((ch) => ({
     ...ch,
-    label: CHANNEL_LABELS[ch.channel],
+    label: IDLE_CHANNEL_LABELS[ch.channel],
     lines: rewardLines(ch.rewards),
   })),
 )
@@ -250,7 +243,7 @@ function goBackBare() {
             style="margin-top: 12px"
             @click="goGacha"
           >
-            前往召唤
+            前往招募
           </button>
         </div>
       </div>
@@ -301,7 +294,7 @@ function goBackBare() {
     <!-- 离线结算（未登录时不显示：弹窗属于游戏内结算，登录页不该出现） -->
     <div v-if="!bare && store.offlineReport" class="mask" @click.self="store.offlineReport = null">
       <div class="dialog" data-testid="offline-settlement">
-        <div class="panel-title">离线挂机结算</div>
+        <div class="panel-title">离线补给结算</div>
         <!--
           ⚠ 通道数**按实际结算段数推导**，不写死「三条 / 四条」：
           只有挂上目标且真的结算了的通道才会出现在 `offlineReport.channels` 里，

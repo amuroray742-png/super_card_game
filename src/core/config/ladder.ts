@@ -47,11 +47,11 @@ export interface LadderTierDef {
 export const LADDER_TIERS: readonly LadderTierDef[] = [
   {
     index: 0,
-    name: '残魂列阵',
+    name: '裂隙前哨',
     squads: [
-      { id: 't0_a', name: '残魂列阵 · 前哨', enemyIds: ['wanderer', 'wanderer', 'wanderer', 'dust_shade', 'dust_shade', 'dust_shade'] },
-      { id: 't0_b', name: '残魂列阵 · 回廊', enemyIds: ['wanderer', 'wanderer', 'dust_shade', 'dust_shade', 'sand_mirage', 'sand_mirage'] },
-      { id: 't0_c', name: '残魂列阵 · 沙线', enemyIds: ['dust_shade', 'dust_shade', 'sand_mirage', 'sand_mirage', 'burrower', 'burrower'] },
+      { id: 't0_a', name: '裂隙前哨 · 外围', enemyIds: ['wanderer', 'wanderer', 'wanderer', 'dust_shade', 'dust_shade', 'dust_shade'] },
+      { id: 't0_b', name: '裂隙前哨 · 回廊', enemyIds: ['wanderer', 'wanderer', 'dust_shade', 'dust_shade', 'sand_mirage', 'sand_mirage'] },
+      { id: 't0_c', name: '裂隙前哨 · 沙线', enemyIds: ['dust_shade', 'dust_shade', 'sand_mirage', 'sand_mirage', 'burrower', 'burrower'] },
     ],
   },
   {

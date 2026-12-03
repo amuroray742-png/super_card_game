@@ -194,19 +194,19 @@ const SET_SPECS: SetSpec[] = [
   },
   {
     id: 'set_lingqi',
-    name: '灵气',
-    desc: '五行灵韵，属性与速度并重',
+    name: '谐振',
+    desc: '回收装置的零件能彼此谐振，兼顾属性与速度',
     bonuses: [
       { pieces: 2, desc: '速度 +5%，攻击 +5%', mods: [['spd', 0.05], ['atk', 0.05]] },
       { pieces: 4, desc: '速度 +9%，攻击 +10%', mods: [['spd', 0.09], ['atk', 0.1]] },
       { pieces: 6, desc: '速度 +14%，攻击 +16%，生命 +10%', mods: [['spd', 0.14], ['atk', 0.16], ['hp', 0.1]] },
     ],
     relics: [
-      { name: '五灵珠', rarity: 'SSR', main: [['spd', 0.1], ['atk', 0.1]], subPool: ['spd', 'atk', 'crit'] },
-      { name: '聚灵玉佩', rarity: 'SR', main: [['spd', 0.08]], subPool: ['spd', 'atk', 'hp'] },
-      { name: '引灵环', rarity: 'R', main: [['atk', 0.07]], subPool: ['atk', 'spd', 'crit'] },
-      { name: '风息符', rarity: 'R', main: [['spd', 0.06]], subPool: ['spd', 'hp'] },
-      { name: '聚气结', rarity: 'N', main: [['spd', 0.04]], subPool: ['spd', 'atk'] },
+      { name: '五相共振珠', rarity: 'SSR', main: [['spd', 0.1], ['atk', 0.1]], subPool: ['spd', 'atk', 'crit'] },
+      { name: '共振玉佩', rarity: 'SR', main: [['spd', 0.08]], subPool: ['spd', 'atk', 'hp'] },
+      { name: '导能环', rarity: 'R', main: [['atk', 0.07]], subPool: ['atk', 'spd', 'crit'] },
+      { name: '稳流护符', rarity: 'R', main: [['spd', 0.06]], subPool: ['spd', 'hp'] },
+      { name: '束线结', rarity: 'N', main: [['spd', 0.04]], subPool: ['spd', 'atk'] },
     ],
   },
   {

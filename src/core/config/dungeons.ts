@@ -36,6 +36,7 @@
  *   材料是**堆叠物**（`drop.items`），遗物是**实例**（`relicPool` + `rewards.relics`）。
  *   一关**只**产其中一种。
  */
+import { DUNGEON_LABELS } from './game-terms.ts'
 import type { Element } from '../model/types.ts'
 import type { DungeonDifficultyId, RelicStoneTierId } from './economy.ts'
 import { DUNGEON, DUNGEON_DIFFICULTIES, DUNGEON_DIFFICULTY_ORDER, DUNGEON_DROPS, RELIC } from './economy.ts'
@@ -90,47 +91,47 @@ export const DUNGEON_VARIANTS: readonly DungeonVariant[] = [
   {
     id: 'skillGold',
     kind: 'skill',
-    name: '技能副本 · 金',
+    name: `${DUNGEON_LABELS.skill} · 金`,
     itemId: ITEM_BY_ELEMENT.金,
     element: '金',
-    unlockHint: '拥有金属性英灵即可进入',
+    unlockHint: '拥有金属性队员即可进入',
   },
   {
     id: 'skillWood',
     kind: 'skill',
-    name: '技能副本 · 木',
+    name: `${DUNGEON_LABELS.skill} · 木`,
     itemId: ITEM_BY_ELEMENT.木,
     element: '木',
-    unlockHint: '拥有木属性英灵即可进入',
+    unlockHint: '拥有木属性队员即可进入',
   },
   {
     id: 'skillWater',
     kind: 'skill',
-    name: '技能副本 · 水',
+    name: `${DUNGEON_LABELS.skill} · 水`,
     itemId: ITEM_BY_ELEMENT.水,
     element: '水',
-    unlockHint: '拥有水属性英灵即可进入',
+    unlockHint: '拥有水属性队员即可进入',
   },
   {
     id: 'skillFire',
     kind: 'skill',
-    name: '技能副本 · 火',
+    name: `${DUNGEON_LABELS.skill} · 火`,
     itemId: ITEM_BY_ELEMENT.火,
     element: '火',
-    unlockHint: '拥有火属性英灵即可进入',
+    unlockHint: '拥有火属性队员即可进入',
   },
   {
     id: 'skillEarth',
     kind: 'skill',
-    name: '技能副本 · 土',
+    name: `${DUNGEON_LABELS.skill} · 土`,
     itemId: ITEM_BY_ELEMENT.土,
     element: '土',
-    unlockHint: '拥有土属性英灵即可进入',
+    unlockHint: '拥有土属性队员即可进入',
   },
   {
     id: 'enhanceTier1',
     kind: 'enhance',
-    name: '强化副本 · 初阶',
+    name: `${DUNGEON_LABELS.enhance} · 初阶`,
     itemId: RELIC_STONE_ITEM_BY_TIER.relicStoneTier1,
     tier: 'relicStoneTier1',
     unlockHint: '持有任意遗物即可进入',
@@ -138,7 +139,7 @@ export const DUNGEON_VARIANTS: readonly DungeonVariant[] = [
   {
     id: 'enhanceTier2',
     kind: 'enhance',
-    name: '强化副本 · 中阶',
+    name: `${DUNGEON_LABELS.enhance} · 中阶`,
     itemId: RELIC_STONE_ITEM_BY_TIER.relicStoneTier2,
     tier: 'relicStoneTier2',
     unlockHint: '持有 Lv60 遗物即可进入',
@@ -146,7 +147,7 @@ export const DUNGEON_VARIANTS: readonly DungeonVariant[] = [
   {
     id: 'enhanceTier3',
     kind: 'enhance',
-    name: '强化副本 · 高阶',
+    name: `${DUNGEON_LABELS.enhance} · 高阶`,
     itemId: RELIC_STONE_ITEM_BY_TIER.relicStoneTier3,
     tier: 'relicStoneTier3',
     unlockHint: '持有 Lv130 遗物即可进入',

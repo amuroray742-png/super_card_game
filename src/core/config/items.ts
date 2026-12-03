@@ -23,6 +23,7 @@
  * 本表**不含任何可调数值**：面额、数量、价格一律在 `config/economy.ts`
  * （铁律 #5）。这里只有「叫什么 / 属于哪类 / 用什么图标 / 从哪来」。
  */
+import { DUNGEON_LABELS } from './game-terms.ts'
 import type { Element } from '../model/types.ts'
 import type { ResourceIconKey } from './art.ts'
 import { EXP_BOOK, LEGACY_CONVERSION, RELIC, SKILL } from './economy.ts'
@@ -60,7 +61,7 @@ export type ItemCategory = 'skillMat' | 'relicStone' | 'expBook'
 export const ITEM_CATEGORY_NAMES: Record<ItemCategory, string> = {
   skillMat: '技能材料',
   relicStone: '强化材料',
-  expBook: '经验书',
+  expBook: '训练手册',
 }
 
 /** 分类在背包页的展示顺序 */
@@ -92,103 +93,102 @@ export interface ItemDef {
 export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   expBookSmall: {
     id: 'expBookSmall',
-    name: '小经验书',
-    desc: '通用经验书，喂给任意英灵（不挑职业），每本提供 {expBookSmallExp} 点经验。'
-      + '主线推征与普通关卡掉落，缺口时也可用大经验书代替。',
+    name: '基础训练手册',
+    desc: '所有队员均可使用。每本提供 {expBookSmallExp} 点经验，可从主线关卡和挂机补给获得。',
     category: 'expBook',
     iconKey: 'expBookSmall',
     sort: 1,
-    source: '主线普通关 / 章末 BOSS',
+    source: '主线普通关 / 章末首领',
   },
   expBookLarge: {
     id: 'expBookLarge',
-    name: '大经验书',
-    desc: '通用经验书，喂给任意英灵（不挑职业），每本提供 {expBookLargeExp} 点经验。'
+    name: '进阶训练手册',
+    desc: '所有队员均可使用。每本提供 {expBookLargeExp} 点经验。'
       + '中后期主线掉落占比更高。',
     category: 'expBook',
     iconKey: 'expBookLarge',
     sort: 2,
-    source: '主线普通关 / 章末 BOSS（中后期占比更高）',
+    source: '主线普通关 / 章末首领（中后期占比更高）',
   },
   skillMatGold: {
     id: 'skillMatGold',
     name: '金系技能材料',
-    desc: '金属性英灵升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
-      + '在「技能副本 · 金」中刷取。',
+    desc: '金属性队员升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
+      + `在「${DUNGEON_LABELS.skill} · 金」中刷取。`,
     category: 'skillMat',
     iconKey: 'skillMatGold',
     sort: 11,
-    source: '技能副本 · 金',
+    source: `${DUNGEON_LABELS.skill} · 金`,
   },
   skillMatWood: {
     id: 'skillMatWood',
     name: '木系技能材料',
-    desc: '木属性英灵升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
-      + '在「技能副本 · 木」中刷取。',
+    desc: '木属性队员升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
+      + `在「${DUNGEON_LABELS.skill} · 木」中刷取。`,
     category: 'skillMat',
     iconKey: 'skillMatWood',
     sort: 12,
-    source: '技能副本 · 木',
+    source: `${DUNGEON_LABELS.skill} · 木`,
   },
   skillMatWater: {
     id: 'skillMatWater',
     name: '水系技能材料',
-    desc: '水属性英灵升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
-      + '在「技能副本 · 水」中刷取。',
+    desc: '水属性队员升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
+      + `在「${DUNGEON_LABELS.skill} · 水」中刷取。`,
     category: 'skillMat',
     iconKey: 'skillMatWater',
     sort: 13,
-    source: '技能副本 · 水',
+    source: `${DUNGEON_LABELS.skill} · 水`,
   },
   skillMatFire: {
     id: 'skillMatFire',
     name: '火系技能材料',
-    desc: '火属性英灵升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
-      + '在「技能副本 · 火」中刷取。',
+    desc: '火属性队员升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
+      + `在「${DUNGEON_LABELS.skill} · 火」中刷取。`,
     category: 'skillMat',
     iconKey: 'skillMatFire',
     sort: 14,
-    source: '技能副本 · 火',
+    source: `${DUNGEON_LABELS.skill} · 火`,
   },
   skillMatEarth: {
     id: 'skillMatEarth',
     name: '土系技能材料',
-    desc: '土属性英灵升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
-      + '在「技能副本 · 土」中刷取。',
+    desc: '土属性队员升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
+      + `在「${DUNGEON_LABELS.skill} · 土」中刷取。`,
     category: 'skillMat',
     iconKey: 'skillMatEarth',
     sort: 15,
-    source: '技能副本 · 土',
+    source: `${DUNGEON_LABELS.skill} · 土`,
   },
   relicStoneTier1: {
     id: 'relicStoneTier1',
     name: '初阶强化石',
     desc: '遗物强化材料，用于把遗物强化到 Lv{relicStoneTier1Max}（含），每级消耗 {relicStoneCost} 个'
-      + '（另需 {relicSilverCost} 银两）。在「强化副本 · 初阶」中刷取。',
+      + `（另需 {relicSilverCost} 银两）。在「${DUNGEON_LABELS.enhance} · 初阶」中刷取。`,
     category: 'relicStone',
     iconKey: 'relicStoneTier1',
     sort: 21,
-    source: '强化副本 · 初阶',
+    source: `${DUNGEON_LABELS.enhance} · 初阶`,
   },
   relicStoneTier2: {
     id: 'relicStoneTier2',
     name: '中阶强化石',
     desc: '遗物强化材料，用于把遗物强化到 Lv{relicStoneTier2Min}~{relicStoneTier2Max}，每级消耗 {relicStoneCost} 个'
-      + '（另需 {relicSilverCost} 银两）。在「强化副本 · 中阶」中刷取。',
+      + `（另需 {relicSilverCost} 银两）。在「${DUNGEON_LABELS.enhance} · 中阶」中刷取。`,
     category: 'relicStone',
     iconKey: 'relicStoneTier2',
     sort: 22,
-    source: '强化副本 · 中阶',
+    source: `${DUNGEON_LABELS.enhance} · 中阶`,
   },
   relicStoneTier3: {
     id: 'relicStoneTier3',
     name: '高阶强化石',
     desc: '遗物强化材料，用于把遗物强化到 Lv{relicStoneTier3Min}~{relicStoneTier3Max}，每级消耗 {relicStoneCost} 个'
-      + '（另需 {relicSilverCost} 银两）。在「强化副本 · 高阶」中刷取。',
+      + `（另需 {relicSilverCost} 银两）。在「${DUNGEON_LABELS.enhance} · 高阶」中刷取。`,
     category: 'relicStone',
     iconKey: 'relicStoneTier3',
     sort: 23,
-    source: '强化副本 · 高阶',
+    source: `${DUNGEON_LABELS.enhance} · 高阶`,
   },
 }
 

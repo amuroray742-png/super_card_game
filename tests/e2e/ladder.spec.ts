@@ -94,8 +94,7 @@ test.describe('三队天梯', () => {
     await expect(page.getByTestId('ladder-slot-2-5')).toBeVisible()
     await expect(page.getByTestId('ladder-save')).toBeVisible()
     await expect(page.getByTestId('ladder-challenge')).toBeVisible()
-    // 敌方梯队列出灵体（合规：不是历史人物）
-    await expect(page.getByText('游荡残魂').first()).toBeVisible()
+    await expect(page.getByText('裂隙游荡者').first()).toBeVisible()
   })
 
   test('编队 → 保存 → 挑战 → 结算面板出现（首次参与）', async ({ page }) => {
@@ -155,7 +154,7 @@ test.describe('三队天梯', () => {
     expect(afterSecond.arena.tierPoints).toBe(afterFirst.arena.tierPoints)
   })
 
-  test('天梯产出隔离：银两 / 圣杯结晶 / 背包道具都不动', async ({ page }) => {
+  test('天梯产出隔离：银两 / 裂隙结晶 / 背包道具都不动', async ({ page }) => {
     const session = await registerAccount(uniqueUsername('ladder'))
     await seedSession(page, session)
     await pullTen(page)

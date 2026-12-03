@@ -122,7 +122,7 @@ function goDetail() {
           />
           <div class="peek-info">
             <div class="row" style="gap: 6px; flex-wrap: wrap">
-              <b class="peek-name">{{ def?.name ?? '未知英灵' }}</b>
+              <b class="peek-name">{{ def?.name ?? '未知队员' }}</b>
               <span v-if="def" class="tag" :class="`tag-${def.rarity.toLowerCase()}`">{{ def.rarity }}</span>
             </div>
             <div v-if="def" class="row" style="gap: 6px; flex-wrap: wrap; margin-top: 4px">

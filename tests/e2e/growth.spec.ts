@@ -211,7 +211,7 @@ async function farmBooks(
     await claimIdleThroughUi(page, { minRolls: 1 })
     owned = await itemCountOf(page, accountId, EXP_BOOK.small.id)
   }
-  expect(owned, `真实挂机经验书未达到 ${target}（实际 ${owned}）`).toBeGreaterThanOrEqual(target)
+  expect(owned, `真实挂机训练手册未达到 ${target}（实际 ${owned}）`).toBeGreaterThanOrEqual(target)
   return owned
 }
 
@@ -359,7 +359,7 @@ const REALM_BOOKS = Math.ceil(
   (expToNext(REALM_GATE_LEVEL) + expToNext(REALM_GATE_LEVEL + 2) + 2_000) / EXP_BOOK.small.exp,
 )
 
-test.describe('英灵养成（属性面板 + 技能升级）', () => {
+test.describe('队员养成（属性面板 + 技能升级）', () => {
   test('详情页展示攻击/防御/生命/速度与战力', async ({ page }) => {
     await bootLoggedIn(page)
     await pullHeroes(page)
@@ -373,7 +373,7 @@ test.describe('英灵养成（属性面板 + 技能升级）', () => {
     await expect(page.getByText('战力').first()).toBeVisible()
   })
 
-  test('喂经验书后等级与属性都提升（并能看到提升预览）', async ({ page }) => {
+  test('使用训练手册后等级与属性都提升（并能看到提升预览）', async ({ page }) => {
     await bootLoggedIn(page)
     await pullHeroes(page)
     await openFirstHeroDetail(page)
@@ -396,7 +396,7 @@ test.describe('英灵养成（属性面板 + 技能升级）', () => {
     await expect.poll(() => statOf(page, 'hp'), { timeout: 8_000 }).toBeGreaterThan(hpBefore)
   })
 
-  test('技能升级消耗五行材料与银两，圣杯结晶不动', async ({ page }) => {
+  test('技能升级消耗五行材料与银两，裂隙结晶不动', async ({ page }) => {
     const accountId = await importFixture(page, 'skill', (save) => {
       save.heroes[PROTAGONIST] = { ...createHeroState(PROTAGONIST, Date.now()), level: 1 }
       save.items[PROTAGONIST_MATERIAL] = SKILL.MATERIAL_PER_LEVEL * 3
@@ -479,14 +479,14 @@ test.describe('英灵养成（属性面板 + 技能升级）', () => {
   })
 })
 
-test.describe('喂经验书扣背包', () => {
+test.describe('使用训练手册扣背包', () => {
   // ⚠ 这几条用例的**准备阶段**要真实挂机刷书（每场 6 秒），
   //   文件级的 180 秒预算在机器有负载时会被准备阶段吃光，
   //   失败点落在「点进英灵详情」而不是被测的「喂书扣背包」断言上。
   //   与下方「境界突破链路」同口径：慢用例单独放宽预算，**断言一条不改**。
   test.setTimeout(600_000)
 
-  test('喂经验书会从背包扣书，等级提升，经验书是唯一来源', async ({ page }) => {
+  test('使用训练手册会从背包扣书，等级提升，训练手册是唯一来源', async ({ page }) => {
     const accountId = await bootLoggedIn(page)
     await pullHeroes(page)
     await setupTeam(page)
@@ -511,7 +511,7 @@ test.describe('喂经验书扣背包', () => {
     await expect.poll(() => levelOf(page), { timeout: 8_000 }).toBeGreaterThan(levelBefore)
   })
 
-  test('经验书不足时喂书按钮禁用并给出差额提示', async ({ page }) => {
+  test('训练手册不足时喂书按钮禁用并给出差额提示', async ({ page }) => {
     await importFixture(page, 'nobook', (save) => {
       save.heroes[PROTAGONIST] = { ...createHeroState(PROTAGONIST, Date.now()), level: 1 }
       save.items[EXP_BOOK.small.id] = 0
@@ -558,11 +558,11 @@ test.describe('喂经验书扣背包', () => {
  * ⚠ 突破消耗品本轮从「英灵印记」改成**银两**（印记随钱包收敛退役），
  *   所以断言必须**读配置**（`realmBreakCost`），不能写死数字。
  */
-test.describe('境界突破链路（喂书至 Lv60 → 消耗银两突破到 Lv61）', () => {
+test.describe('训练进阶链路（喂书至 Lv60 → 消耗银两突破到 Lv61）', () => {
   // ⚠ 前置是导入的，但「喂书 → 突破」全程真实：真实服务端动作 + 真实扣费
   test.setTimeout(600_000)
 
-  test('喂到境界门槛后，消耗银两突破到新境界，存量经验立即兑现', async ({ page }) => {
+  test('喂到进阶门槛后，消耗银两突破到新训练阶段，存量经验立即兑现', async ({ page }) => {
     // ── 0) 造前置存档 ────────────────────────────────
     const accountId = await importFixture(page, 'realm', (save) => {
       // 主角停在凡阶门槛下一级
@@ -587,7 +587,7 @@ test.describe('境界突破链路（喂书至 Lv60 → 消耗银两突破到 Lv6
     expect(banked).toBeGreaterThan(0)
 
     // ── 2) 境界门槛出现突破入口 ─────────────────────
-    await expect(page.getByText(/已达名阶门槛/).first()).toBeVisible()
+    await expect(page.getByText(/进阶后进入正式阶段/).first()).toBeVisible()
     const breakBtn = page.getByTestId('break-realm')
     await expect(breakBtn).toBeVisible()
     await expect(breakBtn).toBeEnabled()
@@ -605,6 +605,6 @@ test.describe('境界突破链路（喂书至 Lv60 → 消耗银两突破到 Lv6
     // 存量经验被兑现 → 等级不止 61
     expect(await heroLevelOf(page, accountId, heroId)).toBeGreaterThan(61)
     // 境界显示切到名阶
-    await expect(page.locator('.stat-row').filter({ hasText: '境界' }).first()).toContainText('名阶')
+    await expect(page.locator('.stat-row').filter({ hasText: '训练阶段' }).first()).toContainText('正式')
   })
 })

@@ -6,6 +6,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import { resourceName } from '../../core/config/resources.ts'
 
 const store = useGameStore()
 const router = useRouter()
@@ -20,24 +21,24 @@ interface GuideStep {
 
 const STEPS: GuideStep[] = [
   {
-    title: '召唤英灵',
-    desc: '前往召唤页，用圣杯结晶抽取英灵。',
-    detail: '概率与保底规则在召唤页与合规页均有公示；重复获得的英灵会转化为同名碎片。',
-    action: '前往召唤',
+    title: '招募队员',
+    desc: `趁天还没亮，用${resourceName('crystals')}启动召唤装置，向历代人物求援。`,
+    detail: '在招募页购买并开启卡包，即可建立联络。概率与保底规则在招募页和合规页公示，重复联络会获得同名碎片。',
+    action: '前往招募',
     to: '/gacha',
   },
   {
     title: '编队入阵',
-    desc: '在阵位页把英灵放入前排与后排共 6 个槽位。',
+    desc: '在阵位页把队员放入前排与后排共 6 个槽位。',
     detail: '猛将与统帅适合前排，谋士、医者与器者适合后排；凑齐标签可以激活羁绊。',
     action: '前往阵位',
     to: '/formation',
   },
   {
-    title: '推征挂机',
-    desc: '在推征页选择关卡并设为挂机目标，队伍会自动推进。',
-    detail: '推征会持续结算银两、经验书与遗物；五行技能材料与强化石要去材料副本刷。',
-    action: '前往推征',
+    title: '打通补给线',
+    desc: '在远征页手动挑战下一关。首胜打通路线，补给队就能从已通关的关卡运回物资。',
+    detail: '在远征页领取挂机补给。主线提供银两和训练手册，技能材料、强化石和遗物各有对应的补给入口。',
+    action: '前往远征',
     to: '/expedition',
   },
 ]

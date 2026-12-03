@@ -23,6 +23,7 @@ import GachaReveal from '../components/GachaReveal.vue'
 import { HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { formatNumber, formatRate } from '../utils/format'
 import { resourceIconPath } from '../../core/config/art.ts'
+import { resourceName } from '../../core/config/resources.ts'
 import type { Rarity } from '../../core/model/types.ts'
 
 const store = useGameStore()
@@ -166,7 +167,7 @@ function onRevealFinished() {
   revealPack.value = null
   resultOpen.value = true
   if (guaranteeTriggered.value) {
-    store.notify('新手保底已触发 · 十连内获得 1 位传说英灵', 'ok')
+    store.notify('新手保底已触发 · 十连内获得 1 位传说队员', 'ok')
   }
 }
 
@@ -219,13 +220,13 @@ const revealTitle = computed(() => {
 
 <template>
   <div class="page">
-    <div class="page-title">召唤</div>
+    <div class="page-title">招募</div>
 
     <!-- 卡包货架 -->
     <section class="panel" data-testid="gacha-shelf">
       <div class="panel-title">
-        <span>卡包货架</span>
-        <span class="tiny muted">买一个包来抽卡 · 每个卡包对应一个卡池</span>
+        <span>招募卡包</span>
+        <span class="tiny muted">开包后立即通过召唤装置联络</span>
       </div>
       <div class="shelf">
         <article
@@ -254,7 +255,7 @@ const revealTitle = computed(() => {
 
           <div class="pack-info">
             <div class="tiny muted desc">{{ shelf.pool.desc }}</div>
-            <div class="tiny muted">收录 {{ heroesOf(shelf.pool.id).length }} 名英灵</div>
+            <div class="tiny muted">可联络 {{ heroesOf(shelf.pool.id).length }} 名人物</div>
             <div class="hero-pool-row">
               <div class="hero-pool">
                 <span
@@ -287,7 +288,7 @@ const revealTitle = computed(() => {
               </span>
               <span class="tiny muted">{{ packSubtitle(pack) }}</span>
             </button>
-            <div v-if="!shelf.packs.some((p) => canBuy(p))" class="tiny muted lack">圣杯结晶不足</div>
+            <div v-if="!shelf.packs.some((p) => canBuy(p))" class="tiny muted lack">{{ resourceName('crystals') }}不足</div>
           </div>
         </article>
       </div>
@@ -365,14 +366,14 @@ const revealTitle = computed(() => {
 
     <!-- 钱包 -->
     <section class="panel">
-      <div class="panel-title"><span>圣杯结晶</span></div>
+      <div class="panel-title"><span>{{ resourceName('crystals') }}</span></div>
       <div class="row-between tiny">
         <span class="muted">当前余额</span>
         <b data-testid="gacha-crystals">{{ formatNumber(store.save.player.crystals) }}</b>
       </div>
       <p class="tiny muted" style="margin: 8px 0 0; line-height: 1.7">
-        每包 {{ GACHA.COST_SINGLE }} 圣杯结晶 / 张，单包与十连包同价（十连包
-        {{ GACHA.COST_SINGLE * GACHA.TEN_PULL_COUNT }} 结晶）。
+        每次联络消耗 {{ formatNumber(GACHA.COST_SINGLE) }} 点{{ resourceName('crystals') }}。
+        十连包消耗 {{ formatNumber(GACHA.COST_SINGLE * GACHA.TEN_PULL_COUNT) }} 点。
       </p>
     </section>
 
@@ -380,7 +381,7 @@ const revealTitle = computed(() => {
     <section class="panel">
       <div class="panel-title"><span>重复获取转化</span></div>
       <p class="tiny muted" style="margin: 0 0 8px">
-        重复获得的英灵不会直接提升强度，统一转化为该英灵的<b>同名碎片</b>（只用于升星）。
+        重复获得的队员不会直接提升强度，统一转化为该队员的<b>同名碎片</b>（只用于升星）。
       </p>
       <div v-for="row in DUPLICATE_ROWS" :key="row.rarity" class="row-between tiny dup-row">
         <span class="tag" :class="`tag-${row.rarity.toLowerCase()}`">{{ row.rarity }}</span>
@@ -391,10 +392,10 @@ const revealTitle = computed(() => {
     <!-- 历史 -->
     <section class="panel">
       <div class="panel-title">
-        <span>召唤历史</span>
+        <span>招募记录</span>
         <span class="tiny muted">末 {{ history.length }} 条</span>
       </div>
-      <div v-if="history.length === 0" class="empty" style="padding: 16px">尚无召唤记录</div>
+      <div v-if="history.length === 0" class="empty" style="padding: 16px">尚无招募记录</div>
       <div v-for="(h, i) in history" :key="i" class="row-between tiny hist-row">
         <div class="row" style="gap: 6px">
           <span class="tag" :class="`tag-${h.rarity.toLowerCase()}`">{{ h.rarity }}</span>
@@ -417,9 +418,9 @@ const revealTitle = computed(() => {
     <!-- 抽卡结果 -->
     <div v-if="resultOpen && result" class="mask" @click.self="resultOpen = false">
       <div class="dialog">
-        <div class="panel-title">召唤结果</div>
+        <div class="panel-title">招募结果</div>
         <div v-if="result.newHeroes.length" class="new-heroes">
-          <div class="tiny muted" style="margin-bottom: 6px">新获得英灵</div>
+          <div class="tiny muted" style="margin-bottom: 6px">本次入队</div>
           <div class="new-hero-grid">
             <div v-for="(id, i) in result.newHeroes" :key="i" class="new-hero">
               <img
@@ -433,7 +434,7 @@ const revealTitle = computed(() => {
             </div>
           </div>
         </div>
-        <div v-else class="tiny muted" style="margin-bottom: 8px">本次没有新获得英灵。</div>
+        <div v-else class="tiny muted" style="margin-bottom: 8px">本次没有新队员加入。</div>
         <div class="row-between tiny">
           <span class="muted">同名碎片</span>
           <b>+{{ formatNumber(shardTotal) }}</b>

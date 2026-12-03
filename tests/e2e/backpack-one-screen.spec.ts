@@ -93,7 +93,7 @@ test.describe('背包页：首屏可达', () => {
     }
   })
 
-  test('遗物分类：容量条 + 网格 + 「去遗物副本」都在首屏内', async ({ page }) => {
+  test('遗物分类：容量条 + 网格 + 「去遗物回收」都在首屏内', async ({ page }) => {
     await importBackpackFixture(page, 'bagrelic')
     await page.goto('/#/forge?tab=relics')
     await expect(page.getByTestId('relic-total')).toBeVisible()
@@ -167,7 +167,7 @@ test.describe('背包页：首屏可达', () => {
     await expect(page.getByTestId('relic-atlas-open')).toBeVisible()
   })
 
-  test('技能材料：5 个「去副本」都在首屏内，英灵列表收进抽屉', async ({ page }) => {
+  test('技能材料：5 个「去副本」都在首屏内，队员列表收进抽屉', async ({ page }) => {
     await importBackpackFixture(page, 'bagskill')
     await page.goto('/#/forge?tab=skillMat')
     await expect(page.getByTestId('backpack-element-金')).toBeVisible()
@@ -191,7 +191,7 @@ test.describe('背包页：首屏可达', () => {
     await expect(page.locator('[data-testid^="backpack-usable-hero-"]').first()).toBeVisible()
   })
 
-  test('强化材料 / 经验书 / 卡碎片：主操作都在首屏内', async ({ page }) => {
+  test('强化材料 / 训练手册 / 卡碎片：主操作都在首屏内', async ({ page }) => {
     await importBackpackFixture(page, 'bagother')
 
     // 强化材料：三档强化石的「去副本」
@@ -219,6 +219,6 @@ test.describe('背包页：首屏可达', () => {
     await expect(page.getByTestId('backpack-only-starable')).toBeVisible()
     await dismissOfflineReport(page)
     expect(await countInFirstScreen(page, '[data-testid^="backpack-shard-"]')).toBeGreaterThanOrEqual(3)
-    await expect(page.getByText(/共 \d+ 位英灵有碎片/)).toBeVisible()
+    await expect(page.getByText(/共 \d+ 位队员有碎片/)).toBeVisible()
   })
 })

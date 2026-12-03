@@ -22,13 +22,18 @@ async function gotoApp(page: Page, hash = '#/expedition') {
   await page.waitForLoadState('networkidle')
 }
 
-test.describe('《超级圣杯战争》核心链路', () => {
+test.describe('《待旦》核心链路', () => {
   test('首屏加载并显示底部标签栏', async ({ page }) => {
     await gotoApp(page)
+    await expect(page).toHaveTitle('待旦')
     // ⚠ 资源/背包版本 v10：第 4 个标签「铸造」升级为「背包」（路径 /forge 与路由名保留）
-    for (const label of ['推征', '圣殿', '阵位', '背包', '传承']) {
+    for (const label of ['远征', '营地', '阵位', '背包', '传承']) {
       await expect(page.getByRole('button', { name: label, exact: false }).first()).toBeVisible()
     }
+    await page.getByRole('navigation').getByRole('button', { name: /远征/ }).click()
+    await expect(page.getByText('挂机补给', { exact: true })).toBeVisible()
+    await page.getByTestId('stage-detail-open').click()
+    await expect(page.getByText(/天还没亮，闸板已经装车/)).toBeVisible()
   })
 
   test('概率公示页显示基础/综合双栏与两位小数', async ({ page }) => {
@@ -43,11 +48,11 @@ test.describe('《超级圣杯战争》核心链路', () => {
     await gotoApp(page, '#/compliance')
     const body = await page.locator('body').innerText()
     // 四个卡池都要出现在公示页
-    for (const pool of ['万灵殿', '诸子百家', '寰宇纪年', '初临之赐']) {
+    for (const pool of ['常驻招募', '华夏招募', '全球招募', '新手招募']) {
       expect(body).toContain(pool)
     }
     // 纪元池只收录 SSR/SR，其 R/N 概率并入 SR —— 该池的 N 行必须是 0.00%
-    const eraBlock = page.locator('.pool-rate').filter({ hasText: '诸子百家' })
+    const eraBlock = page.locator('.pool-rate').filter({ hasText: '华夏招募' })
     await expect(eraBlock).toBeVisible()
     const rows = eraBlock.locator('tbody tr')
     await expect(rows).toHaveCount(4)
@@ -57,11 +62,15 @@ test.describe('《超级圣杯战争》核心链路', () => {
 
   test('抽卡页展示概率表与保底信息', async ({ page }) => {
     await gotoApp(page, '#/gacha')
+    await expect(page.getByText('招募卡包', { exact: true })).toBeVisible()
+    const crystalIcon = page.getByAltText('裂隙结晶')
+    await expect(crystalIcon).toHaveAttribute('src', '/resources/rift-crystal.webp')
+    await expect.poll(() => crystalIcon.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
     await expect(page.getByText(/基础概率|概率/).first()).toBeVisible()
     await expect(page.getByText(/保底|90/).first()).toBeVisible()
   })
 
-  test('圣殿页可进入英灵详情', async ({ page }) => {
+  test('营地页可进入队员详情', async ({ page }) => {
     await gotoApp(page, '#/temple')
     const firstHero = page.locator('.hero-cell').first()
     if (await firstHero.count()) {
@@ -95,7 +104,7 @@ test.describe('《超级圣杯战争》核心链路', () => {
 })
 
 test.describe('抽卡入口可达（核心闭环）', () => {
-  test('背包页仍能把玩家送进召唤页（顶栏资源弹窗直达）', async ({ page }) => {
+  test('背包页仍能把玩家送进招募页（顶栏资源弹窗直达）', async ({ page }) => {
     // ⚠ 资源/背包版本 v10：「铸造」页升级为「背包」后**不再自带召唤面板**，
     //   但召唤入口没有丢——它收在顶栏「圣杯结晶」的说明弹窗里（铁律 #10：
     //   核心循环入口必须可达，不能只剩一句「可前往 XX」的纯文案）。
@@ -103,7 +112,7 @@ test.describe('抽卡入口可达（核心闭环）', () => {
     await page.locator('.res-item[data-res="crystals"]').click()
     const dialog = page.getByTestId('resource-dialog')
     await expect(dialog).toBeVisible()
-    const entry = dialog.getByRole('button', { name: '前往召唤', exact: true })
+    const entry = dialog.getByRole('button', { name: '前往招募', exact: true })
     await expect(entry).toBeVisible()
     await entry.click()
     await expect(page).toHaveURL(/#\/gacha/)
@@ -119,9 +128,9 @@ test.describe('抽卡入口可达（核心闭环）', () => {
     await expect(page.getByTestId('backpack-go-dungeon-skillMatGold')).toBeVisible()
   })
 
-  test('圣殿页提供召唤入口', async ({ page }) => {
+  test('营地页提供招募入口', async ({ page }) => {
     await gotoApp(page, '#/temple')
-    await expect(page.getByRole('button', { name: '前往召唤', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '前往招募', exact: true })).toBeVisible()
   })
 
   test('顶部资源条只显示图标与数量，不再显示资源名称', async ({ page }) => {
@@ -130,7 +139,7 @@ test.describe('抽卡入口可达（核心闭环）', () => {
     await expect(bar).toBeVisible()
     // 名称已移到点击后的弹窗里（铁律 #8：名称取 core 的资源登记表）
     await expect(bar).not.toContainText('银两')
-    await expect(bar).not.toContainText('圣杯结晶')
+    await expect(bar).not.toContainText('裂隙结晶')
     // ⚠ 资源/背包版本 v10：顶栏只有**两种货币**（银两 + 圣杯结晶）
     const items = bar.locator('.res-item')
     await expect(items).toHaveCount(2)
@@ -152,22 +161,22 @@ test.describe('抽卡入口可达（核心闭环）', () => {
     await expect(dialog).toHaveCount(0)
   })
 
-  test('点击顶栏资源弹出说明，弹窗可直达召唤页', async ({ page }) => {
+  test('点击顶栏资源弹出说明，弹窗可直达招募页', async ({ page }) => {
     await gotoApp(page, '#/expedition')
     await page.locator('.res-item[data-res="crystals"]').click()
     const dialog = page.getByTestId('resource-dialog')
     await expect(dialog).toBeVisible()
-    await expect(dialog).toContainText('圣杯结晶')
+    await expect(dialog).toContainText('裂隙结晶')
     // 抽卡是核心循环，入口必须仍在（铁律 #10）——现在收在弹窗里
-    await dialog.getByRole('button', { name: '前往召唤' }).click()
+    await dialog.getByRole('button', { name: '前往招募' }).click()
     await expect(page).toHaveURL(/#\/gacha/)
   })
 
-  test('首启自动进入新手引导，第 1 步直达召唤', async ({ page }) => {
+  test('首启自动进入新手引导，第 1 步直达招募', async ({ page }) => {
     await gotoApp(page, '#/expedition')
     await expect(page).toHaveURL(/#\/guide/)
-    await expect(page.getByText('召唤英灵').first()).toBeVisible()
-    await page.getByRole('button', { name: '前往召唤', exact: true }).click()
+    await expect(page.getByText('招募队员').first()).toBeVisible()
+    await page.getByRole('button', { name: '前往招募', exact: true }).click()
     await expect(page).toHaveURL(/#\/gacha/)
   })
 })
@@ -178,7 +187,7 @@ test.describe('核心页面入口可达（铁律 #10）', () => {
    *   玩家只能手敲 URL —— 核心循环在游戏内完全不可达。
    *   这条用例守的是「从主界面点得进去」，不是「路由存在」。
    */
-  test('圣殿页可进入每日页', async ({ page }) => {
+  test('营地页可进入每日页', async ({ page }) => {
     await gotoApp(page, '#/temple')
     const entry = page.getByTestId('daily-entry')
     await expect(entry).toBeVisible()
@@ -208,9 +217,9 @@ test.describe('核心页面入口可达（铁律 #10）', () => {
 })
 
 test.describe('新手保底（§7.3 第 3 条）', () => {
-  test('首次十连保底 1 位传说英灵，资格消耗后新手池隐藏', async ({ page }) => {
+  test('首次十连保底 1 位传说队员，资格消耗后新手池隐藏', async ({ page }) => {
     await gotoApp(page, '#/compliance')
-    const standard = page.locator('.pool-rate').filter({ hasText: '万灵殿' })
+    const standard = page.locator('.pool-rate').filter({ hasText: '常驻招募' })
     await expect(standard.locator('tbody tr').first().locator('td').nth(2)).toHaveText('100.00%')
     await page.goto('/#/gacha')
     const ssrRate = page.locator('.rate-table tbody tr').first().locator('td').nth(2)
@@ -240,7 +249,7 @@ test.describe('新手保底（§7.3 第 3 条）', () => {
   })
 })
 
-test.describe('抽卡只扣圣杯结晶（逐抽计价）', () => {
+test.describe('抽卡只扣裂隙结晶（逐抽计价）', () => {
   test('结晶耗尽后开包被拒，余额不会被扣成负数', async ({ page }) => {
     await gotoApp(page, '#/gacha')
 
@@ -358,7 +367,7 @@ test.describe('抽卡演出（分级演出）', () => {
  * 出现时先收下，否则抽卡根本没发生。
  */
 async function dismissOfflineIfAny(page: Page): Promise<void> {
-  const offline = page.locator('.dialog').filter({ hasText: '离线推征结算' })
+  const offline = page.locator('.dialog').filter({ hasText: '离线补给结算' })
   const visible = await offline
     .waitFor({ state: 'visible', timeout: 2500 })
     .then(() => true)
@@ -380,7 +389,7 @@ async function pullTen(page: Page): Promise<string[]> {
 }
 
 test.describe('抽卡随机性（铁律 #24）', () => {
-  test('两次十连抽到的英灵序列不同（不再是固定脚本）', async ({ page }) => {
+  test('两次十连抽到的队员序列不同（不再是固定脚本）', async ({ page }) => {
     await gotoApp(page, '#/gacha')
 
     // 第一次十连：新手保底只替换第 10 张，前 9 张是纯随机产出
@@ -405,7 +414,7 @@ test.describe('抽卡随机性（铁律 #24）', () => {
 })
 
 test.describe('卡面展示（Phase 8b · 3:4 完整卡面）', () => {
-  test('抽卡结果以 3:4 完整卡面展示新获得英灵', async ({ page }) => {
+  test('抽卡结果以 3:4 完整卡面展示新入队员', async ({ page }) => {
     await gotoApp(page, '#/gacha')
     await buyPack(page)
     // 演出会停在 SSR 爆点等玩家点击 → 这里直接跳过演出拿结算
@@ -426,7 +435,7 @@ test.describe('卡面展示（Phase 8b · 3:4 完整卡面）', () => {
     expect(Math.abs(box!.width / box!.height - 0.75)).toBeLessThan(0.02)
   })
 
-  test('英灵详情以 3:4 完整卡面展示', async ({ page }) => {
+  test('队员详情以 3:4 完整卡面展示', async ({ page }) => {
     await gotoApp(page, '#/hero/xiangyu')
     const card = page.locator('.head img.portrait').first()
     await expect(card).toBeVisible()

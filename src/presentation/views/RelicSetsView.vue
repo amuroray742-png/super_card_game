@@ -205,7 +205,7 @@ onMounted(() => {
         </div>
       </div>
       <p class="tiny muted" style="margin: 8px 0 0">
-        今日剩余遗物额度 {{ quotaLeft }} 件 · 手动挑战遗物副本不受额度限制
+        今日剩余遗物额度 {{ quotaLeft }} 件 · 手动挑战遗物回收不受额度限制
       </p>
     </section>
 

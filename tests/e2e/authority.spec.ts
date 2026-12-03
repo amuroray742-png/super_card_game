@@ -375,7 +375,7 @@ test.describe('离线结算回执（服务端出具 · 分通道分段）', () =
     const dialog = page.getByTestId('offline-settlement')
     await expect(dialog).toBeVisible({ timeout: 20_000 })
     // 标题与总次数都来自**服务端回执**
-    await expect(dialog).toContainText('离线挂机结算')
+    await expect(dialog).toContainText('离线补给结算')
     // ⚠ 通道数**按实际结算段数推导**（界面不写死「三条 / 四条」）：
     //   这里断言「文案里的条数 = 弹窗里实际渲染的通道段数」，
     //   少写或多数都会被拦下（写死一个数 ⇒ 挂机通道增减后立刻说谎）。

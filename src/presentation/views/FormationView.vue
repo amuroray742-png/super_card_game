@@ -106,7 +106,7 @@ function openPicker(index: number): void {
 
 function openAutoConfirm(): void {
   if (autoPlan.value.heroIds.length === 0) {
-    store.notify('尚未拥有英灵', 'warn')
+    store.notify('尚未招募队员', 'warn')
     return
   }
   autoConfirmOpen.value = true
@@ -156,7 +156,7 @@ async function applyAuto(): Promise<void> {
         出手顺序
       </button>
       <button class="chip-sm" data-testid="formation-expedition" @click="router.push('/expedition')">
-        前往推征
+        前往远征
       </button>
     </div>
 
@@ -184,9 +184,9 @@ async function applyAuto(): Promise<void> {
 
     <!-- 一个英灵都没有：空态 + 核心循环入口（铁律 #10） -->
     <div v-if="store.ownedHeroes.length === 0" class="empty formation-empty">
-      尚未拥有英灵<br />
+      尚未招募队员<br />
       <button class="btn btn-sm btn-primary" style="margin-top: 8px" @click="router.push('/gacha')">
-        前往召唤获取英灵
+        前往招募
       </button>
     </div>
 

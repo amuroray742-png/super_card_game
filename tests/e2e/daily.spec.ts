@@ -76,7 +76,7 @@ test.describe('每日任务与周目标', () => {
     // 目标数与奖励写在页面上（玩家看得见「还差多少、给什么」）
     // ⚠ **挂机改版 v11**：「推征」口径改为**主线挂机结算次数**，
     //   文案随之改成「主线挂机结算」（副本场次与手动挑战都不计入）。
-    await expect(page.getByTestId('task-d_battle')).toContainText('主线挂机结算 30 次')
+    await expect(page.getByTestId('task-d_battle')).toContainText('主线补给结算 30 次')
     await expect(page.getByTestId('task-d_battle')).toContainText('0 / 30')
   })
 
@@ -105,7 +105,7 @@ test.describe('每日任务与周目标', () => {
     await expect(page).toHaveURL(/#\/forge/)
   })
 
-  test('签到达成任务 → 领取 → 经验书到账，圣杯结晶不动', async ({ page }) => {
+  test('签到达成任务 → 领取 → 训练手册到账，裂隙结晶不动', async ({ page }) => {
     const session = await registerAccount(uniqueUsername('daily'))
     await seedSession(page, session)
     await page.goto('/#/daily')
@@ -131,7 +131,7 @@ test.describe('每日任务与周目标', () => {
     expect(after?.player?.crystals).toBe(before?.player?.crystals)
   })
 
-  test('召唤推进「完成召唤」任务', async ({ page }) => {
+  test('招募推进「完成招募」任务', async ({ page }) => {
     const session = await registerAccount(uniqueUsername('daily'))
     await seedSession(page, session)
     await page.goto('/#/gacha')

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { resourceName } from '../../core/config/resources.ts'
+
 /**
  * 背包（**底栏「背包」标签页的内容**）。
  *
@@ -63,7 +65,7 @@ const TABS: { key: BackpackTab; label: string }[] = [
   { key: 'skillMat', label: ITEM_CATEGORY_NAMES.skillMat },
   { key: 'relicStone', label: ITEM_CATEGORY_NAMES.relicStone },
   { key: 'expBook', label: ITEM_CATEGORY_NAMES.expBook },
-  { key: 'shards', label: '卡碎片' },
+  { key: 'shards', label: resourceName('shards') },
 ]
 
 const TAB_KEYS = TABS.map((t) => t.key)
@@ -256,12 +258,12 @@ async function doFeed() {
   if (!hero) return
   const count = effectiveFeedCount.value
   if (count <= 0) {
-    store.notify('背包里没有这种经验书', 'warn')
+    store.notify('背包里没有这种训练手册', 'warn')
     return
   }
   const res = await store.feedBooks(hero.id, feedBookId.value, count)
   if (res) {
-    store.notify(`已投喂 ${res.booksUsed} 本，经验 +${formatNumber(res.applied)}`, 'ok')
+    store.notify(`已使用 ${res.booksUsed} 本训练手册，经验 +${formatNumber(res.applied)}`, 'ok')
   }
 }
 
@@ -401,19 +403,19 @@ watch(
 
       <!-- 「可使用的英灵」：一行摘要 + 抽屉（旧版是整列列表，随拥有量线性变长） -->
       <button class="panel atlas-row" data-testid="backpack-usable-heroes-open" @click="usableHeroesOpen = true">
-        <span class="tiny">可使用的英灵 <b>{{ usableHeroes.length }}</b> 位</span>
+        <span class="tiny">可使用的队员 <b>{{ usableHeroes.length }}</b> 位</span>
         <span class="tiny muted">查看 ›</span>
       </button>
 
       <div v-if="usableHeroesOpen" class="sheet-mask" @click.self="usableHeroesOpen = false">
         <div class="sheet" data-testid="backpack-usable-heroes">
           <div class="panel-title">
-            <span>可使用的英灵</span>
+            <span>可使用的队员</span>
             <button class="btn btn-sm btn-ghost" data-testid="backpack-usable-heroes-close" @click="usableHeroesOpen = false">
               关闭
             </button>
           </div>
-          <div v-if="usableHeroes.length === 0" class="empty">尚未拥有英灵</div>
+          <div v-if="usableHeroes.length === 0" class="empty">尚未招募队员</div>
           <button
             v-for="hero in usableHeroes"
             :key="hero.id"
@@ -491,7 +493,7 @@ watch(
     <template v-else-if="tab === 'expBook'">
       <section class="panel">
         <div class="panel-title">
-          <span>通用经验书</span>
+          <span>通用训练手册</span>
           <span class="tiny muted">合计 {{ formatNumber(stackTotal ?? 0) }} 本</span>
         </div>
         <div
@@ -518,14 +520,14 @@ watch(
           </button>
         </div>
         <p class="tiny muted" style="margin: 8px 0 0">
-          经验书全职业通用，由主线产出；喂给英灵后存在英灵身上，境界门槛上的经验不会丢。
+          训练手册适用于所有队员。达到进阶门槛后，未用完的经验会留在队员身上。
         </p>
       </section>
 
       <!-- 投喂卡：只显示**当前选中英灵**，换人走抽屉（不再平铺全部 chip） -->
       <section class="panel">
-        <div class="panel-title"><span>投喂</span></div>
-        <div v-if="feedableHeroes.length === 0" class="empty">尚未拥有英灵</div>
+        <div class="panel-title"><span>队员训练</span></div>
+        <div v-if="feedableHeroes.length === 0" class="empty">尚未招募队员</div>
         <template v-else>
           <div class="feed-row">
             <img
@@ -562,11 +564,11 @@ watch(
           </div>
           <div v-if="feedPreview" class="tiny muted" style="margin-top: 6px">
             预览：投入 {{ formatNumber(feedPreview.applied) }} 经验 · 升 {{ feedPreview.levelsGained }} 级
-            <span v-if="feedPreview.blockedByRealm" class="warn-text">（撞到境界门槛，需突破）</span>
-            <span v-else-if="feedPreview.expRemaining > 0">（存于该英灵 {{ formatNumber(feedPreview.expRemaining) }} 经验）</span>
+            <span v-if="feedPreview.blockedByRealm" class="warn-text">（撞到进阶门槛，需突破）</span>
+            <span v-else-if="feedPreview.expRemaining > 0">（存于该队员 {{ formatNumber(feedPreview.expRemaining) }} 经验）</span>
           </div>
           <div v-if="feedAvailable <= 0" class="tiny warn-text" style="margin-top: 4px">
-            背包里没有这种经验书
+            背包里没有这种训练手册
           </div>
           <button
             class="btn btn-primary btn-block"
@@ -575,7 +577,7 @@ watch(
             :disabled="!feedPreview || feedPreview.booksUsed <= 0"
             @click="doFeed"
           >
-            投喂
+            使用训练手册
           </button>
         </template>
       </section>
@@ -584,7 +586,7 @@ watch(
       <div v-if="feedHeroPickerOpen" class="sheet-mask" @click.self="feedHeroPickerOpen = false">
         <div class="sheet" data-testid="backpack-hero-picker">
           <div class="panel-title">
-            <span>选择英灵</span>
+            <span>选择队员</span>
             <button class="btn btn-sm btn-ghost" data-testid="backpack-hero-picker-close" @click="feedHeroPickerOpen = false">
               关闭
             </button>
@@ -633,16 +635,16 @@ watch(
           </button>
         </div>
         <p class="tiny muted" style="margin: 6px 0 0">
-          抽到重复英灵会转化为该英灵的同名碎片；每星需要 {{ STAR.SHARDS_PER_STAR }} 个。
-          共 {{ shardHeroCount }} 位英灵有碎片。
+          抽到重复队员会转化为该队员的同名碎片；每星需要 {{ STAR.SHARDS_PER_STAR }} 个。
+          共 {{ shardHeroCount }} 位队员有碎片。
         </p>
       </section>
 
       <section class="panel">
-        <div class="panel-title"><span>卡碎片</span></div>
+        <div class="panel-title"><span>碎片明细</span></div>
         <div v-if="shardRows.length === 0" class="empty">
           暂无碎片<br />
-          <span class="tiny">抽到重复英灵即可获得</span>
+          <span class="tiny">抽到重复队员即可获得</span>
         </div>
         <button
           v-for="row in shardRows"

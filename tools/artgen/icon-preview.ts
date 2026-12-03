@@ -23,8 +23,9 @@
  */
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import sharp, { type OverlayOptions } from 'sharp'
+import { RESOURCE_ICON_KEYS, resourceIconPath } from '../../src/core/config/art.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -38,6 +39,7 @@ const OUT_DIR = resolve(arg('out', join(ROOT, 'artifacts/art-preview')))
 /** 一批图标：目录 + 真实显示尺寸 */
 interface IconBatch {
   dir: string
+  files?: string[]
   /** UI 里的实际显示边长（px） */
   displaySize: number
   /** 拼版文件名前缀 */
@@ -55,6 +57,7 @@ const BATCHES: IconBatch[] = [
   },
   {
     dir: join(ROOT, 'public/resources'),
+    files: RESOURCE_ICON_KEYS.map((key) => basename(resourceIconPath(key))),
     displaySize: 18,
     slug: 'icon-resource',
     title: '资源条实际显示尺寸 18px',
@@ -129,7 +132,7 @@ for (const batch of BATCHES) {
     console.error(`没有产物目录：${batch.dir}（先跑 npm run art:icons:publish）`)
     process.exit(1)
   }
-  const files = readdirSync(batch.dir)
+  const files = (batch.files ?? readdirSync(batch.dir))
     .filter((f) => f.toLowerCase().endsWith('.webp'))
     .sort()
   if (files.length === 0) {

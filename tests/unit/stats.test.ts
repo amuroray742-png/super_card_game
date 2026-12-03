@@ -94,14 +94,14 @@ describe('等级与星级 → 基础属性', () => {
   })
 
   it('境界按等级正确划分', () => {
-    expect(getRealm(1).name).toBe('凡阶')
-    expect(getRealm(60).name).toBe('凡阶')
-    expect(getRealm(61).name).toBe('名阶')
-    expect(getRealm(120).name).toBe('名阶')
-    expect(getRealm(121).name).toBe('圣阶')
-    expect(getRealm(180).name).toBe('圣阶')
-    expect(getRealm(181).name).toBe('神阶')
-    expect(getRealm(240).name).toBe('神阶')
+    expect(getRealm(1).name).toBe('预备')
+    expect(getRealm(60).name).toBe('预备')
+    expect(getRealm(61).name).toBe('正式')
+    expect(getRealm(120).name).toBe('正式')
+    expect(getRealm(121).name).toBe('资深')
+    expect(getRealm(180).name).toBe('资深')
+    expect(getRealm(181).name).toBe('精锐')
+    expect(getRealm(240).name).toBe('精锐')
   })
 })
 

@@ -257,7 +257,7 @@ onBeforeUnmount(() => unlockBodyScroll())
           清除全部
         </button>
         <button class="btn btn-sm btn-primary" style="flex: 1" data-testid="temple-filter-apply" @click="apply">
-          查看 {{ draftCount }} 位英灵
+          查看 {{ draftCount }} 位队员
         </button>
       </div>
     </div>

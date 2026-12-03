@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 传承：圣杯重启（永久加成）、兑换码，以及竞技场 / 图鉴 / 天梯入口。
- * 重启条件与收益全部取自 core 的 previewRebirth，组件只做展示与确认。
+ * 重整条件与收益全部取自 core 的 previewRebirth，组件只做展示与确认。
  */
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -27,7 +27,7 @@ const codeInput = ref('')
 async function doRebirth() {
   const result = await store.doRebirth()
   confirmOpen.value = false
-  if (result) store.notify(`圣杯重启完成 · 永久加成 ${formatRate(result.nextPermBoost)}`, 'ok')
+  if (result) store.notify(`队伍重整完成 · 永久加成 ${formatRate(result.nextPermBoost)}`, 'ok')
 }
 
 /** 兑换码：store 目前没有 redeem 动作，先按配置表发放并记录 */
@@ -63,14 +63,14 @@ async function redeem() {
         演武场 · 三队天梯<span class="tiny muted" style="margin-left: 6px">{{ myTier }}</span>
       </button>
       <button class="btn btn-sm btn-block" style="margin-top: 6px" data-testid="codex-entry" @click="router.push('/codex')">
-        图鉴 · 英灵与遗物
+        图鉴 · 队员与遗物
       </button>
     </section>
 
     <!-- 重启概览 -->
     <section class="panel">
       <div class="panel-title">
-        <span>圣杯重启</span>
+        <span>队伍重整</span>
         <span class="tag" :class="preview.eligible ? 'tag-sr' : ''">
           {{ preview.eligible ? '条件达成' : '条件未达成' }}
         </span>
@@ -82,7 +82,7 @@ async function redeem() {
           <b>{{ formatRate(preview.currentPermBoost) }}</b>
         </div>
         <div class="row-between tiny">
-          <span class="muted">重启后加成</span>
+          <span class="muted">重整后加成</span>
           <b class="gold">{{ formatRate(preview.nextPermBoost) }}</b>
         </div>
         <div class="row-between tiny">
@@ -97,16 +97,16 @@ async function redeem() {
           <i :style="{ width: `${Math.min(100, (preview.nextPermBoost / REBIRTH.PERM_BOOST_CAP) * 100)}%` }"></i>
         </div>
         <div class="tiny muted" style="margin-top: 5px">
-          永久加成上限 {{ formatRate(REBIRTH.PERM_BOOST_CAP) }} · 已重启 {{ store.save.player.rebirthCount }} 次
+          永久加成上限 {{ formatRate(REBIRTH.PERM_BOOST_CAP) }} · 已重整 {{ store.save.player.rebirthCount }} 次
         </div>
       </div>
 
       <div class="row-between tiny" style="margin-top: 10px">
-        <span class="muted">将被重置的英灵</span>
+        <span class="muted">将被重置的队员</span>
         <b>{{ preview.resetHeroes }} 名</b>
       </div>
       <div class="row-between tiny">
-        <span class="muted">将被保留的英灵</span>
+        <span class="muted">将被保留的队员</span>
         <b>{{ preview.keptHeroes }} 名</b>
       </div>
 
@@ -118,23 +118,23 @@ async function redeem() {
         :disabled="!preview.eligible"
         @click="confirmOpen = true"
       >
-        执行重启
+        开始重整
       </button>
       <p class="tiny muted" style="margin: 8px 0 0">
-        重启条件：任一英灵达到 {{ REBIRTH.MIN_LEVEL }} 级，且通关第 {{ REBIRTH.MIN_CHAPTER }} 章。
+        重整条件：任一队员达到 {{ REBIRTH.MIN_LEVEL }} 级，且通关第 {{ REBIRTH.MIN_CHAPTER }} 章。
       </p>
     </section>
 
     <!-- 重启说明 -->
     <section class="panel">
-      <div class="panel-title"><span>重启效果</span></div>
+      <div class="panel-title"><span>重整效果</span></div>
       <div class="row-between tiny">
         <span class="muted">重置</span>
-        <span>等级 · 经验 · 星级 · 技能等级 · 遗物强化等级</span>
+        <span>等级 · 经验 · 星级 · 技能等级 · 遗物强化等级 · 未领取的挂机时长</span>
       </div>
       <div class="row-between tiny" style="margin-top: 4px">
         <span class="muted">保留</span>
-        <span>英灵本体 · 同名碎片 · 背包道具 · 图鉴 · 段位</span>
+        <span>已招募队员 · 同名碎片 · 背包道具 · 遗物 · 主线进度 · 图鉴 · 段位</span>
       </div>
       <div class="row-between tiny" style="margin-top: 4px">
         <span class="muted">累计</span>
@@ -161,15 +161,15 @@ async function redeem() {
     <!-- 重启二次确认 -->
     <div v-if="confirmOpen" class="mask" @click.self="confirmOpen = false">
       <div class="dialog">
-        <div class="panel-title">重启确认</div>
+        <div class="panel-title">重整确认</div>
         <p class="tiny muted" style="margin: 0 0 10px; line-height: 1.8">
-          执行后，{{ preview.resetHeroes }} 名英灵的<b>等级、经验、星级、技能等级</b>与
-          <b>全部遗物的强化等级</b>都会重置为初始值，永久加成提升至
-          {{ formatRate(preview.nextPermBoost) }}。英灵本体、印记、碎片与图鉴会保留。
+          执行后，{{ preview.resetHeroes }} 名队员的<b>等级、经验、星级、技能等级</b>与
+          <b>全部遗物的强化等级</b>都会重置，未领取的挂机时长也会清空。永久加成提升至
+          {{ formatRate(preview.nextPermBoost) }}。已招募队员、道具和主线进度会保留。
         </p>
         <div class="row" style="gap: 8px">
           <button class="btn btn-sm" style="flex: 1" @click="confirmOpen = false">取消</button>
-          <button class="btn btn-sm btn-primary" style="flex: 1" @click="doRebirth">确认重启</button>
+          <button class="btn btn-sm btn-primary" style="flex: 1" @click="doRebirth">确认重整</button>
         </div>
       </div>
     </div>

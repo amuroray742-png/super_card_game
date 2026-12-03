@@ -276,7 +276,7 @@ export function executePull(
 /** 从同稀有度池中随机取一位 */
 function pickHero(rng: Rng, pool: string[]): string {
   if (pool.length === 0) {
-    throw new Error('卡池中没有对应稀有度的英灵')
+    throw new Error('卡池中没有对应稀有度的队员')
   }
   return rng.pick(pool)
 }

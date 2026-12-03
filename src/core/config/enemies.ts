@@ -130,7 +130,7 @@ interface EnemySpec {
 
 const SPECS: EnemySpec[] = [
   // 第 1 章 荒原之息
-  { id: 'wanderer', name: '游荡残魂', element: '水', role: '猛将', atk: 30, def: 12, hp: 520, spd: 92 },
+  { id: 'wanderer', name: '裂隙游荡者', element: '水', role: '猛将', atk: 30, def: 12, hp: 520, spd: 92 },
   { id: 'dust_shade', name: '黄沙之影', element: '土', role: '谋士', atk: 26, def: 10, hp: 480, spd: 98, windUp: { name: '流沙贯阵', scope: 'middleColumn', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
   { id: 'boss_wasteland', name: '荒原巨影', element: '土', role: '统帅', atk: 38, def: 18, hp: 2400, spd: 96, aoe: true, mechanic: { type: 'shieldPhase', threshold: 0.3 } },
 
@@ -141,22 +141,22 @@ const SPECS: EnemySpec[] = [
 
   // 第 3 章 潮汐遗构
   { id: 'tide_construct', name: '潮汐遗构', element: '水', role: '器者', atk: 42, def: 22, hp: 780, spd: 95, windUp: { name: '潮压贯列', scope: 'column', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
-  { id: 'brine_wisp', name: '盐雾之灵', element: '水', role: '谋士', atk: 40, def: 16, hp: 700, spd: 104, aoe: true },
+  { id: 'brine_wisp', name: '盐雾浮体', element: '水', role: '谋士', atk: 40, def: 16, hp: 700, spd: 104, aoe: true },
   { id: 'boss_tide', name: '潮汐主宰', element: '水', role: '统帅', atk: 52, def: 28, hp: 4600, spd: 100, aoe: true, mechanic: { type: 'regen', ratio: 0.04 } },
 
   // 第 4 章 雷壑
   { id: 'spark_wisp', name: '电芒游丝', element: '火', role: '谋士', atk: 52, def: 18, hp: 720, spd: 112, dot: { name: '电弧灼烧', kind: 'burn' } },
-  { id: 'storm_golem', name: '雷髓巨灵', element: '火', role: '猛将', atk: 60, def: 30, hp: 960, spd: 86 },
+  { id: 'storm_golem', name: '雷髓巨像', element: '火', role: '猛将', atk: 60, def: 30, hp: 960, spd: 86 },
   { id: 'boss_storm', name: '雷髓之主', element: '火', role: '猛将', atk: 64, def: 32, hp: 5800, spd: 104, aoe: true, mechanic: { type: 'enrage', threshold: 0.6, atkBonus: 0.4 }, windUp: { name: '落雷重击', ratio: 2.2, scope: 'enemy', turns: 2, cooldown: 4 } },
 
   // 第 5 章 幽林
-  { id: 'thorn_beast', name: '荆棘兽灵', element: '木', role: '猛将', atk: 62, def: 34, hp: 1080, spd: 92 },
+  { id: 'thorn_beast', name: '荆棘裂兽', element: '木', role: '猛将', atk: 62, def: 34, hp: 1080, spd: 92 },
   { id: 'spore_drake', name: '孢雾翼', element: '木', role: '谋士', atk: 56, def: 24, hp: 940, spd: 106, aoe: true, dot: { name: '孢子毒雾', kind: 'poison' }, windUp: { name: '飞翼点袭', scope: 'rear', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
   { id: 'boss_grove', name: '万木之影', element: '木', role: '统帅', atk: 68, def: 38, hp: 7000, spd: 98, aoe: true, mechanic: { type: 'thorns', ratio: 0.1 } },
 
   // 第 6 章 熔火地脉
   { id: 'magma_hound', name: '熔岩猎犬', element: '火', role: '猛将', atk: 76, def: 32, hp: 1180, spd: 106 },
-  { id: 'forge_sprite', name: '炉心精灵', element: '火', role: '器者', atk: 70, def: 28, hp: 1020, spd: 110, aoe: true },
+  { id: 'forge_sprite', name: '炉心造物', element: '火', role: '器者', atk: 70, def: 28, hp: 1020, spd: 110, aoe: true },
   { id: 'boss_magma', name: '熔心巨像', element: '火', role: '统帅', atk: 82, def: 44, hp: 8400, spd: 100, aoe: true, mechanic: { type: 'elementImmunity', element: '火' } },
 
   // 第 7 章 霜寂山原

@@ -112,7 +112,8 @@ test.describe('背包 · 5 分类', () => {
     // 经验书 → 卡碎片
     await page.getByTestId('backpack-tab-shards').click()
     await expect.poll(() => urlText(page)).toContain('tab=shards')
-    await expect(page.getByText('同名碎片', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('backpack-tab-shards')).toHaveText('同名碎片')
+    await expect(page.getByText('碎片明细', { exact: true })).toBeVisible()
 
     // 卡碎片 → 遗物（回到仓库组件）
     await page.getByTestId('backpack-tab-relics').click()

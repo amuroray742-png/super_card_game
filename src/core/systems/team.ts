@@ -204,7 +204,7 @@ export function applyTeamSlots(
   // 归属校验：必须是已拥有的英灵（协议层只管形状，"是否拥有"归这里判）
   for (const id of next) {
     if (id !== null && !save.heroes[id]) {
-      return { ok: false, reason: `英灵不存在：${id}` }
+      return { ok: false, reason: `队员不存在：${id}` }
     }
   }
 
