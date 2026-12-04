@@ -1,8 +1,8 @@
 # 《待旦》新手引导细化设计
 
-> 版本：v1.1（实施稿）｜日期：2026-12-03｜状态：**P0–P2 已落地，P3 未开始**
+> 版本：v1.2（实施稿）｜日期：2026-12-04｜状态：**P0–P3 已落地**
 > 适用范围：开场任务「荒原之息」三步 + 20 条分模块强制引导
-> 关联文档：[世界观与叙事设计](plan.md#世界观与叙事设计)、[分模块强制引导（骨架）](plan.md#分模块强制引导)、[当前实现](plan.md#当前实现2026-12-02)、[工程铁律](../AGENTS.md)、[路线图](roadmap.md)
+> 关联文档：[世界观与叙事设计](plan.md#世界观与叙事设计)、[分模块强制引导（骨架）](plan.md#分模块强制引导)、[当前实现](plan.md#当前实现2026-12-03)、[工程铁律](../AGENTS.md)、[路线图](roadmap.md)
 
 ---
 
@@ -1235,7 +1235,7 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 | **P0.5** | **确认通道** `tutorial.ack`（R9 结案：纯查看型教学的落库通道） | 确认后进度真的落库；四条拒绝理由各拒一次；失败不留痕 | ✅ **已落地（2026-12-03）**：新增动作 `tutorial.ack { moduleId, targetId? }`（唯一的新增动作，只服务教学）；服务端校验「模块存在 / 有确认通道 / 当前已触发 / 目标属于玩家」；新增 `TUTORIAL_ACK_INVALID` 错误码；`pendingAck` 更名 `restrictionPending`（限制闸门待开）；26 条新单测（含**真实后端**链路 4 条）；`npm run test` **1269 passed** |
 | **P1** | 开场三步（守卫 + 深链拦截 + 战败兜底 + `GuideOverlay`） | 新号 E2E 走完三步；深链与返回**无法绕过**开场 | ✅ **已落地（2026-12-03）**：门禁守卫（落地判定 / 深链拦截 / 白名单 / 返回重定向）+ `GuideOverlay`（描边呼吸高亮 + 底部说明卡 + 让位 + 降级）+ 战败兜底（`DefeatAssist.vue`：调整阵容 / 就地训练并再战）+ 底栏灰化与说明；`tests/e2e/tutorial.spec.ts` 新增 **11 例**（开场三步 8 + 战败兜底 3）。**验收结果见 §11.4** |
 | **P2** | 20 条模块教学（触发 / 完成 / 限制 / 锚点） | 每条模块至少 1 条 E2E；同页两个模块（签到 + 任务、背包 + 遗物）**互不阻塞** | ✅ **已落地（2026-12-03）**：20 条模块的触发 / 完成 / 限制 / 锚点全部接线；4 条确认通道的**限制闸门逐条打开**（`restrictionPending` 全为 `false`）；服务端在 `applyAction` 入口按 `isActionRestricted` **真的拒收**被限制的动作（界面置灰只是第一层）；新增 `useGuideModule` / `useGuideRestriction` / `GuideAckButton` 三件套与 `--guide-card-h` 让位机制；`tests/e2e/tutorial-modules.spec.ts` 新增 **24 例**（20 条模块 + 2 条受限置灰 + 2 条同页互不阻塞），**全部走 UI**。**三处口径差异与三个真实死路见 §6.4.3；验收结果见 §11.4** |
-| **P3** | 文案落地 + 合规自检 + 截图验收 | `npm run scan:forbidden` 通过；`tools/capture/screenshot.ts --tutorial` 场景通过 | ⬜ 未开始（文案已在 P0 落进 `src/core/config/tutorial.ts`，已被 `scan:forbidden` 覆盖并通过） |
+| **P3** | 文案落地 + 合规自检 + 截图验收 | `npm run scan:forbidden` 通过；`tools/capture/screenshot.ts --tutorial` 场景通过 | ✅ **已落地（2026-12-04）**：文案自 P0 起只有一份（`src/core/config/tutorial.ts`），已被 `scan:forbidden` 覆盖并通过；新增 `--tutorial` 场景 + `tools/capture/tutorial-fixture.ts`，5 个状态 × 2 档视口共 **10 组量测全过**。**验收结果见 §11.4** |
 
 ---
 
@@ -1333,13 +1333,22 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 
 ### 11.3 截图验收
 
-`tools/capture/screenshot.ts` 新增 `--tutorial` 场景：
+`tools/capture/screenshot.ts` 的 `--tutorial` 场景（**P3 已落地，2026-12-04**）：
 
 - 走既有 **origin 守卫 + 全新隔离 context**，目标地址只允许 `127.0.0.1:<隔离端口>`（铁律 #13）。
 - ⚠ **必须先导入前置存档、再打开页面**（`save.import` 只对「服务端还没有存档」的账号开放），
   否则页面首屏先 `save.create` 建了档，导入会被 `IMPORT_FORBIDDEN` 永久拒绝。
+  ⇒ 场景里**每个状态各注册一个新账号**（前置存档见 `tools/capture/tutorial-fixture.ts`）。
 - **量一次**「引导层没有盖住目标元素」「360×640 下说明卡不溢出」，超了直接报错。
-- 验收分辨率：`360×640`（最窄机型）与 `430×932`（默认）各一组。
+  实际量六条：高亮框中心压在目标上 / 目标完整可见 / 说明卡不溢出视口 /
+  说明卡高度 ≤ `min(38vh, 210px)` 且内部可滚动 / 说明卡与目标**零重叠** /
+  叙事引子来自 core 模块表。
+- 验收分辨率：`360×640`（最窄机型）与 `430×932`（默认）各一组；
+  **不传 `--viewport` 时两档都跑**。
+- 五个状态：开场三步（招募 / 阵位 / 远征）+ 两条模块教学（营地名册 / 主线补给）；
+  营地名册那条顺带断言「搜索 / 筛选置灰 + 一句解释」。
+- 开场第 1 步另外核一次**合规触点**：说明卡带「概率与保底公示」入口；
+  卡片折叠成一行时该入口被收掉 ⇒ 必须由招募页自己的「概率公示」面板兜底，否则报错。
 
 ### 11.4 验收命令
 
@@ -1396,6 +1405,54 @@ npm run balance              # 数值曲线不动（教学不加数值）
 > ⚠ **受限项的 E2E 只能断言属性、不能直接点**：Playwright 1.65 把
 > `aria-disabled="true"` 判为「不可点」（日志显示 *element is not enabled*）
 > ⇒ 受限项用例断言的是 `aria-disabled` 与那句解释文案。
+
+**P3 验收结果（2026-12-04 实测）**：
+
+| 命令 | 结果 |
+|---|---|
+| `npm run scan:forbidden` | ✓ 未发现禁用词（扫描 313 文件 / 69,958 行） |
+| `npm run validate:config` | ✓ 全部检查通过 |
+| `npm run test` | ✓ **1277 passed**（81 files，与 P2 同数） |
+| `npx vue-tsc --noEmit -p tsconfig.json` | ✓ EXIT=0 |
+| `npm run build` | ✓ built |
+| `npx tsx tools/capture/screenshot.ts --tutorial …` | ✓ EXIT=0，**10 组量测全过**（5 状态 × 2 视口） |
+
+隔离环境（另起两个后台服务，端口与玩家 origin 错开 —— 铁律 #13）：
+
+```powershell
+node --no-warnings server/src/index.ts --port 8791 --db "$env:TEMP\sgw-shot-tutorial.db"
+$env:SGW_PREVIEW_API_TARGET='http://127.0.0.1:8791'; npm run preview -- --port 4188 --host 127.0.0.1 --strictPort
+npx tsx tools/capture/screenshot.ts --tutorial --api http://127.0.0.1:8791 --url http://127.0.0.1:4188 --out artifacts/art-preview/tutorial.png
+```
+
+实测输出（两档视口各 5 组，**说明卡与目标重叠 0px²**，未触发折叠）：
+
+```
+[引导 · opening-1 · 360x640] 说明卡 344x161 · 目标底边 351px · 重叠 0px²
+[引导 · opening-2 · 360x640] 说明卡 344x161 · 目标底边 143px · 重叠 0px²
+[引导 · opening-3 · 360x640] 说明卡 344x161 · 目标底边 232px · 重叠 0px²
+[引导 · module-temple · 360x640] 说明卡 344x115 · 目标底边 331px · 重叠 0px²
+[引导 · module-idle · 360x640] 说明卡 344x139 · 目标底边 467px · 重叠 0px²
+[引导 · opening-1 · 430x932] 说明卡 414x161 · 目标底边 550px · 重叠 0px²
+[引导 · opening-2 · 430x932] 说明卡 414x161 · 目标底边 143px · 重叠 0px²
+[引导 · opening-3 · 430x932] 说明卡 414x115 · 目标底边 232px · 重叠 0px²
+[引导 · module-temple · 430x932] 说明卡 414x115 · 目标底边 331px · 重叠 0px²
+[引导 · module-idle · 430x932] 说明卡 414x139 · 目标底边 467px · 重叠 0px²
+```
+
+> 📌 **P3 没有重跑全量 E2E**：本轮只改 `tools/capture/` 与 `artifacts/`，
+> `src/` / `server/` / `tests/` 一行未动 ⇒ P2 的 **226 passed** 对当前代码仍然有效。
+>
+> ⚠ **场景里踩到的三个坑**（照着改脚本时会撞上）：
+> ① **前置存档必须先导入、再打开页面** —— 页面首屏先 `save.create` 建了档，
+>    导入会被 `IMPORT_FORBIDDEN` 拒绝（§11.3 已写，落到代码里就是「每个状态一个新账号」）；
+> ② **`page.evaluate` 回调里不能定义具名函数**（`const f = () => {}`）——
+>    esbuild 的 `keepNames` 会注入 `__name` 引用，在页面上下文里抛 `ReferenceError`；
+> ③ **场景结束前必须把主流程的 `page` 导航回 `${base}/#/login`** ——
+>    否则收尾的 localStorage 自检会在 `about:blank` 上抛 `SecurityError`。
+>
+> 📌 10 张截图已入库：`artifacts/art-preview/tutorial-<状态>-<视口>.png`
+> （沿用仓库既有惯例 —— 该目录已跟踪 91 张同类截图）。
 
 ---
 

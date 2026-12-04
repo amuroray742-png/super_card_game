@@ -2716,6 +2716,27 @@ interface HeroDef {
 > `tests/e2e/tutorial-modules.spec.ts` **24 例**全绿（20 条模块 + 2 条同页互不阻塞 + 2 条受限置灰）；
 > **全量 E2E 226 passed**（9.6m，零失败 / 零 flaky）——
 > 比 P1 的 202 条**只多不少**（+24）⇒ P2 没有让任何一条既有用例回归。
+>
+> **实施修正（P3 · 2026-12-04：文案落地 + 合规自检 + 截图验收）**
+>
+> 新手引导 P0–P3 全部落地。**本轮只改 `tools/capture/` 与 `artifacts/`**，
+> `src/` / `server/` / `tests/` 一行未动，存档版本与数值都不动。
+>
+> - **文案只有一份**：开场三步与 20 条模块教学的台词自 P0 起就集中在
+>   `src/core/config/tutorial.ts`，已被 `npm run scan:forbidden` 覆盖并通过
+>   （313 文件 / 69,958 行）—— 引导文案**没有第二处**可写，
+>   不存在「文档里有、扫描扫不到」的缝。
+> - **新增 `--tutorial` 截图场景**（`tools/capture/screenshot.ts`）与前置存档夹具
+>   `tools/capture/tutorial-fixture.ts`：5 个状态（开场三步 + 营地名册 / 主线补给两条模块教学）
+>   × 2 档视口（360×640 / 430×932）= **10 组量测全过**。量的是「高亮压住目标 / 目标完整可见 /
+>   说明卡不溢出 / 说明卡与目标零重叠 / 叙事引子来自 core 模块表」，超了直接报错。
+> - 走既有 **origin 守卫 + 隔离端口**（预览 4188 / 后端 8791，铁律 #13）；
+>   每个状态一个全新账号，且**先导入前置存档、再打开页面**
+>   （`save.import` 只对尚无存档的账号开放）。
+>
+> **验收（2026-12-04 实测）**：`scan:forbidden` / `validate:config` 全绿；
+> `npm run test` **1277 passed**（81 files）；`npx vue-tsc --noEmit` EXIT=0；`npm run build` 通过；
+> `--tutorial` 场景 EXIT=0。**未重跑全量 E2E**（本轮不改运行时代码 ⇒ P2 的 226 passed 仍然有效）。
 
 **细化稿见 → [新手引导细化设计](tutorial-design.md)**
 

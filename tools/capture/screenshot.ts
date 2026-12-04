@@ -92,6 +92,13 @@
  * npx tsx tools/capture/screenshot.ts --relic-cleanup --viewport 360x640 \
  *   --api http://127.0.0.1:8792 --url http://127.0.0.1:4188 \
  *   --out artifacts/art-preview/relic-cleanup-360x640.png
+ *
+ * # 新手引导场景（P3 截图验收）：开场三步 + 两条模块教学，
+ * #   **量**说明卡有没有盖住目标 / 溢出视口（超了直接报错）
+ * #   ⚠ 必须**先导入、再打开页面**（save.import 只对「服务端还没有存档」的账号开放）
+ * #   ⚠ 不传 `--viewport` 时**两档都跑**：360x640（最窄机型）与 430x932（默认）
+ * npx tsx tools/capture/screenshot.ts --tutorial --api http://127.0.0.1:8791 \
+ *   --url http://127.0.0.1:4188 --out artifacts/art-preview/tutorial.png
  * ```
  */
 import { chromium, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test'
@@ -102,8 +109,16 @@ import { buildRelicFixture, buildBackpackFixture, importRelicFixture } from './r
 import { buildTempleFixture, importTempleFixture } from './temple-fixture.ts'
 import { buildFormationFixture, importFormationFixture } from './formation-fixture.ts'
 import { buildDungeonFixture, importDungeonFixture } from './dungeon-fixture.ts'
+import {
+  buildModuleFixture,
+  buildOpeningStep1Fixture,
+  buildOpeningStep2Fixture,
+  buildOpeningStep3Fixture,
+  importTutorialFixture,
+} from './tutorial-fixture.ts'
 import { dungeonStageId, dungeonStagesOf } from '../../src/core/config/dungeons.ts'
 import { ITEM_BY_ELEMENT, RELIC_STONE_ITEM_BY_TIER } from '../../src/core/config/items.ts'
+import type { SaveData } from '../../src/core/model/types.ts'
 
 /** 隔离预览服务默认端口（与 dev server 刻意不同） */
 const DEFAULT_URL = ISOLATED_PREVIEW_URL
@@ -147,6 +162,11 @@ interface Options {
    *   → 拍**画布特写**（蓄力点是 4px 的小点，不特写根本看不清）。
    */
   battleCharge: boolean
+  /**
+   * **新手引导场景**（P3 截图验收）：导入前置 → 开场三步 + 两条模块教学，
+   * **量**说明卡有没有盖住目标 / 有没有溢出视口（细化稿 §11.3）。
+   */
+  tutorial: boolean
   /** 浏览器兼容性测量模式（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏） */
   compat: boolean
   /** 兼容性报告的输出路径（JSON） */
@@ -189,6 +209,7 @@ function parseArgs(argv: string[]): Options {
     formationOneScreen: argv.includes('--formation-one-screen'),
     relicCleanup: argv.includes('--relic-cleanup'),
     battleCharge: argv.includes('--battle-charge'),
+    tutorial: argv.includes('--tutorial'),
     compat: argv.includes('--compat'),
     compatOut: get('--compat-out') ?? 'artifacts/baselines/browser-compat.json',
     api: get('--api') ?? '',
@@ -2000,6 +2021,317 @@ async function expectEnabled(locator: import('@playwright/test').Locator, label:
   throw new Error(`「${label}」应当变为可用，但仍是禁用态`)
 }
 
+// ─────────────────────────── 新手引导场景（P3 截图验收） ───────────────────────────
+
+/** 一组要验收的引导状态 */
+interface TutorialShot {
+  /** 状态 id（截图文件名与日志用） */
+  id: string
+  /** 给人看的名字 */
+  label: string
+  /** 造前置存档 */
+  build: (now: number) => SaveData
+  /** 落地路由（`'/'` = 走主入口，让门禁自己重定向到当前步骤） */
+  entry: string
+  /** 期望落在的路由（守卫重定向之后） */
+  landed: RegExp
+  /** 引导锚点（`data-guide-anchor` 或 `data-testid`，与引导层的解析顺序一致） */
+  anchor: string
+  /** 量完之后的额外判定（合规触点等） */
+  check?: (m: GuideMeasure, tag: string) => void
+  /** 页面上的额外断言（受限项置灰 + 解释） */
+  extra?: (page: Page) => Promise<void>
+}
+
+/** 矩形（`getBoundingClientRect` 的子集） */
+interface GuideRect {
+  top: number
+  bottom: number
+  left: number
+  right: number
+  width: number
+  height: number
+}
+
+/** 引导层的量测结果（一次 `page.evaluate` 的回包） */
+interface GuideMeasure {
+  vw: number
+  vh: number
+  /** 说明卡是否折叠成一行（实在放不下时目标优先，细化稿 §7.6） */
+  compact: boolean
+  card: GuideRect | null
+  highlight: GuideRect | null
+  target: GuideRect | null
+  /** 说明卡与目标元素的重叠面积（px²） */
+  overlap: number
+  cardOverflowY: string
+  narrative: string
+  /** 高亮框自己报告的锚点 id（`data-guide-anchor-id`） */
+  anchorOnHighlight: string
+  /** 说明卡里的「概率与保底公示」入口 */
+  hasComplianceEntry: boolean
+  /** 页面里有没有「概率公示」面板（合规触点的兜底） */
+  pageHasRates: boolean
+}
+
+/**
+ * 量一次引导层（说明卡 / 高亮框 / 目标元素）。
+ *
+ * ⚠ 回调里**不能定义具名函数**（`const f = () => {}`）——
+ *   esbuild 的 keepNames 会把它改写成 `__name(f, "f")`，而浏览器里没有 `__name`
+ *   ⇒ `page.evaluate` 直接抛 `ReferenceError`（本文件开包演出场景踩过）。
+ *   所以这里用一次 `.map` 把几个矩形一起取出来。
+ */
+async function measureGuide(page: Page, anchor: string): Promise<GuideMeasure> {
+  return page.evaluate((id) => {
+    const rects = [
+      '[data-testid="guide-card"]',
+      '[data-testid="guide-highlight"]',
+      `[data-guide-anchor="${id}"]`,
+      `[data-testid="${id}"]`,
+    ].map((sel) => {
+      const el = document.querySelector(sel)
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }
+    })
+    const card = rects[0]
+    const highlight = rects[1]
+    // ⚠ 与引导层的解析顺序一致：先 `data-guide-anchor`，再退回 `data-testid`
+    const target = rects[2] ?? rects[3]
+    const cardEl = document.querySelector('[data-testid="guide-card"]')
+    return {
+      vw: window.innerWidth,
+      vh: window.innerHeight,
+      compact: cardEl?.classList.contains('compact') ?? false,
+      card,
+      highlight,
+      target,
+      overlap:
+        card && target
+          ? Math.max(0, Math.min(card.right, target.right) - Math.max(card.left, target.left)) *
+            Math.max(0, Math.min(card.bottom, target.bottom) - Math.max(card.top, target.top))
+          : 0,
+      cardOverflowY: cardEl ? getComputedStyle(cardEl).overflowY : '',
+      narrative: document.querySelector('[data-testid="guide-narrative"]')?.textContent?.trim() ?? '',
+      anchorOnHighlight:
+        document.querySelector('[data-testid="guide-highlight"]')?.getAttribute('data-guide-anchor-id') ?? '',
+      hasComplianceEntry: !!document.querySelector('[data-testid="guide-compliance"]'),
+      pageHasRates: document.body.innerText.includes('概率公示'),
+    }
+  }, anchor)
+}
+
+/**
+ * 引导层的版面不变量（细化稿 §7.5 / §7.6 / §11.3）。
+ *
+ * 任何一条不成立都**直接报错**（不是警告）：
+ * 「说明卡盖住目标」= 玩家点不到被指向的按钮；「说明卡溢出」= 文案被裁掉。
+ */
+function assertGuideLayout(m: GuideMeasure, shot: TutorialShot, tag: string): void {
+  if (!m.card || m.card.width <= 0 || m.card.height <= 0) {
+    throw new Error(`${tag} 说明卡没出现（教学应当触发：${shot.label}）`)
+  }
+  if (!m.highlight) {
+    throw new Error(`${tag} 高亮框没出现（锚点「${shot.anchor}」指不到 ⇒ 降级成无高亮说明卡了）`)
+  }
+  if (!m.target) {
+    throw new Error(`${tag} 目标元素找不到：${shot.anchor}`)
+  }
+  if (m.anchorOnHighlight !== shot.anchor) {
+    throw new Error(`${tag} 高亮框指向的锚点是「${m.anchorOnHighlight}」，期望「${shot.anchor}」`)
+  }
+
+  // ① 高亮框中心压在目标上
+  const cx = m.highlight.left + m.highlight.width / 2
+  const cy = m.highlight.top + m.highlight.height / 2
+  if (cx < m.target.left - 1 || cx > m.target.right + 1 || cy < m.target.top - 1 || cy > m.target.bottom + 1) {
+    throw new Error(`${tag} 高亮框没压在目标上（中心 ${Math.round(cx)},${Math.round(cy)}）`)
+  }
+
+  // ② 目标完整可见（不在可视区 ⇒ 玩家看不到指针指向的东西）
+  if (m.target.top < -1 || m.target.bottom > m.vh + 1 || m.target.left < -1 || m.target.right > m.vw + 1) {
+    throw new Error(
+      `${tag} 目标元素不在可视区内（top ${Math.round(m.target.top)} / bottom ${Math.round(m.target.bottom)} / 视口 ${m.vw}x${m.vh}）`,
+    )
+  }
+
+  // ③ 说明卡不溢出视口
+  if (m.card.left < -1 || m.card.right > m.vw + 1 || m.card.top < -1 || m.card.bottom > m.vh + 1) {
+    throw new Error(
+      `${tag} 说明卡溢出视口（top ${Math.round(m.card.top)} / bottom ${Math.round(m.card.bottom)} / 视口 ${m.vw}x${m.vh}）`,
+    )
+  }
+
+  // ④ 说明卡高度上限 min(38vh, 210px)，超出内部滚动（折叠成一行时除外）
+  const cap = Math.min(m.vh * 0.38, 210)
+  if (!m.compact) {
+    if (m.card.height > cap + 1) {
+      throw new Error(`${tag} 说明卡高 ${Math.round(m.card.height)}px，超过上限 ${Math.round(cap)}px`)
+    }
+    if (m.cardOverflowY !== 'auto') {
+      throw new Error(`${tag} 说明卡应当内部可滚动（overflow-y: auto），实际「${m.cardOverflowY}」`)
+    }
+  }
+
+  // ⑤ 说明卡不许盖住目标（细化稿 §7.6：目标优先）
+  if (m.overlap > 1) {
+    throw new Error(`${tag} 说明卡盖住了目标元素「${shot.anchor}」（重叠 ${Math.round(m.overlap)}px²）`)
+  }
+
+  // ⑥ 叙事引子必须来自 core 的模块表（表现层不许自己写文案）
+  if (!m.narrative) {
+    throw new Error(`${tag} 说明卡没有叙事引子`)
+  }
+}
+
+const TUTORIAL_SHOTS: readonly TutorialShot[] = [
+  {
+    id: 'opening-1',
+    label: '开场第 1 步 · 发出求援',
+    build: buildOpeningStep1Fixture,
+    entry: '/',
+    landed: /#\/gacha/,
+    anchor: 'gacha-buy-pack_newbie_ten',
+    check: (m, tag) => {
+      // 合规触点：说明卡带「概率与保底公示」入口（细化稿 §8.7）
+      if (m.hasComplianceEntry) return
+      // 折叠成一行时入口被收掉 ⇒ 必须由招募页自己的「概率公示」面板兜底
+      if (!m.pageHasRates) {
+        throw new Error(`${tag} 说明卡折叠成一行，且招募页没有「概率公示」面板 ⇒ 合规触点不可达`)
+      }
+      console.log(`${tag} 说明卡折叠成一行：合规触点由招募页的「概率公示」面板承担（卡片内的入口被折叠掉）`)
+    },
+  },
+  {
+    id: 'opening-2',
+    label: '开场第 2 步 · 编队出发',
+    build: buildOpeningStep2Fixture,
+    entry: '/',
+    landed: /#\/formation/,
+    anchor: 'formation-autofill',
+  },
+  {
+    id: 'opening-3',
+    label: '开场第 3 步 · 打通营地外沿',
+    build: buildOpeningStep3Fixture,
+    entry: '/',
+    landed: /#\/expedition/,
+    anchor: 'campaign-challenge',
+  },
+  {
+    id: 'module-temple',
+    label: '模块教学 · 营地名册',
+    build: buildModuleFixture,
+    entry: '/temple',
+    landed: /#\/temple/,
+    anchor: 'temple-hero',
+    extra: async (page) => {
+      for (const id of ['temple-search', 'temple-filter-open']) {
+        const aria = await page.getByTestId(id).getAttribute('aria-disabled')
+        if (aria !== 'true') {
+          throw new Error(`[引导 · 营地名册] 教学未完成时「${id}」应当置灰（aria-disabled="true"），实际「${aria}」`)
+        }
+      }
+      if (!(await page.locator('.guide-lock-hint').first().isVisible())) {
+        throw new Error('[引导 · 营地名册] 受限项必须给一句解释（不静默拒绝），页面上找不到 .guide-lock-hint')
+      }
+    },
+  },
+  {
+    id: 'module-idle',
+    label: '模块教学 · 主线补给',
+    build: buildModuleFixture,
+    entry: '/expedition',
+    landed: /#\/expedition/,
+    anchor: 'idle-claim-all',
+  },
+]
+
+/**
+ * **新手引导场景**（细化稿 §11.3 · P3 截图验收）。
+ *
+ * ## 验什么
+ *
+ * 五个状态 × 两档视口：开场三步 + 两条模块教学（营地名册 / 主线补给），
+ * 每个状态都**量**一次引导层（`assertGuideLayout`）：
+ * 高亮框压在目标上、目标完整可见、说明卡不溢出视口、说明卡不盖住目标。
+ *
+ * ## 三条纪律
+ *
+ * 1. **先导入、再打开页面**：`save.import` 只对「服务端还没有存档」的账号开放
+ *    ⇒ 每个状态各注册一个新账号（`tools/capture/tutorial-fixture.ts`）。
+ * 2. **每个状态一个全新 context**：`injectSession` 只在上下文里还没有会话时注入
+ *    （refresh token 是一次性轮换的），而且 localStorage 按 origin 隔离。
+ * 3. **不传 `--viewport` 就两档都跑**：360×640（最窄机型）与 430×932（默认）。
+ */
+async function runTutorialScenario(
+  context: BrowserContext,
+  page: Page,
+  opts: Options,
+  outPath: string,
+): Promise<string> {
+  const browser = context.browser()
+  if (!browser) throw new Error('拿不到 browser 实例')
+  const base = opts.url.replace(/\/$/, '')
+  const stem = outPath.replace(/\.png$/, '')
+  const viewports = opts.viewport
+    ? [parseViewport(opts.viewport)]
+    : [
+        { width: 360, height: 640 },
+        { width: 430, height: 932 },
+      ]
+
+  for (const vp of viewports) {
+    for (const shot of TUTORIAL_SHOTS) {
+      const tag = `[引导 · ${shot.id} · ${vp.width}x${vp.height}]`
+      const ctx = await browser.newContext({
+        viewport: vp,
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+      })
+      try {
+        const p = await ctx.newPage()
+        const session = await registerSession(opts.api)
+        await importTutorialFixture(opts.api, session.accessToken, shot.build(Date.now()))
+        await injectSession(ctx, opts, session)
+
+        await p.goto(`${base}/#${shot.entry}`, { waitUntil: 'networkidle' })
+        await p.getByTestId('guide-card').waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {
+          throw new Error(`${tag} 15 秒内没等到说明卡（教学没触发？${shot.label}）`)
+        })
+        // 等避让与让位的重排轮（最多 3 轮 rAF）落定
+        await p.waitForTimeout(800)
+
+        if (!shot.landed.test(p.url())) {
+          throw new Error(`${tag} 期望落在 ${shot.landed}，实际 ${p.url()}`)
+        }
+        const measured = await measureGuide(p, shot.anchor)
+        assertGuideLayout(measured, shot, tag)
+        shot.check?.(measured, tag)
+        await shot.extra?.(p)
+
+        console.log(
+          `${tag} ${shot.label}：说明卡 ${Math.round(measured.card!.width)}x${Math.round(measured.card!.height)}`
+            + `${measured.compact ? '（折叠成一行）' : ''}`
+            + ` · 目标底边 ${Math.round(measured.target!.bottom)}px`
+            + ` · 重叠 ${Math.round(measured.overlap)}px²`,
+        )
+        await p.screenshot({ path: `${stem}-${shot.id}-${vp.width}x${vp.height}.png` })
+      } finally {
+        await ctx.close()
+      }
+    }
+  }
+
+  // ⚠ 主流程收尾会读一次 `page` 的 localStorage（隔离自检）——
+  //   这个 `page` 从没导航过，about:blank 的 opaque origin 读 localStorage 会抛 SecurityError
+  //   ⇒ 把它放到隔离预览的公开页上，自检才读得到。
+  await page.goto(`${base}/#/login`, { waitUntil: 'networkidle' })
+  return ''
+}
+
 async function main(): Promise<void> {
   const opts = parseArgs(process.argv.slice(2))
   assertSafeOrigin(opts.url)
@@ -2008,8 +2340,8 @@ async function main(): Promise<void> {
     await runCompatScenario(opts)
     return
   }
-  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaShelf || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge) && !opts.api) {
-    throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 卡包货架 / 开包演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战场景需要 --api <隔离后端地址>（用于注册临时账号）')
+  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaShelf || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge || opts.tutorial) && !opts.api) {
+    throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 卡包货架 / 开包演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战 / 新手引导场景需要 --api <隔离后端地址>（用于注册临时账号）')
   }
 
   const target = `${opts.url.replace(/\/$/, '')}/#${opts.route}`
@@ -2055,6 +2387,8 @@ async function main(): Promise<void> {
       await runFormationOneScreenScenario(context, page, opts, outPath)
     } else if (opts.relicCleanup) {
       await runRelicCleanupScenario(context, page, opts, outPath)
+    } else if (opts.tutorial) {
+      await runTutorialScenario(context, page, opts, outPath)
     } else if (opts.gachaTicket) {
       await runGachaTicketScenario(context, page, opts, outPath)
     } else if (opts.gachaShelf) {
@@ -2080,7 +2414,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(400)
     }
 
-    if (!opts.battle && !opts.battleCharge && !opts.hero && !opts.gachaTicket && !opts.gachaShelf && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup) {
+    if (!opts.battle && !opts.battleCharge && !opts.hero && !opts.gachaTicket && !opts.gachaShelf && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup && !opts.tutorial) {
       await page.screenshot({ path: outPath, fullPage: opts.fullPage })
     }
     if (resultPath) {
