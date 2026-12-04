@@ -23,16 +23,41 @@ import {
   isCustomTactic,
   resolveTacticPrefs,
   tacticOptionsFor,
+  type TacticOption,
 } from '../../core/config/tactics.ts'
 import { buildTeam, teamPowerOfSlots } from '../../core/systems/derive.ts'
 import { TEAM_SIZE } from '../../core/systems/team.ts'
 import type { TacticPrefs } from '../../core/model/types.ts'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock.ts'
 import { formatNumber } from '../utils/format'
+import { useGuideModule } from '../utils/useGuideModule'
+import { useGuideRestriction } from '../utils/useGuideRestriction'
 
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const store = useGameStore()
+
+// ⚠ 「战术偏好」教学**在这个抽屉里**（不在阵位页主屏）：
+//   抽屉开 ⇒ 承载这条教学；抽屉关 ⇒ 自动不承载（`useGuideModule` 随卸载清理）。
+useGuideModule('tactic_prefs')
+
+/**
+ * ⚠ **编队预设教学未完成时，应用的入口被挡住**（细化稿 §6.4 第 3 条）：
+ *   **保存本身不受限** —— 保存正是要教的动作；
+ *   应用 / 删除（会动到已有阵容）先不给（置灰 + 一句解释）。
+ * ⚠ 服务端动作 `team.applyPreset` / `team.removePreset` 也一并被 core 拒收。
+ */
+const presetApplyLock = useGuideRestriction('team.preset.apply')
+const presetDeleteLock = useGuideRestriction('team.preset.delete')
+
+/**
+ * ⚠ **已自定义的战术偏好在教学完成前不许再改**（细化稿 §6.4 第 4 条）：
+ *   「战术偏好」这条教的是**改一次**（改完即完成），
+ *   改完还继续在同一名队员上反复调，会让玩家以为这个开关有别的讲究。
+ *
+ * ⚠ **只挡「已经自定义过」的那几行**：没改过的行照常能点（那是教学动作本身）。
+ */
+const tacticEditLock = useGuideRestriction('tactic.customEdit')
 
 /** 新预设的名称 */
 const presetName = ref('')
@@ -109,6 +134,20 @@ const tacticRows = computed(() =>
 )
 
 /**
+ * 一行战术偏好（**当前编队里用得上偏好开关**的队员）。
+ *
+ * ⚠ 单独起个类型：模板与拦截逻辑都要用它（`tacticBlocked(row)`）。
+ */
+interface TacticRow {
+  heroId: string
+  name: string
+  options: TacticOption[]
+  effective: TacticPrefs
+  defaults: TacticPrefs
+  custom: boolean
+}
+
+/**
  * 改一项偏好 ⇒ 走服务端动作 `team.setTactics`（铁律 #11：改存档一律走服务端）。
  *
  * ⚠ 这里提交的是**当前队伍的完整偏好表**（服务端按「在编」过滤），
@@ -129,6 +168,39 @@ async function setTactic(
   current[heroId] = next
   const res = await store.setTactics(current)
   if (!res) store.notify('战术偏好保存失败', 'warn')
+}
+
+/**
+ * **这一行的偏好开关此刻是否被教学挡住**。
+ *
+ * ⚠ **只挡「已经自定义过」的行**：没改过的行**必须**能点 ——
+ *   「战术偏好」这条教学的完成动作**就是**改一项偏好，
+ *   把开关全挡住 ⇒ 这条教学永远完不成（死路，铁律 #22）。
+ *
+ * ⚠ **置灰显示与拦截必须用同一个条件**：历史上这里显示层写着
+ *   `restricted && row.custom`，拦截层却是**无条件** `guard()`
+ *   ⇒ 教学把自己的完成动作挡住了（改不动偏好）。
+ */
+function tacticBlocked(row: TacticRow): boolean {
+  return tacticEditLock.restricted.value && row.custom
+}
+
+/** 点群攻时机（被挡时只给一句解释，不静默拒绝） */
+function pickAoe(row: TacticRow, value: string): void {
+  if (tacticBlocked(row)) {
+    tacticEditLock.guard()
+    return
+  }
+  void setTactic(row.heroId, 'aoe', value)
+}
+
+/** 点「保留 / 不留控制技」 */
+function pickInterrupt(row: TacticRow): void {
+  if (tacticBlocked(row)) {
+    tacticEditLock.guard()
+    return
+  }
+  void setTactic(row.heroId, 'interrupt', row.effective.interrupt ? 'off' : 'on')
 }
 
 onMounted(() => lockBodyScroll())
@@ -160,19 +232,24 @@ onBeforeUnmount(() => unlockBodyScroll())
           <div class="row" style="gap: 6px; margin-top: 8px">
             <button
               class="btn btn-sm btn-primary"
+              :class="{ 'is-restricted': presetApplyLock.restricted.value }"
               :data-testid="`team-preset-apply-${p.id}`"
-              @click="applyPreset(p.id)"
+              :aria-disabled="presetApplyLock.restricted.value ? 'true' : undefined"
+              @click="presetApplyLock.guard() || applyPreset(p.id)"
             >
               应用
             </button>
             <button
               class="btn btn-sm btn-danger"
+              :class="{ 'is-restricted': presetDeleteLock.restricted.value }"
               :data-testid="`team-preset-delete-${p.id}`"
-              @click="removePreset(p.id)"
+              :aria-disabled="presetDeleteLock.restricted.value ? 'true' : undefined"
+              @click="presetDeleteLock.guard() || removePreset(p.id)"
             >
               删除
             </button>
           </div>
+          <p v-if="presetApplyLock.restricted.value" class="guide-lock-hint">{{ presetApplyLock.hint }}</p>
         </div>
 
         <!--
@@ -201,6 +278,9 @@ onBeforeUnmount(() => unlockBodyScroll())
             <b>{{ row.name }}</b>
             <span v-if="row.custom" class="tag tag-sr">已自定义</span>
           </div>
+          <p v-if="tacticBlocked(row)" class="guide-lock-hint">
+            {{ tacticEditLock.hint }}
+          </p>
 
           <!--
             ⚠ `v-for` + `v-if` 同元素时 v-if 优先级更高（opt 未定义）⇒ 用 template 包一层。
@@ -215,9 +295,10 @@ onBeforeUnmount(() => unlockBodyScroll())
                   v-for="c in opt.choices"
                   :key="c.value"
                   class="chip tiny"
-                  :class="{ on: row.effective.aoe === c.value }"
+                  :class="{ on: row.effective.aoe === c.value, 'is-restricted': tacticBlocked(row) }"
                   :data-testid="`team-tactic-${row.heroId}-aoe-${c.value}`"
-                  @click="setTactic(row.heroId, 'aoe', c.value)"
+                  :aria-disabled="tacticBlocked(row) ? 'true' : undefined"
+                  @click="pickAoe(row, c.value)"
                 >
                   {{ c.label }}
                 </button>
@@ -226,9 +307,10 @@ onBeforeUnmount(() => unlockBodyScroll())
               <button
                 v-else
                 class="chip tiny"
-                :class="{ on: row.effective.interrupt }"
+                :class="{ on: row.effective.interrupt, 'is-restricted': tacticBlocked(row) }"
                 :data-testid="`team-tactic-${row.heroId}-interrupt`"
-                @click="setTactic(row.heroId, 'interrupt', row.effective.interrupt ? 'off' : 'on')"
+                :aria-disabled="tacticBlocked(row) ? 'true' : undefined"
+                @click="pickInterrupt(row)"
               >
                 {{ row.effective.interrupt ? '保留' : '不留' }}
               </button>

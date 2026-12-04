@@ -35,6 +35,7 @@ import {
   settleIdleChannels,
 } from '../../src/core/systems/idle.ts'
 import { Rng } from '../../src/core/rng.ts'
+import { markTutorialDone } from './helpers.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
 
 const NOW = 1_700_000_000_000
@@ -53,6 +54,9 @@ function makeCtx(now = NOW): ActionContext {
 /** 已通关第 5 关的存档（主线通道跟随最新通关关卡） */
 function makeSave(): SaveData {
   const save = createNewSave(NOW, 7)
+  // ⚠ 玩法用例的前置存档按「教学已全部完成」造（见 helpers 的 markTutorialDone 说明）
+  //   ——「主线补给」这条教学的闸门会挡 `idle.setChannel`，不标掉就挂在这里。
+  markTutorialDone(save)
   save.campaign.clearedStage = 5
   return save
 }

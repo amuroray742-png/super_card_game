@@ -37,9 +37,8 @@ import { HERO_INDEX } from '../config/heroes/index.ts'
 import { DUNGEON_INDEX, DUNGEON_STAGE_INDEX, DUNGEON_VARIANTS, type DungeonKind } from '../config/dungeons.ts'
 import { isExpBook, type ItemId } from '../config/items.ts'
 import { tacticOptionsFor } from '../config/tactics.ts'
-import { LEVEL, REALMS } from '../config/economy.ts'
+import { LEVEL, REALMS, RELIC } from '../config/economy.ts'
 import { dayIndex } from '../time.ts'
-import { idleChannelRolls } from './idle.ts'
 import { canBreakRealm, canStarUp, skillLevelCap, skillUpCost } from './growth.ts'
 import { relicUpgradeCost } from './relic.ts'
 import { dungeonUnlocked } from './dungeons.ts'
@@ -149,10 +148,22 @@ function canUpgradeRelic(save: SaveData, level: number): boolean {
   return Object.entries(cost.stones).every(([id, n]) => (save.items[id as ItemId] ?? 0) >= (n ?? 0))
 }
 
-/** 该种类是否已有**任一变体**解锁 */
-function hasUnlockedDungeon(save: SaveData, kind: DungeonKind): boolean {
+/**
+ * 该种类是否已有**任一变体**解锁。
+ *
+ * ⚠ **强化副本的解锁线看「仓库里遗物的最高等级」** ⇒ 客户端必须传
+ *   **服务端口径**的仓库事实（镜像里只有已装备件），
+ *   否则客户端永远判「未解锁」⇒ 这条教学**一次都不会出现**（死路）。
+ */
+function hasUnlockedDungeon(
+  save: SaveData,
+  kind: DungeonKind,
+  facts?: TutorialFacts,
+): boolean {
   return DUNGEON_VARIANTS.some(
-    (v) => v.kind === kind && dungeonUnlocked(save, v).unlocked,
+    (v) =>
+      v.kind === kind &&
+      dungeonUnlocked(save, v, { maxRelicLevel: relicMaxLevelOf(save, facts) }).unlocked,
   )
 }
 
@@ -165,14 +176,71 @@ function hasClaimableTask(save: SaveData, now: number): boolean {
 }
 
 /**
+ * **触发判定需要的「存档之外的事实」**（服务端口径）。
+ *
+ * ⚠ **为什么需要它**：客户端镜像里 `save.relics` 只有**已装备**件
+ *   （仓库分表，见 `serializePublicSave`）⇒ 「持有 ≥1 件遗物」
+ *   「有可强化的遗物」这两条谓词**客户端根本算不出来**
+ *   ⇒ 只能把**服务端口径**当事实传进来（铁律 #4：口径只有一份）。
+ *
+ * ⚠ **两边必须给同一个值**：
+ *   - **服务端**：存档里的 `save.relics` 就是**全量仓库**（只有心跳才只带已装备件）
+ *     ⇒ 不传事实也对得上；
+ *   - **客户端**：传服务端统计接口的 `relicStats`（总件数 / 仓库最高等级）。
+ */
+export interface TutorialFacts {
+  /** 仓库里的遗物件数（服务端口径） */
+  relicTotal?: number
+  /** 仓库里**最高等级**的遗物等级（服务端统计口径） */
+  relicMaxLevel?: number
+}
+
+/** 仓库里的遗物件数（事实优先；没有事实就退回存档里的遗物） */
+function relicCountOf(save: SaveData, facts?: TutorialFacts): number {
+  if (typeof facts?.relicTotal === 'number') return facts.relicTotal
+  return save.relics.length
+}
+
+/** 仓库里等级最高的那件遗物的等级（事实优先） */
+function relicMaxLevelOf(save: SaveData, facts?: TutorialFacts): number {
+  if (typeof facts?.relicMaxLevel === 'number') return facts.relicMaxLevel
+  return save.relics.reduce((max, r) => Math.max(max, r.level), 0)
+}
+
+/**
  * **每条模块教学的触发谓词**。
  *
  * ⚠ 语义：「玩家此刻进入该模块时，这条教学是否应当出现」。
  *   谓词**单调不减**（招到人、拿到遗物、通关数只增）⇒
  *   触发过一次之后再进入仍会继续提示，直到教学完成。
  */
-const MODULE_TRIGGERS: Record<TutorialModuleId, (save: SaveData, now: number) => boolean> = {
-  main_idle: (s) => idleChannelRolls(s.idle.channels.main) >= 1,
+const MODULE_TRIGGERS: Record<
+  TutorialModuleId,
+  (save: SaveData, now: number, facts?: TutorialFacts) => boolean
+> = {
+  /**
+   * ⚠ **主线补给的触发谓词 = 「主线已开线」（首胜 ⇒ `clearedStage >= 1`）**，
+   *   **不是**设计稿 §6.4.1 总表里那一格的「主线通道有可结算次数」。
+   *
+   * 换口径的三条理由（缺一条就不该换）：
+   *
+   * ① **单调性**：触发谓词必须**单调不减**（招到人、拿到遗物、通关数只增）。
+   *   「有可结算次数」**不是**单调的 —— 一趟车到货、又被玩家别的动作结算掉，
+   *   它就从「≥1」掉回「0」⇒ **说明卡会在玩家眼前凭空消失**
+   *   （违反设计稿 §10.4「条件失效时教学不丢」）。
+   * ② **客户端根本算不出来**：「可结算次数」的真值在**服务端账本**里
+   *   （心跳回执的 `pending`）；存档镜像里的 `effectiveMs` 是**上一次结算后的余数**
+   *   ⇒ 客户端拿它当谓词，这条教学**一次都不会出现**（实测如此）。
+   * ③ **服务端也得判得了同一个值**：`isActionRestricted` 在 `applyAction` 入口判，
+   *   而服务端在进动作**之前**已经结清了挂机账本（`prepare`）
+   *   ⇒ 那一刻「可结算次数」恒为 0，闸门永远不生效（客户端 / 服务端两套口径）。
+   *
+   * ⇒ 落地口径：**首胜（= 开场完成）⇒ 主线补给教学出现**
+   *   （与设计稿 §5.0「开场完成 → 触发『主线补给』模块教学」一致）；
+   *   完成判定仍然是「回执含 main 通道的**实际**结算」（§6.4.2，空结算不推进）。
+   *   玩家点「全部领取」时若车还没到，等下一趟即可 —— 不是死路（按钮始终可点）。
+   */
+  main_idle: (s) => s.campaign.clearedStage >= 1,
   temple_roster: (s) => Object.keys(s.heroes).length > 0,
   team_preset: (s) => hasTeam(s),
   tactic_prefs: (s) =>
@@ -188,11 +256,17 @@ const MODULE_TRIGGERS: Record<TutorialModuleId, (save: SaveData, now: number) =>
     Object.entries(s.heroes).some(([id, h]) => canStarUp(h, s.player.shards[id] ?? 0)),
   skill_upgrade: (s) => Object.values(s.heroes).some((h) => canUpgradeSkill(s, h)),
   realm_break: (s) => Object.values(s.heroes).some((h) => canBreakRealm(h.level, s.player.silver)),
-  dungeon_skill: (s) => hasTeam(s) && hasUnlockedDungeon(s, 'skill'),
-  dungeon_relic: (s) => hasTeam(s) && hasUnlockedDungeon(s, 'relic'),
-  dungeon_enhance: (s) => hasTeam(s) && hasUnlockedDungeon(s, 'enhance'),
-  relic_equip: (s) => s.relics.length > 0 && Object.keys(s.heroes).length > 0,
-  relic_upgrade: (s) => s.relics.some((r) => canUpgradeRelic(s, r.level)),
+  dungeon_skill: (s, _now, f) => hasTeam(s) && hasUnlockedDungeon(s, 'skill', f),
+  dungeon_relic: (s, _now, f) => hasTeam(s) && hasUnlockedDungeon(s, 'relic', f),
+  dungeon_enhance: (s, _now, f) => hasTeam(s) && hasUnlockedDungeon(s, 'enhance', f),
+  relic_equip: (s, _now, f) => relicCountOf(s, f) > 0 && Object.keys(s.heroes).length > 0,
+  relic_upgrade: (s, _now, f) => {
+    // ⚠ 遗物**最低 Lv1** ⇒ 「仓库里一件都没有」时最高等级是 0，
+    //   而 `relicUpgradeCost(0)` 会给出 1→2 的报价 ⇒ 必须先卡住「有没有遗物」。
+    const level = relicMaxLevelOf(s, f)
+    if (level < RELIC.MIN_LEVEL) return false
+    return canUpgradeRelic(s, level)
+  },
   daily_signin: (s, now) => openingStepOf(s) === 4 && s.daily.lastSignInDay !== dayIndex(now),
   daily_tasks: (s, now) => hasClaimableTask(s, now),
   codex: (s) => Object.keys(s.heroes).length > 0,
@@ -338,11 +412,12 @@ export function moduleTriggered(
   save: SaveData,
   moduleId: TutorialModuleId,
   now: number,
+  facts?: TutorialFacts,
 ): boolean {
   const def = TUTORIAL_MODULE_INDEX.get(moduleId)
   if (!def) return false
   if (moduleProgressOf(save, moduleId).done) return false
-  return MODULE_TRIGGERS[moduleId](save, now)
+  return MODULE_TRIGGERS[moduleId](save, now, facts)
 }
 
 /**
@@ -357,11 +432,12 @@ export function moduleRestrictedActions(
   save: SaveData,
   moduleId: TutorialModuleId,
   now: number,
+  facts?: TutorialFacts,
 ): readonly RestrictableActionType[] {
   const def = TUTORIAL_MODULE_INDEX.get(moduleId)
   if (!def) return []
   if (def.restrictionPending) return []
-  if (!moduleTriggered(save, moduleId, now)) return []
+  if (!moduleTriggered(save, moduleId, now, facts)) return []
   return def.restricted
 }
 
@@ -370,10 +446,11 @@ export function isActionRestricted(
   save: SaveData,
   actionType: string,
   now: number,
+  facts?: TutorialFacts,
 ): boolean {
   for (const def of TUTORIAL_MODULES) {
     if (!(def.restricted as readonly string[]).includes(actionType)) continue
-    if ((moduleRestrictedActions(save, def.id, now) as readonly string[]).includes(actionType)) {
+    if ((moduleRestrictedActions(save, def.id, now, facts) as readonly string[]).includes(actionType)) {
       return true
     }
   }
@@ -381,14 +458,60 @@ export function isActionRestricted(
 }
 
 /** 当前受限的**表现层能力** id 集合 */
-export function restrictedUiIds(save: SaveData, now: number): readonly string[] {
+export function restrictedUiIds(
+  save: SaveData,
+  now: number,
+  facts?: TutorialFacts,
+): readonly string[] {
   const out: string[] = []
   for (const def of TUTORIAL_MODULES) {
     if (def.restrictionPending) continue
-    if (!moduleTriggered(save, def.id, now)) continue
+    if (!moduleTriggered(save, def.id, now, facts)) continue
     out.push(...def.restrictedUi)
   }
   return out
+}
+
+/**
+ * **导入档的教学进度归一化**（`save.import` 路径专用）。
+ *
+ * ## 口径
+ *
+ * - **只接受「已完成」**：`done === true` 才认；
+ *   「做到一半」没有凭证可校验 ⇒ 不认（那部分仍按 `fallback` 的推导结果）。
+ * - **开场步骤不继承**：它有**硬凭证**（存档现状：有首胜 / 有编队 / 有招募）
+ *   ⇒ 一律取 `fallback` 里推导出来的那个。
+ * - **不补发任何奖励**：教学完成只影响「是否受限」，不给资源（铁律 #11）。
+ *
+ * ## 为什么允许继承模块进度
+ *
+ * 教学进度是**玩家自己的体验**（他确实学过这些功能了），而且它**只解除限制、
+ * 不给好处** ⇒ 继承它不可能被用来刷资源。
+ * 反过来，「一律重新推导」会让**一份老存档导入后被从头教一遍**，
+ * 而教学期间还会真的锁住相关玩法（细化稿 §6.3）⇒ 玩家会莫名其妙地「功能被锁了」。
+ *
+ * @param raw 导入档里带的教学进度（形状不可信 ⇒ 全字段校验）
+ * @param fallback 按存档现状推导出来的教学进度（不可信输入之外的兜底）
+ */
+export function normalizeImportedTutorialState(
+  raw: unknown,
+  fallback: TutorialState,
+): TutorialState {
+  const modules: Record<string, TutorialModuleProgress> = { ...fallback.modules }
+  if (raw && typeof raw === 'object') {
+    const input = raw as { modules?: Record<string, unknown> }
+    const rawModules = input.modules
+    if (rawModules && typeof rawModules === 'object') {
+      for (const def of TUTORIAL_MODULES) {
+        const entry = rawModules[def.id]
+        if (!entry || typeof entry !== 'object') continue
+        if ((entry as { done?: unknown }).done !== true) continue
+        modules[def.id] = { started: true, done: true }
+      }
+    }
+  }
+  // ⚠ 开场步骤**只取推导值**：客户端说什么不算数（有硬凭证）。
+  return { ...fallback, modules }
 }
 
 // ─────────────────────────── 确认落库通道 ───────────────────────────
@@ -523,7 +646,13 @@ export function eventForAction(
       const stageId = field(result, 'stageId')
       return { type: 'stage.cleared', stageId: typeof stageId === 'number' ? stageId : (action.stageId ?? 1) }
     }
+    case 'idle.tick':
     case 'idle.claimOffline': {
+      // ⚠ **两个动作都要产出这个事件**：
+      //   界面上唯一的领取入口是「全部领取」⇒ 发的是 `idle.tick`；
+      //   `idle.claimOffline` 是离线结算明细那条通道。
+      //   ⚠ 历史上只挂了 `idle.claimOffline` ⇒ 玩家点「全部领取」**永远完不成**这条教学
+      //   （死路，AGENTS.md 铁律 #22）——配置齐全 ≠ 功能可用。
       const channels = field(result, 'channels')
       const list = Array.isArray(channels) ? channels : []
       return {

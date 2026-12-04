@@ -23,6 +23,7 @@ import { createNewSave } from '../../src/core/save/schema.ts'
 import { dungeonStageId } from '../../src/core/config/dungeons.ts'
 import { GAME_ERROR_CODES } from '../../src/core/config/game-errors.ts'
 import { Rng } from '../../src/core/rng.ts'
+import { markTutorialDone } from './helpers.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
 
 const NOW = 1_700_000_000_000
@@ -39,6 +40,9 @@ function makeCtx(now = NOW): ActionContext {
 /** 已通关第 5 关、并且土/初阶两个副本都已通关的存档 */
 function makeSave(): SaveData {
   const save = createNewSave(NOW, 7)
+  // ⚠ 玩法用例的前置存档按「教学已全部完成」造（见 helpers 的 markTutorialDone 说明）
+  //   ——「主线补给」这条教学的闸门会挡 `idle.setChannel`，不标掉就挂在这里。
+  markTutorialDone(save)
   save.campaign.clearedStage = 5
   save.dungeons.cleared[SKILL_EARTH_EASY] = true
   save.dungeons.cleared[SKILL_EARTH_NORMAL] = true
@@ -92,6 +96,9 @@ describe('挂机通道：副本', () => {
   it('未通关的副本关卡不能设为通道', () => {
     // ⚠ 副本必须**手动挑战通关**才可挂机——挂机只挂已通关内容。
     const save = createNewSave(NOW, 7)
+    // ⚠ 教学闸门（主线补给）会挡 `idle.setChannel` ⇒ 先把教学标成已完成，
+    //   否则这条用例挂在「被教学挡住」上，而不是挂在它要测的「未通关不许挂」上。
+    markTutorialDone(save)
     save.campaign.clearedStage = 5
     const ctx = makeCtx()
     const res = applyAction(

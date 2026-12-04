@@ -20,6 +20,7 @@
  *   养成操作留在详情页，编队操作留在阵位页。
  */
 import HeroPartner from './HeroPartner.vue'
+import GuideAckButton from './GuideAckButton.vue'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
@@ -193,6 +194,13 @@ function goDetail() {
         <button class="btn btn-sm btn-ghost" data-testid="temple-peek-close" @click="emit('close')">
           关闭
         </button>
+        <!--
+          ⚠ 「营地名册」教学的确认入口（确认通道 `tutorial.ack`）。
+          服务端**没有**「玩家看了某个界面」这种凭证 ⇒ 纯查看型教学必须由
+          客户端显式确认一次，否则教学进度刷新即丢（铁律 #11）。
+          ⚠ 这个按钮**只在教学正等着确认时出现**（平时不打扰玩家）。
+        -->
+        <GuideAckButton module-id="temple_roster" :target-id="heroId" label="看过了" />
         <button class="btn btn-sm btn-primary" style="flex: 1" data-testid="temple-peek-detail" @click="goDetail">
           查看详情 ›
         </button>

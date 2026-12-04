@@ -5,6 +5,7 @@ import {
   accessTokenOf,
   cachedSaveOf,
   loginAccount,
+  markTutorialsDone,
   postAction,
   registerAccount,
   seedSession,
@@ -91,6 +92,8 @@ async function importWithoutPage(
   const token = await accessTokenOf(session)
   const save = createNewSave(Date.now())
   mutate(save)
+  // ⚠ 教学按「已完成」标（玩法用例不该被教学挡住）
+  markTutorialsDone(save)
   const imported = await postAction(token, `${prefix}-fixture`, {
     type: 'save.import',
     payload: exportSave(save),
@@ -134,6 +137,8 @@ test.describe('服务端权威', () => {
       save.team.slots[slot] = id
     })
     save.campaign.clearedStage = 5
+    // ⚠ 教学按「已完成」标（玩法用例不该被教学挡住）
+    markTutorialsDone(save)
     const imported = await postAction(token, 'authidle-fixture', {
       type: 'save.import',
       payload: exportSave(save),

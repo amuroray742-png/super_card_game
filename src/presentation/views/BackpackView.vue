@@ -35,13 +35,16 @@ import { resourceName } from '../../core/config/resources.ts'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import { useGuideStore } from '../stores/guide'
 import RelicWarehouse from '../components/RelicWarehouse.vue'
+import GuideAckButton from '../components/GuideAckButton.vue'
 import {
   ITEM_DEFS,
   ITEM_CATEGORY_NAMES,
   EXP_BOOK_ITEM_EXP,
   itemsOfCategory,
   itemElement,
+  itemText,
   type ItemId,
 } from '../../core/config/items.ts'
 import { ITEM_BY_ELEMENT } from '../../core/config/items.ts'
@@ -51,11 +54,34 @@ import { resourceIconPath } from '../../core/config/art.ts'
 import { previewFeed, starUpCost } from '../../core/systems/growth.ts'
 import { relicStoneTierForLevel } from '../../core/systems/relic.ts'
 import { formatNumber } from '../utils/format'
+import { useGuideModule } from '../utils/useGuideModule'
+import { useGuideRestriction } from '../utils/useGuideRestriction'
 import type { Element } from '../../core/model/types.ts'
 
 const store = useGameStore()
 const route = useRoute()
 const router = useRouter()
+
+// ⚠ 背包页承载两条模块教学：
+//   「背包物资」（看一件物资的用途与来源）与「队员训练」（投喂训练手册）。
+useGuideModule('backpack_items')
+useGuideModule('hero_train')
+
+/**
+ * ⚠ **背包页的三处受限**（细化稿 §6.4 第 5 / 6 条）：
+ *
+ * - `backpack.filter` —— 分类切换（教学未完成时不让玩家在五个分类里乱翻）；
+ * - `backpack.use` —— **使用物资的入口**（投喂 / 选用）：
+ *   「背包物资」这条先教「这是干什么用的」，教完才给用；
+ * - `backpack.batchFeed` —— **批量投喂**（一次喂多本）：
+ *   「队员训练」这条只教一次单本投喂，教完才放开批量。
+ *
+ * ⚠ 三处都**不锁教学自身的动作**：投喂（`hero.feedBooks`）永远可点，
+ *   「背包物资」的确认走 `tutorial.ack`（不受这些限制）。
+ */
+const filterLock = useGuideRestriction('backpack.filter')
+const useLock = useGuideRestriction('backpack.use')
+const batchFeedLock = useGuideRestriction('backpack.batchFeed')
 
 /** 背包分类（设计稿 §4 的 5 类） */
 type BackpackTab = 'relics' | 'skillMat' | 'relicStone' | 'expBook' | 'shards'
@@ -70,11 +96,36 @@ const TABS: { key: BackpackTab; label: string }[] = [
 
 const TAB_KEYS = TABS.map((t) => t.key)
 
+/** 「背包物资」教学进行中（要指的就是一件物资，指针得落在物资那一栏） */
+const itemsTeachingOn = computed(() =>
+  useGuideStore().modules.some((m) => m.id === 'backpack_items'),
+)
+
+/**
+ * **URL 里没有分类时用的「粘性」默认分类**。
+ *
+ * ⚠ **只在进页面时定一次**，不随后续进度变化：
+ *   默认分类依赖「背包物资这条教学是不是在进行中」，
+ *   而教学会在玩家看完说明后**当场完成** ⇒
+ *   若默认分类跟着教学状态变，玩家正看着「训练手册」时页面会**自己跳到「遗物」**
+ *   （分类切换器是受限项 ⇒ 玩家自己都切不回去）。
+ *   ⇒ 粘住：进页面时落在哪儿，就一直留在那儿。
+ */
+let stickyTab: BackpackTab | null = null
+
 /** 当前分类（从 URL 读；非法值回落「遗物」） */
 const tab = computed<BackpackTab>(() => {
   const raw = route.query.tab
   const value = Array.isArray(raw) ? raw[0] : raw
-  return TAB_KEYS.includes(value as BackpackTab) ? (value as BackpackTab) : 'relics'
+  if (TAB_KEYS.includes(value as BackpackTab)) return value as BackpackTab
+  if (stickyTab) return stickyTab
+  // ⚠ **教学进行中 ⇒ 默认落在「玩家真的有东西」的分类**：
+  //   默认分类是「遗物」（仓库走服务端分页），而「背包物资」教学的锚点
+  //   落在物资那一栏 ⇒ 不这样落，指针找不到目标（教学等于没出现）。
+  //   ⚠ 而且「背包物资」未完成时**分类切换是受限的** ⇒ 玩家自己切不到有物资的分类
+  //   ⇒ 落错地方这条教学就**永远完不成**（死路，AGENTS.md 铁律 #22）。
+  stickyTab = itemsTeachingOn.value ? defaultTeachingTab() : 'relics'
+  return stickyTab
 })
 
 /** 切分类（写回 URL，保持可分享 / 可返回） */
@@ -194,6 +245,79 @@ const expBooks = computed(() =>
     exp: EXP_BOOK_ITEM_EXP[def.id] ?? 0,
   })),
 )
+
+// ─────────────────────────── 物资说明（确认通道） ───────────────────────────
+
+/**
+ * **正在查看说明的物资**（null = 没打开）。
+ *
+ * ⚠ 「背包物资」教学要求玩家**点开一件物资看它的用途与来源**，
+ *   而服务端**没有**「玩家看了某个界面」这种凭证 ⇒ 这里开一个说明抽屉，
+ *   抽屉里放一个「看过了」按钮（发 `tutorial.ack` 确认通道）。
+ */
+const itemInfoId = ref<ItemId | null>(null)
+
+/** 正在查看的物资定义 */
+const itemInfoDef = computed(() => (itemInfoId.value ? ITEM_DEFS[itemInfoId.value] : null))
+
+/** 正在查看的物资持有量 */
+const itemInfoCount = computed(() =>
+  itemInfoId.value ? store.save.items[itemInfoId.value] ?? 0 : 0,
+)
+
+/** 打开某件物资的说明 */
+function openItemInfo(id: ItemId): void {
+  itemInfoId.value = id
+}
+
+/**
+ * **每个分类里第一件「真的持有」的物资**（引导锚点落在这里）。
+ *
+ * ⚠ 不能落在第一行：分类里会列出**全部**道具定义（包括玩家一件都没有的）
+ *   ⇒ 指向一件玩家没有的物资时，确认通道会被服务端拒收（「确认目标不存在」）。
+ */
+function firstOwnedItemId(
+  list: readonly { def: { id: ItemId }; count: number }[],
+): ItemId | null {
+  for (const row of list) {
+    if (row.count > 0) return row.def.id
+  }
+  return null
+}
+
+/**
+ * **当前分类里第一件「真的持有」的物资**（引导锚点落在这里）。
+ *
+ * ⚠ **跟着当前分类走**（而不是每类各算一个）：
+ *   锚点候选表只有一个 id（`backpack-item`），
+ *   若三个分类各挂一个同 id 的锚点，指针会落到**页面里第一个**匹配的元素
+ *   —— 那个元素可能不在当前分类里（玩家看不见）⇒ 指针等于指着空气。
+ */
+const backpackItemAnchorId = computed<ItemId | null>(() => {
+  const list =
+    tab.value === 'skillMat'
+      ? skillMats.value
+      : tab.value === 'relicStone'
+        ? relicStones.value
+        : tab.value === 'expBook'
+          ? expBooks.value
+          : null
+  if (!list) return null
+  return firstOwnedItemId(list)
+})
+
+/**
+ * **教学进行中时的默认分类**（玩家真的有东西的那一类）。
+ *
+ * ⚠ 「遗物」分类走的是**服务端分页**（那里没有「物资行」这个元素）
+ *   ⇒ 教学落点必须在「技能材料 / 强化材料 / 训练手册」里挑一个。
+ */
+function defaultTeachingTab(): BackpackTab {
+  if (firstOwnedItemId(skillMats.value)) return 'skillMat'
+  if (firstOwnedItemId(relicStones.value)) return 'relicStone'
+  if (firstOwnedItemId(expBooks.value)) return 'expBook'
+  return 'shards'
+}
 
 /** 喂书的目标英灵（未选时默认第一个） */
 const feedHeroId = ref<string>('')
@@ -334,13 +458,15 @@ watch(
         v-for="t in TABS"
         :key="t.key"
         class="tab-btn"
-        :class="{ on: tab === t.key }"
+        :class="{ on: tab === t.key, 'is-restricted': filterLock.restricted.value }"
         :data-testid="`backpack-tab-${t.key}`"
-        @click="selectTab(t.key)"
+        :aria-disabled="filterLock.restricted.value ? 'true' : undefined"
+        @click="filterLock.guard() || selectTab(t.key)"
       >
         {{ t.label }}
       </button>
     </div>
+    <p v-if="filterLock.restricted.value" class="guide-lock-hint">{{ filterLock.hint }}</p>
 
     <!-- 遗物 -->
     <template v-if="tab === 'relics'">
@@ -376,9 +502,11 @@ watch(
         <div
           v-for="row in skillMats"
           :key="row.def.id"
-          class="item-row"
+          class="item-row item-row-tappable"
           :class="{ dim: elementFilter !== row.element }"
           :data-testid="`backpack-item-${row.def.id}`"
+          :data-guide-anchor="row.def.id === backpackItemAnchorId ? 'backpack-item' : undefined"
+          @click="openItemInfo(row.def.id)"
         >
           <img class="item-icon" :src="resourceIconPath(row.def.iconKey)" :alt="row.def.name" width="36" height="36" loading="lazy" />
           <div style="flex: 1; min-width: 0">
@@ -390,8 +518,10 @@ watch(
           </div>
           <button
             class="btn btn-sm btn-ghost"
+            :class="{ 'is-restricted': useLock.restricted.value }"
             :data-testid="`backpack-go-dungeon-${row.def.id}`"
-            @click="router.push(`/dungeon?kind=skill&element=${row.element}`)"
+            :aria-disabled="useLock.restricted.value ? 'true' : undefined"
+            @click.stop="useLock.guard() || router.push(`/dungeon?kind=skill&element=${row.element}`)"
           >
             去副本
           </button>
@@ -459,8 +589,10 @@ watch(
         <div
           v-for="row in relicStones"
           :key="row.def.id"
-          class="item-row"
+          class="item-row item-row-tappable"
           :data-testid="`backpack-item-${row.def.id}`"
+          :data-guide-anchor="row.def.id === backpackItemAnchorId ? 'backpack-item' : undefined"
+          @click="openItemInfo(row.def.id)"
         >
           <img class="item-icon" :src="resourceIconPath(row.def.iconKey)" :alt="row.def.name" width="36" height="36" loading="lazy" />
           <div style="flex: 1; min-width: 0">
@@ -477,8 +609,10 @@ watch(
           </div>
           <button
             class="btn btn-sm btn-ghost"
+            :class="{ 'is-restricted': useLock.restricted.value }"
             :data-testid="`backpack-go-dungeon-${row.def.id}`"
-            @click="router.push(`/dungeon?kind=enhance&tier=${row.def.id}`)"
+            :aria-disabled="useLock.restricted.value ? 'true' : undefined"
+            @click.stop="useLock.guard() || router.push(`/dungeon?kind=enhance&tier=${row.def.id}`)"
           >
             去副本
           </button>
@@ -499,8 +633,10 @@ watch(
         <div
           v-for="row in expBooks"
           :key="row.def.id"
-          class="item-row"
+          class="item-row item-row-tappable"
           :data-testid="`backpack-item-${row.def.id}`"
+          :data-guide-anchor="row.def.id === backpackItemAnchorId ? 'backpack-item' : undefined"
+          @click="openItemInfo(row.def.id)"
         >
           <img class="item-icon" :src="resourceIconPath(row.def.iconKey)" :alt="row.def.name" width="36" height="36" loading="lazy" />
           <div style="flex: 1; min-width: 0">
@@ -512,9 +648,10 @@ watch(
           </div>
           <button
             class="btn btn-sm"
-            :class="{ on: feedBookId === row.def.id }"
+            :class="{ on: feedBookId === row.def.id, 'is-restricted': useLock.restricted.value }"
             :data-testid="`backpack-pick-book-${row.def.id}`"
-            @click="feedBookId = row.def.id"
+            :aria-disabled="useLock.restricted.value ? 'true' : undefined"
+            @click.stop="useLock.guard() || (feedBookId = row.def.id)"
           >
             选用
           </button>
@@ -559,9 +696,22 @@ watch(
           </div>
           <div class="row" style="gap: 6px; align-items: center; margin-top: 6px">
             <span class="tiny muted">本数</span>
-            <input v-model.number="feedCount" class="input" type="number" min="1" :max="feedAvailable" style="width: 90px" />
+            <input
+              v-model.number="feedCount"
+              class="input"
+              type="number"
+              min="1"
+              :max="feedAvailable"
+              style="width: 90px"
+              data-testid="backpack-feed-count"
+              :class="{ 'is-restricted': batchFeedLock.restricted.value }"
+              :aria-disabled="batchFeedLock.restricted.value ? 'true' : undefined"
+              :readonly="batchFeedLock.restricted.value"
+              @focus="batchFeedLock.guard()"
+            />
             <span class="tiny muted">库存 {{ formatNumber(feedAvailable) }}</span>
           </div>
+          <p v-if="batchFeedLock.restricted.value" class="guide-lock-hint">{{ batchFeedLock.hint }}</p>
           <div v-if="feedPreview" class="tiny muted" style="margin-top: 6px">
             预览：投入 {{ formatNumber(feedPreview.applied) }} 经验 · 升 {{ feedPreview.levelsGained }} 级
             <span v-if="feedPreview.blockedByRealm" class="warn-text">（撞到进阶门槛，需突破）</span>
@@ -574,11 +724,14 @@ watch(
             class="btn btn-primary btn-block"
             style="margin-top: 8px"
             data-testid="backpack-feed"
+            :class="{ 'is-restricted': useLock.restricted.value }"
+            :aria-disabled="useLock.restricted.value ? 'true' : undefined"
             :disabled="!feedPreview || feedPreview.booksUsed <= 0"
-            @click="doFeed"
+            @click="useLock.guard() || doFeed()"
           >
             使用训练手册
           </button>
+          <p v-if="useLock.restricted.value" class="guide-lock-hint">{{ useLock.hint }}</p>
         </template>
       </section>
 
@@ -678,6 +831,54 @@ watch(
         </button>
       </section>
     </template>
+    <!--
+      物资说明抽屉（确认通道的落点）。
+
+      ⚠ 「背包物资」教学是**纯查看型**：服务端没有「玩家看了某个界面」这种凭证
+      ⇒ 这里必须有**一个明确的「看过了」动作**（发 `tutorial.ack`），
+      否则教学进度刷新即丢（铁律 #11）。
+      ⚠ **只对玩家真的持有的物资**给确认按钮：服务端会校验目标归属，
+      没拥有的物资确认会被拒（「确认目标不存在」）。
+    -->
+    <div v-if="itemInfoDef" class="sheet-mask" @click.self="itemInfoId = null">
+      <div class="sheet" data-testid="backpack-item-info">
+        <div class="panel-title">
+          <span>{{ itemInfoDef.name }}</span>
+          <button class="btn btn-sm btn-ghost" data-testid="backpack-item-info-close" @click="itemInfoId = null">
+            关闭
+          </button>
+        </div>
+        <div class="row" style="gap: 8px; margin-bottom: 6px">
+          <img
+            class="item-icon"
+            :src="resourceIconPath(itemInfoDef.iconKey)"
+            :alt="itemInfoDef.name"
+            width="36"
+            height="36"
+            loading="lazy"
+          />
+          <div>
+            <div class="tiny muted">持有</div>
+            <b>×{{ formatNumber(itemInfoCount) }}</b>
+          </div>
+        </div>
+        <div class="tiny muted" style="margin-bottom: 4px">用途</div>
+        <p class="tiny" style="margin: 0 0 8px; line-height: 1.8">{{ itemText(itemInfoDef.desc) }}</p>
+        <div class="tiny muted" style="margin-bottom: 4px">来源</div>
+        <p class="tiny" style="margin: 0 0 10px; line-height: 1.8">{{ itemInfoDef.source }}</p>
+        <div class="row" style="gap: 8px">
+          <GuideAckButton
+            v-if="itemInfoCount > 0"
+            module-id="backpack_items"
+            :target-id="itemInfoDef.id"
+            label="看过了"
+          />
+          <button class="btn btn-sm btn-block" data-testid="backpack-item-info-ok" @click="itemInfoId = null">
+            知道了
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -733,6 +934,11 @@ watch(
 
 .item-row.dim {
   opacity: 0.55;
+}
+
+/** 可点开的物资行（点开看用途与来源） */
+.item-row-tappable {
+  cursor: pointer;
 }
 
 .item-icon {

@@ -20,11 +20,29 @@ import { getEnemy } from '../../core/config/enemies.ts'
 import { LADDER } from '../../core/config/economy.ts'
 import { formatNumber } from '../utils/format'
 import { rewardLines } from '../utils/reward-text'
+import { useGuideModule } from '../utils/useGuideModule'
+import { useGuideRestriction } from '../utils/useGuideRestriction'
 import type { LadderRoundResult } from '../../core/model/types.ts'
 import type { LadderChallengeResult } from '../../core/systems/actions.ts'
 
 const store = useGameStore()
 const router = useRouter()
+
+/**
+ * ⚠ **演武场承载「三队天梯」这条模块教学**（细化稿 §6.4 第 19 条）。
+ *
+ * ⚠ 教学**不扣周机会**：完成凭证是「保存阵容」（`ladder.squadsSaved`），
+ *   不是打一场。
+ */
+useGuideModule('ladder')
+
+/**
+ * ⚠ **天梯挑战**在教学未完成时被挡住（细化稿 §6.4 第 19 条）。
+ *
+ * ⚠ **保存阵容不受限** —— 保存正是要教的动作（`ladder.squadsSaved`）。
+ * ⚠ 服务端动作 `arena.ladderChallenge` 也一并被 core 拒收（`isActionRestricted`）。
+ */
+const ladderChallengeLock = useGuideRestriction('ladder.challenge')
 
 const arena = computed(() => store.save.arena)
 const ladder = computed(() => store.save.arena.ladder)
@@ -293,11 +311,16 @@ function enemyNames(squadId: string): string[] {
       <button
         class="btn btn-primary btn-block"
         data-testid="ladder-challenge"
+        :class="{ 'is-restricted': ladderChallengeLock.restricted.value }"
+        :aria-disabled="ladderChallengeLock.restricted.value ? 'true' : undefined"
         :disabled="challenging || settled"
-        @click="challenge"
+        @click="ladderChallengeLock.guard() || challenge()"
       >
         {{ settled ? '本周已挑战' : '开始挑战（3 队 × 3 梯队）' }}
       </button>
+      <p v-if="ladderChallengeLock.restricted.value" class="guide-lock-hint">
+        {{ ladderChallengeLock.hint }}
+      </p>
       <p class="tiny muted" style="margin: 6px 0 0">每周一轮；三个梯队全胜可拿登顶奖励。</p>
     </section>
 

@@ -236,6 +236,58 @@ describe('教程状态 · 事件守卫', () => {
     advanceTutorial(save, { type: 'idle.claimed', channels: [] }, NOW)
     expect(moduleProgressOf(save, 'main_idle').done).toBe(false)
   })
+
+  /**
+   * **回归护栏**：界面上唯一的领取入口是「全部领取」⇒ 发的是 `idle.tick`。
+   *
+   * ⚠ 历史上只有 `idle.claimOffline` 产出 `idle.claimed` ⇒
+   *   玩家点「全部领取」**永远完不成**「主线补给」这条教学（死路，铁律 #22）。
+   *   ⇒ 这里钉住「两个动作都要产出这个事件」。
+   */
+  it('`idle.tick`（界面上的「全部领取」）也要产出 `idle.claimed`', () => {
+    const save = makeSave()
+    save.campaign.clearedStage = 1
+
+    const event = eventForAction(
+      { type: 'idle.tick' },
+      { rolls: 1, channels: [{ channel: 'main', rolls: 1 }] },
+      save,
+    )
+    expect(event).not.toBeNull()
+    expect(event!.type).toBe('idle.claimed')
+    // ⚠ 事件是**联合类型** ⇒ 先按 type 收窄，再取通道明细
+    expect(event!.type === 'idle.claimed' ? event!.channels : []).toContain('main')
+
+    advanceTutorial(save, event!, NOW)
+    expect(moduleProgressOf(save, 'main_idle').done).toBe(true)
+  })
+
+  it('`idle.claimOffline`（离线结算明细）同样产出 `idle.claimed`', () => {
+    const save = makeSave()
+    save.campaign.clearedStage = 1
+
+    const event = eventForAction(
+      { type: 'idle.claimOffline' },
+      { rolls: 1, channels: [{ channel: 'main', rolls: 1 }] },
+      save,
+    )
+    expect(event?.type).toBe('idle.claimed')
+  })
+
+  it('战术偏好：`team.setTactics` 成功 ⇒ 教学完成', () => {
+    const save = makeSave()
+    giveHero(save, 'napoleon')
+    save.team.slots[0] = 'napoleon'
+    const { ctx } = makeCtx(save)
+
+    const res = applyAction(
+      save,
+      { type: 'team.setTactics', tactics: { napoleon: { aoe: 'atLeastTwo' } } },
+      ctx,
+    )
+    expect(res.ok).toBe(true)
+    expect(moduleProgressOf(save, 'tactic_prefs').done).toBe(true)
+  })
 })
 
 // ─────────────────────────── 触发 ───────────────────────────
@@ -256,11 +308,12 @@ describe('教程状态 · 模块触发', () => {
     expect(moduleTriggered(save, 'arena_mirror', NOW)).toBe(true)
   })
 
-  it('主线补给：主线通道有可结算次数才触发', () => {
+  it('主线补给：**首胜（主线开线）**就触发，不靠「有可结算次数」', () => {
+    // ⚠ 「有可结算次数」**不是单调谓词**（车到货、又被别的动作结算掉 ⇒ 说明卡凭空消失），
+    //   而且客户端镜像算不出这个数（回包前服务端已结算）⇒ 口径改成「主线已开线」。
     const save = makeSave()
+    expect(moduleTriggered(save, 'main_idle', NOW)).toBe(false)
     save.campaign.clearedStage = 1
-    save.idle.channels.main.target = { kind: 'main', stageId: null }
-    save.idle.channels.main.effectiveMs = 60_000
     expect(moduleTriggered(save, 'main_idle', NOW)).toBe(true)
   })
 
@@ -270,6 +323,49 @@ describe('教程状态 · 模块触发', () => {
     advanceTutorial(save, { type: 'codex.viewed', heroId: 'xiangyu' }, NOW)
     expect(moduleProgressOf(save, 'codex').done).toBe(true)
     expect(moduleTriggered(save, 'codex', NOW)).toBe(false)
+  })
+
+  /**
+   * ⚠ **仓库事实口径**（P2 · 2026-12-03）。
+   *
+   * 客户端镜像里 `save.relics` **只有已装备件**（仓库分表）⇒
+   * 「持有 ≥1 件遗物」这条谓词，客户端**按存档算永远是 false**
+   * ⇒ 这两条教学一次都不会出现（死路）。
+   * ⇒ 必须由服务端把**仓库统计**当事实传进来。
+   */
+  it('遗物两条：客户端按存档算不出来 ⇒ 必须靠服务端事实', () => {
+    const save = makeSave()
+    giveHero(save)
+    // ⚠ 模拟客户端镜像：**一件遗物都没有**（玩家仓库里有，但没装备）
+    expect(save.relics).toHaveLength(0)
+    expect(moduleTriggered(save, 'relic_equip', NOW)).toBe(false)
+
+    // 服务端口径：仓库里确实有 1 件 ⇒ 触发
+    expect(moduleTriggered(save, 'relic_equip', NOW, { relicTotal: 1 })).toBe(true)
+  })
+
+  it('遗物强化：有可强化的遗物（服务端事实）才触发', () => {
+    const save = makeSave()
+    giveHero(save)
+    save.items.relicStoneTier1 = 5
+    // 没有仓库事实 ⇒ 不知道有没有可强化的遗物 ⇒ 不触发
+    expect(moduleTriggered(save, 'relic_upgrade', NOW)).toBe(false)
+    // 仓库里最高等级那件是 Lv1 ⇒ 材料 + 银两都够 ⇒ 触发
+    expect(moduleTriggered(save, 'relic_upgrade', NOW, { relicTotal: 1, relicMaxLevel: 1 })).toBe(true)
+  })
+
+  /**
+   * ⚠ **强化副本的解锁线看仓库最高等级** ⇒ 同样要服务端事实。
+   *
+   * 强化副本要求「持有 Lv1 遗物」；客户端镜像里只有已装备件 ⇒
+   * 玩家明明有遗物，客户端却判「未解锁」⇒ 这条教学永远不出现。
+   */
+  it('强化补给：客户端按存档算 ⇒ 解锁线过不了；给了仓库事实才触发', () => {
+    const save = makeSave()
+    giveHero(save)
+    save.team.slots[0] = 'xiangyu'
+    expect(moduleTriggered(save, 'dungeon_enhance', NOW)).toBe(false)
+    expect(moduleTriggered(save, 'dungeon_enhance', NOW, { relicTotal: 1, relicMaxLevel: 1 })).toBe(true)
   })
 })
 
@@ -305,18 +401,21 @@ describe('教程状态 · 限制语义', () => {
     }
   })
 
-  it('纯查看型教学（还没有确认通道）**不施加任何限制**', () => {
+  it('纯查看型教学的完成凭证（确认通道）永不受限 ⇒ 不会死路', () => {
     const save = makeSave()
     giveHero(save)
     save.team.slots[0] = 'xiangyu'
     // 背包 / 名册 / 图鉴的触发条件都成立
     expect(moduleTriggered(save, 'backpack_items', NOW)).toBe(true)
     expect(moduleTriggered(save, 'temple_roster', NOW)).toBe(true)
-    // 但它们还不能被「确认」⇒ 不得锁住任何功能
+    // ⚠ 它们限制的是**别的**功能（筛选 / 使用），不是确认通道本身
+    expect(restrictedUiIds(save, NOW)).toContain('backpack.use')
+    expect(restrictedUiIds(save, NOW)).toContain('temple.filter')
+    // ⚠ **确认通道永不受限** ⇒ 玩家发得出确认（锁住就是死路，铁律 #22）
+    expect(isActionRestricted(save, 'tutorial.ack', NOW)).toBe(false)
+    // 这两条纯查看型教学**没有服务端动作** ⇒ 不会锁掉别的动作
     expect(moduleRestrictedActions(save, 'backpack_items', NOW)).toHaveLength(0)
     expect(moduleRestrictedActions(save, 'temple_roster', NOW)).toHaveLength(0)
-    expect(restrictedUiIds(save, NOW)).not.toContain('backpack.use')
-    expect(restrictedUiIds(save, NOW)).not.toContain('temple.filter')
   })
 
   it('条件成立但未完成 ⇒ 该模块自己的常规功能被限制，其他模块不受影响', () => {

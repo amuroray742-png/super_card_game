@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 遗物强化的经济口径（实施修正 · roadmap P1-2 后期银两 / 强化石过剩）。
  *
  * 守的是三条**互相咬合**的规则，缺一条就会出现新的「配置齐全 ≠ 功能可用」：
@@ -29,6 +29,7 @@ import {
 } from '../../src/core/systems/relic.ts'
 import { applyAction, type ActionContext } from '../../src/core/systems/actions.ts'
 import { createNewSave } from '../../src/core/save/schema.ts'
+import { markTutorialDone } from './helpers.ts'
 import { Rng } from '../../src/core/rng.ts'
 import { makeTestRelic } from './helpers.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
@@ -211,6 +212,7 @@ describe('遗物分解：返还不超过累计投入（不是造币漏洞）', (
 describe('批量强化：扣费与逐级强化同一口径', () => {
   it('批量强化扣的银两 / 强化石 = 逐级累加', () => {
     const save = createNewSave(NOW)
+    markTutorialDone(save)
     const relic = relicAt('SSR', 30)
     save.relics = [relic]
     save.player.silver = 1_000_000_000
@@ -238,6 +240,7 @@ describe('批量强化：扣费与逐级强化同一口径', () => {
 
   it('余额不足时批量强化被拒绝（不产生负数资源）', () => {
     const save = createNewSave(NOW)
+    markTutorialDone(save)
     const relic = relicAt('SSR', 100)
     save.relics = [relic]
     save.player.silver = 1

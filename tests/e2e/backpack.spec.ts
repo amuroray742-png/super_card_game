@@ -11,6 +11,7 @@ import {
   accessTokenOf,
   cachedSaveOf,
   loginAccount,
+  markTutorialsDone,
   postAction,
   registerAccount,
   seedSession,
@@ -57,6 +58,11 @@ async function importFixture(
   //   `/forge` 会被重定向回当前步骤 ⇒ 背包页根本进不去。
   save.campaign.clearedStage = 1
   mutate(save)
+  // ⚠ **教学按「已完成」标**（玩法用例不该被教学挡住）：
+  //   新号自带 12 本训练手册 ⇒ 「背包物资」教学必然触发
+  //   ⇒ 背包的分类切换被置灰（`backpack.filter`）、说明卡还会自动滚到锚点
+  //   ⇒ 本文件量的是「5 个分类都能切换」，不标掉教学就量不到。
+  markTutorialsDone(save)
   const imported = await postAction(token, `${prefix}-fixture`, {
     type: 'save.import',
     payload: exportSave(save),

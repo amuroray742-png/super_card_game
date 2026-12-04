@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { IDLE } from '../../src/core/config/economy.ts'
+import { TUTORIAL_MODULES } from '../../src/core/config/tutorial.ts'
 import type { ActionRequest, ActionResponse } from '../../src/core/systems/action-protocol.ts'
 import type { IdleActionResult } from '../../src/core/systems/actions.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
@@ -233,6 +234,52 @@ export async function cachedSaveOf(page: Page, accountId: number | string): Prom
 }
 
 /**
+ * **把存档里的教学进度标成「全部已完成」**（夹具口径）。
+ *
+ * ## 为什么夹具要显式标
+ *
+ * P2 起，教学未完成时**相关玩法动作会被服务端真的拒收**、相关界面入口会被置灰，
+ * 而且引导层会**自动滚动到锚点**、在页面上压一张说明卡
+ * ⇒ 玩法用例的前置存档若停在「教学未完成」，用例会挂在
+ * 「入口被教学挡住 / 页面被引导层挪动」上，而不是挂在它真正要测的东西上。
+ *
+ * ⚠ **导入路径允许携带模块教学进度**（core 的 `normalizeImportedTutorialState`）：
+ *   只接受「已完成」，**不给任何奖励**（教学完成只解除限制）。
+ * ⚠ **开场步骤不继承**（有硬凭证：一律按存档现状推导）。
+ *
+ * @param save 待导入的存档（原地改）
+ */
+export function markTutorialsDone(save: SaveData): void {
+  markModulesDone(save, TUTORIAL_MODULES.map((d) => d.id))
+}
+
+/**
+ * **把指定的模块教学标成「已完成」**（夹具口径，可只标其中几条）。
+ *
+ * ## 什么时候只标一部分
+ *
+ * 教学**同页多条**时，引导层按模块表顺序挑「锚点指得到」的那一条 ⇒
+ * 想单独测其中一条，就必须把**同页的其它条**标成已完成，
+ * 否则引导层先提示的是别的模块（测不到目标那条）。
+ *
+ * 例：阵位页同时承载「编队预设」与「战术偏好」——
+ *   战术偏好在预设抽屉里，而抽屉开着时「保存预设」的锚点也指得到
+ *   ⇒ 不先把「编队预设」标掉，战术偏好的那条用例永远提示不到它自己。
+ *
+ * ⚠ 导入路径**只接受「已完成」**这一种状态（core 的 `normalizeImportedTutorialState`），
+ *   且**不补发任何奖励**（教学完成只解除限制）。
+ *
+ * @param save 待导入的存档（原地改）
+ * @param ids 要标成已完成的模块 id
+ */
+export function markModulesDone(save: SaveData, ids: readonly string[]): void {
+  const base = save.tutorial ?? { openingStep: 4, modules: {} }
+  const modules = { ...(base.modules ?? {}) }
+  for (const id of ids) modules[id] = { started: true, done: true }
+  save.tutorial = { ...base, openingStep: 4, modules }
+}
+
+/**
  * 造一个前置存档（**玩家可用的 `save.import` 动作**）。
  *
  * ⚠ 走服务端动作层，不碰数据库（铁律 #11）。
@@ -256,13 +303,15 @@ export async function cachedSaveOf(page: Page, accountId: number | string): Prom
  *
  * @param options.username 指定账号名（**跨设备用例需要**：
  *   设备 B 要用同一个用户名口令登录同一份存档）
+ * @param options.tutorialDone 是否把**模块教学**标成「已完成」
+ *   （默认 true：玩法用例不该被教学挡住；教学用例传 false 自己走一遍）
  * @returns 账号 id（读本地缓存槽位用）与 access token（直接调动作层用）
  */
 export async function importFixture(
   page: Page,
   prefix: string,
   mutate: (save: SaveData) => void,
-  options: { openingDone?: boolean; username?: string } = {},
+  options: { openingDone?: boolean; username?: string; tutorialDone?: boolean } = {},
 ): Promise<{ accountId: number; token: string; username: string }> {
   const username = options.username ?? uniqueUsername(prefix)
   const session = await registerAccount(username)
@@ -273,6 +322,8 @@ export async function importFixture(
   if (options.openingDone !== false) {
     save.campaign.clearedStage = Math.max(1, save.campaign.clearedStage)
   }
+  // ⚠ 教学按「已完成」标（导入路径允许携带**模块**教学进度，见 markTutorialsDone）
+  if (options.tutorialDone !== false) markTutorialsDone(save)
   const imported = await postAction(token, `${prefix}-fixture`, {
     type: 'save.import',
     payload: exportSave(save),
@@ -300,10 +351,13 @@ export async function importSaveOverApi(
   accessToken: string,
   actionId: string,
   mutate: (save: SaveData) => void = () => {},
+  options: { tutorialDone?: boolean } = {},
 ): Promise<void> {
   const save = createNewSave(Date.now())
   save.campaign.clearedStage = 1
   mutate(save)
+  // ⚠ 同 `importFixture`：教学按「已完成」标（玩法用例不该被教学挡住）
+  if (options.tutorialDone !== false) markTutorialsDone(save)
   const res = await postAction(accessToken, actionId, {
     type: 'save.import',
     payload: exportSave(save),
@@ -509,6 +563,11 @@ export interface CachedSave {
   dungeons?: { cleared: Record<string, boolean> }
   /** 竞技进度（对战分与天梯段位分**互不换算**，见 plan.md §9.2） */
   arena?: { pvpPoints?: number; tierPoints?: number }
+  /** 新手引导进度（存档 v15）：模块教学的完成状态 */
+  tutorial?: {
+    openingStep?: number
+    modules?: Record<string, { started?: boolean; done?: boolean; doneBy?: string }>
+  }
   relics?: Array<{ defId: string; uid: string; level: number }>
   equipped?: Record<string, { heroId: string }>
   settings?: { speed?: number }

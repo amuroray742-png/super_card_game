@@ -33,11 +33,15 @@ import { relicQuotaLeft } from '../../core/systems/relic.ts'
 import { formatNumber, formatPower } from '../utils/format'
 import { rewardLines } from '../utils/reward-text'
 import { dungeonIdleTargetName, mainIdleTargetName } from '../utils/idle-target'
+import { useGuideModule } from '../utils/useGuideModule'
 import StageDetailModal from '../components/StageDetailModal.vue'
 import type { IdleChannelKind } from '../../core/model/types.ts'
 
 const store = useGameStore()
 const router = useRouter()
+
+// ⚠ 「主线补给」教学由**远征页承载**（入口路由 `expedition`）。
+useGuideModule('main_idle')
 
 /** 关卡详情弹窗（就地打开，URL 不变） */
 const detailStageId = ref<number | null>(null)

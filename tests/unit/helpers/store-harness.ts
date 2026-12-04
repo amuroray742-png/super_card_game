@@ -13,6 +13,7 @@ import { useGameStore } from '../../../src/presentation/stores/game.ts'
 import { createNewSave } from '../../../src/core/save/schema.ts'
 import { seedServerSave } from './server-harness.ts'
 import { createHeroState } from '../../../src/core/systems/growth.ts'
+import { markTutorialDone } from '../helpers.ts'
 import type { SaveData } from '../../../src/core/model/types.ts'
 
 export const TEST_PASSWORD = 'correct-horse-1'
@@ -52,6 +53,10 @@ export async function seedSave(patch?: (save: SaveData) => void): Promise<SaveDa
   save.items.relicStoneTier1 = 500
   save.items.relicStoneTier2 = 500
   save.items.relicStoneTier3 = 500
+  // ⚠ **教学按「已全部完成」造**（P2 起教学未完成会真的拒收相关玩法动作，
+  //   而这里的满养成存档必然触发「遗物装备 / 天梯 / 主线补给」等教学 ⇒
+  //   不标掉教学，用例会挂在「动作被教学挡住」上，而不是它真正要测的东西上）。
+  markTutorialDone(save)
   patch?.(save)
   const userId = useAccountStore().user?.id
   if (!userId) throw new Error('Seed requires authenticated user')

@@ -42,9 +42,14 @@ import { previewGuardLinks } from '../../core/systems/formation-preview.ts'
 import TeamBondSheet from '../components/TeamBondSheet.vue'
 import TeamPresetSheet from '../components/TeamPresetSheet.vue'
 import TeamOrderSheet from '../components/TeamOrderSheet.vue'
+import { useGuideModule } from '../utils/useGuideModule'
 
 const store = useGameStore()
 const router = useRouter()
+
+// ⚠ 「编队预设」教学由**阵位页承载**（入口路由 `formation`）；
+//   「战术偏好」在预设抽屉里，由 `TeamPresetSheet` 自己声明（抽屉开 ⇒ 承载）。
+useGuideModule('team_preset')
 
 /** 槽位行（按真实槽位序：0-2 前排 / 3-5 后排） */
 const rows = computed(() => formationSlotRows(store.save))

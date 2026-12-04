@@ -1,4 +1,4 @@
-/**
+﻿/**
  * **副本 / 挂机通道刷取口径**的守护（节奏模拟 × 副本产出的唯一出处）。
  *
  * ⚠ 守的是什么（挂机改版 v11 · 多通道并行模型）：
@@ -19,6 +19,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { createNewSave } from '../../src/core/save/schema.ts'
+import { markTutorialDone } from './helpers.ts'
 import { createHeroState, skillEffectPct, skillLevelCap, skillMaterialCostBetween } from '../../src/core/systems/growth.ts'
 import { Rng } from '../../src/core/rng.ts'
 import { applyAction, type ActionContext } from '../../src/core/systems/actions.ts'
@@ -66,6 +67,8 @@ function makeCtx(now = NOW): ActionContext {
  */
 function makeSave(level = 50): SaveData {
   const save = createNewSave(NOW, 7)
+  // ⚠ 玩法用例的前置存档按「教学已全部完成」造（见 helpers 的 markTutorialDone 说明）
+  markTutorialDone(save)
   for (const id of TEAM) {
     save.heroes[id] = {
       ...createHeroState(id, NOW),

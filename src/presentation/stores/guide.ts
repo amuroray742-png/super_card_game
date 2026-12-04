@@ -1,7 +1,12 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { TUTORIAL_OPENING_STEP_INDEX } from '../../core/config/tutorial.ts'
-import { openingStepOf } from '../../core/systems/tutorial.ts'
+import {
+  TUTORIAL_MODULES,
+  TUTORIAL_OPENING_STEP_INDEX,
+  type TutorialModuleId,
+  type TutorialUiRestriction,
+} from '../../core/config/tutorial.ts'
+import { moduleTriggered, openingStepOf, restrictedUiIds, type TutorialFacts } from '../../core/systems/tutorial.ts'
 import { useGameStore } from './game'
 
 /**
@@ -9,11 +14,37 @@ import { useGameStore } from './game'
  *
  * ⚠ **不持有权威进度**（铁律 #11：只有服务端能写存档）：
  *   开场步骤一律读服务端存档里的 `save.tutorial.openingStep`，
+ *   模块教学一律读 `save.tutorial.modules[id].done`；
  *   本 store 只持有**会话内**的瞬时状态（让位原因、说明卡是否被收起）。
  *
  * ⚠ **「知道了」不是「跳过」**：收起说明卡**不推进**教学步骤
  *   （D1：模块教学不可跳过）。切页回来时说明卡会重新出现。
  */
+
+/**
+ * **当前正在提示的一条教学**（开场步骤或模块教学，形状统一）。
+ *
+ * ⚠ 形状统一 ⇒ 引导层只认这一个形状，不必分别写两套渲染。
+ */
+export interface ActiveGuide {
+  /** 是开场步骤还是模块教学 */
+  kind: 'opening' | 'module'
+  /** 开场步骤号（1..3）或模块 id */
+  id: string
+  /** 展示名 */
+  title: string
+  /** 叙事引子（守夜人 / 营地口吻） */
+  narrative: string
+  /** 功能说明（纯操作指令） */
+  instruction: string
+  /** 引导锚点**候选表**（`data-guide-anchor` 或 `data-testid`；按顺序取第一个能���到的） */
+  anchors: readonly string[]
+  /** 入口路由名（vue-router 的 name） */
+  route: string
+  /** 「前往」按钮的文案（只有开场步骤有） */
+  actionLabel?: string
+}
+
 export const useGuideStore = defineStore('guide', () => {
   const game = useGameStore()
 
@@ -57,6 +88,135 @@ export const useGuideStore = defineStore('guide', () => {
   /** 开场是否进行中 */
   const active = computed(() => step.value > 0)
 
+  /**
+   * **开场步骤（统一形状）**。
+   *
+   * ⚠ 开场期间**只有**开场教学 ⇒ 模块教学一律让位
+   *   （门禁期间玩家也进不去别的模块，但营地 / 远征是放行的 ⇒ 仍要守住优先级）。
+   */
+  const opening = computed<ActiveGuide | null>(() => {
+    const def = current.value
+    if (!def) return null
+    return {
+      kind: 'opening',
+      id: String(def.step),
+      title: def.title,
+      narrative: def.narrative,
+      instruction: def.instruction,
+      anchors: [def.anchor],
+      route: def.route,
+      actionLabel: def.actionLabel,
+    }
+  })
+
+  /**
+   * **候选模块教学**（已触发未完成，按模块表顺序）。
+   *
+   * ⚠ **只列候选，不选「当前这一条」**：选哪一条要看**当前页面有没有这���教学**，
+   *   那是「玩家进入了哪个模块」的事实 ⇒ 由页面用 `useGuideModule` 声明。
+   *
+   * ⚠ 触发判定一律走 core 的 `moduleTriggered`（表现层不自己推导，铁律 #3）。
+   */
+  /**
+   * **触发判定需要的「存档之外的事实」**（服务端口径）。
+   *
+   * ⚠ 客户端镜像里 `save.relics` 只有**已装备**件 ⇒
+   *   「持有 ≥1 件遗物」「有可强化的遗物」这两条谓词**客户端算不出来**
+   *   ⇒ 传服务端的仓库统计（总件数 / 仓库最高等级）。
+   *
+   * ⚠ 与服务端**同一个口径**：服务端的存档里 `save.relics` 就是全量仓库
+   *   （心跳才只带已装备件）⇒ 两边判出来的结果一致（铁律 #4）。
+   */
+  const facts = computed<TutorialFacts>(() => ({
+    relicTotal: game.relicStats.total,
+    relicMaxLevel: game.relicStats.maxLevel,
+  }))
+
+  const modules = computed<ActiveGuide[]>(() => {
+    const now = game.now()
+    const out: ActiveGuide[] = []
+    for (const def of TUTORIAL_MODULES) {
+      if (!moduleTriggered(game.save, def.id, now, facts.value)) continue
+      out.push({
+        kind: 'module',
+        id: def.id,
+        title: def.title,
+        narrative: def.narrative,
+        instruction: def.instruction,
+        anchors: def.anchors,
+        route: def.route,
+      })
+    }
+    return out
+  })
+
+  /**
+   * **当前页面正在承载的模块教学 id**（页面用 `useGuideModule` 声明）。
+   *
+   * ⚠ **为什么不让表现层自己按路由推导**：
+   *   「进入模块」包含**页内的子页 / 抽屉 / 操作入口**（细化稿 §6.1）——
+   *   例如「战术偏好」在阵位页的预设抽屉里、「遗物装备」在遗物详情页里，
+   *   两者都不是「路由 == 模块入口路由」⇒ 只能由页面自己声明。
+   */
+  const hosted = ref<string[]>([])
+
+  /** 页面声明：我在承载这条模块教学 */
+  function host(id: string): void {
+    if (hosted.value.includes(id)) return
+    hosted.value = [...hosted.value, id]
+  }
+
+  /** 页面离开（或抽屉关闭）：不再承载这条模块教学 */
+  function unhost(id: string): void {
+    if (!hosted.value.includes(id)) return
+    hosted.value = hosted.value.filter((x) => x !== id)
+  }
+
+  /**
+   * **此刻该提示的模块教学候选**（已触发未完成 ∧ 当前页面承载着），按模块表顺序。
+   *
+   * ⚠ **同页多个模块各自记录进度、互不阻塞**：这里只给出**候选列表**，
+   *   玩家做完其中一条（教学完成）⇒ 下一次进入提示下一条。
+   *
+   * ⚠ **到底提示哪一条，由引导层按「锚点能不能找到」来定**
+   *   （`GuideOverlay` 逐条解析候选锚点，取**第一个页面上真的能指到**的）。
+   *   ⇒ 同一页面上「背包物资」与「遗物装备」共存时，
+   *   玩家在遗物页就看到遗物那条、在物资页就看到物资那条 —— 不会串页。
+   */
+  const activeModules = computed<ActiveGuide[]>(() => {
+    if (hosted.value.length === 0) return []
+    const now = game.now()
+    const out: ActiveGuide[] = []
+    for (const def of TUTORIAL_MODULES) {
+      if (!hosted.value.includes(def.id)) continue
+      if (!moduleTriggered(game.save, def.id, now, facts.value)) continue
+      out.push({
+        kind: 'module',
+        id: def.id,
+        title: def.title,
+        narrative: def.narrative,
+        instruction: def.instruction,
+        anchors: def.anchors,
+        route: def.route,
+      })
+    }
+    return out
+  })
+
+  /**
+   * **当前受限的界面能力 id 集合**（core 口径，表现层只读）。
+   *
+   * ⚠ 「置灰 + 解释」的第一层在这里；服务端动作那一层由 core 真的拒收。
+   */
+  const restrictedUi = computed<Set<string>>(
+    () => new Set(restrictedUiIds(game.save, game.now(), facts.value)) as Set<string>,
+  )
+
+  /** 某个界面能力此刻是否被教学限制 */
+  function isUiRestricted(id: TutorialUiRestriction): boolean {
+    return restrictedUi.value.has(id)
+  }
+
   /** 收起说明卡（切页后自动恢复） */
   function hideCard(): void {
     cardHidden.value = true
@@ -73,6 +233,14 @@ export const useGuideStore = defineStore('guide', () => {
     step,
     current,
     active,
+    opening,
+    modules,
+    activeModules,
+    hosted,
+    host,
+    unhost,
+    restrictedUi,
+    isUiRestricted,
     suspend,
     resume,
     hideCard,

@@ -1393,6 +1393,20 @@ export const useGameStore = defineStore('game', () => {
     return runAction({ type: 'daily.claimTask', taskId }, true)
   }
 
+  /**
+   * **教学确认通道**（`tutorial.ack`）。
+   *
+   * ⚠ 纯查看型教学（营地名册 / 背包物资 / 图鉴 / 队伍重整）在服务端**没有**对应
+   *   业务动作 ⇒ 它们的完成凭证只能由这条动作带上来（铁律 #11：进度必须落库）。
+   * ⚠ 服务端会校验「模块存在 / 有确认通道 / 当前已触发 / 目标属于玩家」，
+   *   客户端只负责发意图（不自己判定）。
+   */
+  async function ackTutorial(moduleId: string, targetId?: string | null) {
+    const action: Extract<GameAction, { type: 'tutorial.ack' }> = { type: 'tutorial.ack', moduleId }
+    if (targetId) action.targetId = targetId
+    return runAction(action)
+  }
+
   /** 兑换一次性兑换码 */
   async function redeemCode(code: string): Promise<boolean> {
     const res = await runAction({ type: 'code.redeem', code }, true)
@@ -1522,6 +1536,7 @@ export const useGameStore = defineStore('game', () => {
     claimReturnReward,
     signInDaily,
     claimTask,
+    ackTutorial,
     now,
     redeemCode,
     exportSaveText,

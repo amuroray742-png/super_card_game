@@ -96,6 +96,15 @@ export const GAME_ERROR_CODES = {
    *   ③ 确认目标**不属于玩家**（没拥有的队员 / 物资）。
    */
   TUTORIAL_ACK_INVALID: 'TUTORIAL_ACK_INVALID',
+  /**
+   * 该功能被**教学限制**挡住（教学未完成）。
+   *
+   * ⚠ **绝不静默拒绝**（细化稿 §6.3）：失败要带一句解释，
+   *   玩家点了要知道「先完成这一步的引导」，而不是「操作失败」。
+   * ⚠ 服务端是**唯一**能拦住的地方（客户端置灰只是第一层，
+   *   深链 / 旧客户端 / 脚本都能绕过界面）⇒ 这一层必须真的拒收。
+   */
+  TUTORIAL_RESTRICTED: 'TUTORIAL_RESTRICTED',
 } as const
 
 export type GameErrorCode = (typeof GAME_ERROR_CODES)[keyof typeof GAME_ERROR_CODES]
@@ -142,6 +151,7 @@ export const GAME_ERROR_MESSAGES: Record<GameErrorCode, string> = {
   MATERIAL_UNLOCKED: '该副本尚未解锁',
   LEGACY_ALREADY_ALLOCATED: '旧档权益已经分配过了',
   TUTORIAL_ACK_INVALID: '该教学当前不可确认',
+  TUTORIAL_RESTRICTED: '先完成这一步的引导',
 }
 
 /** 是否属于「已知的动作错误码」 */

@@ -52,10 +52,24 @@ import { relicIdsBySet } from '../../core/config/relics.ts'
 import { RELIC, RELIC_DROP } from '../../core/config/economy.ts'
 import { relicIconPath } from '../../core/config/art.ts'
 import { formatNumber } from '../utils/format'
+import { useGuideModule } from '../utils/useGuideModule'
+import { useGuideRestriction } from '../utils/useGuideRestriction'
 import type { Rarity, RelicInstance } from '../../core/model/types.ts'
 
 const store = useGameStore()
 const router = useRouter()
+
+// ⚠ 「遗物装备与仓库」教学由**仓库页承载**（背包页「遗物」分类）。
+//   遗物详情抽屉（`RelicDetailSheet` → `RelicDetailContent`）里也承载同一条 ——
+//   抽屉打开时锚点会切到「装备到队员」那一步。
+useGuideModule('relic_equip')
+
+/**
+ * ⚠ **批量强化**在教学未完成时被挡住（细化稿 §6.4 第 14 条）：
+ *   「遗物强化」这条要先教会玩家看懂**单件**强化的报价，
+ *   批量入口在那之前不给（**置灰 + 一句解释**，不隐藏）。
+ */
+const batchUpgradeLock = useGuideRestriction('relic.batchUpgrade')
 
 const RARITIES: Rarity[] = ['SSR', 'SR', 'R', 'N']
 
@@ -432,8 +446,10 @@ const cleanupOpen = ref(false)
       <button
         class="btn btn-sm"
         data-testid="relic-batch-upgrade"
+        :class="{ 'is-restricted': batchUpgradeLock.restricted.value }"
+        :aria-disabled="batchUpgradeLock.restricted.value ? 'true' : undefined"
         :disabled="checkedCount === 0"
-        @click="batchUpgrade"
+        @click="batchUpgradeLock.guard() || batchUpgrade()"
       >
         批量强化 +1
       </button>

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * 每日：7 天签到、每日任务、周目标与竞技产出提示。
  *
@@ -21,9 +21,22 @@ import { ITEM_DEFS } from '../../core/config/items.ts'
 import { dayIndex } from '../../core/time.ts'
 import { formatNumber } from '../utils/format'
 import { rewardLines } from '../utils/reward-text'
+import { useGuideModule } from '../utils/useGuideModule'
 
 const store = useGameStore()
 const router = useRouter()
+
+/**
+ * ⚠ **每日页承载两条模块教学**（细化稿 §6.4 第 15 / 16 条）：
+ *   「每日签到」与「任务与周目标」。
+ *
+ * ⚠ **同页两个模块互不阻塞**（各记各的进度）：
+ *   引导层按「锚点在页面上指得到」挑当前该提示哪一条 ——
+ *   签到按钮在、任务领取按钮也在 ⇒ 先提示签到那条（模块表顺序在前），
+ *   签到完成后同一次进入就轮到任务那条。
+ */
+useGuideModule('daily_signin')
+useGuideModule('daily_tasks')
 
 const daily = computed(() => store.save.daily)
 
@@ -93,6 +106,21 @@ const dailyTasks = computed(() => taskViews(daily.value, store.now(), 'daily'))
 /** 周目标（北京时间周一 0 点重置） */
 const weeklyTasks = computed(() => taskViews(daily.value, store.now(), 'weekly'))
 
+/**
+ * **第一项可领取的任务 id**（引导锚点落在这里）。
+ *
+ * ⚠ 每日任务优先于周目标（与页面上的顺序一致）。
+ */
+const firstClaimableTaskId = computed<string | null>(() => {
+  for (const v of dailyTasks.value) {
+    if (v.completed && !v.claimed) return v.def.id
+  }
+  for (const v of weeklyTasks.value) {
+    if (v.completed && !v.claimed) return v.def.id
+  }
+  return null
+})
+
 /** 签到：奖励发放与连续天数推进由服务端负责（数值取自 core 配置） */
 async function signIn() {
   const reward = await store.signInDaily()
@@ -143,7 +171,14 @@ function go(view: TaskView) {
           </div>
         </div>
       </div>
-      <button class="btn btn-primary btn-block" style="margin-top: 10px" :disabled="signedToday" @click="signIn">
+      <button
+        class="btn btn-primary btn-block"
+        style="margin-top: 10px"
+        data-testid="daily-signin"
+        data-guide-anchor="daily-signin"
+        :disabled="signedToday"
+        @click="signIn"
+      >
         {{ signedToday ? '今日已签到' : '领取今日奖励' }}
       </button>
     </section>
@@ -178,6 +213,7 @@ function go(view: TaskView) {
         <button
           class="btn btn-primary btn-sm btn-block"
           :data-testid="`task-claim-${view.def.id}`"
+          :data-guide-anchor="view.def.id === firstClaimableTaskId ? 'task-claim' : undefined"
           :disabled="!view.completed || view.claimed"
           @click="claim(view)"
         >
@@ -216,6 +252,7 @@ function go(view: TaskView) {
         <button
           class="btn btn-primary btn-sm btn-block"
           :data-testid="`task-claim-${view.def.id}`"
+          :data-guide-anchor="view.def.id === firstClaimableTaskId ? 'task-claim' : undefined"
           :disabled="!view.completed || view.claimed"
           @click="claim(view)"
         >

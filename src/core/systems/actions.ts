@@ -132,7 +132,7 @@ import {
   type ChannelSettlement,
 } from './idle.ts'
 import { advanceTasks, rollTasks, taskRewardBundle, taskView } from './tasks.ts'
-import { ackTutorialModule, advanceTutorial, eventForAction } from './tutorial.ts'
+import { ackTutorialModule, advanceTutorial, eventForAction, isActionRestricted } from './tutorial.ts'
 import {
   emptyOverflow,
   enforceInventoryCap,
@@ -2229,6 +2229,14 @@ export function applyAction<T extends GameActionType>(
   action: Extract<GameAction, { type: T }>,
   ctx: ActionContext,
 ): ActionOutcome<ActionResultMap[T]> {
+  // ⚠ **教学限制闸门**（细化稿 §6.3 / §6.4）：
+  //   教学未完成时，该模块**自身**的常规功能被限制；其它模块照常可用。
+  //   ⚠ **服务端是唯一能真的拦住的地方**——界面置灰只是第一层，
+  //     深链 / 旧客户端 / 脚本都能绕过界面 ⇒ 这一层必须真的拒收。
+  //   ⚠ **绝不静默拒绝**：失败带一句解释（玩家点了要知道先做什么）。
+  if (isActionRestricted(save, action.type, ctx.now)) {
+    return fail(GAME_ERROR_CODES.TUTORIAL_RESTRICTED, '先完成这一步的引导')
+  }
   const handler = HANDLERS[action.type]
   const outcome = handler(save, action, ctx)
   if (outcome.ok) {

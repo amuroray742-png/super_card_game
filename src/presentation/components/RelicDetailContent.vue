@@ -26,7 +26,7 @@
  * - 分解返还 → core 的 `decomposeValue`（**只返银两**）；
  * - 淬炼段提示 → `presentation/utils/relic-hint.ts` 的唯一一份。
  */
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useGameStore } from '../stores/game'
 import {
   RELIC_DEFS,
@@ -40,6 +40,8 @@ import { ITEM_DEFS, type ItemId } from '../../core/config/items.ts'
 import { parseEquipKey } from '../../core/systems/loadout.ts'
 import { formatNumber, formatPercent } from '../utils/format'
 import { relicTemperRuleHint } from '../utils/relic-hint.ts'
+import { useGuideModule } from '../utils/useGuideModule'
+import { useGuideRestriction } from '../utils/useGuideRestriction'
 import type { RelicInstance, StatMod } from '../../core/model/types.ts'
 
 const props = defineProps<{
@@ -61,6 +63,38 @@ const emit = defineEmits<{
 }>()
 
 const store = useGameStore()
+
+/**
+ * ⚠ **遗物详情承载两条模块教学**（细化稿 §6.4 第 13 / 14 条）：
+ *
+ * - 「遗物装备与仓库」—— 教「给一名队员装上一件适配的遗物」；
+ * - 「遗物强化」—— 教「强化要花对应档位强化石 + 银两」。
+ *
+ * ⚠ 抽屉（仓库点开）与整页（`/relic/:uid`）**共用这一个组件** ⇒ 承载一次就够。
+ */
+useGuideModule('relic_equip')
+useGuideModule('relic_upgrade')
+
+/**
+ * ⚠ **分解**在「遗物装备与仓库」教学未完成时被挡住：
+ *   分解与批量分解**由玩家自行决定**，教学只要求装备（细化稿 §6.4 第 13 条）。
+ *   ⚠ 服务端动作 `relic.decompose` / `relic.decomposeBatch` / `relic.decomposeByFilter`
+ *     也一并被 core 拒收（`isActionRestricted`）—— 界面置灰只是第一层。
+ */
+const decomposeLock = useGuideRestriction('relic.decompose')
+
+/**
+ * ⚠ **仓库统计要拉一次**（服务端口径）。
+ *
+ * ⚠ 「遗物装备」「遗物强化」两条教学的**触发谓词**要看仓库件数 / 仓库最高等级，
+ *   而客户端镜像里 `save.relics` 只有**已装备**件
+ *   ⇒ 只能读服务端统计（`relicStats`，core 的触发谓词按同一口径判）。
+ *
+ * ⚠ 抽屉（仓库点开）与整页（`/relic/:uid`）**共用这一个组件** ⇒ 这里拉一次两边都有。
+ */
+onMounted(() => {
+  void store.loadRelicStats()
+})
 
 /**
  * 当前遗物实例（**实时**）。
@@ -354,6 +388,7 @@ function unequipFrom(heroId: string) {
         class="btn btn-sm"
         style="flex: 1"
         data-testid="relic-equip"
+        data-guide-anchor="guide-relic-equip-slot"
         @click="pickerOpen = true"
       >
         装备到队员
@@ -410,10 +445,13 @@ function unequipFrom(heroId: string) {
       class="btn btn-sm btn-danger btn-block"
       style="margin-top: 6px"
       data-testid="relic-decompose"
-      @click="confirmOpen = true"
+      :class="{ 'is-restricted': decomposeLock.restricted.value }"
+      :aria-disabled="decomposeLock.restricted.value ? 'true' : undefined"
+      @click="decomposeLock.guard() || (confirmOpen = true)"
     >
       分解
     </button>
+    <p v-if="decomposeLock.restricted.value" class="guide-lock-hint">{{ decomposeLock.hint }}</p>
     <p class="tiny muted" style="margin: 6px 0 0">
       分解后该遗物将被移除，装备于队员身上的对应槽位会同时清空，返还银两（不返还副本材料）。
     </p>

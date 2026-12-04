@@ -6,12 +6,29 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import GuideAckButton from '../components/GuideAckButton.vue'
 import { REBIRTH, REDEEM_CODES } from '../../core/config/economy.ts'
 import { tierForPoints } from '../../core/systems/arena.ts'
 import { formatRate } from '../utils/format'
+import { useGuideModule } from '../utils/useGuideModule'
+import { useGuideRestriction } from '../utils/useGuideRestriction'
 
 const store = useGameStore()
 const router = useRouter()
+
+/**
+ * ⚠ **传承页承载「队伍重整」这条模块教学**（细化稿 §6.4 第 20 条）。
+ *
+ * ⚠ **教学是只读的**：只教「重整会重置什么、保留什么、能换来什么」，
+ *   **不重置存档**（真正重整走 `rebirth.do`，那条动作在教学未完成时被挡住）。
+ */
+useGuideModule('rebirth')
+
+/**
+ * ⚠ **实际重整**在教学未完成时被挡住（细化稿 §6.4 第 20 条）。
+ * ⚠ 服务端动作 `rebirth.do` 也一并被 core 拒收（`isActionRestricted`）。
+ */
+const rebirthLock = useGuideRestriction('rebirth.confirm')
 
 const preview = computed(() => store.rebirthPreview)
 
@@ -115,6 +132,8 @@ async function redeem() {
       <button
         class="btn btn-primary btn-block"
         style="margin-top: 10px"
+        data-testid="legacy-rebirth"
+        data-guide-anchor="legacy-rebirth"
         :disabled="!preview.eligible"
         @click="confirmOpen = true"
       >
@@ -169,8 +188,23 @@ async function redeem() {
         </p>
         <div class="row" style="gap: 8px">
           <button class="btn btn-sm" style="flex: 1" @click="confirmOpen = false">取消</button>
-          <button class="btn btn-sm btn-primary" style="flex: 1" @click="doRebirth">确认重整</button>
+          <!--
+            ⚠ 「队伍重整」教学的确认入口（确认通道 `tutorial.ack`）。
+            这是**只读**教学：确认「我已了解说明」就完成，**不重置存档**。
+          -->
+          <GuideAckButton module-id="rebirth" label="看过了" />
+          <button
+            class="btn btn-sm btn-primary"
+            style="flex: 1"
+            data-testid="legacy-rebirth-confirm"
+            :class="{ 'is-restricted': rebirthLock.restricted.value }"
+            :aria-disabled="rebirthLock.restricted.value ? 'true' : undefined"
+            @click="rebirthLock.guard() || doRebirth()"
+          >
+            确认重整
+          </button>
         </div>
+        <p v-if="rebirthLock.restricted.value" class="guide-lock-hint">{{ rebirthLock.hint }}</p>
       </div>
     </div>
   </div>

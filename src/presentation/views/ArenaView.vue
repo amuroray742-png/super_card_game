@@ -12,10 +12,28 @@ import { ARENA_CAPS } from '../../core/config/economy.ts'
 import { HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { RELIC_SETS } from '../../core/systems/relic.ts'
 import { formatNumber } from '../utils/format'
+import { useGuideModule } from '../utils/useGuideModule'
+import { useGuideRestriction } from '../utils/useGuideRestriction'
 import type { ArenaMatch } from '../../core/model/types.ts'
 
 const store = useGameStore()
 const router = useRouter()
+
+/**
+ * ⚠ **竞技场承载「镜像试炼」这条模块教学**（细化稿 §6.4 第 18 条）。
+ *
+ * ⚠ 教学**不改变竞技结算口径**，也不额外扣分 —— 只提示「用自己阵容的快照当对手」。
+ */
+useGuideModule('arena_mirror')
+
+/**
+ * ⚠ **额外对局**在教学未完成时被挡住（细化稿 §6.4 第 18 条：只开放首场引导对局）。
+ *
+ * ⚠ **首场引导对局本身不受限**：`arena.settle` 才是这条教学的动作，
+ *   把挑战按钮锁了就是死路（铁律 #22）。
+ * ⇒ 这里只在「已经出过一场结果、而教学还没落库」时挡住下一次对局。
+ */
+const extraChallengeLock = useGuideRestriction('arena.challenge.extra')
 
 const arena = computed(() => store.save.arena)
 const loadout = computed(() => store.arenaLoadout)
@@ -29,6 +47,25 @@ const runeSlots = computed(() => loadout.value.runes.length)
 
 /** 对战结果 */
 const match = ref<ArenaMatch | null>(null)
+
+/**
+ * **这一局到底该不该被挡**。
+ *
+ * ⚠ **首场引导对局不受限**：`arena.settled` 才是这条教学的完成动作，
+ *   把挑战按钮锁了就是**死路**（铁律 #22：任何限制不得让玩家发不出完成教学的动作）。
+ * ⇒ 只有「**已经出过一场结果**、而教学还没落库」时才挡下一次对局。
+ *
+ * ⚠ **置灰显示与拦截必须用同一个条件**：
+ *   历史上这里显示层写着 `restricted && match !== null`，
+ *   拦截层却是**无条件** `guard()` ⇒ 教学把自己的完成动作挡住了（首场对局点不动）。
+ *
+ * ⚠⚠ **ref 在 script 里不会自动解包**：`match` 是 `ref`，
+ *   在 computed 里写 `match !== null` **恒为真**（对象 ≠ null）
+ *   ⇒ 首场对局也会被误判成「额外对局」⇒ 必须写 `match.value !== null`。
+ */
+const extraChallengeBlocked = computed(
+  () => extraChallengeLock.restricted.value && match.value !== null,
+)
 
 /**
  * 发起挑战中（防连点）。
@@ -96,6 +133,20 @@ async function runMatch() {
 function heroName(id: string | null): string {
   if (!id) return '空'
   return HERO_INDEX.get(id)?.name ?? id
+}
+
+/**
+ * **点「发起挑战」**。
+ *
+ * ⚠ **首场引导对局不受限**（铁律 #22）：这条教学的完成动作就是这场对局，
+ *   在这里挡住它 ⇒ 教学永远完不成（死路）。
+ */
+function onChallenge(): void {
+  if (extraChallengeBlocked.value) {
+    extraChallengeLock.guard()
+    return
+  }
+  void runMatch()
 }
 
 function setName(ids: (string | null)[] | undefined): string {
@@ -196,11 +247,19 @@ function setName(ids: (string | null)[] | undefined): string {
       <button
         class="btn btn-primary btn-block"
         data-testid="arena-challenge"
+        :class="{ 'is-restricted': extraChallengeBlocked }"
+        :aria-disabled="extraChallengeBlocked ? 'true' : undefined"
         :disabled="challenging || store.teamEmpty"
-        @click="runMatch"
+        @click="onChallenge"
       >
         {{ challenging ? '对局中…' : '发起挑战' }}
       </button>
+      <p
+        v-if="extraChallengeBlocked"
+        class="guide-lock-hint"
+      >
+        {{ extraChallengeLock.hint }}
+      </p>
       <p class="tiny muted" style="margin: 8px 0 0">
         同一场挑战只结算一次：断网重试或重复点击不会重复计分。
       </p>

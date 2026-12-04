@@ -15,6 +15,7 @@ import {
   dismissOfflineReport,
   dismissReplay,
   loginAccount,
+  markTutorialsDone,
   postAction,
   registerAccount,
   seedSession,
@@ -103,6 +104,10 @@ async function importFixture(
   //   `/hero/:id` 会被重定向回当前步骤 ⇒ 英灵详情页根本进不去。
   save.campaign.clearedStage = 1
   mutate(save)
+  // ⚠ **教学按「已完成」标**（玩法用例不该被教学挡住）：
+  //   队员详情页承载「升星 / 技能升级 / 训练进阶」三条教学，
+  //   碎片与材料一到位就会触发 ⇒ 说明卡自动滚到锚点、相关入口被置灰。
+  markTutorialsDone(save)
   const imported = await postAction(token, `${prefix}-fixture`, {
     type: 'save.import',
     payload: exportSave(save),

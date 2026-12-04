@@ -3,6 +3,7 @@ import {
   accessTokenOf,
   dismissOfflineReport,
   loginAccount,
+  markTutorialsDone,
   postAction,
   registerAccount,
   seedSession,
@@ -50,9 +51,13 @@ const FIRST_SCREEN_BOTTOM = 640 - 58
 async function importBackpackFixture(page: Page, prefix: string): Promise<void> {
   const session = await registerAccount(uniqueUsername(prefix))
   const token = await accessTokenOf(session)
+  const save = buildBackpackFixture()
+  // ⚠ 教学按「已完成」标：引导层会**自动滚到锚点**并压一张说明卡，
+  //   未标掉教学的话本用例量的是「被引导层挪动过的页面」（铁律 #69 的口径会失真）。
+  markTutorialsDone(save)
   const imported = await postAction(token, `${prefix}-fixture`, {
     type: 'save.import',
-    payload: exportSave(buildBackpackFixture()),
+    payload: exportSave(save),
   })
   expect(imported.ok, '前置存档导入失败').toBe(true)
   await seedSession(page, await loginAccount(session.user.username))

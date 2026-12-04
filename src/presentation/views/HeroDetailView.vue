@@ -37,11 +37,34 @@ import { computePower, getRealm, nextRealm } from '../../core/systems/stats.ts'
 import { RELIC_SLOT_COUNT } from '../../core/systems/loadout.ts'
 import { heroFinalStats, heroRuntime } from '../utils/hero-view.ts'
 import { formatNumber, formatPercent } from '../utils/format'
+import { useGuideModule } from '../utils/useGuideModule'
+import { useGuideRestriction } from '../utils/useGuideRestriction'
 import type { RelicInstance, HeroRuntime, FinalStats } from '../../core/model/types.ts'
 
 const store = useGameStore()
 const route = useRoute()
 const router = useRouter()
+
+/**
+ * ⚠ **队员详情承载三条模块教学**（细化稿 §6.4 第 7 / 8 / 9 条）：
+ *
+ * - 「队员升星」（`upgrade-star`）；
+ * - 「技能升级」（`hero-skill-upgrade`）；
+ * - 「训练进阶」（`break-realm`，只在撞到进阶门槛时才有那个按钮）。
+ *
+ * ⚠ **三条各���记录进度、互不阻塞**：引导层按「锚点在页面上指得到」挑
+ *   当前该提示哪一条（升星的条件不成立就不会触发，天然让位给技能升级）。
+ */
+useGuideModule('hero_star')
+useGuideModule('skill_upgrade')
+useGuideModule('realm_break')
+
+/**
+ * ⚠ **自动装备**在「遗物装备与仓库」教学未完成时被挡住
+ * （细化稿 §6.4 第 13 条：分解与批量分解由玩家自行决定，教学只要求装备）。
+ * ⚠ 服务端动作 `relic.autoEquip` 也一并被 core 拒收（`isActionRestricted`）。
+ */
+const autoEquipLock = useGuideRestriction('relic.autoEquip')
 
 const heroId = computed(() => String(route.params.id ?? ''))
 const def = computed(() => HERO_INDEX.get(heroId.value) ?? null)
@@ -132,6 +155,21 @@ const skillMaterialName = computed(() => {
   const element = def.value?.element
   if (!element) return ''
   return ITEM_DEFS[ITEM_BY_ELEMENT[element]].name
+})
+
+/**
+ * **第一项能升级的技能下标**（引导锚点落在这里）。
+ *
+ * ⚠ 不能固定落在第 0 项：第 0 项可能已经到等级上限（按钮是灰的）
+ *   ⇒ 指针压在一个点不动的按钮上等于没教。
+ */
+const firstUpgradeableSkillIndex = computed(() => {
+  const s = state.value
+  if (!s || !def.value) return -1
+  for (let i = 0; i < def.value.skills.length; i++) {
+    if (skillUpHint(i).ok) return i
+  }
+  return -1
 })
 
 /** 6 个遗物槽 */
@@ -788,6 +826,7 @@ const skillDungeon = computed(() => {
             v-if="state"
             class="btn btn-sm btn-block"
             style="margin-top: 6px"
+            :data-guide-anchor="i === firstUpgradeableSkillIndex ? 'hero-skill-upgrade' : undefined"
             :disabled="!skillUpHint(i).ok"
             @click="store.upgradeSkill(heroId, i)"
           >
@@ -890,14 +929,17 @@ const skillDungeon = computed(() => {
           class="btn btn-sm btn-block"
           style="margin-top: 8px"
           data-testid="relic-recommend"
+          :class="{ 'is-restricted': autoEquipLock.restricted.value }"
+          :aria-disabled="autoEquipLock.restricted.value ? 'true' : undefined"
           :disabled="!relicAdvice || relicAdvice.gain <= 0"
-          @click="applyRecommendation"
+          @click="autoEquipLock.guard() || applyRecommendation()"
         >
           <template v-if="relicAdvice && relicAdvice.gain > 0">
             一键推荐装备（战力 +{{ formatNumber(relicAdvice.gain) }}）
           </template>
           <template v-else>一键推荐装备</template>
         </button>
+        <p v-if="autoEquipLock.restricted.value" class="guide-lock-hint">{{ autoEquipLock.hint }}</p>
         <div v-if="relicAdvice && relicAdvice.gain <= 0" class="tiny muted" style="margin-top: 4px">
           当前已是最优配置（仓库里没有更强的遗物可换）。
         </div>

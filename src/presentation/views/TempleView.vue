@@ -35,6 +35,8 @@ import {
   type TempleFilters,
 } from '../utils/temple-filter.ts'
 import { bodyScrollTop, rememberScroll, restoreScrollWhenReady } from '../utils/scroll-memory.ts'
+import { useGuideModule } from '../utils/useGuideModule'
+import { useGuideRestriction } from '../utils/useGuideRestriction'
 import TempleFilterSheet from '../components/TempleFilterSheet.vue'
 import HeroPeekSheet from '../components/HeroPeekSheet.vue'
 import type { Rarity } from '../../core/model/types.ts'
@@ -42,6 +44,18 @@ import type { Rarity } from '../../core/model/types.ts'
 const store = useGameStore()
 const route = useRoute()
 const router = useRouter()
+
+// ⚠ 「营地名册」教学由**营地页承载**（入口路由 `temple`）。
+useGuideModule('temple_roster')
+
+/**
+ * ⚠ **营地名册教学未完成时，搜索与筛选入口被挡住**（细化稿 §6.4 第 2 条）。
+ *
+ * ⚠ **只锁这一个动作，不锁整个页面**：队员列表照常看、照常点开速览。
+ * ⚠ 置灰 + 一句解释（**不隐藏、不静默拒绝**）。
+ */
+const searchLock = useGuideRestriction('temple.search')
+const filterLock = useGuideRestriction('temple.filter')
 
 /**
  * 筛选条件的**本地镜像**（初始化自 URL）。
@@ -187,14 +201,26 @@ onMounted(() => {
         <input
           v-model="keyword"
           class="temple-search"
+          :class="{ 'is-restricted': searchLock.restricted.value }"
           placeholder="搜索队员名或拼音"
           data-testid="temple-search"
+          :aria-disabled="searchLock.restricted.value ? 'true' : undefined"
+          :readonly="searchLock.restricted.value"
+          @focus="searchLock.guard()"
         />
-        <button class="chip-sm temple-filter-btn" data-testid="temple-filter-open" @click="filterOpen = true">
+        <button
+          class="chip-sm temple-filter-btn"
+          :class="{ 'is-restricted': filterLock.restricted.value }"
+          data-testid="temple-filter-open"
+          :aria-disabled="filterLock.restricted.value ? 'true' : undefined"
+          @click="filterLock.guard() || (filterOpen = true)"
+        >
           筛选
           <span v-if="activeCount > 0" class="temple-badge" data-testid="temple-filter-badge">{{ activeCount }}</span>
         </button>
       </div>
+      <!-- 受限时给一句解释（不静默拒绝） -->
+      <p v-if="filterLock.restricted.value" class="guide-lock-hint">{{ filterLock.hint }}</p>
     </div>
 
     <!-- 一个英灵都没有 -->
@@ -216,10 +242,11 @@ onMounted(() => {
     <!-- 英灵网格 -->
     <div v-else class="hero-grid-tight">
       <button
-        v-for="row in visible"
+        v-for="(row, index) in visible"
         :key="row.id"
         class="hero-cell hero-cell-tight"
         :data-testid="`temple-hero-${row.id}`"
+        :data-guide-anchor="index === 0 ? 'temple-hero' : undefined"
         @click="peekId = row.id"
       >
         <img

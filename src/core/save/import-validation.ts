@@ -9,7 +9,7 @@ import { BATTLE, LEVEL, STAR, SKILL, RELIC, REBIRTH, GACHA } from '../config/eco
 import { ITEM_IDS } from '../config/items.ts'
 import { DUNGEON_INDEX, DUNGEON_STAGE_INDEX } from '../config/dungeons.ts'
 import { IDLE_CHANNEL_KINDS } from '../systems/idle.ts'
-import { deriveTutorialState } from '../systems/tutorial.ts'
+import { deriveTutorialState, normalizeImportedTutorialState } from '../systems/tutorial.ts'
 import { parseEquipKey } from '../systems/loadout.ts'
 import { emptyLadderSquads } from '../config/ladder.ts'
 import { dayIndex, arenaWeekIndex } from '../time.ts'
@@ -307,10 +307,18 @@ export function validateImportedSave(text: string, now: number, seed: () => numb
   //   所以把「已发放首通结晶的关卡数」直接对齐到导入的高水位——
   //   否则下一次结算会把导入进度当成「本次首通」再发一遍（凭空几千万结晶）。
   save.campaign.creditedStages = save.campaign.clearedStage
-  // ⚠ **新手引导状态（存档 v15）**：导入档的 `tutorial` 是**客户端上传的数据**，
-  //   不能继承（和保底 / 随机序列同理）⇒ 一律按导入后的现状**重新推导**。
-  //   有主线首胜的导入档直接进游戏，有编队 / 招募成果的从首个未完成步骤接续。
-  //   推导**不补发任何玩法奖励**（只算教学进度）。
-  save.tutorial = deriveTutorialState(save)
+  // ⚠ **新手引导状态（存档 v15）**：
+  //   ① **开场步骤**一律按导入后的现状**重新推导**（有主线首胜的导入档直接进游戏，
+  //      有编队 / 招募成果的从首个未完成步骤接续）—— 开场步骤有**硬凭证**（存档现状），
+  //      客户端说什么不算数。
+  //   ② **模块教学**允许导入档携带「这些教学已经做过了」（P2 实施修正）。
+  //      ⚠ **只接受「已完成」这一种状态**：`done === true` 才认，
+  //        「做到一半」没有凭证可校验 ⇒ 不认（那部分仍按现状推导）。
+  //      ⚠ **不补发任何奖励**（教学完成只影响「是否受限」，不给任何资源）。
+  //      ⚠ 为什么允许继承：教学进度**是玩家自己的体验**（他确实学过这些功能了），
+  //        而且它**只解除限制、不给好处** ⇒ 继承它不可能被用来刷资源。
+  //        反过来，「一律重新推导」会让**一份老存档导入后被重新从头教一遍**，
+  //        且教学期间还会真的锁住相关玩法（细化稿 §6.3）。
+  save.tutorial = normalizeImportedTutorialState(save.tutorial, deriveTutorialState(save))
   return save
 }

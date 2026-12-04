@@ -160,6 +160,26 @@ select {
   cursor: not-allowed;
 }
 
+/**
+ * **教学限制中的控件**（置灰 + 一句解释；不隐藏、不静默拒绝）。
+ *
+ * ⚠ 配 `aria-disabled="true"` 而不是 `disabled`：
+ *   按钮**仍可点**，点一下要给出解释（玩家要知道先做什么），
+ *   真正拦住动作的是**服务端**（core 在动作层拒收，铁律 #11）。
+ *   ⇒ `disabled` 会让点击直接被浏览器吞掉 ⇒ 那就是「静默拒绝」。
+ */
+.is-restricted {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.55);
+}
+
+/** 受限控件旁边那一句解释（文案只有一份：错误码表） */
+.guide-lock-hint {
+  font-size: 12px;
+  color: #e0a06a;
+}
+
 .btn-primary {
   background: linear-gradient(180deg, #8a6f2c, #6d5620);
   border-color: var(--c-gold);
@@ -585,9 +605,21 @@ select {
   align-items: flex-end;
 }
 
+/**
+ * ⚠ **抽屉给引导说明卡让位**（`--guide-card-h` = 说明卡占位高度，由引导层写入）。
+ *
+ * **为什么**：引导说明卡贴底（z-index 145）且抽屉也贴底（z-index 140）
+ *   ⇒ 两者**必然重叠**；卡片虽然不吃点击，卡片里的**按钮**却会吃
+ *   ⇒ 抽屉底栏的「保存当前编队」「看过了」被卡片按钮**截走**（点不动）。
+ *
+ * **怎么让**：把抽屉底边**抬起来** `--guide-card-h`（= 卡片高度 + 8px 间隙），
+ *   卡片就落在抽屉**下面**，两者不再重叠。
+ *   变量不存在时（没有教学在提示）⇒ `0px` ⇒ 布局与从前**一模一样**。
+ */
 .sheet {
   width: 100%;
-  max-height: 76vh;
+  max-height: calc(76vh - var(--guide-card-h, 0px));
+  margin-bottom: var(--guide-card-h, 0px);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   background: var(--c-panel);
@@ -774,10 +806,15 @@ select {
  * ⚠ **不要改 `.sheet` 本身**：遗物详情抽屉（`RelicDetailSheet`）依赖它
  *   「整体滚动」的行为，改了会回归。要固定底栏就另起一个类（列变体）。
  * ⚠ 主体滚动 + 底栏固定 ⇒ 底栏的操作键**永远不会被内容顶出可视区**。
+ *
+ * ⚠ **同样要让位给引导说明卡**（口径与 `.sheet` 一致）：
+ *   底栏固定在抽屉底部 ⇒ 说明卡贴底时正好压在底栏上
+ *   ⇒ 底栏的按钮点不动（这是「战术偏好」这条教学卡住的真实原因）。
  */
 .sheet-col {
   width: 100%;
-  max-height: 76vh;
+  max-height: calc(76vh - var(--guide-card-h, 0px));
+  margin-bottom: var(--guide-card-h, 0px);
   display: flex;
   flex-direction: column;
   overflow: hidden;

@@ -95,14 +95,16 @@ describe('确认通道 · 配置', () => {
     expect(ACTION_RESTRICTION_POLICY['tutorial.ack']).toBe('never')
   })
 
-  it('限制闸门待开的模块**不施加任何限制**（表现层没接线时锁住玩家就是死路）', () => {
+  it('限制闸门已在 P2 逐条打开（确认通道接线后），且确认通道自身永不受限', () => {
     const save = makeSave()
     giveHero(save)
     for (const id of VIEW_ONLY_MODULES) {
-      expect(TUTORIAL_MODULE_INDEX.get(id)!.restrictionPending).toBe(true)
+      expect(TUTORIAL_MODULE_INDEX.get(id)!.restrictionPending).toBe(false)
     }
-    // `rebirth.do` 是 `rebirth` 教学唯一会锁的动作；闸门待开 ⇒ 不锁
+    // `rebirth.do` 是 `rebirth` 教学唯一会锁的动作 ⇒ 教学完成前它真的被锁
     expect(TUTORIAL_MODULE_INDEX.get('rebirth')!.restricted).toContain('rebirth.do')
+    // ⚠ **确认通道本身永不受限** ⇒ 玩家发得出确认（否则锁住就是死路，铁律 #22）
+    expect(ACTION_RESTRICTION_POLICY['tutorial.ack']).toBe('never')
   })
 })
 

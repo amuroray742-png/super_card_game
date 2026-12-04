@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 三队天梯 · PVE 长线挑战（roadmap P2-2）单元测试。
  *
  * 覆盖 roadmap 点名的四项：
@@ -23,6 +23,7 @@ import {
 import { LADDER, LADDER_SEASON_REWARDS } from '../../src/core/config/economy.ts'
 import { LADDER_TIERS } from '../../src/core/config/ladder.ts'
 import { createNewSave, normalizeSave } from '../../src/core/save/schema.ts'
+import { markTutorialDone } from './helpers.ts'
 import { createHeroState } from '../../src/core/systems/growth.ts'
 import { Rng } from '../../src/core/rng.ts'
 import { arenaWeekIndex } from '../../src/core/time.ts'
@@ -37,6 +38,8 @@ const WEEK_MS = 7 * 86_400_000
 /** 造一份有 6 名英灵、已编队的存档（养成水平足以打过第 0 层梯队） */
 function ladderSave(now = BASE_TIME): SaveData {
   const save = createNewSave(now, 19)
+  // ⚠ 玩法用例的前置存档按「教学已全部完成」造（见 helpers 的 markTutorialDone 说明）
+  markTutorialDone(save)
   const ids = ['xiangyu', 'hanxin', 'zhugeliang', 'huatuo', 'bianque', 'nangdengel']
   for (const id of ids) {
     save.heroes[id] = { ...createHeroState(id, 0), level: 40, star: 3, skillLevels: [8, 8, 8] }

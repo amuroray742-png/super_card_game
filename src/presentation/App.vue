@@ -20,7 +20,6 @@ import {
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from './stores/game'
 import { useAccountStore } from './stores/account'
-import { useGuideStore } from './stores/guide'
 import { openingAllowedRoutes, openingStepOf } from '../core/systems/tutorial.ts'
 import { formatNumber } from './utils/format'
 import { rewardLines } from './utils/reward-text'
@@ -30,7 +29,6 @@ import GuideOverlay from './components/GuideOverlay.vue'
 
 const store = useGameStore()
 const account = useAccountStore()
-const guide = useGuideStore()
 const route = useRoute()
 const router = useRouter()
 const booted = ref(false)

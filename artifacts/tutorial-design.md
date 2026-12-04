@@ -1,6 +1,6 @@
 # 《待旦》新手引导细化设计
 
-> 版本：v1.0（设计稿 · 待实施）｜日期：2026-12-03｜状态：**已确认设计，待施工**
+> 版本：v1.1（实施稿）｜日期：2026-12-03｜状态：**P0–P2 已落地，P3 未开始**
 > 适用范围：开场任务「荒原之息」三步 + 20 条分模块强制引导
 > 关联文档：[世界观与叙事设计](plan.md#世界观与叙事设计)、[分模块强制引导（骨架）](plan.md#分模块强制引导)、[当前实现](plan.md#当前实现2026-12-02)、[工程铁律](../AGENTS.md)、[路线图](roadmap.md)
 
@@ -264,7 +264,7 @@ export function isActionRestricted(save: SaveData, action: GameActionType): bool
 | `gacha.opened` | `gacha.openPack` 成功 | 开场第 1 步 |
 | `team.saved` | `team.setSlot` / `team.setSlots` 成功 | 开场第 2 步、`team_preset`（`team.savePreset`） |
 | `stage.cleared` | `campaign.challenge` 首胜 | 开场第 3 步 |
-| `idle.claimed` | `idle.claimOffline` 回执含某通道 | `main_idle` |
+| `idle.claimed` | `idle.tick`（界面上的「全部领取」）**或** `idle.claimOffline` 回执含某通道 | `main_idle` |
 | `item.viewed` | `tutorial.ack` 确认（**纯查看型**） | `backpack_items` |
 | `hero.fed` | `hero.feedBooks` / `hero.feedExp` 成功 | `hero_train` |
 | `hero.starred` | `hero.upgradeStar` 成功 | `hero_star` |
@@ -284,6 +284,11 @@ export function isActionRestricted(save: SaveData, action: GameActionType): bool
 | `rebirth.explained` | `tutorial.ack` 确认（**纯查看型**，只读说明不执行重整） | `rebirth` |
 
 **纯查看型事件**（`item.viewed` / `codex.viewed` / `temple.rosterViewed` / `rebirth.explained`）按 `plan.md` 行 2623 的口径处理：「纯查看型引导用明确的查看或确认步骤记录完成」——界面上必须有一个明确的「看过了 / 知道了」动作，点了才记完成，不靠「页面打开过」自动记。
+
+> ⚠ **实施修正（P2 · 2026-12-03）**：`idle.claimed` 原本**只**挂在 `idle.claimOffline` 上，
+> 而界面上唯一的领取入口是「全部领取」（发 `idle.tick`）
+> ⇒ 「主线补给」这条教学**永远完不成**（死路，铁律 #22）。
+> ⇒ 现在 `idle.tick` 与 `idle.claimOffline` **都**产出这个事件（单测钉住）。
 
 **确认通道的服务端口径**（R9 结案 · 已落地）：
 
@@ -666,12 +671,27 @@ export type RestrictableActionType = {
 > 例：队员训练靠 `hero.feedBooks` 完成 ⇒ 它既不受限，也不出现在该模块的受限栏。
 > ⇒ 这一栏现在是**可执行的**：`restricted` 的元素类型由 `ACTION_RESTRICTION_POLICY` 推导，
 > 写错一个动作 id 编译就不过。
+>
+> **实施修正（P2 · 2026-12-03：20 条模块落地）**：下表有 **3 处**与原稿不同，
+> 逐条理由见本节末尾的「P2 实施口径」表（§6.4.3）：
+>
+> | 行 | 原稿 | 落地口径 | 一句话理由 |
+> |---|---|---|---|
+> | 1 `main_idle` | 触发 = 「主线通道有可结算次数」 | 触发 = 「**主线已开线**」（`campaign.clearedStage >= 1`） | 「有可结算次数」**不是单调谓词**（车到货又被别的动作结算掉 ⇒ 说明卡凭空消失），而且客户端与服务端**都算不准**这个数 ⇒ 改成单调、两边可判的口径（与 §5.0「开场完成 ⇒ 触发」一致） |
+> | 10/11/12 三条副本 | 受限·动作 = `idle.setChannel` | 受限·动作 = **（空）**；`dungeon.setChannel` 仍按**界面**受限 | `idle.setChannel` **不是这三条自己的功能**（它们教的是「打通副本」）⇒ 按「只锁自己 / 最小受限集」（§6.3）不锁它 |
+> | 13/14 两条遗物 | 触发谓词读存档里的遗物 | 触发谓词读**服务端口径的仓库统计**（`TutorialFacts`） | 客户端镜像里 `save.relics` **只有已装备件** ⇒ 按存档判，客户端**永远看不到**这两条教学（死路） |
+>
+> ⚠ **另有一条贯穿全表的红线**：**置灰显示与拦截必须用同一个条件**。
+> 历史上出现过「显示层写着 `restricted && 某个前提`，拦截层却是**无条件** `guard()`」
+> ⇒ 教学把自己的**完成动作**挡住了（竞技场首场对局点不动、战术偏好改不动）——
+> 这是**死路**（铁律 #22），任何新增受限项都要按 §6.3 的口径逐条核。
+
 
 #### 6.4.1 总表
 
 | # | id | 展示名 | 触发谓词 | 完成判定 | 受限·动作 | 受限·界面 | 锚点 | 入口路由 |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `main_idle` | 主线补给 | 主线通道有可结算次数 | 事件 `idle.claimed`（回执含 `main` 通道） | `idle.setChannel` | — | `idle-claim-all` ✔ | `expedition` |
+| 1 | `main_idle` | 主线补给 | **主线已开线**（`campaign.clearedStage >= 1`）⚠P2 | 事件 `idle.claimed`（回执含 `main` 通道） | `idle.setChannel` | — | `idle-claim-all` ✔ | `expedition` |
 | 2 | `temple_roster` | 营地名册 | `heroes` 非空 | 事件 `temple.rosterViewed` | — | `temple.search`、`temple.filter` | `temple-hero` ✔ | `temple` |
 | 3 | `team_preset` | 编队预设 | `team.slots` 非空 | 事件 `preset.saved` | `team.applyPreset`、`team.removePreset` | `team.preset.apply`、`team.preset.delete` | `formation-preset-open` ✔ | `formation` |
 | 4 | `tactic_prefs` | 战术偏好 | 编队中存在 `tacticOptionsFor` 可用项 | 事件 `tactics.set` | —（完成动作本身） | `tactic.customEdit` | `team-tactics` ✔ | `formation` |
@@ -680,11 +700,11 @@ export type RestrictableActionType = {
 | 7 | `hero_star` | 队员升星 | 未满星且同名碎片足够 | 事件 `hero.starred` | — | — | `upgrade-star` ✔ | `hero` |
 | 8 | `skill_upgrade` | 技能升级 | 未达上限且材料 + 银两足够 | 事件 `skill.upgraded` | — | — | `hero-skill-upgrade` ＋ | `hero` |
 | 9 | `realm_break` | 训练进阶 | 达进阶门槛且银两足够 | 事件 `hero.realmBroken` | — | — | `break-realm` ✔ | `hero` |
-| 10 | `dungeon_skill` | 技能补给 | 有阵容且至少解锁一个五行补给变体 | 事件 `dungeon.cleared`（`kind = skill`） | `idle.setChannel` | `dungeon.challenge.locked`、`dungeon.setChannel` | `dungeon-challenge` ✔ | `dungeon` |
-| 11 | `dungeon_relic` | 遗物回收 | 主线达首个遗物回收关卡要求且有阵容 | 事件 `dungeon.cleared`（`kind = relic`） | `idle.setChannel` | `dungeon.challenge.locked`、`dungeon.setChannel` | `dungeon-challenge` ✔ | `dungeon` |
-| 12 | `dungeon_enhance` | 强化补给 | 持有符合等级要求的遗物且有阵容 | 事件 `dungeon.cleared`（`kind = enhance`） | `idle.setChannel` | `dungeon.challenge.locked`、`dungeon.setChannel` | `dungeon-challenge` ✔ | `dungeon` |
-| 13 | `relic_equip` | 遗物装备与仓库 | 持有 ≥1 件遗物且有队员 | 事件 `relic.equipped` | `relic.autoEquip`、`relic.decompose`、`relic.decomposeBatch`、`relic.decomposeByFilter` | `relic.autoEquip`、`relic.decompose` | `guide-relic-equip-slot` ＋ | `forge` |
-| 14 | `relic_upgrade` | 遗物强化 | 可强化且强化石 + 银两足够 | 事件 `relic.upgraded` | `relic.upgradeBatch` | `relic.batchUpgrade` | `relic-upgrade` ✔ | `relic` |
+| 10 | `dungeon_skill` | 技能补给 | 有阵容且至少解锁一个五行补给变体 | 事件 `dungeon.cleared`（`kind = skill`） | —（不锁 `idle.setChannel`）⚠P2 | `dungeon.challenge.locked`、`dungeon.setChannel` | `dungeon-challenge` ✔ | `dungeon` |
+| 11 | `dungeon_relic` | 遗物回收 | 主线达首个遗物回收关卡要求且有阵容 | 事件 `dungeon.cleared`（`kind = relic`） | —（不锁 `idle.setChannel`）⚠P2 | `dungeon.challenge.locked`、`dungeon.setChannel` | `dungeon-challenge` ✔ | `dungeon` |
+| 12 | `dungeon_enhance` | 强化补给 | 持有符合等级要求的遗物且有阵容 | 事件 `dungeon.cleared`（`kind = enhance`） | —（不锁 `idle.setChannel`）⚠P2 | `dungeon.challenge.locked`、`dungeon.setChannel` | `dungeon-challenge` ✔ | `dungeon` |
+| 13 | `relic_equip` | 遗物装备与仓库 | 持有 ≥1 件遗物（**服务端口径**）且有队员 ⚠P2 | 事件 `relic.equipped` | `relic.autoEquip`、`relic.decompose`、`relic.decomposeBatch`、`relic.decomposeByFilter` | `relic.autoEquip`、`relic.decompose` | `guide-relic-equip-slot` ＋ | `forge` |
+| 14 | `relic_upgrade` | 遗物强化 | 可强化（**服务端口径**）且强化石 + 银两足够 ⚠P2 | 事件 `relic.upgraded` | `relic.upgradeBatch` | `relic.batchUpgrade` | `relic-upgrade` ✔ | `relic` |
 | 15 | `daily_signin` | 每日签到 | 开场完成且今天还没签到 | 事件 `daily.signed` | — | — | `daily-signin` ＋ | `daily` |
 | 16 | `daily_tasks` | 任务与周目标 | 有任一达标未领取的任务或周目标 | 事件 `task.claimed` | — | — | `task-claim` ✔ | `daily` |
 | 17 | `codex` | 图鉴 | 持有队员 | 事件 `codex.viewed` | — | `codex.filter`、`codex.switch` | `codex-hero` ＋ | `codex` |
@@ -705,10 +725,20 @@ export type RestrictableActionType = {
 **1 · `main_idle`（主线补给）**
 - 教什么：让玩家知道**已通关的关卡会产出挂机收益**，并且收益可以一键领取。
 - 挡什么：`idle.setChannel`（设置 / 更改挂机目标）。
+  ⚠ **这条是「挂机」自己的功能**（不是别的模块的功能）⇒ 按「只锁自己」保留它；
+  而 10/11/12 三条副本教学**不锁**它（它们教的是「打通副本」）。
 - 完成：点击「全部领取」后，服务端回执**含实际主线结算**（`rolls >= 1`）。
 - ⚠ **空结算不推进**：回执为空、或只含其它通道的结算 ⇒ **不推进**（`plan.md` 行 2625）。
 - ⚠ **首次离线主线已入账**：保留可回看的结算记录供确认，**不重复领取**（`plan.md` 行 2625）。
 - 依赖：开场第 3 步完成。
+- ⚠ **P2 落地口径（P2 · 2026-12-03）**：**触发**从「主线通道有可结算次数」改成
+  「**主线已开线**」（`campaign.clearedStage >= 1`）——
+  ① 「有可结算次数」**不是单调谓词**（一趟车到货、又被玩家别的动作结算掉 ⇒ 从 ≥1 掉回 0
+  ⇒ **说明卡在玩家眼前凭空消失**，违反 §10.4「教学不丢」）；
+  ② 客户端算不出这个数（存档镜像里的 `effectiveMs` 是**上一次结算后的余数**，
+  服务端又在进动作前结清账本 ⇒ 两边都拿不到「此刻有几趟」）；
+  ③ 与 §5.0「**开场完成 ⇒ 触发主线补给教学**」一致。
+  ⇒ 「全部领取」按钮在车到之前显示「0 次」；**按钮始终可点**，等下一趟即可（不是死路）。
 
 **2 · `temple_roster`（营地名册）**
 - 教什么：名册是**玩家自己写的人**，要点开一个队员看速览（定位 / 五行 / 是否上阵）。
@@ -834,6 +864,50 @@ export type RestrictableActionType = {
 - ⚠ 教学**只读**，**不重置存档**（`plan.md` 行 2632）。
 - ⚠ 完成走**确认通道**：`tutorial.ack { moduleId: 'rebirth' }`（**不需要目标** —— 服务端只校验前置条件成立）。
 - 依赖：已达到实际重整条件。
+
+#### 6.4.3 P2 实施口径（2026-12-03 落地）
+
+> **20 条模块教学已全部接线**（触发 / 完成 / 限制 / 锚点齐了），
+> **4 条确认通道的闸门也逐条打开**（`restrictionPending` 全为 `false`）。
+> 下面是落地时与原稿的**全部差异**与**三个真实死路**的记录。
+
+**差异一：`main_idle` 的触发谓词**
+
+| 项 | 原稿 | 落地 | 理由 |
+|---|---|---|---|
+| 触发 | 主线通道有可结算次数 | **主线已开线**（`campaign.clearedStage >= 1`） | ① 触发谓词必须**单调不减**（§6.1 / §10.4「教学不丢」）——「有可结算次数」**不是**单调的（一趟车到货又被别的动作结算掉 ⇒ 说明卡凭空消失）；② 客户端与服务端**都算不出**这个数（镜像里的 `effectiveMs` 是上一次结算后的余数；服务端在进动作前已结清账本）⇒ 两边口径还不一致；③ 与 §5.0「开场完成 ⇒ 触发主线补给教学」一致 |
+| 完成 | 不变 | 不变 | 仍然是「回执**含 main 通道**的实际结算」（空结算不推进） |
+
+**差异二：三条副本教学不再锁 `idle.setChannel`**
+
+- 原稿：第 10/11/12 条的「受限·动作」列了 `idle.setChannel`。
+- 落地：**留空**（界面侧的 `dungeon.setChannel` 仍按受限项置灰）。
+- 理由：§6.3 的「**只锁自己 / 最小受限集**」—— `idle.setChannel`（挂机目标设置）
+  **不是这三条自己的功能**（它们教的是「打通副本」）；而且**一个动作覆盖四条通道**，
+  锁它等于「这三条教学把挂机设置也锁了」⇒ 违反最小受限集。
+- 对照：`main_idle` 的「受限·动作」**保留** `idle.setChannel` ——
+  挂机目标设置**就是主线补给自己的功能**，锁它符合「只锁自己」。
+
+**差异三：两条遗物教学 + 强化副本教学要读「服务端口径」的仓库事实**
+
+- 客户端镜像里 `save.relics` **只有已装备件**（仓库分表，铁律 #8）⇒
+  「持有 ≥1 件遗物」「有可强化的遗物」「强化副本已解锁」这三个谓词，
+  **客户端按存档算永远算不对** ⇒ 这三条教学**一次都不会出现**（死路）。
+- 落地：core 的触发谓词接受一个**事实**参数 `TutorialFacts`
+  （`relicTotal` / `relicMaxLevel`）；客户端传**服务端统计接口**的值，
+  服务端用自己的存档（服务端的 `save.relics` 就是全量仓库）⇒ **两边同一个口径**。
+- 与 `dungeonUnlocked` 已有的 `DungeonUnlockFacts.maxRelicLevel` 是同一件事、同一份口径。
+
+**三个真实死路（P2 期间发现并修掉）**
+
+| # | 死路 | 现象 | 修法 |
+|---|---|---|---|
+| 1 | **「全部领取」不产出教学事件** | 界面唯一的领取入口发的是 `idle.tick`，而教学事件只挂在 `idle.claimOffline` 上 ⇒ 「主线补给」**永远完不成** | `eventForAction` 让 `idle.tick` 与 `idle.claimOffline` **都**产出 `idle.claimed`（单测钉住） |
+| 2 | **教学把自己的完成动作挡住** | 竞技场「发起挑战」与战术偏好的开关：显示层写着「受限 && 某个前提」，拦截层却是**无条件** `guard()` ⇒ 首场对局点不动、偏好改不动 | 置灰显示与拦截**必须用同一个条件**（`extraChallengeBlocked` / `tacticBlocked(row)`） |
+| 3 | **引导说明卡吃掉抽屉里的点击** | 说明卡贴底（z-index 145）且抽屉也贴底（140）⇒ 卡片的按钮把抽屉底栏的「保存 / 看过了」**截走**（trace 实锤：点击落到 `guide-dismiss`） | 说明卡把占位高度写成 CSS 变量 `--guide-card-h`，**抽屉抬底边让位**（卡片落在抽屉下面） |
+
+> ⚠ 第 2 条是**通用红线**：任何新增受限项都要核「显示条件 == 拦截条件」，
+> 否则教学会把自己的完成动作挡死（铁律 #22）。
 
 ### 6.5 依赖顺序
 
@@ -1098,6 +1172,10 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 | `tests/unit/server/tutorial-ack.test.ts` | 确认通道的**真实后端**链路单测（进度真的落库、失败不留痕） |
 | `tests/unit/migration-v15.test.ts` | 存档 v14 → v15 迁移单测 |
 | `tests/e2e/tutorial.spec.ts` | 开场三步 + 分模块触发的真实链路 E2E |
+| `src/presentation/utils/useGuideModule.ts` | **P2**：页面声明「我在承载这条模块教学」（抽屉 / 弹窗开合也算「进入模块」） |
+| `src/presentation/utils/useGuideRestriction.ts` | **P2**：受限控件的「置灰 + 一句解释」（`guard()` 绝不静默拒绝） |
+| `src/presentation/components/GuideAckButton.vue` | **P2**：确认通道的「看过了」按钮（纯查看型教学的落库入口） |
+| `tests/e2e/tutorial-modules.spec.ts` | **P2**：20 条模块教学 + 2 条同页互不阻塞（24 例，全部走 UI） |
 
 ### 10.2 修改文件
 
@@ -1105,10 +1183,12 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 |---|---|
 | `src/core/model/types.ts` | 加 `TutorialState` / `TutorialModuleProgress` / `OpeningStep` / `TutorialEvent` / `SaveData.tutorial` |
 | `src/core/save/schema.ts` | `SAVE_VERSION` 14 → **15**；`createNewSave` 写 `tutorial: deriveTutorialState(...)`；`MIGRATIONS[14]` 用 `deriveTutorialState` 推导 |
-| `src/core/save/import-validation.ts` | 导入档同样跑 `deriveTutorialState`（**不补发任何玩法奖励**） |
-| `src/core/systems/actions.ts` | 相关动作**成功后**在同一事务内调 `advanceTutorial(save, event)`；**新增 `tutorial.ack` 动作**（R9 结案：唯一的新增动作，只服务于教学） |
+| `src/core/save/import-validation.ts` | 导入档同样跑 `deriveTutorialState`（**不补发任何玩法奖励**）；**P2**：加「导入档可携带**模块教学已完成**」（只认 `done === true`，不发奖励、不继承开场步骤） |
+| `src/core/config/tutorial.ts` | **P2 修改**：4 条模块的 `restrictionPending` 逐条置 `false`；三条副本模块的「受限·动作」收窄为 `[]`；`main_idle` 的触发谓词改为「主线已开线」 |
+| `src/core/systems/tutorial.ts` | **P2 修改**：触发谓词接**事实参数** `TutorialFacts`（`relicTotal` / `relicMaxLevel`）⇒ 遗物两条 + 强化副本能读服务端口径；`main_idle` 触发谓词改「主线已开线」；`isActionRestricted` / `moduleRestrictedActions` / `restrictedUiIds` 同步支持事实参数 |
+| `src/core/systems/actions.ts` | 相关动作**成功后**在同一事务内调 `advanceTutorial(save, event)`；**新增 `tutorial.ack` 动作**（R9 结案：唯一的新增动作，只服务于教学）；**P2**：入口按 `isActionRestricted` **真的拒收**被限制的动作（界面置灰只是第一层） |
 | `src/core/systems/action-protocol.ts` | **新增 `tutorial.ack` 的负载解析**（`moduleId` + 可选 `targetId`）—— 原稿写「不改协议」，R9 结案后破例 |
-| `src/core/config/game-errors.ts` | 新增 `TUTORIAL_ACK_INVALID` 错误码（确认通道的拒绝理由） |
+| `src/core/config/game-errors.ts` | 新增 `TUTORIAL_ACK_INVALID` 错误码（确认通道的拒绝理由）；**P2**：新增 `TUTORIAL_RESTRICTED`（受限动作的拒绝理由 + 文案「先完成这一步的引导」） |
 | `src/core/systems/rebirth.ts` | 确认**不碰** `save.tutorial`（回归护栏，见 §11.1） |
 | `src/presentation/router.ts` | 守卫改读 `save.tutorial.openingStep`；开场期间做深链拦截与白名单放行 |
 | `src/presentation/stores/game.ts` | `guideStep` / `guideSeen` **退役**或降级为服务端状态的镜像（不得再是独立真相源）；`invalidate()` 不再重置教学进度 |
@@ -1127,7 +1207,10 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 | `src/presentation/views/ArenaView.vue` | 接 `useGuideModule`；常规对局按教学只开放首场 |
 | `src/presentation/views/LadderView.vue` | 接 `useGuideModule`；常规挑战按教学置灰 |
 | `src/presentation/views/LegacyView.vue` | 加 `data-guide-anchor="legacy-rebirth"`（**新**）；「未完成的教学」入口（§6.6） |
-| `src/presentation/components/RelicDetailContent.vue` | 加 `data-guide-anchor="guide-relic-equip-slot"`（**新**） |
+| `src/presentation/components/RelicDetailContent.vue` | 加 `data-guide-anchor="guide-relic-equip-slot"`（**新**）；挂载时拉仓库统计（`store.loadRelicStats()`）供遗物两条教学的事实口径 |
+| `src/presentation/components/RelicWarehouse.vue` | **P2**：接 `useGuideModule('relic_equip')`；「批量强化」按教学**置灰 + 解释**（先教会玩家看懂单件强化的报价） |
+| `src/presentation/components/TeamPresetSheet.vue` | **P2**：战术偏好行按教学**置灰**（`tacticBlocked(row)`）；⚠ 显示条件与拦截条件**必须一致**，否则教学把自己的完成动作挡死 |
+| `src/presentation/components/HeroPeekSheet.vue` | **P2**：挂「营地名册」教学的确认入口（`GuideAckButton`，`moduleId = temple_roster`）——纯查看型教学的落库路径 |
 
 ### 10.3 存档版本与迁移
 
@@ -1151,7 +1234,7 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 | **P0** | 状态模型 + 存档 v15 + 迁移 + `core/systems/tutorial.ts` + 模块表 | `npm run test` 通过；迁移单测覆盖「有首胜 / 有编队 / 有招募 / 全新」四种存档 | ✅ **已落地（2026-12-03）**：存档 v14 → v15；新增 `src/core/config/tutorial.ts` + `src/core/systems/tutorial.ts`；44 条新单测；`npm run test` 1243 passed；`validate:config` / `scan:forbidden` / `build` 全绿；全量 E2E **191 passed**（22 个 spec，8.5m）。**表现层（P1 以后）尚未接线** ⇒ 教学状态已在存档里推进，但界面仍走旧的三步静态引导 |
 | **P0.5** | **确认通道** `tutorial.ack`（R9 结案：纯查看型教学的落库通道） | 确认后进度真的落库；四条拒绝理由各拒一次；失败不留痕 | ✅ **已落地（2026-12-03）**：新增动作 `tutorial.ack { moduleId, targetId? }`（唯一的新增动作，只服务教学）；服务端校验「模块存在 / 有确认通道 / 当前已触发 / 目标属于玩家」；新增 `TUTORIAL_ACK_INVALID` 错误码；`pendingAck` 更名 `restrictionPending`（限制闸门待开）；26 条新单测（含**真实后端**链路 4 条）；`npm run test` **1269 passed** |
 | **P1** | 开场三步（守卫 + 深链拦截 + 战败兜底 + `GuideOverlay`） | 新号 E2E 走完三步；深链与返回**无法绕过**开场 | ✅ **已落地（2026-12-03）**：门禁守卫（落地判定 / 深链拦截 / 白名单 / 返回重定向）+ `GuideOverlay`（描边呼吸高亮 + 底部说明卡 + 让位 + 降级）+ 战败兜底（`DefeatAssist.vue`：调整阵容 / 就地训练并再战）+ 底栏灰化与说明；`tests/e2e/tutorial.spec.ts` 新增 **11 例**（开场三步 8 + 战败兜底 3）。**验收结果见 §11.4** |
-| **P2** | 20 条模块教学（触发 / 完成 / 限制 / 锚点） | 每条模块至少 1 条 E2E；同页两个模块（签到 + 任务、背包 + 遗物）**互不阻塞** | ⬜ 未开始（**R9 已结案**：确认通道 `tutorial.ack` 已在 P0 落地，P2 直接接线并逐条打开 `restrictionPending` 闸门） |
+| **P2** | 20 条模块教学（触发 / 完成 / 限制 / 锚点） | 每条模块至少 1 条 E2E；同页两个模块（签到 + 任务、背包 + 遗物）**互不阻塞** | ✅ **已落地（2026-12-03）**：20 条模块的触发 / 完成 / 限制 / 锚点全部接线；4 条确认通道的**限制闸门逐条打开**（`restrictionPending` 全为 `false`）；服务端在 `applyAction` 入口按 `isActionRestricted` **真的拒收**被限制的动作（界面置灰只是第一层）；新增 `useGuideModule` / `useGuideRestriction` / `GuideAckButton` 三件套与 `--guide-card-h` 让位机制；`tests/e2e/tutorial-modules.spec.ts` 新增 **24 例**（20 条模块 + 2 条受限置灰 + 2 条同页互不阻塞），**全部走 UI**。**三处口径差异与三个真实死路见 §6.4.3；验收结果见 §11.4** |
 | **P3** | 文案落地 + 合规自检 + 截图验收 | `npm run scan:forbidden` 通过；`tools/capture/screenshot.ts --tutorial` 场景通过 | ⬜ 未开始（文案已在 P0 落进 `src/core/config/tutorial.ts`，已被 `scan:forbidden` 覆盖并通过） |
 
 ---
@@ -1167,6 +1250,8 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 | `advanceTutorial` | 每个事件的完成判定；**同一事件重放不重复推进** |
 | `advanceTutorial`（幂等） | 同一个 `actionId` 重放 ⇒ 教学状态不二次推进 |
 | `moduleTriggered` | 20 条模块的触发谓词逐条断言（含「条件不足时**不触发**」） |
+| `moduleTriggered`（事实口径） | 遗物两条 + 强化副本：**不给**仓库事实 ⇒ 不触发；给了服务端口径 ⇒ 触发（客户端镜像里只有已装备件） |
+| `moduleTriggered`（单调性） | `main_idle`：**首胜**就触发（不靠「有可结算次数」那个非单调谓词） |
 | `moduleRestrictedActions` | 受限动作集合与动作类型表一致（**新增动作类型时编译期报错**） |
 | **回归护栏** | 受限动作集合**不得**包含 `gacha.openPack` / `campaign.challenge` / `team.setSlot(s)`（开场必需动作） |
 | **回归护栏** | `rebirth.do` 的实现**不写** `save.tutorial`（教学状态不被重整清除） |
@@ -1218,6 +1303,16 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 | 战败兜底 · 两个出口 | 一级小队打第 1 关（**必败**）⇒ 覆盖层里出现「调整阵容」与「训练队员」；战败**不发奖、不推进主线进度** |
 | 战败兜底 · 调整阵容 | 点它 ⇒ 跳 `/#/formation`，覆盖层收起 |
 | 战败兜底 · 训练并再战 | 投喂训练手册（`hero.feedBooks`）⇒ 等级真的涨了 ⇒ **直接重打同一关**（新的回放覆盖层出现） |
+
+**P2 已落地的部分**（`tests/e2e/tutorial-modules.spec.ts`，24 例，全部走 UI）：
+
+| 用例 | 断言 |
+|---|---|
+| 20 条模块各 1 例 | 进入该模块 ⇒ 说明卡出现且引子**取自 core 模块表**（用例里不另写文案）；高亮框的锚点 id 落在**这条教学自己的候选锚点**里；做完那一步 ⇒ **服务端存档**里这条教学 `done === true`（读存档镜像，不读 DOM） |
+| 受限项置灰 | 教学未完成时，搜索 / 筛选 / 分解 / 天梯挑战带 `aria-disabled="true"`，并给一句「先完成这一步的引导」（**不静默拒绝**） |
+| 同页互不阻塞（每日页） | 签到 + 任务两条各自记进度：先做签到，任务那条**自己触发**并接管引导层 |
+| 同页互不阻塞（背包页） | 背包物资 + 遗物装备两条：先做完物资那条（确认通道）⇒ 分类切换解锁 ⇒ 切到遗物分类 ⇒ 引导层切到遗物那条 |
+| ⚠ 触发谓词（服务端口径） | 遗物两条 + 强化补给：**客户端镜像里只有已装备件** ⇒ 用例必须走服务端统计才触发得到（回归护栏，防「教学永远不出现」） |
 
 > ⚠ **开场门禁给既有 E2E 的连带影响（已逐条对齐）**：开场期间只有
 > 「远征 / 营地 / 当前步骤的目标 / 已完成步骤的目标」可达 ⇒
@@ -1274,6 +1369,34 @@ npm run balance              # 数值曲线不动（教学不加数值）
 > ⇒ 玩家被强行拽回当前步骤 ⇒ **断言全跑在错误的页面上**（现象看着像后端坏了）。
 > 修法与判据见 §5.0 的「实施口径」表与 AGENTS.md 铁律 #90。
 
+**P2 验收结果（2026-12-03 实测）**：
+
+| 命令 | 结果 |
+|---|---|
+| `npm run test` | ✓ **1277 passed**（81 files） |
+| `npx vue-tsc --noEmit -p tsconfig.json` | ✓ EXIT=0（含 `tests/**/*.ts`） |
+| `npm run build` | ✓ built |
+| `npm run scan:forbidden` | ✓ 未发现禁用词（312 文件 / 69,633 行） |
+| `npm run validate:config` | ✓ 全部检查通过 |
+| `npm run balance` | ✓ 通过（教学不加数值） |
+| `npx playwright test tests/e2e/tutorial-modules.spec.ts` | ✓ **24 passed**（45.9s） |
+| `npx playwright test`（全量） | ✓ **226 passed**（9.6m，零失败 / 零 flaky） |
+
+> 📌 **全量 E2E 从 P1 的 202 条涨到 226 条**（+24 = `tutorial-modules.spec.ts`）⇒
+> **P2 没有让任何一条既有用例回归**（P1 的 202 条全部仍在其中）。
+>
+> ⚠ **跑 E2E 前必须先清 4173 / 8790 的占用**：`playwright.config.ts` 里
+> `reuseExistingServer: true` ⇒ 端口上有旧构建时**会复用旧产物**，
+> 测出来的「通过」根本不是当前代码的结果。
+>
+> ⚠ **P2 的 24 条用例走的是 UI，不是 `POST /api/action`**（铁律 #26）——
+> 所以它们能抓到「服务端记账对了但界面点不动」这类只在表现层出现的死路
+> （本轮就抓到 3 个：竞技场首场对局、战术偏好开关、引导卡吃掉抽屉点击）。
+>
+> ⚠ **受限项的 E2E 只能断言属性、不能直接点**：Playwright 1.65 把
+> `aria-disabled="true"` 判为「不可点」（日志显示 *element is not enabled*）
+> ⇒ 受限项用例断言的是 `aria-disabled` 与那句解释文案。
+
 ---
 
 ## 12. 未决事项与风险
@@ -1281,7 +1404,7 @@ npm run balance              # 数值曲线不动（教学不加数值）
 | # | 事项 | 处置 |
 |---|---|---|
 | **R1** | `plan.md` 行 39（「开场引导在打通『营地外沿』后结束」）与行 37 的章末（「夺回闸口、村里通水」）看起来口径不一 | **不是矛盾，是层级不同**：开场 = 前 3 步（求援 → 编队 → 首战）；「夺回闸口」是首章中段，「村里通水」是首章末。§2.2 与 §5.5 已把首章状态落成确定性表（首胜 ⇒ 前 3 个节点转「已通水」）。**实施时回填 `plan.md` 消歧** |
-| **R2** | `main_idle` 没有可靠的状态代理（「已领取过一次主线补给」在存档里查不到） | 按 `plan.md` 行 2626 兜底：缺凭证 ⇒ 下一次符合条件且玩家进入时触发。文档已标注它是**唯一**事件驱动的模块 |
+| **R2** | ✅ **已结案（2026-12-03，P2 实施）** | 原风险：「`main_idle` 没有可靠的状态代理（「已领取过一次主线补给」在存档里查不到）」。**落地口径**：触发谓词改成「**主线已开线**」（`campaign.clearedStage >= 1`）——既单调不减，又与 §5.0「开场完成 ⇒ 触发主线补给教学」一致；完成判定仍是「回执**含 main 通道**的实际结算」（空结算不推进）。详见 §6.4.3 差异一 |
 | **R3** | 「完成前限制该模块自身功能」的粒度可能过粗（例如锁住名册搜索时，玩家可能只想搜一个已知队员） | 采用「**置灰 + 解释 + 指向正确入口**」，并给每条模块一个**最小受限集**（只锁这条教学真正要教的那个动作），不整片锁死（§6.3） |
 | **R4** | 存档 v15 迁移会触及 `migration-v14.test.ts` 体系与 `save-import` 校验 | 新增 `tests/unit/migration-v15.test.ts`，并复跑 `import-validation.test.ts` |
 | **R5** | `artifacts/` **不在**禁用词扫描范围（`tools/scan-forbidden-words.ts:17`） | §8.5 已做人工自检并附结论；实施时台词落 `src/` 后**必须** `npm run scan:forbidden` 通过 |

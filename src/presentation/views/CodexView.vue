@@ -11,10 +11,28 @@ import { ENEMIES } from '../../core/config/enemies.ts'
 import { RELIC_DEFS, RELIC_SETS } from '../../core/systems/relic.ts'
 import '../../core/config/relics.ts'
 import { formatNumber } from '../utils/format'
+import { useGuideModule } from '../utils/useGuideModule'
+import { useGuideRestriction } from '../utils/useGuideRestriction'
+import GuideAckButton from '../components/GuideAckButton.vue'
 import type { Rarity } from '../../core/model/types.ts'
 
 const store = useGameStore()
 const router = useRouter()
+
+/**
+ * ⚠ **图鉴承载「图鉴」这一条模块教学**（细化稿 §6.4 第 17 条）。
+ *
+ * ⚠ 完成走**确认通道**（`tutorial.ack`）：服务端没有「玩家看了某个界面」这种凭证
+ *   ⇒ 档案抽屉里放一个「看过了」按钮，进度才能落库（铁律 #11）。
+ */
+useGuideModule('codex')
+
+/**
+ * ⚠ **筛选与切换**在教学未完成时被挡住（细化稿 §6.4 第 17 条）：
+ *   图鉴这条先教「队员册里能看到什么」，筛选 / 换册在那之前不给。
+ */
+const filterLock = useGuideRestriction('codex.filter')
+const switchLock = useGuideRestriction('codex.switch')
 
 type Tab = 'heroes' | 'relics' | 'enemies'
 const tab = ref<Tab>('heroes')
@@ -23,6 +41,25 @@ const RARITIES: Rarity[] = ['SSR', 'SR', 'R', 'N']
 
 /** 英灵册 */
 const heroRarityFilter = ref<Rarity | '全部'>('全部')
+
+/**
+ * **正在查看档案的队员 id**（null = 没打开）。
+ *
+ * ⚠ 点**已收录**的队员先开档案抽屉（与营地页「先开速览抽屉」同一套路），
+ *   抽屉里再给「传记与详情 ›」进整页。
+ */
+const archiveId = ref<string | null>(null)
+
+/** 正在查看的队员定义 */
+const archiveDef = computed(() => (archiveId.value ? HEROES.find((h) => h.id === archiveId.value) ?? null : null))
+
+/** 正在查看的队员是否已收录 */
+const archiveOwned = computed(() => (archiveId.value ? owned(archiveId.value) : false))
+
+/** 打开某个队员的档案 */
+function openArchive(heroId: string): void {
+  archiveId.value = heroId
+}
 
 const heroList = computed(() =>
   HEROES.filter((h) => rarityFilterOk(h.rarity)).sort((a, b) => {
@@ -37,6 +74,19 @@ const heroList = computed(() =>
 function rarityFilterOk(rarity: Rarity): boolean {
   return heroRarityFilter.value === '全部' || rarity === heroRarityFilter.value
 }
+
+/**
+ * **第一名「已收录」的队员 id**（引导锚点落在这里）。
+ *
+ * ⚠ 不能落在第一格：图鉴列出的是**全部**队员（含未解锁的）
+ *   ⇒ 指向没收录的人，确认通道会被服务端拒收（「确认目标不存在」）。
+ */
+const firstOwnedHeroId = computed<string | null>(() => {
+  for (const h of heroList.value) {
+    if (owned(h.id)) return h.id
+  }
+  return null
+})
 
 function owned(heroId: string): boolean {
   return !!store.save.heroes[heroId]
@@ -99,10 +149,35 @@ onMounted(() => {
     <!-- 分页 -->
     <section class="panel">
       <div class="tabs-row">
-        <button class="tab-btn" :class="{ on: tab === 'heroes' }" @click="tab = 'heroes'">队员</button>
-        <button class="tab-btn" :class="{ on: tab === 'relics' }" @click="tab = 'relics'">遗物</button>
-        <button class="tab-btn" :class="{ on: tab === 'enemies' }" @click="tab = 'enemies'">敌人</button>
+        <button
+          class="tab-btn"
+          :class="{ on: tab === 'heroes', 'is-restricted': switchLock.restricted.value }"
+          data-testid="codex-tab-heroes"
+          :aria-disabled="switchLock.restricted.value ? 'true' : undefined"
+          @click="switchLock.guard() || (tab = 'heroes')"
+        >
+          队员
+        </button>
+        <button
+          class="tab-btn"
+          :class="{ on: tab === 'relics', 'is-restricted': switchLock.restricted.value }"
+          data-testid="codex-tab-relics"
+          :aria-disabled="switchLock.restricted.value ? 'true' : undefined"
+          @click="switchLock.guard() || (tab = 'relics')"
+        >
+          遗物
+        </button>
+        <button
+          class="tab-btn"
+          :class="{ on: tab === 'enemies', 'is-restricted': switchLock.restricted.value }"
+          data-testid="codex-tab-enemies"
+          :aria-disabled="switchLock.restricted.value ? 'true' : undefined"
+          @click="switchLock.guard() || (tab = 'enemies')"
+        >
+          敌人
+        </button>
       </div>
+      <p v-if="switchLock.restricted.value" class="guide-lock-hint">{{ switchLock.hint }}</p>
     </section>
 
     <!-- 英灵册 -->
@@ -111,20 +186,29 @@ onMounted(() => {
         <div class="row-between">
           <div class="tiny muted">已收录 {{ Object.keys(store.save.heroes).length }} / {{ HEROES.length }}</div>
           <div class="chips">
-            <button class="chip" :class="{ on: heroRarityFilter === '全部' }" @click="heroRarityFilter = '全部'">
+            <button
+              class="chip"
+              :class="{ on: heroRarityFilter === '全部', 'is-restricted': filterLock.restricted.value }"
+              data-testid="codex-rarity-all"
+              :aria-disabled="filterLock.restricted.value ? 'true' : undefined"
+              @click="filterLock.guard() || (heroRarityFilter = '全部')"
+            >
               全
             </button>
             <button
               v-for="r in RARITIES"
               :key="r"
               class="chip"
-              :class="{ on: heroRarityFilter === r }"
-              @click="heroRarityFilter = r"
+              :class="{ on: heroRarityFilter === r, 'is-restricted': filterLock.restricted.value }"
+              :data-testid="`codex-rarity-${r}`"
+              :aria-disabled="filterLock.restricted.value ? 'true' : undefined"
+              @click="filterLock.guard() || (heroRarityFilter = r)"
             >
               {{ r }}
             </button>
           </div>
         </div>
+        <p v-if="filterLock.restricted.value" class="guide-lock-hint">{{ filterLock.hint }}</p>
       </section>
 
       <div class="hero-grid">
@@ -133,7 +217,9 @@ onMounted(() => {
           :key="h.id"
           class="hero-cell"
           :class="{ locked: !owned(h.id) }"
-          @click="router.push(`/hero/${h.id}`)"
+          :data-testid="`codex-hero-${h.id}`"
+          :data-guide-anchor="h.id === firstOwnedHeroId ? 'codex-hero' : undefined"
+          @click="owned(h.id) ? openArchive(h.id) : router.push(`/hero/${h.id}`)"
         >
           <img
             :src="h.portrait"
@@ -221,6 +307,50 @@ onMounted(() => {
         </div>
       </section>
     </template>
+    <!--
+      队员档案抽屉（图鉴教学的落点）。
+
+      ⚠ 「图鉴」这条是**纯查看型**教学：服务端没有「玩家看了某个界面」这种凭证
+      ⇒ 必须有**一个明确的「看过了」动作**（发 `tutorial.ack`），
+      否则教学进度刷新即丢（铁律 #11）。
+    -->
+    <div v-if="archiveDef" class="sheet-mask" @click.self="archiveId = null">
+      <div class="sheet" data-testid="codex-archive">
+        <div class="panel-title">
+          <span>{{ archiveDef.name }}</span>
+          <button class="btn btn-sm btn-ghost" data-testid="codex-archive-close" @click="archiveId = null">
+            关闭
+          </button>
+        </div>
+        <div class="row" style="gap: 6px; flex-wrap: wrap">
+          <span class="tag" :class="`tag-${archiveDef.rarity.toLowerCase()}`">{{ archiveDef.rarity }}</span>
+          <span class="tag">{{ archiveDef.role }}</span>
+          <span class="tag" :class="`el-${archiveDef.element}`">{{ archiveDef.element }}</span>
+          <span class="tag" data-testid="codex-archive-collected">
+            {{ archiveOwned ? '已收录' : '未收录' }}
+          </span>
+        </div>
+        <p class="tiny muted" style="margin: 8px 0 10px; line-height: 1.8">
+          {{ archiveDef.era }} · {{ archiveDef.region }}。传记与完整属性在队员详情页。
+        </p>
+        <div class="row" style="gap: 8px">
+          <GuideAckButton
+            v-if="archiveOwned"
+            module-id="codex"
+            :target-id="archiveDef.id"
+            label="看过了"
+          />
+          <button
+            class="btn btn-sm btn-primary"
+            style="flex: 1"
+            data-testid="codex-archive-detail"
+            @click="router.push(`/hero/${archiveDef.id}`)"
+          >
+            传记与详情 ›
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 

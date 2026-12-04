@@ -26,6 +26,7 @@ import { createNewSave } from '../../src/core/save/schema.ts'
 import { Rng } from '../../src/core/rng.ts'
 import { dungeonStageId } from '../../src/core/config/dungeons.ts'
 import { START_RESOURCES } from '../../src/core/config/economy.ts'
+import { markTutorialDone } from './helpers.ts'
 import type { ActionContext } from '../../src/core/systems/actions.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
 
@@ -36,6 +37,9 @@ const SKILL_EARTH_EASY = dungeonStageId('skillEarth', 'easy')
 
 function makeSave(seed = 7): SaveData {
   const save = createNewSave(NOW, seed)
+  // ⚠ 玩法用例的前置存档按「教学已全部完成」造（见 helpers 的 markTutorialDone 说明）
+  //   ——「主线补给」这条教学的闸门会挡 `idle.setChannel`，不标掉就挂在这里。
+  markTutorialDone(save)
   save.campaign.clearedStage = 5
   save.dungeons.cleared[SKILL_EARTH_EASY] = true
   return save

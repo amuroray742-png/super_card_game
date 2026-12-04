@@ -1,10 +1,32 @@
-import type { BattleUnit, HeroRuntime, HeroState } from '../../src/core/model/types.ts'
+import type { BattleUnit, HeroRuntime, HeroState, SaveData } from '../../src/core/model/types.ts'
 import { HERO_INDEX } from '../../src/core/config/heroes/index.ts'
+import { TUTORIAL_MODULES } from '../../src/core/config/tutorial.ts'
 import { createHeroState } from '../../src/core/systems/growth.ts'
 import { generateRelic, makeRelicUid } from '../../src/core/systems/relic.ts'
 import { BATTLE } from '../../src/core/config/economy.ts'
 import { Rng } from '../../src/core/rng.ts'
 import '../../src/core/config/relics.ts'
+
+/**
+ * **把全部模块教学标记为「已完成」**（玩法单测的前置存档口径）。
+ *
+ * ⚠ **为什么需要它**：P2 起，教学未完成时**相关玩法动作会被 core 真的拒收**
+ *   （`isActionRestricted`，铁律 #11：只有服务端能拦）。
+ *   而触发谓词是**存档状态**谓词（「有遗物」「有队员」「主线有可结算次数」……），
+ *   玩法单测造的前置存档几乎总会**恰好触发**某条教学
+ *   ⇒ 不标掉教学，用例会挂在「动作被教学挡住」上，而不是挂在它真正要测的东西上。
+ *
+ * ⚠ **只给玩法用例用**：教学本身的用例不要调它（那会绕过被测逻辑）。
+ * ⚠ 这里改的是**内存里的存档对象**，不经过导入路径
+ *   （`save.import` 会按导入后的现状**重新推导**教学状态，不接受客户端上传的进度）。
+ */
+export function markTutorialDone(save: SaveData): void {
+  const state = save.tutorial ?? (save.tutorial = { openingStep: 4, modules: {} })
+  state.openingStep = 4
+  for (const def of TUTORIAL_MODULES) {
+    state.modules[def.id] = { started: true, done: true }
+  }
+}
 
 /**
  * 测试用的遗物 uid 自增器。

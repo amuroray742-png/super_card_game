@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 动作层回归（core 的纯函数）。
  *
  * 服务端权威化后，**所有改变存档的动作**都由 `src/core/systems/actions.ts` 执行，
@@ -17,6 +17,7 @@ import { makeTestRelic } from './helpers.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
 import { applyAction, computeRelicAdvice, type ActionContext } from '../../src/core/systems/actions.ts'
 import { createNewSave } from '../../src/core/save/schema.ts'
+import { markTutorialDone } from './helpers.ts'
 import { createHeroState } from '../../src/core/systems/growth.ts'
 import { relicUpgradeCost, getRelicMods } from '../../src/core/systems/relic.ts'
 import { getEquippedRelics } from '../../src/core/systems/loadout.ts'
@@ -44,6 +45,8 @@ function makeCtx(save: SaveData) {
 
 function makeSave(): SaveData {
   const save = createNewSave(NOW, SEED)
+  // ⚠ 玩法用例的前置存档按「教学已全部完成」造（见 helpers 的 markTutorialDone 说明）
+  markTutorialDone(save)
   return save
 }
 
