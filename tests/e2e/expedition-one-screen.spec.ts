@@ -30,6 +30,16 @@ test.setTimeout(120_000)
 /** 一支能打的队伍（等级只影响能否打赢，不影响布局） */
 const TEAM = ['hanxin', 'luban', 'zhugeliang', 'libai', 'xiangyu', 'chengjisihan'] as const
 
+/**
+ * 一支**凑得出完整搭档**的队伍（`xiangyu` + `fankuai` = 羁绊「破阵」，恰好 1 条）。
+ *
+ * ⚠ 量羁绊相关版面时**不能**用上面的 `TEAM`：关卡一览页的羁绊行是
+ *   `v-if="activeBonds.length"`，而 `TEAM` 里没有任何一对搭档同时在场
+ *   （`xiangyu` 缺 `fankuai`、`libai` 缺 `caiwenji`、`chengjisihan` 缺 `alexander` …）
+ *   ⇒ 羁绊行不渲染 ⇒ 量到的是「无羁绊」的**乐观值**，版面缺口会静默消失。
+ */
+const TEAM_WITH_BOND = ['hanxin', 'luban', 'zhugeliang', 'libai', 'xiangyu', 'fankuai'] as const
+
 /** 内容区滚动容器的溢出量（0 = 没有纵向滚动） */
 async function bodyOverflow(page: Page): Promise<number> {
   return page
@@ -42,6 +52,51 @@ async function bottomInFirstScreen(page: Page, testId: string): Promise<boolean>
   const box = await page.getByTestId(testId).boundingBox()
   if (!box) return false
   return box.y + box.height <= 640
+}
+
+/** 关卡一览页的版面量测结果（口径与 `tools/capture/screenshot.ts --stages-one-screen` 一致） */
+interface StagesLayout {
+  /** `.body` 的纵向溢出量（0 = 没有纵向滚动） */
+  overflow: number
+  /** 内容区可视高度（360×640 下是 534px = 640 − 顶栏 48 − 底栏 58） */
+  clientHeight: number
+  /** 末块底边到内容区底边的余量（负数 = 还缺这么多像素） */
+  slack: number
+  /** `.page` 每一块的类名 / 高度 / 底边（按纵向顺序） */
+  blocks: { cls: string; height: number; bottom: number }[]
+}
+
+/**
+ * 量一次关卡一览页的版面（溢出量 + 余量 + 逐块几何）。
+ *
+ * ⚠ 余量**不能**靠 `scrollHeight - clientHeight` 推算：内容比容器矮时它恒为 0，
+ *   只有已经溢出才看得出问题 ⇒ 余量按「内容区底边 − 末块底边 − `.page` 下内边距」量。
+ * ⚠ `page.evaluate` 回调里**不得定义具名函数**（`const f = () => {}`）——
+ *   esbuild `keepNames` 会注入 `__name`，页面里没有它 ⇒ `ReferenceError`。
+ */
+async function measureStagesLayout(page: Page): Promise<StagesLayout | null> {
+  return page.evaluate(() => {
+    const body = document.querySelector('.body') as HTMLElement | null
+    const pageEl = document.querySelector('.page') as HTMLElement | null
+    if (!body || !pageEl) return null
+    const bodyBottom = body.getBoundingClientRect().bottom
+    const padBottom = parseFloat(getComputedStyle(pageEl).paddingBottom) || 0
+    const blocks = Array.from(pageEl.children).map((el) => {
+      const rect = (el as HTMLElement).getBoundingClientRect()
+      return {
+        cls: String((el as HTMLElement).className || el.tagName.toLowerCase()).slice(0, 32),
+        height: Math.round(rect.height),
+        bottom: Math.round(rect.bottom),
+      }
+    })
+    const last = blocks.length > 0 ? blocks[blocks.length - 1] : null
+    return {
+      overflow: body.scrollHeight - body.clientHeight,
+      clientHeight: body.clientHeight,
+      slack: last ? Math.round(bodyBottom - last.bottom - padBottom) : -1,
+      blocks,
+    }
+  })
 }
 
 test.describe('推征页：一屏可达', () => {
@@ -169,5 +224,96 @@ test.describe('推征页：一屏可达', () => {
       Math.abs((after?.y ?? 0) - (before?.y ?? 0)),
       '关掉覆盖层后主卡位置变了 ⇒ 覆盖层没有真正做到「关掉后回到原位」',
     ).toBeLessThanOrEqual(1)
+  })
+})
+
+/**
+ * **关卡一览页的版面余量量测**（360×640，含一条已知缺口）。
+ *
+ * ## 为什么单独开一组
+ *
+ * 铁律 #68 只把**浏览模式**的二级页纳入一屏契约（上面「二级页有返回按钮」那条），
+ * **选关模式**（`/stages?pick=main`）多一段 36px 的说明文字，此前从没被量过。
+ * 2026-12-04 实测：选关模式 + 羁绊行在场时，360×640 下**溢出约 21px** ——
+ * 缺口记录见 `artifacts/chapter1-narrative-feedback-design.md` §8.4。
+ *
+ * ## 两条用例的分工
+ *
+ * - 第 1 条**只量不判**：把两个模式的溢出量 / 余量 / 逐块几何打进日志与报告注解，
+ *   让缺口**可见**，但不让全套 E2E 变红；
+ * - 第 2 条是**契约断言**（溢出 ≤ 4px），标成 `fixme`：版面修法还没拍板，
+ *   修好之后把 `test.fixme` 改回 `test` 即可。
+ *
+ * ⚠ 量这一组**必须**用 `TEAM_WITH_BOND`：凑不出完整搭档时羁绊行不渲染，
+ *   量到的是「无羁绊」的乐观值，缺口会静默消失（历史教训）。
+ */
+test.describe('关卡一览：版面余量量测', () => {
+  /** 羁绊行（`v-if="activeBonds.length"`，模板上没挂 testid ⇒ 按文案定位） */
+  const bondRow = (page: Page) => page.locator('.page > div.tiny.muted', { hasText: '当前羁绊：' })
+
+  const MODES = [
+    { key: 'browse', hash: '#/stages' },
+    { key: 'pick', hash: '#/stages?pick=main' },
+  ] as const
+
+  test('只量不判：浏览 / 选关两个模式的溢出量与余量留档', async ({ page }) => {
+    await importFixture(page, 'stlayout', (save) => {
+      giveTeam(save, TEAM_WITH_BOND, 60)
+      save.campaign.clearedStage = 5
+    })
+
+    const measured: Partial<Record<(typeof MODES)[number]['key'], StagesLayout>> = {}
+
+    for (const mode of MODES) {
+      await page.goto(`/${mode.hash}`)
+      // ⚠ hash 导航是**同文档导航**：`networkidle` 立刻满足但组件还没挂载，
+      //   必须等目标元素真的渲染出来再量（AGENTS.md 铁律 #13）。
+      await expect(page.locator('.stage-grid')).toBeVisible()
+      if (mode.key === 'pick') {
+        // 可挂徽标只在选关模式出现 —— 防止「量到的其实是浏览模式」
+        await expect(page.locator('.stage-cell .s-pick').first()).toBeVisible()
+      }
+      // ⚠ 羁绊行是 `v-if`：它没渲染时量到的是「无羁绊」的乐观值，本次量测作废
+      await expect(bondRow(page), '羁绊行没渲染 ⇒ 队伍凑不出完整搭档，本次量测作废').toBeVisible()
+      const tags = await bondRow(page).locator('.tag').count()
+      expect(tags, '羁绊行里没有羁绊标签').toBeGreaterThanOrEqual(1)
+
+      const m = await measureStagesLayout(page)
+      if (!m) throw new Error('找不到内容区滚动容器 `.body` 或 `.page`')
+      measured[mode.key] = m
+
+      const tag = `[关卡一览 · ${mode.key}]`
+      const verdict = m.overflow > 4 ? `破契约（溢出 ${m.overflow}px）` : `未破契约（溢出 ${m.overflow}px）`
+      console.log(`${tag} ${verdict} · 余量 ${m.slack}px · 内容区 ${m.clientHeight}px · 羁绊 ${tags} 条`)
+      for (const b of m.blocks) console.log(`${tag}   块 ${b.cls}：高 ${b.height}px · 底 ${b.bottom}px`)
+      test.info().annotations.push({
+        type: `版面量测 · ${mode.key}`,
+        description: `溢出 ${m.overflow}px · 余量 ${m.slack}px · 内容区 ${m.clientHeight}px · 逐块 ${m.blocks
+          .map((b) => `${b.cls}(${b.height})`)
+          .join(' / ')}`,
+      })
+    }
+
+    // 浏览模式 + 羁绊行今天**没破**契约：把基线钉住（改版面时别把浏览模式弄坏）
+    const browse = measured.browse
+    if (!browse) throw new Error('浏览模式没量到')
+    expect(browse.overflow, `浏览模式 + 羁绊行出现了 ${browse.overflow}px 的纵向滚动`).toBeLessThanOrEqual(4)
+  })
+
+  test.fixme('契约：选关模式 + 羁绊行不许有纵向滚动（缺口已量出 · 版面修法待拍）', async ({ page }) => {
+    await importFixture(page, 'stpick', (save) => {
+      giveTeam(save, TEAM_WITH_BOND, 60)
+      save.campaign.clearedStage = 5
+    })
+    await page.goto('/#/stages?pick=main')
+    await expect(page.locator('.stage-cell .s-pick').first()).toBeVisible()
+    await expect(bondRow(page), '羁绊行没渲染 ⇒ 队伍凑不出完整搭档，本次量测作废').toBeVisible()
+
+    const m = await measureStagesLayout(page)
+    if (!m) throw new Error('找不到内容区滚动容器 `.body` 或 `.page`')
+    expect(
+      m.overflow,
+      `选关模式 + 羁绊行在 360×640 下出现了 ${m.overflow}px 的纵向滚动（缺口见 artifacts/chapter1-narrative-feedback-design.md §8.4）`,
+    ).toBeLessThanOrEqual(4)
   })
 })
