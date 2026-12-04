@@ -99,6 +99,13 @@
  * #   ⚠ 不传 `--viewport` 时**两档都跑**：360x640（最窄机型）与 430x932（默认）
  * npx tsx tools/capture/screenshot.ts --tutorial --api http://127.0.0.1:8791 \
  *   --url http://127.0.0.1:4188 --out artifacts/art-preview/tutorial.png
+ *
+ * # 关卡一览页「一屏余量」量测（首章叙事反馈 v0.2 的 P0 前置）
+ * #   十连 → 满编 6 人 → 手动挑战第 1 关 → **量** `/stages` 的溢出与余量
+ * #   （浏览 + 选关两个模式；判据是「节点条一行 28px 放不放得下」）
+ * npx tsx tools/capture/screenshot.ts --stages-one-screen --viewport 360x640 \
+ *   --api http://127.0.0.1:8791 --url http://127.0.0.1:4188 \
+ *   --out artifacts/art-preview/stages-one-screen-360x640.png
  * ```
  */
 import { chromium, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test'
@@ -167,6 +174,11 @@ interface Options {
    * **量**说明卡有没有盖住目标 / 有没有溢出视口（细化稿 §11.3）。
    */
   tutorial: boolean
+  /**
+   * **关卡一览页 `/stages` 的「一屏余量」量测场景**（首章叙事反馈 v0.2 的 P0 前置）：
+   * 量 `.body` 溢出 + **版面余量**（还能塞多高的节点条而不破零滚动契约）。
+   */
+  stagesOneScreen: boolean
   /** 浏览器兼容性测量模式（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏） */
   compat: boolean
   /** 兼容性报告的输出路径（JSON） */
@@ -210,6 +222,7 @@ function parseArgs(argv: string[]): Options {
     relicCleanup: argv.includes('--relic-cleanup'),
     battleCharge: argv.includes('--battle-charge'),
     tutorial: argv.includes('--tutorial'),
+    stagesOneScreen: argv.includes('--stages-one-screen'),
     compat: argv.includes('--compat'),
     compatOut: get('--compat-out') ?? 'artifacts/baselines/browser-compat.json',
     api: get('--api') ?? '',
@@ -775,6 +788,194 @@ async function runExpeditionOneScreenScenario(
   await assertResourceBarFullyVisible(page)
   await page.waitForTimeout(400)
   await page.screenshot({ path: outPath })
+  return ''
+}
+
+/**
+ * **关卡一览页 `/stages` 的「一屏余量」量测场景**（首章叙事反馈 v0.2 的 P0 前置）。
+ *
+ * ## 为什么单独做一个场景
+ *
+ * v0.2 §4.3 拍板把节点条放在 `/stages`，而这一页**同样受零滚动契约约束**
+ * （`tests/e2e/expedition-one-screen.spec.ts:104-106` 断言溢出 ≤ 4px；
+ * `global.css` 的 7 列就是为了一屏专门选的）⇒ 施工前必须**量出余量**：
+ * 还能塞多高的东西而不破契约（v0.2 §8.3 口径二）。
+ *
+ * ## 量什么
+ *
+ * - `.body` 的溢出量（契约口径，> 4px 直接报错）
+ * - **余量** = `.body` 可见底边 − 最后一个内容块底边 − `.page` 下内边距。
+ *   ⚠ 溢出量**量不出余量**：内容比容器矮时 `scrollHeight === clientHeight`，溢出恒为 0。
+ * - 每一块的底边（标题 / 章节 chip / 章名行 / 31 格网格 / 挂机目标 / 羁绊行 / 选关提示）
+ * - **两个模式都量**：浏览模式与选关模式（`?pick=main` 多一段提示 ⇒ 内容更多）
+ * - **「假如加了什么」也量**：羁绊行是 `v-if`（这一轮十连未必凑得出羁绊）、
+ *   节点条还没做 ⇒ 用**占位块**插进 `.page` 量一次再拔掉（不改任何源码，只量版面）。
+ *   三种节点条厚度：紧凑 28px / 常规 36px / 带一句说明 50px。
+ *
+ * ⚠ 走真实链路：十连 → 满编 6 人 → 手动挑战第 1 关（本章已开线）。
+ */
+
+/** 模拟「羁绊行」：与 `StagesView` 模板同款（`tiny muted` + margin-top 8 + 一个 tag） */
+const WHATIF_BONDS_ROW =
+  '<div class="tiny muted" style="margin-top: 8px">当前羁绊：<span class="tag tag-sr" style="margin-right: 4px">搭档</span></div>'
+
+/** 模拟「节点条」的三种厚度（v0.2 §8.3 口径二：一行 ≈ 28px） */
+const WHATIF_NODE_STRIP: { label: string; html: string }[] = [
+  { label: '紧凑 28px', html: '<div style="height: 28px"></div>' },
+  { label: '常规 36px（上下各 4px 留白）', html: '<div style="height: 28px; margin: 4px 0"></div>' },
+  {
+    label: '带说明句 50px',
+    html: '<div style="height: 28px"></div><div class="tiny muted" style="height: 18px; margin-top: 4px">路线节点 3/11</div>',
+  },
+]
+
+async function runStagesOneScreenScenario(
+  context: BrowserContext,
+  page: Page,
+  opts: Options,
+  outPath: string,
+): Promise<string> {
+  const base = await setupAccount(context, page, opts)
+
+  // 满编 6 人：战力条与阵型都有内容（羁绊行是 `v-if`，凑不出羁绊时用占位块补量）
+  await fillFormationSlots(page, base, 6)
+
+  // 手动挑战第 1 关 ⇒ 主线开线（开场门禁放行 `/stages`，网格里也有已通关格）
+  await page.goto(`${base}/#/expedition`, { waitUntil: 'networkidle' })
+  await page.getByTestId('campaign-challenge').click()
+  const replay = page.getByTestId('challenge-replay')
+  await replay.waitFor({ state: 'visible', timeout: 30_000 })
+  await page.getByTestId('challenge-replay-close').click()
+  await page.waitForTimeout(600)
+
+  /** 量一次当前版面（Node 侧闭包；**页面内不定义具名函数** —— esbuild `keepNames` 会注入 `__name`） */
+  const measure = () =>
+    page.evaluate(() => {
+      const body = document.querySelector('.body') as HTMLElement | null
+      const pageEl = document.querySelector('.page') as HTMLElement | null
+      if (!body || !pageEl) return null
+      const bodyRect = body.getBoundingClientRect()
+      const padBottom = parseFloat(getComputedStyle(pageEl).paddingBottom) || 0
+      const blocks = Array.from(pageEl.children) as HTMLElement[]
+      const rows = blocks.map((el) => {
+        const r = el.getBoundingClientRect()
+        return {
+          cls: String(el.className || el.tagName.toLowerCase()).slice(0, 32),
+          top: Math.round(r.top),
+          bottom: Math.round(r.bottom),
+          height: Math.round(r.height),
+        }
+      })
+      const last = rows.length > 0 ? rows[rows.length - 1] : null
+      return {
+        overflow: body.scrollHeight - body.clientHeight,
+        clientHeight: body.clientHeight,
+        bodyBottom: Math.round(bodyRect.bottom),
+        padBottom: Math.round(padBottom),
+        rows,
+        lastCls: last ? last.cls : '',
+        lastBottom: last ? last.bottom : -1,
+        slack: last ? Math.round(bodyRect.bottom - last.bottom - padBottom) : -1,
+        viewport: window.innerHeight,
+        guideLayer: document.querySelector('[data-testid="guide-layer"]') !== null,
+      }
+    })
+
+  /** 往 `.page` 里插一块占位（`append` = 页面末尾；`before-grid` = 网格之前），只为量版面 */
+  const inject = (where: 'append' | 'before-grid', html: string) =>
+    page.evaluate(
+      ({ where, html }: { where: string; html: string }) => {
+        const pageEl = document.querySelector('.page') as HTMLElement | null
+        if (!pageEl) return
+        const holder = document.createElement('div')
+        holder.setAttribute('data-whatif', where)
+        holder.innerHTML = html
+        const grid = pageEl.querySelector('.stage-grid')
+        if (where === 'before-grid' && grid) pageEl.insertBefore(holder, grid)
+        else pageEl.appendChild(holder)
+      },
+      { where, html },
+    )
+
+  const clearWhatIf = () =>
+    page.evaluate(() => {
+      document.querySelectorAll('[data-whatif]').forEach((el) => el.remove())
+    })
+
+  const modes = [
+    { key: 'browse', hash: '#/stages' },
+    { key: 'pick', hash: '#/stages?pick=main' },
+  ] as const
+
+  for (const mode of modes) {
+    await page.goto(`${base}/${mode.hash}`, { waitUntil: 'networkidle' })
+    // ⚠ hash 导航是**同文档导航**：`networkidle` 立刻满足，但 Vue 还没渲染新路由
+    //   ⇒ 必须等目标元素真的出现再量（AGENTS.md 铁律 #13）。
+    try {
+      await page.locator('.stage-grid').waitFor({ state: 'visible', timeout: 15_000 })
+    } catch {
+      throw new Error(`「${mode.hash}」打不开 —— 可能是第 1 关战败，开场门禁还在拦 /stages`)
+    }
+    await page.waitForTimeout(400)
+
+    // 引导说明卡是**贴底的固定层**（不占 `.body` 的流式高度），但会挡住截图 ⇒ 收掉
+    const dismiss = page.getByTestId('guide-dismiss')
+    if (await dismiss.isVisible().catch(() => false)) {
+      await dismiss.click({ timeout: 3000 }).catch(() => {})
+      await page.waitForTimeout(300)
+    }
+
+    const tag = `[关卡一览 · ${mode.key}]`
+    const report = async (label: string, printRows = false) => {
+      const m = await measure()
+      if (!m) throw new Error('找不到内容区滚动容器 `.body` 或 `.page`')
+      const verdict =
+        m.overflow > 4
+          ? `破契约（溢出 ${m.overflow}px）`
+          : `未破契约（溢出 ${m.overflow}px · 余量 ${m.slack}px）`
+      console.log(
+        `${tag} ${label}：${verdict} · 末块 ${m.lastCls} 底 ${m.lastBottom}px · 内容区 ${m.clientHeight}px · 视口 ${m.viewport}px`,
+      )
+      if (printRows) {
+        for (const r of m.rows) {
+          console.log(`${tag}   块 ${r.cls}：高 ${r.height}px · 顶 ${r.top}px · 底 ${r.bottom}px`)
+        }
+        if (m.guideLayer) console.log(`${tag}   ⚠ 引导层在场（固定层，不影响 .body 几何）`)
+      }
+      return m
+    }
+
+    const baseline = await report('基线', true)
+    if (baseline.overflow > 4) {
+      throw new Error(
+        `关卡一览页在 ${baseline.viewport}px 高的视口下出现了 ${baseline.overflow}px 的纵向滚动`,
+      )
+    }
+
+    // ① 假如有羁绊行（`v-if` 没渲染时用占位块补量）
+    await inject('append', WHATIF_BONDS_ROW)
+    await report('＋羁绊行（占位）')
+    await clearWhatIf()
+
+    // ② 假如加节点条（三种厚度）
+    for (const strip of WHATIF_NODE_STRIP) {
+      await inject('before-grid', strip.html)
+      await report(`＋节点条 ${strip.label}`)
+      await clearWhatIf()
+    }
+
+    // ③ 最不利组合：羁绊行 + 节点条
+    for (const strip of WHATIF_NODE_STRIP) {
+      await inject('append', WHATIF_BONDS_ROW)
+      await inject('before-grid', strip.html)
+      await report(`＋羁绊行 ＋节点条 ${strip.label}（最不利）`)
+      await clearWhatIf()
+    }
+
+    await page.screenshot({ path: outPath.replace(/\.png$/, `-${mode.key}.png`) })
+  }
+
+  await assertResourceBarFullyVisible(page)
   return ''
 }
 
@@ -2340,8 +2541,8 @@ async function main(): Promise<void> {
     await runCompatScenario(opts)
     return
   }
-  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaShelf || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge || opts.tutorial) && !opts.api) {
-    throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 卡包货架 / 开包演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战 / 新手引导场景需要 --api <隔离后端地址>（用于注册临时账号）')
+  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaShelf || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge || opts.tutorial || opts.stagesOneScreen) && !opts.api) {
+    throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 卡包货架 / 开包演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战 / 新手引导 / 关卡一览余量场景需要 --api <隔离后端地址>（用于注册临时账号）')
   }
 
   const target = `${opts.url.replace(/\/$/, '')}/#${opts.route}`
@@ -2389,6 +2590,8 @@ async function main(): Promise<void> {
       await runRelicCleanupScenario(context, page, opts, outPath)
     } else if (opts.tutorial) {
       await runTutorialScenario(context, page, opts, outPath)
+    } else if (opts.stagesOneScreen) {
+      await runStagesOneScreenScenario(context, page, opts, outPath)
     } else if (opts.gachaTicket) {
       await runGachaTicketScenario(context, page, opts, outPath)
     } else if (opts.gachaShelf) {
@@ -2414,7 +2617,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(400)
     }
 
-    if (!opts.battle && !opts.battleCharge && !opts.hero && !opts.gachaTicket && !opts.gachaShelf && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup && !opts.tutorial) {
+    if (!opts.battle && !opts.battleCharge && !opts.hero && !opts.gachaTicket && !opts.gachaShelf && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup && !opts.tutorial && !opts.stagesOneScreen) {
       await page.screenshot({ path: outPath, fullPage: opts.fullPage })
     }
     if (resultPath) {
