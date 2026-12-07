@@ -189,6 +189,20 @@ export interface TutorialAckDef {
   event: TutorialAckEventType
 }
 
+/**
+ * **「直达目标」的登记**（只有**带参数的路由**才需要）。
+ *
+ * ⚠ `/hero/:id` 与 `/relic/:uid` 这类路由**光有路由名跳不过去**
+ *   （vue-router 缺必填参数会报错）⇒ 这几条教学要说明「参数从哪来」。
+ * ⚠ 表现层按这个字段解析目标（`presentation/utils/guide-entry.ts`）：
+ *   **新增模块只加配置、不改逻辑代码**（铁律 #3）。
+ */
+export type TutorialModuleEntry =
+  /** 队员详情页：参数取「第一个已拥有队员」（教学与锚点都在那一页） */
+  | { kind: 'firstHero' }
+  /** 遗物仓库：背包页的「遗物」分类（仓库走服务端分页） */
+  | { kind: 'relicWarehouse' }
+
 export interface TutorialModuleDef {
   /** 模块 id（存档里用它记进度） */
   id: TutorialModuleId
@@ -210,6 +224,13 @@ export interface TutorialModuleDef {
   anchors: readonly string[]
   /** 入口路由名（vue-router 的 name） */
   route: string
+  /**
+   * **直达目标**（可选）：点「未完成的教学」清单里的这一条 ⇒ 去哪（细化稿 §6.6）。
+   *
+   * ⚠ 默认跳 `route`（静态路由）；**带参数的路由必须登记这里**，
+   *   否则跳不过去（vue-router 缺必填参数会抛错）。
+   */
+  entry?: TutorialModuleEntry
   /** 完成这条教学所需的事件 */
   completeOn: readonly TutorialEventType[]
   /** 教学未完成时受限的**服务端动作** */
@@ -321,6 +342,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
     instruction: '给一名队员升星，确认后扣除同名碎片、星级提高。',
     anchors: ['upgrade-star'],
     route: 'hero',
+    entry: { kind: 'firstHero' },
     completeOn: ['hero.starred'],
     restricted: [],
     restrictedUi: [],
@@ -333,6 +355,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
     instruction: '选一项技能升级，确认后扣除对应材料与银两，技能等级提高。',
     anchors: ['hero-skill-upgrade'],
     route: 'hero',
+    entry: { kind: 'firstHero' },
     completeOn: ['skill.upgraded'],
     restricted: [],
     restrictedUi: [],
@@ -345,6 +368,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
     instruction: '确认一次训练进阶，扣除银两，队员进入下一训练阶段，已存的经验同时结算。',
     anchors: ['break-realm'],
     route: 'hero',
+    entry: { kind: 'firstHero' },
     completeOn: ['hero.realmBroken'],
     restricted: [],
     restrictedUi: [],
@@ -405,6 +429,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
     instruction: '确认强化一次，扣除报价里的资源与银两，遗物等级提高。',
     anchors: ['relic-upgrade'],
     route: 'relic',
+    entry: { kind: 'relicWarehouse' },
     completeOn: ['relic.upgraded'],
     restricted: ['relic.upgradeBatch'],
     restrictedUi: ['relic.batchUpgrade'],

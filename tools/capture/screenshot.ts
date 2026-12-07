@@ -111,6 +111,11 @@
  * #   → **量** 11 个节点一屏放不放得下 + 状态色对不对（不传 `--viewport` 就两档都跑）
  * npx tsx tools/capture/screenshot.ts --chapter-route --api http://127.0.0.1:8791 \
  *   --url http://127.0.0.1:4188 --out artifacts/art-preview/chapter-route.png
+ *
+ * # 「未完成的教学」场景（R6）：导入前置（教学未完成）→ 营地页「未完成的教学」入口
+ * #   → 点开底部抽屉 → **量**概览行横向溢出 / 「前往招募」在不在首屏 / 抽屉溢不溢出视口
+ * npx tsx tools/capture/screenshot.ts --guide-pending --api http://127.0.0.1:8791 \
+ *   --url http://127.0.0.1:4188 --out artifacts/art-preview/guide-pending.png
  * ```
  */
 import { chromium, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test'
@@ -190,6 +195,12 @@ interface Options {
    * → 打开 `/chapter-route` → **量** 11 个节点一屏放不放得下 + 状态色对不对。
    */
   chapterRoute: boolean
+  /**
+   * **「未完成的教学」场景**（R6 · 细化稿 §6.6）：导入前置（教学未完成）
+   * → 营地页「未完成的教学」入口 + 底部抽屉清单
+   * → **量**概览行横向溢出 / 「前往招募」在不在首屏 / 抽屉有没有溢出视口 / 清单可不可滚。
+   */
+  guidePending: boolean
   /** 浏览器兼容性测量模式（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏） */
   compat: boolean
   /** 兼容性报告的输出路径（JSON） */
@@ -235,6 +246,7 @@ function parseArgs(argv: string[]): Options {
     tutorial: argv.includes('--tutorial'),
     stagesOneScreen: argv.includes('--stages-one-screen'),
     chapterRoute: argv.includes('--chapter-route'),
+    guidePending: argv.includes('--guide-pending'),
     compat: argv.includes('--compat'),
     compatOut: get('--compat-out') ?? 'artifacts/baselines/browser-compat.json',
     api: get('--api') ?? '',
@@ -2671,6 +2683,133 @@ async function runTutorialScenario(
   return ''
 }
 
+/**
+ * **「未完成的教学」场景**（R6 · 细化稿 §6.6）。
+ *
+ * ## 验什么
+ *
+ * 营地页概览行里多了一个入口 ⇒ 它**不能**把这一行撑破（撑破了「前往招募」就被推出屏幕外，
+ * 核心循环入口消失，铁律 #10），抽屉本身**不能溢出视口**，清单**必须能滚**
+ * （待完成的教学可能十几条 ⇒ 列表下半截被裁掉就点不到了）。
+ *
+ * ⚠ 前置存档用 `buildModuleFixture`（已过开场 + 有队员 + 20 条教学全部未完成）
+ *   ⇒ 清单是「最长」的那种情形。
+ */
+async function runGuidePendingScenario(
+  context: BrowserContext,
+  page: Page,
+  opts: Options,
+  outPath: string,
+): Promise<string> {
+  const browser = context.browser()
+  if (!browser) throw new Error('拿不到 browser 实例')
+  const base = opts.url.replace(/\/$/, '')
+  const stem = outPath.replace(/\.png$/, '')
+  const viewports = opts.viewport
+    ? [parseViewport(opts.viewport)]
+    : [
+        { width: 360, height: 640 },
+        { width: 430, height: 932 },
+      ]
+
+  for (const vp of viewports) {
+    const tag = `[未完成的教学 · ${vp.width}x${vp.height}]`
+    const ctx = await browser.newContext({
+      viewport: vp,
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+    })
+    try {
+      const p = await ctx.newPage()
+      const session = await registerSession(opts.api)
+      await importTutorialFixture(opts.api, session.accessToken, buildModuleFixture(Date.now()))
+      await injectSession(ctx, opts, session)
+
+      await p.goto(`${base}/#/temple`, { waitUntil: 'networkidle' })
+      // ⚠ hash 导航是**同文档导航** ⇒ 必须等目标元素真的出现（AGENTS.md 铁律 #13）
+      await p.getByTestId('guide-pending-entry').waitFor({ state: 'visible', timeout: 15_000 })
+
+      const overview = await p.evaluate(() => {
+        const row = document.querySelector('.temple-overview') as HTMLElement | null
+        const gacha = Array.from(document.querySelectorAll('button')).find(
+          (el) => el.textContent?.trim() === '前往招募',
+        ) as HTMLElement | null
+        const entry = document.querySelector('[data-testid="guide-pending-entry"]') as HTMLElement | null
+        const rect = gacha?.getBoundingClientRect()
+        return {
+          overflow: row ? row.scrollWidth - row.clientWidth : -1,
+          gachaBottom: rect ? rect.bottom : -1,
+          // ⚠ flex 行里按钮默认可压缩 ⇒ 文字可能被**折行**（不是裁掉 ⇒ 量高度才量得出来）
+          gachaHeight: rect ? rect.height : -1,
+          // ⚠ 入口 chip 同理：被压扁 ⇒ 文字被裁
+          entryClip: entry ? entry.scrollWidth - entry.clientWidth : -1,
+        }
+      })
+      if (overview.overflow > 0) {
+        throw new Error(
+          `${tag} 概览行横向溢出 ${overview.overflow}px（加了入口把「前往招募」推出屏幕外了）`,
+        )
+      }
+      if (overview.gachaHeight > 36) {
+        throw new Error(
+          `${tag} 「前往招募」被压成 ${Math.round(overview.gachaHeight)}px 高（文字折行了 ⇒ CTA 破相）`,
+        )
+      }
+      if (overview.entryClip > 0) {
+        throw new Error(`${tag} 「未完成的教学」入口被挤掉了 ${overview.entryClip}px（文字被裁）`)
+      }
+      if (overview.gachaBottom > vp.height) {
+        throw new Error(`${tag} 「前往招募」落在首屏之外（底边 ${Math.round(overview.gachaBottom)}px）`)
+      }
+      await p.screenshot({ path: `${stem}-entry-${vp.width}x${vp.height}.png` })
+
+      // 点开抽屉
+      await p.getByTestId('guide-pending-entry').click()
+      await p.getByTestId('guide-pending-sheet').waitFor({ state: 'visible', timeout: 15_000 })
+      await p.waitForTimeout(400)
+
+      const sheet = await p.evaluate(() => {
+        const col = document.querySelector('[data-testid="guide-pending-sheet"]') as HTMLElement | null
+        const body = col?.querySelector('.sheet-body') as HTMLElement | null
+        const rect = col?.getBoundingClientRect()
+        return {
+          top: rect ? rect.top : -1,
+          bottom: rect ? rect.bottom : -1,
+          rows: document.querySelectorAll('.pending-row').length,
+          scrollable: body ? body.scrollHeight > body.clientHeight : false,
+          overflowY: body ? getComputedStyle(body).overflowY : '',
+        }
+      })
+      if (sheet.rows <= 0) {
+        throw new Error(`${tag} 抽屉里一条待完成的教学都没有（入口不该出现）`)
+      }
+      if (sheet.top < -1 || sheet.bottom > vp.height + 1) {
+        throw new Error(
+          `${tag} 抽屉溢出视口（顶 ${Math.round(sheet.top)}px · 底 ${Math.round(sheet.bottom)}px）`,
+        )
+      }
+      if (sheet.scrollable && sheet.overflowY !== 'auto' && sheet.overflowY !== 'scroll') {
+        throw new Error(`${tag} 清单超出一屏，但主体没有滚动（overflow-y = ${sheet.overflowY}）⇒ 下半截点不到`)
+      }
+
+      console.log(
+        `${tag} 概览行溢出 ${overview.overflow}px · 「前往招募」底边 ${Math.round(overview.gachaBottom)}px`
+          + ` · 清单 ${sheet.rows} 条 · 抽屉 ${Math.round(sheet.bottom - sheet.top)}px`
+          + ` · 主体可滚 ${sheet.scrollable ? '是' : '否'}`,
+      )
+      await p.screenshot({ path: `${stem}-sheet-${vp.width}x${vp.height}.png` })
+    } finally {
+      await ctx.close()
+    }
+  }
+
+  // ⚠ 主流程收尾会读一次 `page` 的 localStorage（隔离自检）——
+  //   这个 `page` 从没导航过，about:blank 的 opaque origin 读 localStorage 会抛 SecurityError
+  await page.goto(`${base}/#/login`, { waitUntil: 'networkidle' })
+  return ''
+}
+
 async function main(): Promise<void> {
   const opts = parseArgs(process.argv.slice(2))
   assertSafeOrigin(opts.url)
@@ -2679,8 +2818,8 @@ async function main(): Promise<void> {
     await runCompatScenario(opts)
     return
   }
-  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaShelf || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge || opts.tutorial || opts.stagesOneScreen || opts.chapterRoute) && !opts.api) {
-    throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 卡包货架 / 开包演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战 / 新手引导 / 关卡一览余量 / 路线图场景需要 --api <隔离后端地址>（用于注册临时账号）')
+  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaShelf || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge || opts.tutorial || opts.stagesOneScreen || opts.chapterRoute || opts.guidePending) && !opts.api) {
+    throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 卡包货架 / 开包演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战 / 新手引导 / 关卡一览余量 / 路线图 / 未完成的教学场景需要 --api <隔离后端地址>（用于注册临时账号）')
   }
 
   const target = `${opts.url.replace(/\/$/, '')}/#${opts.route}`
@@ -2732,6 +2871,8 @@ async function main(): Promise<void> {
       await runStagesOneScreenScenario(context, page, opts, outPath)
     } else if (opts.chapterRoute) {
       await runChapterRouteScenario(context, page, opts, outPath)
+    } else if (opts.guidePending) {
+      await runGuidePendingScenario(context, page, opts, outPath)
     } else if (opts.gachaTicket) {
       await runGachaTicketScenario(context, page, opts, outPath)
     } else if (opts.gachaShelf) {
@@ -2757,7 +2898,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(400)
     }
 
-    if (!opts.battle && !opts.battleCharge && !opts.hero && !opts.gachaTicket && !opts.gachaShelf && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup && !opts.tutorial && !opts.stagesOneScreen && !opts.chapterRoute) {
+    if (!opts.battle && !opts.battleCharge && !opts.hero && !opts.gachaTicket && !opts.gachaShelf && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup && !opts.tutorial && !opts.stagesOneScreen && !opts.chapterRoute && !opts.guidePending) {
       await page.screenshot({ path: outPath, fullPage: opts.fullPage })
     }
     if (resultPath) {

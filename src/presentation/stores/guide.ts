@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import {
   TUTORIAL_MODULES,
   TUTORIAL_OPENING_STEP_INDEX,
+  type TutorialModuleEntry,
   type TutorialModuleId,
   type TutorialUiRestriction,
 } from '../../core/config/tutorial.ts'
@@ -37,10 +38,17 @@ export interface ActiveGuide {
   narrative: string
   /** 功能说明（纯操作指令） */
   instruction: string
-  /** 引导锚点**候选表**（`data-guide-anchor` 或 `data-testid`；按顺序取第一个能���到的） */
+  /** 引导锚点**候选表**（`data-guide-anchor` 或 `data-testid`；按顺序取第一个能找到的） */
   anchors: readonly string[]
   /** 入口路由名（vue-router 的 name） */
   route: string
+  /**
+   * **直达目标**（可选）：只有**带参数的路由**才有（`/hero/:id`、`/relic/:uid`）。
+   *
+   * ⚠ 光有路由名跳不过去（vue-router 缺必填参数会报错）
+   *   ⇒ 这几条要说明「参数从哪来」（细化稿 §6.6 的「点击直达」）。
+   */
+  entry?: TutorialModuleEntry
   /** 「前往」按钮的文案（只有开场步骤有） */
   actionLabel?: string
 }
@@ -112,10 +120,13 @@ export const useGuideStore = defineStore('guide', () => {
   /**
    * **候选模块教学**（已触发未完成，按模块表顺序）。
    *
-   * ⚠ **只列候选，不选「当前这一条」**：选哪一条要看**当前页面有没有这���教学**，
+   * ⚠ **只列候选，不选「当前这一条」**：选哪一条要看**当前页面有没有这条教学**，
    *   那是「玩家进入了哪个模块」的事实 ⇒ 由页面用 `useGuideModule` 声明。
    *
    * ⚠ 触发判定一律走 core 的 `moduleTriggered`（表现层不自己推导，铁律 #3）。
+   *
+   * ⚠ **这张表同时是「未完成的教学」入口的清单**（细化稿 §6.6 的兜底发现路径）：
+   *   「已满足触发条件但尚未完成」= `moduleTriggered`（它内部先排除已完成的）。
    */
   /**
    * **触发判定需要的「存档之外的事实」**（服务端口径）。
@@ -145,6 +156,7 @@ export const useGuideStore = defineStore('guide', () => {
         instruction: def.instruction,
         anchors: def.anchors,
         route: def.route,
+        entry: def.entry,
       })
     }
     return out
@@ -198,6 +210,7 @@ export const useGuideStore = defineStore('guide', () => {
         instruction: def.instruction,
         anchors: def.anchors,
         route: def.route,
+        entry: def.entry,
       })
     }
     return out

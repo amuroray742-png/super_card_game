@@ -946,6 +946,50 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 - 该入口在**没有任何未完成模块时隐藏**。
 - 入口本身**不触发**任何教学（不是「进入模块」）。
 
+#### 6.6.1 实施口径（R6 落地，2026-12-07）
+
+| 项 | 口径 |
+|---|---|
+| 入口位置 | **营地页 `/temple` 的概览行内**（chip + 角标），**不新增行** |
+| 入口可见文案 | **短名「教学」+ 角标**；全称放在 `title` / `aria-label` |
+| 清单来源 | `guide.modules`（= core 的 `moduleTriggered`：**已触发 ∧ 未完成**，按模块表顺序） |
+| 标题 / 说明 | 取 **core 模块表**（唯一一份），组件不写中文名（铁律 #8） |
+| 直达目标 | 模块表登记 `entry`（`firstHero` / `relicWarehouse`）⇒ 表现层解析成路由目标 |
+| 抽屉 | `.sheet-col` 列变体：主体滚动（`.sheet-body`）+ 底栏固定（`.sheet-foot`） |
+| 与引导层的关系 | 抽屉打开时**引导层让位**（`guide.suspend('guide-pending-sheet')`） |
+
+> ⚠ **入口位置与 §10.2 文件清单不一致（实施偏差，已按 §6.6 口径落地）**：
+> §10.2 把入口写在 `LegacyView.vue`，§6.6 写的是「营地页 `/temple`」。
+> **本轮按 §6.6 落地**（营地页是玩家日常停留的「家」，入口放在队伍重整页没有可发现性）。
+> §10.2 的文件清单已同步修正。
+
+**六条落地要点（都是踩过的坑）**：
+
+1. ⚠ **带必填参数的路由光有路由名跳不过去**：`/hero/:id` 与 `/relic/:uid` 是**必填参数**
+   ⇒ vue-router 缺参会抛错 ⇒ 必须在模块表里登记「参数从哪来」（`TutorialModuleDef.entry`），
+   **新增模块只加配置、不改逻辑代码**（铁律 #3）。
+   遗物仓库走**服务端分页**、客户端镜像里只有已装备件 ⇒ 没有单件 uid 可跳
+   ⇒ 遗物那条直达**遗物仓库**（`/forge?tab=relics`）。
+2. ⚠ **入口的可见性依赖服务端仓库统计**：客户端镜像里 `save.relics` 只有**已装备**件
+   ⇒ 「持有遗物」「有可强化的遗物」「强化补给已解锁」这三个谓词**客户端算不出来**
+   ⇒ 营地页进页面就得 `loadRelicStats()`。
+   **否则会死锁**：若这三条是唯一未完成的，入口会因为「清单为空」而**整个隐藏**
+   ⇒ 玩家永远打不开清单 ⇒ 统计也就永远拉不到（铁律 #10：入口必须可达）。
+3. ⚠ **入口不是「进入模块」**：打开清单**不发任何动作**，服务端存档里的教学进度
+   **一个字节都不变**（E2E 直接读服务端存档比对）。
+4. ⚠ **清单可能很长**（新号能触发十几条）⇒ 抽屉主体必须**可滚**
+   ⇒ 用 `.sheet-col` 的列变体（`.sheet-body` 滚动 + `.sheet-foot` 固定），
+   否则列表下半截被 `overflow: hidden` **直接裁掉**（点不到）。
+5. ⚠ **概览行只有一行的宽度** ⇒ 入口的可见文案只能取**短名**：
+   写成「未完成的教学」会把「前往招募」挤成**两行**（flex 子项默认可压缩 ⇒ 文字折行，
+   CTA 破相、概览行整个长高一截）。⇒ 可见文案「教学」+ 角标，全称放 `title` / `aria-label`；
+   同时给「前往招募」加 `flex: 0 0 auto` + `white-space: nowrap`
+   ⇒ **宁可让概览行横向溢出**（能被量测抓到），也不许悄悄把 CTA 折行。
+6. ⚠ **抽屉打开时引导层要让位**：引导层的高亮框画在**被抽屉盖住的**队员格上
+   ⇒ 描边会**透过抽屉**印在清单文字上；说明卡贴底（z-index 145）又会截走抽屉底栏的点击。
+   ⇒ 抽屉挂载时 `guide.suspend('guide-pending-sheet')`、卸载时 `resume`
+   （与开包演出 / 战斗回放同一套让位机制，§7.4）。
+
 ---
 
 ## 7. 引导层交互规范
@@ -1217,7 +1261,12 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 | `src/presentation/views/CodexView.vue` | 加 `data-guide-anchor="codex-hero-<id>"`（**新**）；筛选 / 切换按教学置灰 |
 | `src/presentation/views/ArenaView.vue` | 接 `useGuideModule`；常规对局按教学只开放首场 |
 | `src/presentation/views/LadderView.vue` | 接 `useGuideModule`；常规挑战按教学置灰 |
-| `src/presentation/views/LegacyView.vue` | 加 `data-guide-anchor="legacy-rebirth"`（**新**）；「未完成的教学」入口（§6.6） |
+| `src/presentation/views/LegacyView.vue` | 加 `data-guide-anchor="legacy-rebirth"`（**新**） |
+| `src/presentation/views/TempleView.vue` | **R6**：概览行内加「未完成的教学」入口（chip + 角标，**不新增行**）；挂 `GuidePendingSheet`；进页面拉一次仓库统计（遗物三条的事实口径） |
+| `src/presentation/components/GuidePendingSheet.vue` | **R6（新增）**：「未完成的教学」底部抽屉（`.sheet-col` 列变体：主体滚动 + 底栏固定） |
+| `src/presentation/utils/guide-entry.ts` | **R6（新增）**：`guideEntryTarget()` —— 把模块的「直达登记」解析成路由目标（带参数的路由才需要） |
+| `src/presentation/stores/guide.ts` | **R6**：`ActiveGuide` 加 `entry`；`modules` / `activeModules` 带上 `entry`（`modules` 同时是「未完成的教学」清单） |
+| `src/core/config/tutorial.ts` | **R6**：新增 `TutorialModuleEntry` 与 `TutorialModuleDef.entry`；4 条带参数路由的模块登记「直达目标」 |
 | `src/presentation/components/RelicDetailContent.vue` | 加 `data-guide-anchor="guide-relic-equip-slot"`（**新**）；挂载时拉仓库统计（`store.loadRelicStats()`）供遗物两条教学的事实口径 |
 | `src/presentation/components/RelicWarehouse.vue` | **P2**：接 `useGuideModule('relic_equip')`；「批量强化」按教学**置灰 + 解释**（先教会玩家看懂单件强化的报价） |
 | `src/presentation/components/TeamPresetSheet.vue` | **P2**：战术偏好行按教学**置灰**（`tacticBlocked(row)`）；⚠ 显示条件与拦截条件**必须一致**，否则教学把自己的完成动作挡死 |
@@ -1247,6 +1296,7 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 | **P1** | 开场三步（守卫 + 深链拦截 + 战败兜底 + `GuideOverlay`） | 新号 E2E 走完三步；深链与返回**无法绕过**开场 | ✅ **已落地（2026-12-03）**：门禁守卫（落地判定 / 深链拦截 / 白名单 / 返回重定向）+ `GuideOverlay`（描边呼吸高亮 + 底部说明卡 + 让位 + 降级）+ 战败兜底（`DefeatAssist.vue`：调整阵容 / 就地训练并再战）+ 底栏灰化与说明；`tests/e2e/tutorial.spec.ts` 新增 **11 例**（开场三步 8 + 战败兜底 3）。**验收结果见 §11.4** |
 | **P2** | 20 条模块教学（触发 / 完成 / 限制 / 锚点） | 每条模块至少 1 条 E2E；同页两个模块（签到 + 任务、背包 + 遗物）**互不阻塞** | ✅ **已落地（2026-12-03）**：20 条模块的触发 / 完成 / 限制 / 锚点全部接线；4 条确认通道的**限制闸门逐条打开**（`restrictionPending` 全为 `false`）；服务端在 `applyAction` 入口按 `isActionRestricted` **真的拒收**被限制的动作（界面置灰只是第一层）；新增 `useGuideModule` / `useGuideRestriction` / `GuideAckButton` 三件套与 `--guide-card-h` 让位机制；`tests/e2e/tutorial-modules.spec.ts` 新增 **24 例**（20 条模块 + 2 条受限置灰 + 2 条同页互不阻塞），**全部走 UI**。**三处口径差异与三个真实死路见 §6.4.3；验收结果见 §11.4** |
 | **P3** | 文案落地 + 合规自检 + 截图验收 | `npm run scan:forbidden` 通过；`tools/capture/screenshot.ts --tutorial` 场景通过 | ✅ **已落地（2026-12-04）**：文案自 P0 起只有一份（`src/core/config/tutorial.ts`），已被 `scan:forbidden` 覆盖并通过；新增 `--tutorial` 场景 + `tools/capture/tutorial-fixture.ts`，5 个状态 × 2 档视口共 **10 组量测全过**。**验收结果见 §11.4** |
+| **R6** | 「未完成的教学」入口（**可发现性兜底**，§6.6） | 有未完成教学时入口出现、没有时**整个隐藏**；清单可**直达**；**打开清单不触发任何教学** | ✅ **已落地（2026-12-07）**：营地页 `/temple` 概览行内入口（chip + 角标，**不新增行**）+ 底部抽屉清单；模块表新增 `entry` 登记（带参数路由才需要）；新增 `src/presentation/utils/guide-entry.ts`（直达解析）与 `src/presentation/components/GuidePendingSheet.vue`（抽屉）；新增 `tests/unit/guide-entry.test.ts`（6 例）与 `tests/e2e/guide-pending.spec.ts`（7 例）。**实施口径见 §6.6.1；验收结果见 §11.4** |
 
 ---
 
@@ -1325,6 +1375,22 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
 | 同页互不阻塞（背包页） | 背包物资 + 遗物装备两条：先做完物资那条（确认通道）⇒ 分类切换解锁 ⇒ 切到遗物分类 ⇒ 引导层切到遗物那条 |
 | ⚠ 触发谓词（服务端口径） | 遗物两条 + 强化补给：**客户端镜像里只有已装备件** ⇒ 用例必须走服务端统计才触发得到（回归护栏，防「教学永远不出现」） |
 
+**R6 已落地的部分**（`tests/e2e/guide-pending.spec.ts`，7 例，全部走 UI）：
+
+| 用例 | 断言 |
+|---|---|
+| 入口的出现与隐藏 | 20 条教学全标完成 ⇒ 营地页**没有**「未完成的教学」入口（`toHaveCount(0)`，整个隐藏）；教学未完成 ⇒ 入口**可见** |
+| 清单内容 | 角标数字 **= 清单条数**（同一份口径）；清单里的 id **按 core 模块表顺序**递增；标题**取自 core 模块表**（用例里不另写文案） |
+| 入口不触发教学 | 打开再关掉清单 ⇒ **服务端存档**里 20 条教学的 `done` **一个字节都没变**（`GET /api/save` 逐条比对） |
+| 遗物三条唯一未完成 | 入口**仍然出现**且清单里能看到遗物两条（仓库统计没到位 ⇒ 清单算成空 ⇒ 入口整个隐藏 ⇒ 玩家永远打不开 ⇒ **铁律 #10 的死锁**） |
+| 点击直达（带参数路由） | 点「队员升星」⇒ URL 变成 `/#/hero/<第一个已拥有队员>`；抽屉自动关闭 |
+| 点击直达（服务端分页） | 点「遗物强化」⇒ URL 变成 `/#/forge?tab=relics`（仓库走服务端分页 ⇒ 没有单件 uid 可跳） |
+| 窄机型版面（360×640） | 入口出现时概览行**横向溢出 = 0px**（不许把「前往招募」推出屏幕外，铁律 #10）；「前往招募」**高度 ≤ 36px**（不许被 flex 压成两行 ⇒ CTA 破相）且仍在首屏内（≤ 582px）；入口的 `aria-label` 带着**全称**「未完成的教学」 |
+
+> ⚠ **单测口径**（`tests/unit/guide-entry.test.ts`，6 例）：
+> 带必填参数的路由（`hero` / `relic` / `stage` / `gacha-pool`）**必须**在模块表登记
+> 「直达目标」，否则点一下就跳不过去；登记的直达方式必须与入口路由**对得上**。
+
 > ⚠ **开场门禁给既有 E2E 的连带影响（已逐条对齐）**：开场期间只有
 > 「远征 / 营地 / 当前步骤的目标 / 已完成步骤的目标」可达 ⇒
 > `/forge` `/daily` `/arena` `/ladder` `/hero/:id` `/dungeon` 这些页面在开场期间会被拦。
@@ -1360,6 +1426,26 @@ daily_signin / daily_tasks / codex / arena_mirror / ladder / rebirth ← 各自�
   营地名册那条顺带断言「搜索 / 筛选置灰 + 一句解释」。
 - 开场第 1 步另外核一次**合规触点**：说明卡带「概率与保底公示」入口；
   卡片折叠成一行时该入口被收掉 ⇒ 必须由招募页自己的「概率公示」面板兜底，否则报错。
+
+**R6 新增的 `--guide-pending` 场景**（2026-12-07）：
+
+- 前置存档用 `buildModuleFixture`（已过开场 + 有队员 + **20 条教学全部未完成**）
+  ⇒ 清单是「最长」的那种情形。
+- **量**五件事（超了直接报错）：
+  ① 营地页概览行**横向溢出 = 0px**（加一个入口不许把「前往招募」推出屏幕外 —— 铁律 #10）；
+  ② 「前往招募」底边**在视口内**、且**高度 ≤ 36px**（不许被 flex 压成两行 ⇒ CTA 破相）；
+  ③ 入口 chip 的文字**没被裁掉**；
+  ④ 抽屉**不溢出视口**；
+  ⑤ 清单超出一屏时**主体必须可滚**（`.sheet-body` 的 `overflow-y` 要是 `auto` / `scroll`
+  ⇒ 否则下半截被 `.sheet-col` 的 `overflow: hidden` 裁掉，点不到）。
+- 验收分辨率与 `--tutorial` 一致：`360×640`（最窄机型）与 `430×932`（默认）各一组。
+
+> ⚠ **截图量出来的两个真问题**（断言当时是绿的，肉眼才发现）：
+> ① 「前往招募」被 flex **压成两行**（按钮从 28px 高变成 46px ⇒ 概览行长高一截）
+>    —— 横向溢出量不到它（折行 ⇒ 不溢出 ⇒ `scrollWidth` 正常）⇒ 必须**量高度**；
+> ② 引导层的**高亮框透过抽屉**印在清单文字上（金色描边横在条目中间）
+>    ⇒ 抽屉打开时引导层必须**让位**（`guide.suspend`）。
+> ⇒ 两条都已修，并各补了一条量测 / 一条 E2E 断言。
 
 ### 11.4 验收命令
 
@@ -1465,6 +1551,37 @@ npx tsx tools/capture/screenshot.ts --tutorial --api http://127.0.0.1:8791 --url
 > 📌 10 张截图已入库：`artifacts/art-preview/tutorial-<状态>-<视口>.png`
 > （沿用仓库既有惯例 —— 该目录已跟踪 91 张同类截图）。
 
+**R6 验收结果（2026-12-07 实测）**：
+
+| 命令 | 结果 |
+|---|---|
+| `npm run validate:config` | ✓ 全部检查通过 |
+| `npm run scan:forbidden` | ✓ 未发现禁用词（扫描 323 文件 / 71,491 行） |
+| `npm run test` | ✓ **1298 passed**（83 files，+6 = `tests/unit/guide-entry.test.ts`） |
+| `npx vue-tsc --noEmit -p tsconfig.json` | ✓ EXIT=0 |
+| `npm run build` | ✓ built |
+| `npx playwright test tests/e2e/guide-pending.spec.ts` | ✓ **7 passed** |
+| `npx playwright test tests/e2e/guide-pending.spec.ts tests/e2e/temple-one-screen.spec.ts` | ✓ **15 passed**（营地页一屏契约回归） |
+| `npx playwright test`（全量） | ✓ **237 passed / 1 skipped**（10.2m，零失败；`--list` 报 238 条 ⇒ 全跑了） |
+| `npx tsx tools/capture/screenshot.ts --guide-pending …` | ✓ EXIT=0，两档视口**五项量测全过** |
+
+实测输出（`--guide-pending` 场景）：
+
+```
+[未完成的教学 · 360x640] 概览行溢出 0px · 「前往招募」底边 84px · 清单 11 条 · 抽屉 486px · 主体可滚 是
+[未完成的教学 · 430x932] 概览行溢出 0px · 「前往招募」底边 84px · 清单 11 条 · 抽屉 708px · 主体可滚 是
+```
+
+> ⚠ **截图量出来的两个真问题**（断言当时是绿的，肉眼才发现）：
+> ① 「前往招募」被 flex **压成两行**（按钮从 28px 高变成 46px ⇒ 概览行长高一截）
+>    —— 横向溢出量不到它（折行 ⇒ 不溢出）⇒ 必须**量高度**；
+> ② 引导层的**高亮框透过抽屉**印在清单文字上（金色描边横在条目中间）
+>    ⇒ 抽屉打开时引导层必须**让位**（`guide.suspend`）。
+> ⇒ 两条都已修，并各补了一条量测 / 一条 E2E 断言（见 §6.6.1 的要点 5、6）。
+>
+> 📌 截图落在 `artifacts/art-preview/guide-pending-{entry,sheet}-<视口>.png`
+> （与既有截图同一目录，未跟踪）。
+
 ---
 
 ## 12. 未决事项与风险
@@ -1476,7 +1593,7 @@ npx tsx tools/capture/screenshot.ts --tutorial --api http://127.0.0.1:8791 --url
 | **R3** | 「完成前限制该模块自身功能」的粒度可能过粗（例如锁住名册搜索时，玩家可能只想搜一个已知队员） | 采用「**置灰 + 解释 + 指向正确入口**」，并给每条模块一个**最小受限集**（只锁这条教学真正要教的那个动作），不整片锁死（§6.3） |
 | **R4** | 存档 v15 迁移会触及 `migration-v14.test.ts` 体系与 `save-import` 校验 | 新增 `tests/unit/migration-v15.test.ts`，并复跑 `import-validation.test.ts` |
 | **R5** | `artifacts/` **不在**禁用词扫描范围（`tools/scan-forbidden-words.ts:17`） | §8.5 已做人工自检并附结论；实施时台词落 `src/` 后**必须** `npm run scan:forbidden` 通过 |
-| **R6** | 20 条模块教学的可发现性 —— 玩家长期不进入某模块，那条教学何时出现 | 模块教学**只在玩家进入该模块时**触发（`plan.md` 行 2593），不主动弹窗打断；「营地」页提供「未完成的教学」入口作为兜底发现路径（§6.6） |
+| **R6** | ✅ **已结案（2026-12-07，兜底发现路径已落地）** | 原风险：20 条模块教学**只在玩家进入该模块时**触发、不主动弹窗 ⇒ 玩家长期不进那个模块，那条教学就永远悬着、他也永远不知道自己漏了什么。<br>**落地口径**：营地页 `/temple` 概览行内加「未完成的教学」入口（**没有任何未完成模块时整个隐藏**）；点开是底部抽屉清单（已触发 ∧ 未完成，顺序与模块表一致），点一条**直达**那个模块；**入口本身不触发任何教学**（不发动作，服务端存档一个字节都不变）。<br>**三个实施要点**：① 带必填参数的路由（`/hero/:id`、`/relic/:uid`）光有路由名跳不过去 ⇒ 模块表登记「直达目标」（`entry`），**新增模块只加配置**（铁律 #3）；② 遗物三条的触发谓词要**服务端仓库统计** ⇒ 营地页进页面就得拉一次，否则入口会因「清单为空」而**整个隐藏**（铁律 #10 的死锁）；③ 清单可能十几条 ⇒ 抽屉主体必须可滚（`.sheet-col` 列变体），否则下半截被裁掉。<br>**偏差**：§10.2 原把入口写在 `LegacyView.vue`，与 §6.6 的「营地页」不一致 ⇒ **按 §6.6 落地**，§10.2 的文件清单已同步修正。实施口径见 §6.6.1 |
 | **R7** | E2E 稳定性 —— 战斗种子随存档 RNG 变化，开场第 3 步的真实战斗结果可能波动 | 沿用既定纪律：难度重标后必须重挑参数，以**多组种子实测胜率 = 100%** 定档；判 flaky 前先做**对照实验**（§11.2） |
 | **R8** | 20 条教学全部不可跳过（D1），玩家可能觉得被束缚 | 限制是**模块内**的、**置灰 + 解释**的，且每条只锁一个动作；完成一条即永久解除。若实测留存受损，**可回退的最小改动**是给 `main_idle` 一条加「跳过教学」（其余 19 条仍强制）—— 但这属于设计变更，须重新拍板 |
 | **R9** | ✅ **已结案（2026-12-03，用户拍板：新增 `tutorial.ack` 动作）** | 四条查看型教学（`temple_roster` / `backpack_items` / `codex` / `rebirth`）在服务端**没有对应动作**，而教学进度必须落库（否则刷新即丢）⇒ §10.2 原写「教学不新增动作类型」与这条**直接冲突**。<br>**落地口径**：新增 `tutorial.ack { moduleId, targetId? }` 动作 —— 唯一的新增动作，只服务于教学；服务端校验「模块存在 / 有确认通道 / 当前已触发 / 目标属于玩家」四条全过才放行（`NOT_FOUND` 或 `TUTORIAL_ACK_INVALID`）；确认成功后由动作层统一出口推进教学 ⇒ **同一事务落库**（铁律 #11）。<br>**限制闸门仍关着**：四条模块标 `restrictionPending: true` ⇒ 表现层引导层接线前**不施加任何限制**（玩家既发不出确认、又看不到提示 ⇒ 锁住就是死路，铁律 #22）。P2 把引导层接线后逐条置 false。<br>**残余风险**：服务端**无法**校验「玩家真的看了那个界面」—— 通道口径是「客户端声明 + 服务端校验归属」，强度以「目标必须属于玩家」为准。若实测出现「跳过界面直接确认」，P2 可把 `target` 语义收紧（例如要求目标是**刚打开过**的那一个）。 |
