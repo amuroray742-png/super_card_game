@@ -403,5 +403,23 @@ export function getChapter(id: number): ChapterDef {
   return chapter
 }
 
+/**
+ * **某章的关卡名素材（只读访问器）**。
+ *
+ * ⚠ **为什么需要它**：`stageWords` 原本只活在模块内的 `CHAPTER_SPECS` 里、
+ *   没有导出 ⇒ 章节路线节点（「营地外沿 / 枯井 / 干渠 …」）没法复用这份词表，
+ *   表现层与 systems 就只能各写一份（铁律 #8：同一件事只有一份）。
+ *   ⇒ 路线节点名**只从这里取**，谁都不许自己拼。
+ *
+ * ⚠ **不要从 `STAGES[].name` 反解词**：`荒原之息·营地外沿 2` 是**展示串**，
+ *   不是数据源（第 2 / 3 / 4 轮会带后缀）。
+ *
+ * @returns 该章的词表副本（调用方改不动配置本身）
+ */
+export function chapterStageWords(chapterId: number): readonly string[] {
+  const spec = CHAPTER_SPECS.find((s) => s.id === chapterId)
+  return spec ? [...spec.stageWords] : []
+}
+
 /** 关卡总 */
 export const TOTAL_STAGES = STAGES.length

@@ -27,6 +27,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { TEAM_SIZE } from '../../core/systems/team.ts'
+import { openingFinished } from '../../core/systems/tutorial.ts'
 import { type DungeonKind } from '../../core/config/dungeons.ts'
 import { DUNGEON_LABELS, IDLE_CHANNEL_LABELS } from '../../core/config/game-terms.ts'
 import { relicQuotaLeft } from '../../core/systems/relic.ts'
@@ -189,6 +190,20 @@ function goStages() {
   void router.push('/stages')
 }
 
+/**
+ * **跳到路线图**（二级页：首章叙事反馈，节点断水 / 已通水）。
+ *
+ * ⚠ **开场期间不显示这个入口**：开场门禁只放行远征 / 营地 / 当前步骤的目标路由
+ *   ⇒ 这一页在开场三步里会被守卫重定向回当前步骤
+ *   ⇒ 留着按钮就是「点了没反应」的死按钮（铁律 #10：入口必须真的可达）。
+ */
+function goRouteMap() {
+  void router.push('/chapter-route')
+}
+
+/** 开场是否已完成（读服务端存档的教学状态，铁律 #11） */
+const openingDone = computed(() => openingFinished(store.save))
+
 // ─────────────────────────── 手动挑战 ───────────────────────────
 
 /**
@@ -203,13 +218,8 @@ async function challenge() {
     void router.push('/formation')
     return
   }
-  const res = await store.challengeStage()
-  if (!res) return
-  if (res.win) {
-    store.notify(res.firstClear ? `首次通关 ${stage.value.name}` : `${stage.value.name} 胜利`, 'ok')
-  } else {
-    store.notify(`${stage.value.name} 挑战失败`, 'warn')
-  }
+  // ⚠ **结果提示由 store 统一发**（唯一一份）：章末首胜那句不能被这里再顶掉。
+  await store.challengeStage()
 }
 </script>
 
@@ -219,7 +229,18 @@ async function challenge() {
     <section class="panel">
       <div class="row-between">
         <span class="tiny muted">第 {{ chapter }} 章 · 第 {{ stage.index }} 关</span>
-        <button class="btn btn-sm btn-ghost" data-testid="stage-stage-list" @click="goStages">关卡 ›</button>
+        <span class="row-gap">
+          <!-- ⚠ 路线图入口只在开场完成后出现（开场期间守卫不放行这一页） -->
+          <button
+            v-if="openingDone"
+            class="btn btn-sm btn-ghost"
+            data-testid="chapter-route-entry"
+            @click="goRouteMap"
+          >
+            路线图 ›
+          </button>
+          <button class="btn btn-sm btn-ghost" data-testid="stage-stage-list" @click="goStages">关卡 ›</button>
+        </span>
       </div>
 
       <!-- 关卡名本身就是「看详情」的入口（就地开弹窗，URL 不变） -->
@@ -366,6 +387,14 @@ async function challenge() {
 </template>
 
 <style scoped>
+/** 主卡顶行右侧的两个入口（路线图 / 关卡一览） */
+.row-gap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
 /** 关卡名：做成「看起来像标题、按下去开详情」的按钮 */
 .stage-name {
   display: block;

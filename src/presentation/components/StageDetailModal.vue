@@ -121,11 +121,7 @@ async function challenge() {
   if (!stage.value) return
   const res = await store.challengeStage(stage.value.id)
   if (!res) return
-  if (res.win) {
-    store.notify(res.firstClear ? `首次通关 ${stage.value.name}` : `${stage.value.name} 胜利`, 'ok')
-  } else {
-    store.notify(`${stage.value.name} 挑战失败`, 'warn')
-  }
+  // ⚠ **结果提示由 store 统一发**（唯一一份）：章末首胜那句不能被这里再顶掉。
   emit('close')
 }
 

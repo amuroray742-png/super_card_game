@@ -58,6 +58,16 @@ export const router = createRouter({
      */
     { path: '/stages', name: 'stages', component: () => import('./views/StagesView.vue') },
     /**
+     * 路线图（L2 二级页，首章叙事反馈）。
+     *
+     * ⚠ **不加 `meta.tab`** ⇒ `App.vue` 的 `.top-back` 自动出现（返回按钮白拿），
+     *   且底部标签栏不高亮它（它不是标签页）。
+     * ⚠ **开场期间不可达**：开场门禁只放行远征 / 营地 / 当前步骤的目标路由
+     *   （`openingAllowedRoutes`）⇒ 这一页在开场三步里会被守卫重定向回当前步骤。
+     *   因此远征页的入口**只在开场完成后出现**（不做「点了没反应」的死按钮）。
+     */
+    { path: '/chapter-route', name: 'chapter-route', component: () => import('./views/ChapterRouteView.vue') },
+    /**
      * 套装与保底（L2 二级页，背包页一屏化 v14）。
      *
      * ⚠ **不加 `meta.tab`** ⇒ `App.vue` 的 `.top-back` 自动出现（返回按钮白拿），

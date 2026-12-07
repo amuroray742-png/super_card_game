@@ -1,6 +1,6 @@
 # 《待旦》首章叙事反馈设计稿（节点「断水 / 已通水」）
 
-> 版本：v0.3（修订稿 · 已拍板）｜日期：2026-12-04｜状态：**已拍板（呈现位置改为候选 4），待施工**
+> 版本：v0.4（实施稿）｜日期：2026-12-07｜状态：**P0–P2 已落地**（呈现位置 = 候选 4）
 > 适用范围：第一章「荒原之息」的叙事反馈（节点状态呈现）
 > 关联文档：[新手引导细化设计 §5.5](tutorial-design.md#55-开场完成后的首章状态)、[世界观与叙事设计](plan.md#世界观与叙事设计)、[分模块强制引导](plan.md#分模块强制引导)、[工程铁律](../AGENTS.md)、[主线章节配置](../src/core/config/stages.ts)
 
@@ -11,11 +11,12 @@
 | 项 | 内容 |
 |---|---|
 | **文档性质** | **设计稿**。来源是新手引导细化稿 §5.5 留下的那句「地图状态当前尚未实现；本文把它落成确定性表，实施时作为首章叙事反馈的验收口径」。 |
-| **本次交付** | **只有文档**。未改任何 `src/` / `server/` / `tests/` 代码，未改存档版本，未改数值。 |
+| **本次交付** | **v0.4 已实施（2026-12-07）**：P0 / P1 / P2 全部落地（文件清单与验收结果见 §8.1）。**未改存档版本、未改数值**（状态由 `campaign.clearedStage` 纯派生）。 |
 | **效力** | 本文只覆盖「首章叙事反馈」这一件事。世界观、数值、战斗、抽卡概率、引导状态模型仍以 `plan.md` 与 `tutorial-design.md` 为准，本文只引用、不另立一份。 |
 | **前置** | §3 的节点↔关卡映射与 §4 的呈现位置**已于 2026-12-04 拍板**（§3.4 / §4.3 / §8.2）。P0 前置「量出 `/stages` 在 360×640 的余量」**已实测完成**（§8.3 口径二）⇒ 结论是**退回候选 4**。 |
 | **v0.1 → v0.2** | 见 §0.1。v0.1 的现状核对整体可靠（15 条事实里 13 条复核成立），但有 5 处会直接影响施工的硬问题，本版已全部修订。 |
 | **v0.2 → v0.3** | 见 §0.2。P0 前置实测完成：候选 2 在 360×640 的最不利状态下破契约（浏览模式溢出 5px、选关模式溢出 49px）⇒ 呈现位置改为**候选 4**；另登记一条与本稿无关的既有缺口（§8.4）。 |
+| **v0.3 → v0.4** | **实施稿**：P0–P2 落地并回填文档；三处实施偏差登记在 §8.5。 |
 
 ### 0.1 v0.1 → v0.2 修订记录
 
@@ -278,11 +279,11 @@ export function deriveChapterNodes(clearedStage: number, chapterId: number): Cha
 
 ### 8.1 分期建议
 
-| 期 | 内容 | 出口条件 |
-|---|---|---|
-| **P0** | core：节点表（`stages.ts` 扩 `chapterEndNode` + 词表只读访问器）+ `deriveChapterNodes` 纯函数 + 单测 | 单测覆盖 §7 的边界；无界面改动。**（前置「量 `/stages` 余量」已完成 ⇒ 呈现位置定为候选 4，见 §8.3）** |
-| **P1** | 按**候选 4** 做呈现：新路由 + 视图 + **入口**（铁律 #10）+ 开场门禁名单（或接受开场期间不可达）+ 章末首胜轻提示 | 两档分辨率截图通过；入口从游戏内可达 |
-| **P2** | E2E + 文档回填（`tutorial-design.md` §5.5、`plan.md:2645-2649`、本文 §2 的引用） | 全量 E2E 不回归；`scan:forbidden` / `validate:config` / `balance` 全绿 |
+| 期 | 内容 | 出口条件 | 状态 |
+|---|---|---|---|
+| **P0** | core：节点表（`stages.ts` 扩 `chapterEndNode` + 词表只读访问器）+ `deriveChapterNodes` 纯函数 + 单测 | 单测覆盖 §7 的边界；无界面改动。**（前置「量 `/stages` 余量」已完成 ⇒ 呈现位置定为候选 4，见 §8.3）** | ✅ **已落地（2026-12-07）**：节点表落在 `src/core/config/chapter-map.ts`（**每章一张**，本期只填首章；路线节点名取自 `stageWords`，章末节点单独登记）；`src/core/config/stages.ts` 增只读访问器 `chapterStageWords(chapterId)`；`src/core/systems/chapter-nodes.ts` 的 `deriveChapterNodes(clearedStage, chapterId)` 为**纯派生**（**不升存档版本、不写存档**）；新增 `tests/unit/chapter-nodes.test.ts` **15 例**（边界 0/1/2/10/11/30/31/32/310、单调性、第 2/3/4 轮不参与、章末只在 ≥31 转态、纯函数不写存档、节点 id 带章号）。⚠ 与原稿的两处偏差见 §9 |
+| **P1** | 按**候选 4** 做呈现：新路由 + 视图 + **入口**（铁律 #10）+ 开场门禁名单（或接受开场期间不可达）+ 章末首胜轻提示 | 两档分辨率截图通过；入口从游戏内可达 | ✅ **已落地（2026-12-07）**：新页 `src/presentation/views/ChapterRouteView.vue` + 路由 `/chapter-route`（L2 二级页，不加 `meta.tab` ⇒ 自动带返回按钮）；入口在远征页主卡顶行「**路线图 ›**」（`data-testid="chapter-route-entry"`），**开场期间不出现**（守卫不放行这一页 ⇒ 不做死按钮）；章末首胜轻提示按口径一实现（`store.challengeStage` 统一发战斗结果提示，章末句取自 core 节点表）。⚠ 战斗结果提示**收归 store**：原先表现层各页面各发一遍，单条 toast 会互相顶掉 ⇒ 章末句会被「首次通关 X」盖掉 |
+| **P2** | E2E + 文档回填（`tutorial-design.md` §5.5、`plan.md:2645-2649`、本文 §2 的引用） | 全量 E2E 不回归；`scan:forbidden` / `validate:config` / `balance` 全绿 | ✅ **已落地（2026-12-07）**：`tests/e2e/chapter-route.spec.ts` **3 例**（首胜第 1 关 ⇒ 只转 1 个节点 + 刷新后一致 + 开场期间无入口；开场期间深链被守卫重定向；章末首胜 ⇒ 章末节点转态 + 章末提示句，全部走 UI）；截图场景 `tools/capture/screenshot.ts --chapter-route`（两档视口，量节点数 / 状态数 / 摘要 / 纵向溢出，超 4px 直接报错）+ 前置存档夹具 `tools/capture/chapter-route-fixture.ts`；文档已回填（`tutorial-design.md` §5.5、`plan.md` 的 R1 消歧块与当前实现表、`roadmap.md`、`artifacts/README.md`）。**验收（2026-12-07 实测）**：`npm run check` EXIT=0（`validate:config` / `scan:forbidden` / 单测 **1292 passed** / `build` 全绿）；`npm run balance` EXIT=0（曲线未动）；**全量 E2E 229 passed / 1 skipped / 0 failed**（9.3m，1 条 skipped 是既有 `/stages` 选关 `test.fixme`，属另一条线）；路线图 spec **3 passed** |
 
 ### 8.2 拍板记录（2026-12-04）
 
@@ -346,6 +347,21 @@ export function deriveChapterNodes(clearedStage: number, chapterId: number): Cha
 
 ---
 
+### 8.5 实施偏差（2026-12-07）
+
+> 本稿 §5.1 / §5.2 给的是**建议**结构，实施时有三处偏差（都不是设计变更，是落地口径）。
+
+| # | 原稿 | 落地 | 理由 |
+|---|---|---|---|
+| **I1** | 节点表扩 `ChapterSpec.chapterEndNode`（§5.1） | 节点表独立成 `src/core/config/chapter-map.ts`（**每章一张**：章末节点 + 状态名 + 说明句），`stages.ts` 只增只读访问器 `chapterStageWords(chapterId)` | 「每章一张表」要有**登记处**：挂在 `ChapterSpec` 上时，「本章有没有路线图」要靠「有没有登记章末节点」来推断（语义拐弯）。独立成表后，「有没有表」就是显式登记；`stages.ts` 也只多一个函数，不动战斗 / 关卡那条链 |
+| **I2** | 每个节点都带 `note`（状态说明句，§5.2） | **路线节点不带专属说明句**（10 个节点是同一句「补给车还走不了」⇒ 逐行重复没有信息量）；状态说明改成面板顶部**两行图例**（第一行：断水 / 已通水各一句；第二行：「每个节点首胜才通水。」）；**只有章末节点**保留专属说明句（随状态变化） | 11 个节点要**一屏**放得下（360×640 的内容区只有 534px）。初版逐行两行 ⇒ **溢出 288px**（量测实测）；压成一行后仍溢出 8px ⇒ 图例边距与节点行高再收 ⇒ **溢出 0px**（两档视口均通过，剩余余量约 52px） |
+| **I3** | 战斗结果提示由各表现层页面自己发 | **收归 `store.challengeStage`**（唯一一份），表现层不再各发一遍 | toast 是**单条**（后一条顶掉前一条）⇒ 章末提示句会被页面自己后发的「首次通关 X」盖掉 ⇒ 章末句等于没有。收归 store 后三条调用路径（远征页 / 关卡详情弹窗 / 战斗回放）口径一致，且 `ChallengeReplay` 的「挑战下一关」也终于有反馈了 |
+
+> ⚠ **I3 的连带影响**：原先表现层两处 `store.notify(...)`（`ExpeditionView` / `StageDetailModal`）被删掉，
+> 战斗结果提示改由 store 统一发 ⇒ **失败提示文案不变**（仍是「X 挑战失败」，`tests/e2e/battle.spec.ts` 继续守着）。
+
+---
+
 ## 9. 术语与合规
 
 - **术语**：一律使用 `plan.md` §玩家用语（裂隙结晶 / 队员 / 招募 / 远征 / 主线补给 / 训练手册 / 训练进阶 / 遗物 / 首领 / 远征营地）。该节的「旧称」列里的名称**不得**出现在界面文案里；本稿正文一律使用新用语，仅在引用配置字段名（如 `bossEnemyId`）时出现原字段名。
@@ -381,3 +397,9 @@ export function deriveChapterNodes(clearedStage: number, chapterId: number): Cha
 | 轻提示接口 | `src/presentation/stores/game.ts:205`（`notify(text, kind)`） |
 | 禁用词表与扫描范围 | `src/content/compliance/forbidden-words.md:6` |
 | `/stages` 实测余量与既有缺口（§8.3 / §8.4） | `tools/capture/screenshot.ts` 的 `--stages-one-screen` 场景；`artifacts/art-preview/stages-one-screen-{360x640,430x932}-{browse,pick}.png`；`src/core/config/partners.ts`（羁绊 pair 条件） |
+| **节点表（每章一张）** | `src/core/config/chapter-map.ts`（状态名 / 说明句 / 章末节点与提示句） |
+| **节点状态推导** | `src/core/systems/chapter-nodes.ts`（`deriveChapterNodes` / `chapterEndToast`） |
+| **路线节点名来源** | `src/core/config/stages.ts` 的 `chapterStageWords(chapterId)`（只读访问器） |
+| **路线图页与入口** | `src/presentation/views/ChapterRouteView.vue`；路由 `src/presentation/router.ts`（`/chapter-route`）；入口 `src/presentation/views/ExpeditionView.vue`（`chapter-route-entry`） |
+| **战斗结果提示（唯一一份）** | `src/presentation/stores/game.ts` 的 `notifyChallengeOutcome` |
+| **单测 / E2E / 截图** | `tests/unit/chapter-nodes.test.ts`；`tests/e2e/chapter-route.spec.ts`；`tools/capture/screenshot.ts --chapter-route` + `tools/capture/chapter-route-fixture.ts`；截图 `artifacts/art-preview/chapter-route-{360x640,430x932}.png` 与 `chapter-route-expedition-*.png` |

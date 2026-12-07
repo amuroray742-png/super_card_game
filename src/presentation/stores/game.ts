@@ -40,7 +40,7 @@ import { storage } from '../../platform/storage.ts'
 import { newActionId, newChallengeId, randomSeed } from '../../platform/random.ts'
 import { systemClock } from '../../core/time.ts'
 import { HEROES, HERO_INDEX } from '../../core/config/heroes/index.ts'
-import { STAGES } from '../../core/config/stages.ts'
+import { STAGES, getStage } from '../../core/config/stages.ts'
 import { computeBondState, isTeamEmpty } from '../../core/systems/team.ts'
 import { type HeartbeatResult, type IdleActionResult } from '../../core/systems/actions.ts'
 import { idlePendingRolls, type ChannelSettlement } from '../../core/systems/idle.ts'
@@ -82,9 +82,11 @@ import '../../core/config/relics.ts'
 import '../../core/config/enemies.ts'
 import {
   type ActionResultMap,
+  type CampaignChallengeResult,
   type GameAction,
   type GameActionType,
 } from '../../core/systems/actions.ts'
+import { chapterEndToast } from '../../core/systems/chapter-nodes.ts'
 import type { ActionResponse, SaveSnapshot } from '../../core/systems/action-protocol.ts'
 import type { RelicPage, RelicStats } from '../../platform/account.ts'
 import {
@@ -206,6 +208,34 @@ export const useGameStore = defineStore('game', () => {
     toast.value = { text, kind }
     if (toastTimer) clearTimeout(toastTimer)
     toastTimer = setTimeout(() => (toast.value = null), 2200)
+  }
+
+  /**
+   * **主线战斗结果提示（唯一一份）**。
+   *
+   * ⚠ **为什么收在 store 里**：提示是**单条** toast（后一条会顶掉前一条）⇒
+   *   表现层各页面各发一遍的话，章末首胜的那句会被后发的「首次通关 X」盖掉
+   *   ⇒ 章末提示等于没有。所以：**只有这一处发**。
+   *
+   * ⚠ **章末句取自 core 节点表**（`chapterEndToast`，唯一一份）：
+   *   章末首领关首胜 ⇒ 「闸口通水，补给车回营」（首章叙事的高潮）。
+   *
+   * @param res `campaign.challenge` 的权威结果
+   */
+  function notifyChallengeOutcome(res: CampaignChallengeResult) {
+    const stage = getStage(res.stageId)
+    if (res.win && res.firstClear) {
+      const toast = chapterEndToast(stage.chapter)
+      if (toast) {
+        notify(toast, 'ok')
+        return
+      }
+    }
+    if (res.win) {
+      notify(res.firstClear ? `首次通关 ${stage.name}` : `${stage.name} 胜利`, 'ok')
+    } else {
+      notify(`${stage.name} 挑战失败`, 'warn')
+    }
   }
 
   // ─────────────────────────── 动作队列 ───────────────────────────
@@ -757,6 +787,8 @@ export const useGameStore = defineStore('game', () => {
    * **手动挑战主线关卡**（主线推进的唯一路径）。
    *
    * ⚠ 战斗执行在服务端（core 同一份），回放一次性回传（不进幂等日志）。
+   * ⚠ **战斗结果提示在这里统一发**（唯一一份，见 `notifyChallengeOutcome`）：
+   *   表现层各页面不再各发一遍 —— 否则章末首胜的提示句会被后发的那条覆盖掉。
    */
   async function challengeStage(stageId?: number) {
     const res = await runAction({ type: 'campaign.challenge', ...(stageId !== undefined ? { stageId } : {}) })
@@ -769,6 +801,7 @@ export const useGameStore = defineStore('game', () => {
       rewards: res.rewards,
       battle: res.battle ?? null,
     }
+    notifyChallengeOutcome(res)
     return res
   }
 

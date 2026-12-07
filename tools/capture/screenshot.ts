@@ -106,6 +106,11 @@
  * npx tsx tools/capture/screenshot.ts --stages-one-screen --viewport 360x640 \
  *   --api http://127.0.0.1:8791 --url http://127.0.0.1:4188 \
  *   --out artifacts/art-preview/stages-one-screen-360x640.png
+ *
+ * # 路线图场景（首章叙事反馈）：导入前置（主线打到第 10 关）→ 打开 `/chapter-route`
+ * #   → **量** 11 个节点一屏放不放得下 + 状态色对不对（不传 `--viewport` 就两档都跑）
+ * npx tsx tools/capture/screenshot.ts --chapter-route --api http://127.0.0.1:8791 \
+ *   --url http://127.0.0.1:4188 --out artifacts/art-preview/chapter-route.png
  * ```
  */
 import { chromium, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test'
@@ -123,6 +128,7 @@ import {
   buildOpeningStep3Fixture,
   importTutorialFixture,
 } from './tutorial-fixture.ts'
+import { buildChapterRouteFixture, importChapterRouteFixture } from './chapter-route-fixture.ts'
 import { dungeonStageId, dungeonStagesOf } from '../../src/core/config/dungeons.ts'
 import { ITEM_BY_ELEMENT, RELIC_STONE_ITEM_BY_TIER } from '../../src/core/config/items.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
@@ -179,6 +185,11 @@ interface Options {
    * 量 `.body` 溢出 + **版面余量**（还能塞多高的节点条而不破零滚动契约）。
    */
   stagesOneScreen: boolean
+  /**
+   * **路线图场景**（首章叙事反馈）：导入前置（主线打到第 10 关）
+   * → 打开 `/chapter-route` → **量** 11 个节点一屏放不放得下 + 状态色对不对。
+   */
+  chapterRoute: boolean
   /** 浏览器兼容性测量模式（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏） */
   compat: boolean
   /** 兼容性报告的输出路径（JSON） */
@@ -223,6 +234,7 @@ function parseArgs(argv: string[]): Options {
     battleCharge: argv.includes('--battle-charge'),
     tutorial: argv.includes('--tutorial'),
     stagesOneScreen: argv.includes('--stages-one-screen'),
+    chapterRoute: argv.includes('--chapter-route'),
     compat: argv.includes('--compat'),
     compatOut: get('--compat-out') ?? 'artifacts/baselines/browser-compat.json',
     api: get('--api') ?? '',
@@ -976,6 +988,132 @@ async function runStagesOneScreenScenario(
   }
 
   await assertResourceBarFullyVisible(page)
+  return ''
+}
+
+/**
+ * **路线图场景**（首章叙事反馈 · 截图验收）。
+ *
+ * ## 验什么
+ *
+ * - 11 个节点（10 个路线节点 + 1 个章末节点）**一屏放得下**
+ *   （360×640 的内容区只有 534px ⇒ 放不下就是版面事故）。
+ * - 状态与摘要一致：前置是「主线第 10 关」⇒ **10 个已通水 + 1 个断水**，
+ *   摘要写「已通水 10 / 11」。
+ * - 两档视口各来一张（**宽机型通过 ≠ 窄机型通过**，AGENTS.md 铁律 #68）。
+ *
+ * ⚠ 走**导入前置**（`save.import`，不碰数据库）：主线打到第 10 关 ⇒
+ *   10 个路线节点已通水、章末节点仍断水（一屏里两种状态都有 ⇒ 看得出配色差别）。
+ * ⚠ **先导入、再打开页面**（导入只对「服务端还没有存档」的账号开放）。
+ */
+async function runChapterRouteScenario(
+  context: BrowserContext,
+  page: Page,
+  opts: Options,
+  outPath: string,
+): Promise<string> {
+  const browser = context.browser()
+  if (!browser) throw new Error('拿不到 browser 实例')
+  const base = opts.url.replace(/\/$/, '')
+  const stem = outPath.replace(/\.png$/, '')
+  const viewports = opts.viewport
+    ? [parseViewport(opts.viewport)]
+    : [
+        { width: 360, height: 640 },
+        { width: 430, height: 932 },
+      ]
+
+  for (const vp of viewports) {
+    const tag = `[路线图 · ${vp.width}x${vp.height}]`
+    const ctx = await browser.newContext({
+      viewport: vp,
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+    })
+    try {
+      const p = await ctx.newPage()
+      const session = await registerSession(opts.api)
+      await importChapterRouteFixture(
+        opts.api,
+        session.accessToken,
+        buildChapterRouteFixture(Date.now()),
+      )
+      await injectSession(ctx, opts, session)
+
+      await p.goto(`${base}/#/chapter-route`, { waitUntil: 'networkidle' })
+      // ⚠ hash 导航是**同文档导航**：`networkidle` 立刻满足，但 Vue 还没渲染新路由
+      //   ⇒ 必须等目标元素真的出现（AGENTS.md 铁律 #13）。
+      await p.getByTestId('chapter-route-node-ch1-end').waitFor({ state: 'visible', timeout: 15_000 })
+
+      const m = await p.evaluate(() => {
+        const body = document.querySelector('.body') as HTMLElement | null
+        const nodes = Array.from(
+          document.querySelectorAll('[data-testid^="chapter-route-node-"]'),
+        ) as HTMLElement[]
+        const progress = document.querySelector(
+          '[data-testid="chapter-route-progress"]',
+        ) as HTMLElement | null
+        const pageEl = document.querySelector('.page') as HTMLElement | null
+        const blocks = pageEl
+          ? (Array.from(pageEl.children) as HTMLElement[]).map((el) => ({
+              cls: String(el.className || el.tagName.toLowerCase()).slice(0, 24),
+              height: Math.round(el.getBoundingClientRect().height),
+            }))
+          : []
+        return {
+          overflow: body ? body.scrollHeight - body.clientHeight : -1,
+          clientHeight: body?.clientHeight ?? -1,
+          viewport: window.innerHeight,
+          nodes: nodes.length,
+          nodeHeights: nodes.map((n) => Math.round(n.getBoundingClientRect().height)),
+          blocks,
+          flowing: nodes.filter((n) => n.getAttribute('data-state') === 'flowing').length,
+          dry: nodes.filter((n) => n.getAttribute('data-state') === 'dry').length,
+          progress: progress?.textContent?.trim() ?? '',
+        }
+      })
+
+      console.log(
+        `${tag} 节点 ${m.nodes} 个（已通水 ${m.flowing} / 断水 ${m.dry}）`
+          + ` · 摘要「${m.progress}」· 溢出 ${m.overflow}px · 内容区 ${m.clientHeight}px`,
+      )
+      console.log(
+        `${tag}   块 ${m.blocks.map((b) => `${b.cls} ${b.height}px`).join(' · ')}`,
+      )
+      console.log(`${tag}   节点行高 ${m.nodeHeights.join('/')}px`)
+
+      if (m.nodes !== 11) {
+        throw new Error(`${tag} 节点数应当是 11（10 路线 + 1 章末），实际 ${m.nodes}`)
+      }
+      if (m.flowing !== 10 || m.dry !== 1) {
+        throw new Error(
+          `${tag} 状态不对：已通水 ${m.flowing} / 断水 ${m.dry}（前置是主线第 10 关）`,
+        )
+      }
+      if (!m.progress.includes('已通水 10 / 11')) {
+        throw new Error(`${tag} 摘要不对：「${m.progress}」`)
+      }
+      if (m.overflow > 4) {
+        throw new Error(`${tag} 出现了 ${m.overflow}px 的纵向滚动（11 个节点一屏放不下）`)
+      }
+
+      await p.screenshot({ path: `${stem}-${vp.width}x${vp.height}.png` })
+
+      // 顺带拍一张**远征页**：路线图入口就在那儿（一个 ghost 按钮）⇒ 看得见它没把主卡挤变形
+      await p.goto(`${base}/#/expedition`, { waitUntil: 'networkidle' })
+      await p.getByTestId('chapter-route-entry').waitFor({ state: 'visible', timeout: 15_000 })
+      await p.waitForTimeout(400)
+      await p.screenshot({ path: `${stem}-expedition-${vp.width}x${vp.height}.png` })
+    } finally {
+      await ctx.close()
+    }
+  }
+
+  // ⚠ 主流程收尾会读一次 `page` 的 localStorage（隔离自检）——
+  //   这个 `page` 从没导航过，about:blank 的 opaque origin 读 localStorage 会抛 SecurityError
+  //   ⇒ 把它放到隔离预览的公开页上，自检才读得到。
+  await page.goto(`${base}/#/login`, { waitUntil: 'networkidle' })
   return ''
 }
 
@@ -2541,8 +2679,8 @@ async function main(): Promise<void> {
     await runCompatScenario(opts)
     return
   }
-  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaShelf || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge || opts.tutorial || opts.stagesOneScreen) && !opts.api) {
-    throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 卡包货架 / 开包演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战 / 新手引导 / 关卡一览余量场景需要 --api <隔离后端地址>（用于注册临时账号）')
+  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaShelf || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge || opts.tutorial || opts.stagesOneScreen || opts.chapterRoute) && !opts.api) {
+    throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 卡包货架 / 开包演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战 / 新手引导 / 关卡一览余量 / 路线图场景需要 --api <隔离后端地址>（用于注册临时账号）')
   }
 
   const target = `${opts.url.replace(/\/$/, '')}/#${opts.route}`
@@ -2592,6 +2730,8 @@ async function main(): Promise<void> {
       await runTutorialScenario(context, page, opts, outPath)
     } else if (opts.stagesOneScreen) {
       await runStagesOneScreenScenario(context, page, opts, outPath)
+    } else if (opts.chapterRoute) {
+      await runChapterRouteScenario(context, page, opts, outPath)
     } else if (opts.gachaTicket) {
       await runGachaTicketScenario(context, page, opts, outPath)
     } else if (opts.gachaShelf) {
@@ -2617,7 +2757,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(400)
     }
 
-    if (!opts.battle && !opts.battleCharge && !opts.hero && !opts.gachaTicket && !opts.gachaShelf && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup && !opts.tutorial && !opts.stagesOneScreen) {
+    if (!opts.battle && !opts.battleCharge && !opts.hero && !opts.gachaTicket && !opts.gachaShelf && !opts.gachaReveal && !opts.relic && !opts.backpack && !opts.daily && !opts.ladder && !opts.dungeonChallenge && !opts.expeditionOneScreen && !opts.backpackOneScreen && !opts.templeOneScreen && !opts.formationOneScreen && !opts.relicCleanup && !opts.tutorial && !opts.stagesOneScreen && !opts.chapterRoute) {
       await page.screenshot({ path: outPath, fullPage: opts.fullPage })
     }
     if (resultPath) {
