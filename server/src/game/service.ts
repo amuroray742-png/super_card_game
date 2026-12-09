@@ -164,10 +164,21 @@ interface PreparedSave {
 export class GameService {
   private readonly db: Db
   private readonly lock: UserLock
+  /**
+   * **灰盒对照测试专用**：新号**起始结晶**的覆盖值。
+   *
+   * ⚠ `undefined` = 生产口径（core 的 `START_RESOURCES.crystals`）⇒ **默认什么都不改**。
+   * ⚠ 只在**建档那一刻**生效：已存在的存档不受影响。
+   */
+  private readonly startCrystals: number | undefined
 
-  constructor(db: Db, lock: UserLock) {
+  constructor(db: Db, lock: UserLock, options: { startCrystals?: number } = {}) {
     this.db = db
     this.lock = lock
+    this.startCrystals =
+      options.startCrystals !== undefined && Number.isFinite(options.startCrystals) && options.startCrystals >= 0
+        ? Math.floor(options.startCrystals)
+        : undefined
   }
 
   /**
@@ -409,6 +420,15 @@ export class GameService {
     // ⑥ 随机数计数器写回存档（序列只前进不复现）
     if (save.rng === rngBefore) {
       syncRngState(save, rng)
+    }
+
+    // ⚠ **灰盒对照开关**：建档之后覆盖**起始结晶**。
+    //   ⚠ 动作层的 `actionCreate` 会用 core 的 `createNewSave` **整个覆盖**存档
+    //   ⇒ 覆盖必须落在**动作之后**（放在动作之前会被冲掉，等于没写）。
+    //   ⚠ 只在**建档**这一刻生效：已存在的存档**不动**（存档里已有自己的结晶）。
+    //   ⚠ 只改**起始资源**这一项 ⇒ 抽卡价格与概率**一个字都不动**（合规面零改动）。
+    if (this.startCrystals !== undefined && request.action.type === 'save.create') {
+      save.player.crystals = this.startCrystals
     }
 
     // ⑦ 落库：存档主体、遗物行与幂等日志**同一事务**

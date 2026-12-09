@@ -17,6 +17,15 @@ export interface ServerConfig {
   refreshTokenTtlSec: number
   /** 允许跨域的来源 */
   corsOrigins: string[]
+  /**
+   * **灰盒对照测试专用**：新号**起始结晶**的覆盖值（`undefined` = 用 core 的默认值）。
+   *
+   * ⚠ **生产环境不要设**：设了之后新号的钱包与 `START_RESOURCES` 不一致
+   *   （口径分叉 ⇒ 铁律 #5「数值只在一处」被破坏）。
+   * ⚠ 只在**建档那一刻**生效：已存在的存档**不受影响**（灰盒是一次性对照）。
+   * ⚠ 只改**起始资源**这一项 ⇒ 抽卡价格与概率**一个字都不动**（合规面零改动）。
+   */
+  startCrystals?: number
 }
 
 const DEFAULT_CORS_ORIGINS = [
@@ -52,6 +61,12 @@ export function loadConfig(
     .map((s) => s.trim())
     .filter(Boolean)
 
+  // ⚠ 灰盒对照开关：只在**显式给了正整数**时才覆盖起始结晶（缺省 = 生产口径不动）
+  const startCrystalsRaw = argValue(argv, '--start-crystals') ?? env.SGW_START_CRYSTALS
+  const startCrystals = Number.parseInt(startCrystalsRaw ?? '', 10)
+  const startCrystalsOverride =
+    Number.isFinite(startCrystals) && startCrystals > 0 ? startCrystals : undefined
+
   return {
     host: argValue(argv, '--host') ?? env.SGW_HOST ?? '127.0.0.1',
     port: intOf(argValue(argv, '--port') ?? env.SGW_PORT, 8787),
@@ -60,6 +75,7 @@ export function loadConfig(
     accessTokenTtlSec: intOf(env.SGW_ACCESS_TOKEN_TTL, 15 * 60),
     refreshTokenTtlSec: intOf(env.SGW_REFRESH_TOKEN_TTL, 30 * 24 * 60 * 60),
     corsOrigins: origins.length > 0 ? origins : DEFAULT_CORS_ORIGINS,
+    startCrystals: startCrystalsOverride,
   }
 }
 

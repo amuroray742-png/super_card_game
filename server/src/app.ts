@@ -28,6 +28,12 @@ export interface AppOptions {
   refreshTokenTtlSec: number
   corsOrigins: string[]
   logger?: boolean
+  /**
+   * **灰盒对照测试专用**：新号起始结晶的覆盖（缺省 = core 的 `START_RESOURCES.crystals`）。
+   *
+   * ⚠ 生产实例**不要传** ⇒ 生产口径与「一处定义」的铁律都不受影响。
+   */
+  startCrystals?: number
 }
 
 export interface AppBundle {
@@ -78,7 +84,7 @@ export function buildApp(options: AppOptions): AppBundle {
   })
 
   // 服务端权威：唯一能改存档的是 GameService（客户端只发意图）
-  const service = new GameService(db, new UserLock())
+  const service = new GameService(db, new UserLock(), { startCrystals: options.startCrystals })
   const actionLimiter = new WindowLimiter(
     ACCOUNT.ACTION_MAX_PER_WINDOW,
     ACCOUNT.ACTION_WINDOW_MS,

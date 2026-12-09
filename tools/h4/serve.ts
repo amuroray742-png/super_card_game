@@ -1,0 +1,202 @@
+/**
+ * H4 灰盒对照：**一键起两套本地栈**（A/B 各一套），并打印**局域网地址**。
+ *
+ * ```bash
+ * npm run h4:serve
+ * ```
+ *
+ * ## 两组的差别只有一处
+ *
+ * 同一份前端构建（`dist/`）+ 两个后端实例 ⇒ 差别只在**建档那一刻**的起始结晶
+ * （服务端 `--start-crystals`）。抽卡价格与概率**一个字都没动**。
+ *
+ * | 组 | 后端 | 前端 | 起始结晶 | 首个十连占比 |
+ * |---|---|---|---|---|
+ * | A | 8792 | 4174 | 6,000 | 50% |
+ * | B | 8793 | 4175 | 20,000 | 15% |
+ *
+ * ⚠ **只在本机与局域网内跑**：这是未上架的灰盒版本，**不要**暴露到公网。
+ * ⚠ 手机访问用的是**局域网地址**（不是 127.0.0.1）⇒ 首次可能要放行 Windows 防火墙。
+ * ⚠ **每轮用唯一库名**（`a-<runId>.db`）⇒ 上一轮的库一律不碰
+ *   （删旧库在 Windows 上不可靠：删不掉时旧行会**复活**进新库 ⇒ 样本被污染）。
+ */
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { join } from 'node:path'
+import {
+  GROUPS,
+  MANIFEST_FILE,
+  RUN_DIR,
+  TEN_PULL_COST,
+  dbFileOf,
+  lanAddresses,
+  type H4Manifest,
+} from './shared.ts'
+
+const ROOT = process.cwd()
+const children: ChildProcess[] = []
+
+/** 本轮标识（时间戳）⇒ 库名唯一 */
+const RUN_ID = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
+
+/** 起一个子进程并把输出留在自己的 stdio 里（玩家那边不用看日志） */
+function run(label: string, cmd: string, args: string[], env: NodeJS.ProcessEnv = {}): ChildProcess {
+  const child = spawn(cmd, args, {
+    cwd: ROOT,
+    env: { ...process.env, ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    shell: process.platform === 'win32',
+  })
+  const tag = `[${label}]`
+  child.stdout?.on('data', (buf: Buffer) => {
+    for (const line of buf.toString('utf8').split('\n')) {
+      if (line.trim()) console.log(`${tag} ${line}`)
+    }
+  })
+  child.stderr?.on('data', (buf: Buffer) => {
+    for (const line of buf.toString('utf8').split('\n')) {
+      if (line.trim()) console.error(`${tag} ${line}`)
+    }
+  })
+  children.push(child)
+  return child
+}
+
+/** 等某个地址可用（最多 60s） */
+async function waitFor(url: string, what: string): Promise<void> {
+  const deadline = Date.now() + 60_000
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url)
+      if (res.ok) return
+    } catch {
+      /* 还没起来 ⇒ 继续等 */
+    }
+    await new Promise((r) => setTimeout(r, 400))
+  }
+  throw new Error(`${what} 60s 内没起来：${url}`)
+}
+
+/** 前端构建产物（缺了才构建） */
+async function ensureBuild(): Promise<void> {
+  if (existsSync(join(ROOT, 'dist', 'index.html'))) {
+    console.log('[h4] 前端构建产物已存在 ⇒ 跳过构建')
+    return
+  }
+  console.log('[h4] 没有 dist/ ⇒ 先构建一次…')
+  await new Promise<void>((resolve, reject) => {
+    const child = run('build', 'npm', ['run', 'build'])
+    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`构建失败（exit ${code}）`))))
+  })
+}
+
+function stopAll(): void {
+  for (const child of children) {
+    try {
+      child.kill()
+    } catch {
+      /* 已经退了 */
+    }
+  }
+}
+
+/** 读一个库的账号数与存档数（用来验「库是干净的」） */
+function readCounts(dbPath: string): { users: number; saves: number } {
+  if (!existsSync(dbPath)) return { users: 0, saves: 0 }
+  const db = new DatabaseSync(dbPath)
+  try {
+    const users = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c
+    const saves = (db.prepare('SELECT COUNT(*) AS c FROM saves').get() as { c: number }).c
+    return { users, saves }
+  } finally {
+    db.close()
+  }
+}
+
+async function main(): Promise<void> {
+  mkdirSync(RUN_DIR, { recursive: true })
+  await ensureBuild()
+
+  const manifest: H4Manifest = {
+    runId: RUN_ID,
+    startedAt: new Date().toISOString(),
+    groups: GROUPS.map((g) => ({
+      key: g.key,
+      label: g.label,
+      dbFile: dbFileOf(RUN_ID, g.key),
+      apiPort: g.apiPort,
+      webPort: g.webPort,
+      startCrystals: g.startCrystals,
+    })),
+  }
+
+  for (const g of manifest.groups) {
+    run(
+      `api-${g.key}`,
+      'node',
+      [
+        '--no-warnings',
+        'server/src/index.ts',
+        '--port',
+        String(g.apiPort),
+        '--db',
+        g.dbFile,
+        '--start-crystals',
+        String(g.startCrystals),
+      ],
+    )
+    run(
+      `web-${g.key}`,
+      'npm',
+      ['run', 'preview', '--', '--port', String(g.webPort), '--host', '0.0.0.0', '--strictPort'],
+      { SGW_PREVIEW_API_TARGET: `http://127.0.0.1:${g.apiPort}` },
+    )
+  }
+
+  for (const g of manifest.groups) {
+    await waitFor(`http://127.0.0.1:${g.apiPort}/api/health`, `${g.key} 组后端`)
+    await waitFor(`http://127.0.0.1:${g.webPort}/`, `${g.key} 组前端`)
+  }
+
+  // ⚠ **开跑后当场验一次「库是干净的」**：新库必须 0 账号 0 存档
+  //   （上一轮的残留会让新账号「继承」旧存档 ⇒ 样本被污染 ⇒ 整轮白跑）
+  for (const g of manifest.groups) {
+    const { users, saves } = readCounts(join(ROOT, g.dbFile))
+    if (users > 0 || saves > 0) {
+      throw new Error(`${g.key} 组库不干净（账号 ${users} / 存档 ${saves}）⇒ 别带着脏库开跑`)
+    }
+  }
+
+  writeFileSync(join(ROOT, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
+
+  const ips = lanAddresses()
+  console.log('')
+  console.log(`=== H4 两组已就绪（run ${RUN_ID}）===`)
+  for (const g of manifest.groups) {
+    const ratio = ((TEN_PULL_COST / g.startCrystals) * 100).toFixed(0)
+    console.log(`  ${g.label}  起始结晶 ${g.startCrystals} · 首个十连占 ${ratio}%`)
+    for (const ip of ips) console.log(`      http://${ip}:${g.webPort}`)
+    if (ips.length === 0) console.log(`      http://127.0.0.1:${g.webPort}（本机）`)
+  }
+  console.log('')
+  console.log('下一步：')
+  console.log('  1) 建号：npm run h4:seed        （每组 12 个，账号清单落在 server/data/h4/accounts.md）')
+  console.log('  2) 现场按协议跑（协议见 artifacts/h4-greybox-plan.md）')
+  console.log('  3) 采集：npm run h4:collect     （自动出两组对比与判定）')
+  console.log('')
+  console.log('Ctrl+C 结束两套栈。')
+}
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    stopAll()
+    process.exit(0)
+  })
+}
+
+main().catch((err) => {
+  console.error('[h4] 启动失败：', err)
+  stopAll()
+  process.exit(1)
+})

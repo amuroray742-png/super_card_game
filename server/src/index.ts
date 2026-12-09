@@ -22,6 +22,8 @@ const { app, close } = buildApp({
   refreshTokenTtlSec: config.refreshTokenTtlSec,
   corsOrigins: config.corsOrigins,
   logger: true,
+  // ⚠ 灰盒对照开关（`--start-crystals` / `SGW_START_CRYSTALS`）：缺省 undefined ⇒ 生产口径不动
+  startCrystals: config.startCrystals,
 })
 
 app
