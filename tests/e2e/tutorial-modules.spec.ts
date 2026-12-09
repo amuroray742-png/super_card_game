@@ -11,6 +11,7 @@ import {
   cachedSaveOf,
   dismissOfflineReport,
   dismissReplay,
+  expectGuideNotCovering,
   giveTeam,
   importFixture,
   markModulesDone,
@@ -377,6 +378,11 @@ test.describe('模块教学 10 · 补给线（评审 §14 · B6：三条副本�
     //   （共用一个锚点会串页：技能通道的指针落到遗物通道的关卡上）。
     const anchorId = await page.getByTestId('guide-highlight').getAttribute('data-guide-anchor-id')
     expect(anchorId, '指针落在了别的通道的锚点上').toContain('dungeon-challenge-relic')
+
+    // ⚠ **界面不变量**：说明卡（含卡里的按钮）不许压住它指的那个按钮 ——
+    //   否则点击会被**截走**（历史上「遗物回收」那条偶发失败就是这个形状：
+    //   单跑绿、全量跑红，而原始报错与 trace 已不可查 ⇒ 只能靠这条断言把机制钉住）。
+    await expectGuideNotCovering(page, `dungeon-challenge-${RELIC_EASY}`)
 
     await waitForAction(page, 'dungeon.challenge', {
       trigger: async () => {

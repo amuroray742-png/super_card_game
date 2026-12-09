@@ -720,3 +720,67 @@ export async function buyPackAndCollect(page: Page, packId?: string): Promise<vo
   await collect.waitFor({ state: 'visible', timeout: 15_000 })
   await collect.click()
 }
+
+/**
+ * **守住「说明卡不压住它指的那个按钮」**（界面不变量）。
+ *
+ * ⚠ **为什么要有这条**：引导层的说明卡是**贴底**的，卡里的**按钮**是 `pointer-events: auto`
+ *   （卡片本体是 `none`）⇒ 一旦卡片压住目标按钮，点击会被**截走**
+ *   （Playwright 报「intercepts pointer events」；历史上「遗物回收」那条偶发失败就是这个形状：
+ *   **单跑绿、全量跑红**，而原始报错与 trace 已不可查 ⇒ 只能靠这条断言把机制钉住）。
+ * ⇒ 这条断言把「点击被截走」当场变成**一条能指到根因的失败**
+ *   （报错里带压住目标的按钮 id 与重叠面积），
+ *   而不是留到全量跑里随机出现、且报错文本指不到根因。
+ *
+ * ⚠ **量法**：先等排版稳定（连续两帧卡片矩形一致 ⇒ 抬升动画已结束），
+ *   再量「卡里按钮」与目标按钮的交集 ——
+ *   **只有按钮吃点击**（卡片本体重叠不构成遮挡 ⇒ 不计入）。
+ *
+ * @param targetTestId 目标按钮的 testid（引导层指着、用例要点的那一个）
+ */
+export async function expectGuideNotCovering(page: Page, targetTestId: string): Promise<void> {
+  const res = await page.evaluate(async ({ tid }: { tid: string }) => {
+    const rectOf = (el: Element): { top: number; bottom: number; left: number; right: number } => {
+      const r = el.getBoundingClientRect()
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+    }
+    const overlap = (
+      a: { top: number; bottom: number; left: number; right: number },
+      b: { top: number; bottom: number; left: number; right: number },
+    ): number => {
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+      const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+      return w > 0 && h > 0 ? w * h : 0
+    }
+    // 等排版稳定：连续两帧卡片矩形一致 ⇒ 抬升动画结束
+    let prev = ''
+    for (let i = 0; i < 60; i += 1) {
+      await new Promise((r) => requestAnimationFrame(r))
+      const card = document.querySelector('[data-testid="guide-card"]')
+      const cur = card ? JSON.stringify(rectOf(card)) : 'none'
+      if (cur === prev) break
+      prev = cur
+    }
+    const target = document.querySelector(`[data-testid="${tid}"]`)
+    if (!target) return { state: 'missing' as const, area: 0, who: '' }
+    const tr = rectOf(target)
+    const card = document.querySelector('[data-testid="guide-card"]')
+    let area = 0
+    let who = ''
+    if (card) {
+      for (const b of Array.from(card.querySelectorAll('button'))) {
+        const ov = overlap(rectOf(b), tr)
+        if (ov > area) {
+          area = ov
+          who = b.getAttribute('data-testid') ?? 'button'
+        }
+      }
+    }
+    return { state: area > 0 ? ('covered' as const) : ('ok' as const), area, who }
+  }, { tid: targetTestId })
+
+  expect(
+    res.state,
+    `说明卡的按钮「${res.who}」压住了目标按钮「${targetTestId}」（重叠 ${Math.round(res.area)}px²）⇒ 点击会被截走`,
+  ).toBe('ok')
+}
