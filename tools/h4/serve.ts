@@ -2,7 +2,9 @@
  * H4 灰盒对照：**一键起两套本地栈**（A/B 各一套），并打印**局域网地址**。
  *
  * ```bash
- * npm run h4:serve
+ * npm run h4:serve              # 前台起（跟着本进程活着）
+ * npm run h4:serve -- --detach  # 脱离模式：起完就退出，栈**独立于本进程**活着
+ * npm run h4:stop               # 结束脱离模式起的栈
  * ```
  *
  * ## 两组的差别只有一处
@@ -19,14 +21,24 @@
  * ⚠ 手机访问用的是**局域网地址**（不是 127.0.0.1）⇒ 首次可能要放行 Windows 防火墙。
  * ⚠ **每轮用唯一库名**（`a-<runId>.db`）⇒ 上一轮的库一律不碰
  *   （删旧库在 Windows 上不可靠：删不掉时旧行会**复活**进新库 ⇒ 样本被污染）。
+ *
+ * ## 为什么有 `--detach`（现场实测踩出来的）
+ *
+ * 栈如果挂在**会话的后台任务**上，会被运行时连带子进程一起杀掉
+ * （实测两次：一次 60 分钟上限、一次会话结束时 ⇒ 玩家中途打不开页面）。
+ * ⇒ `--detach` 让四个子进程**脱离本进程树**（`detached: true` + `unref`），
+ * 父进程起完就退出，栈自己活着；停止用 `npm run h4:stop`（按 pid 杀进程树）。
+ *
+ * ⚠ 前端是 `--strictPort` ⇒ **同一时刻只能有一套栈**（重开前先 `h4:stop`）。
  */
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import {
   GROUPS,
   MANIFEST_FILE,
+  PIDS_FILE,
   RUN_DIR,
   TEN_PULL_COST,
   dbFileOf,
@@ -40,26 +52,66 @@ const children: ChildProcess[] = []
 /** 本轮标识（时间戳）⇒ 库名唯一 */
 const RUN_ID = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
 
-/** 起一个子进程并把输出留在自己的 stdio 里（玩家那边不用看日志） */
-function run(label: string, cmd: string, args: string[], env: NodeJS.ProcessEnv = {}): ChildProcess {
-  const child = spawn(cmd, args, {
-    cwd: ROOT,
-    env: { ...process.env, ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
-    shell: process.platform === 'win32',
-  })
-  const tag = `[${label}]`
-  child.stdout?.on('data', (buf: Buffer) => {
-    for (const line of buf.toString('utf8').split('\n')) {
-      if (line.trim()) console.log(`${tag} ${line}`)
-    }
-  })
-  child.stderr?.on('data', (buf: Buffer) => {
-    for (const line of buf.toString('utf8').split('\n')) {
-      if (line.trim()) console.error(`${tag} ${line}`)
-    }
-  })
-  children.push(child)
+/** 命令行参数（`--detach`） */
+function flag(name: string): boolean {
+  return process.argv.includes(name)
+}
+
+/** 脱离模式：子进程脱离本进程树 ⇒ 父进程退出后栈还活着 */
+const DETACH = flag('--detach')
+
+/**
+ * 起一个子进程。
+ *
+ * - 前台模式：输出留在自己的 stdio 里（玩家那边不用看日志），父进程活着它们就活着。
+ * - 脱离模式：输出落进 `server/data/h4/log-<label>.log`，并 `detached + unref`
+ *   ⇒ **父进程退出 / 被杀都不影响它们**。
+ *
+ * ⚠ `detached=false` 的场合（构建）：**不能 unref** —— 否则事件循环可能空掉、
+ *   父进程在构建结束前就退出（构建被腰斩 ⇒ dist 半成品）。
+ */
+function run(
+  label: string,
+  cmd: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = {},
+  detached: boolean = DETACH,
+): ChildProcess {
+  const child = detached
+    ? spawn(cmd, args, {
+        cwd: ROOT,
+        env: { ...process.env, ...env },
+        stdio: [
+          'ignore',
+          openSync(join(ROOT, RUN_DIR, `log-${label}.log`), 'a'),
+          openSync(join(ROOT, RUN_DIR, `log-${label}.log`), 'a'),
+        ],
+        shell: process.platform === 'win32',
+        detached: true,
+      })
+    : spawn(cmd, args, {
+        cwd: ROOT,
+        env: { ...process.env, ...env },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        shell: process.platform === 'win32',
+      })
+  if (!detached) {
+    const tag = `[${label}]`
+    child.stdout?.on('data', (buf: Buffer) => {
+      for (const line of buf.toString('utf8').split('\n')) {
+        if (line.trim()) console.log(`${tag} ${line}`)
+      }
+    })
+    child.stderr?.on('data', (buf: Buffer) => {
+      for (const line of buf.toString('utf8').split('\n')) {
+        if (line.trim()) console.error(`${tag} ${line}`)
+      }
+    })
+    children.push(child)
+  } else {
+    // ⚠ 脱离模式：父进程不持有子进程 ⇒ 父进程退出后它们继续活着
+    child.unref()
+  }
   return child
 }
 
@@ -86,7 +138,8 @@ async function ensureBuild(): Promise<void> {
   }
   console.log('[h4] 没有 dist/ ⇒ 先构建一次…')
   await new Promise<void>((resolve, reject) => {
-    const child = run('build', 'npm', ['run', 'build'])
+    // ⚠ 构建**不能脱离**（unref 会让父进程提前退出 ⇒ 构建被腰斩）
+    const child = run('build', 'npm', ['run', 'build'], {}, false)
     child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`构建失败（exit ${code}）`))))
   })
 }
@@ -131,8 +184,9 @@ async function main(): Promise<void> {
     })),
   }
 
+  const spawned: { label: string; pid: number }[] = []
   for (const g of manifest.groups) {
-    run(
+    const api = run(
       `api-${g.key}`,
       'node',
       [
@@ -146,12 +200,13 @@ async function main(): Promise<void> {
         String(g.startCrystals),
       ],
     )
-    run(
+    const web = run(
       `web-${g.key}`,
       'npm',
       ['run', 'preview', '--', '--port', String(g.webPort), '--host', '0.0.0.0', '--strictPort'],
       { SGW_PREVIEW_API_TARGET: `http://127.0.0.1:${g.apiPort}` },
     )
+    spawned.push({ label: `api-${g.key}`, pid: api.pid ?? 0 }, { label: `web-${g.key}`, pid: web.pid ?? 0 })
   }
 
   for (const g of manifest.groups) {
@@ -170,9 +225,18 @@ async function main(): Promise<void> {
 
   writeFileSync(join(ROOT, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
 
+  if (DETACH) {
+    // ⚠ 脱离模式：把 pid 记下来，`npm run h4:stop` 按进程树杀
+    writeFileSync(
+      join(ROOT, PIDS_FILE),
+      `${JSON.stringify({ runId: RUN_ID, startedAt: manifest.startedAt, procs: spawned }, null, 2)}\n`,
+      'utf8',
+    )
+  }
+
   const ips = lanAddresses()
   console.log('')
-  console.log(`=== H4 两组已就绪（run ${RUN_ID}）===`)
+  console.log(`=== H4 两组已就绪（run ${RUN_ID}${DETACH ? ' · 脱离模式' : ''}）===`)
   for (const g of manifest.groups) {
     const ratio = ((TEN_PULL_COST / g.startCrystals) * 100).toFixed(0)
     console.log(`  ${g.label}  起始结晶 ${g.startCrystals} · 首个十连占 ${ratio}%`)
@@ -184,8 +248,15 @@ async function main(): Promise<void> {
   console.log('  1) 建号：npm run h4:seed        （每组 12 个，账号清单落在 server/data/h4/accounts.md）')
   console.log('  2) 现场按协议跑（协议见 artifacts/h4-greybox-plan.md）')
   console.log('  3) 采集：npm run h4:collect     （自动出两组对比与判定）')
-  console.log('')
-  console.log('Ctrl+C 结束两套栈。')
+  if (DETACH) {
+    console.log('')
+    console.log('  ⚠ 脱离模式：四个子进程**脱离本进程树**（父进程退出后仍活着）')
+    console.log('    结束：npm run h4:stop')
+    console.log('    日志：server/data/h4/log-*.log')
+  } else {
+    console.log('')
+    console.log('Ctrl+C 结束两套栈。')
+  }
 }
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

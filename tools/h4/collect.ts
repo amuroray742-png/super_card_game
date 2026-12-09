@@ -79,9 +79,22 @@ interface PersonRow {
   lateDay: boolean
 }
 
-function readGroup(group: H4Group, dbFile: string): PersonRow[] {
+/** 一组的采集结果：组内逐人 + **组外的可疑账号** */
+interface GroupRead {
+  rows: PersonRow[]
+  /**
+   * ⚠ **组外但有存档的账号**（用户名不以本组前缀开头）
+   *
+   * ⇒ 说明**有人在别的身份下玩过**（最常见：浏览器里还留着上一次的会话 ⇒
+   * 客户端自动恢复登录 ⇒ 玩家实际玩的是**另一个账号** ⇒ 他的数据**不会被计入**）
+   * ⇒ 这类人必须**当场补测**（退出登录 / 清站点数据后用清单里的号重玩），否则样本是残的。
+   */
+  outsiders: string[]
+}
+
+function readGroup(group: H4Group, dbFile: string): GroupRead {
   const dbPath = join(process.cwd(), dbFile)
-  if (!existsSync(dbPath)) return []
+  if (!existsSync(dbPath)) return { rows: [], outsiders: [] }
   const db = new DatabaseSync(dbPath)
   try {
     const users = db
@@ -95,29 +108,34 @@ function readGroup(group: H4Group, dbFile: string): PersonRow[] {
       saves.set(row.user_id, row.payload)
     }
 
-    return users
-      .filter((u) => u.username.startsWith(group.usernamePrefix))
-      .map((u) => {
-        const payload = saves.get(u.id)
-        if (!payload) {
-          return {
-            username: u.username,
-            hasSave: false,
-            stale: false,
-            startCrystals: null,
-            firstPullSec: null,
-            pulls: 0,
-            spent: 0,
-            spentShare: 0,
-            pool: 0,
-            firstWin: false,
-            mainSupplyStarted: false,
-            mainSupplyDone: false,
-            mainIdleMin: 0,
-            openingStep: 0,
-            playedMin: null,
-            lateDay: false,
-          }
+    return {
+      // ⚠ **组外但有存档的账号**（不在本组前缀下）⇒ 多半是「带着旧会话来玩」的人
+      outsiders: users
+        .filter((u) => !u.username.startsWith(group.usernamePrefix) && saves.has(u.id))
+        .map((u) => u.username),
+      rows: users
+        .filter((u) => u.username.startsWith(group.usernamePrefix))
+        .map((u) => {
+          const payload = saves.get(u.id)
+          if (!payload) {
+            return {
+              username: u.username,
+              hasSave: false,
+              stale: false,
+              startCrystals: null,
+              firstPullSec: null,
+              pulls: 0,
+              spent: 0,
+              spentShare: 0,
+              pool: 0,
+              firstWin: false,
+              mainSupplyStarted: false,
+              mainSupplyDone: false,
+              mainIdleMin: 0,
+              openingStep: 0,
+              playedMin: null,
+              lateDay: false,
+            }
         }
         let body: SaveBodyLike = {}
         try {
@@ -153,7 +171,8 @@ function readGroup(group: H4Group, dbFile: string): PersonRow[] {
           playedMin: playedMs !== null ? Math.round(playedMs / 60000) : null,
           lateDay: playedMs !== null && playedMs > FIRST_DAY_MS,
         }
-      })
+        }),
+    }
   } finally {
     db.close()
   }
@@ -175,7 +194,10 @@ function main(): void {
   }
   const dbFileOf = (key: 'A' | 'B'): string =>
     manifest.groups.find((g) => g.key === key)?.dbFile ?? ''
-  const groups = GROUPS.map((g) => ({ g, rows: readGroup(g, dbFileOf(g.key)) }))
+  const groups = GROUPS.map((g) => {
+    const read = readGroup(g, dbFileOf(g.key))
+    return { g, rows: read.rows, outsiders: read.outsiders }
+  })
   const lines: string[] = []
   const out = (s = ''): void => {
     console.log(s)
@@ -188,7 +210,7 @@ function main(): void {
   out(`> 本轮 run：${manifest.runId}（库：${manifest.groups.map((g) => g.dbFile).join(' / ')}）`)
   out('')
 
-  for (const { g, rows } of groups) {
+  for (const { g, rows, outsiders } of groups) {
     const started = rows.filter((r) => r.mainSupplyStarted).length
     const balances = rows.filter((r) => r.hasSave).map((r) => r.startCrystals ?? 0)
     const minBal = balances.length ? Math.min(...balances) : 0
@@ -201,6 +223,11 @@ function main(): void {
     if (stale.length) {
       out(`- ⚠⚠ **${stale.length} 个账号带着「上一轮的残留存档」**（存档比账号还老 ⇒ 库没清干净）：` +
         `${stale.map((r) => r.username).join(' / ')} ⇒ **这轮的数据不可信，重开一轮**`)
+    }
+    if (outsiders.length) {
+      out(`- ⚠⚠ **${outsiders.length} 个「组外账号」有存档**：${outsiders.join(' / ')}` +
+        ' ⇒ 多半是**带着旧会话来的**（客户端会自动恢复登录 ⇒ 玩家实际玩的是另一个账号 ⇒ 他的数据**没被计入**）' +
+        ' ⇒ **这些人要当场补测**：退出登录 / 清掉该站点数据后，用清单里的号重玩一遍')
     }
     out(`- 本组**当前结晶**区间：${minBal} ~ ${maxBal}（抽完十连的账号应落在 ${g.startCrystals - TEN_PULL_COST} 附近）`)
     out(`- **主指标「进入主线补给」：${started}/${rows.length} = ${pct(started, rows.length)}**`)
@@ -277,9 +304,15 @@ function main(): void {
   const startB = GROUPS.find((g) => g.key === 'B')?.startCrystals ?? 0
   const expectedGap = startB - startA
   const variant = checkVariant(poolA, poolB, expectedGap)
-  out(`- **变体自检**：起始池估计（结余 + 已花）中位数 A=${poolA} / B=${poolB} ⇒ 差 **${variant.gap}**` +
-    `（应差 ${expectedGap}，容差 ±${VARIANT_CHECK_TOLERANCE}）${variant.ok ? ' ⇒ **变体生效**' : ' ⇒ ⚠ **对不上，先查变体再谈结论**'}`)
-  out(`  （参考：当前结晶中位数 A=${midA} / B=${midB}——**会随抽数漂移**，不能用来判变体）`)
+  const noData =
+    a.rows.filter((r) => r.hasSave).length === 0 && b.rows.filter((r) => r.hasSave).length === 0
+  if (noData) {
+    out('- **变体自检**：本轮**还没有任何存档** ⇒ 变体自检**跳过**（等有人玩过再看两组的「起始池估计」中位数差）')
+  } else {
+    out(`- **变体自检**：起始池估计（结余 + 已花）中位数 A=${poolA} / B=${poolB} ⇒ 差 **${variant.gap}**` +
+      `（应差 ${expectedGap}，容差 ±${VARIANT_CHECK_TOLERANCE}）${variant.ok ? ' ⇒ **变体生效**' : ' ⇒ ⚠ **对不上，先查变体再谈结论**'}`)
+    out(`  （参考：当前结晶中位数 A=${midA} / B=${midB}——**会随抽数漂移**，不能用来判变体）`)
+  }
   out('')
 
   out(verdict.summary)

@@ -26,6 +26,7 @@
     "h4:serve": "tsx tools/h4/serve.ts",
     "h4:seed": "tsx tools/h4/seed.ts",
     "h4:collect": "tsx tools/h4/collect.ts",
+    "h4:stop": "tsx tools/h4/stop.ts",
     "scan:forbidden": "tsx tools/scan-forbidden-words.ts",
     "art:placeholder": "tsx tools/placeholder/generate.ts",
     "art:transcode": "tsx tools/artgen/transcode.ts",

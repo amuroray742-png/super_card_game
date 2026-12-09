@@ -85,6 +85,14 @@ export const ACCOUNTS_FILE = join(RUN_DIR, 'accounts.md')
 /** 采集报告 */
 export const REPORT_FILE = join(RUN_DIR, 'report.md')
 
+/**
+ * 脱离模式起的栈的 pid 清单（`h4:serve -- --detach` 写、`h4:stop` 读）。
+ *
+ * ⚠ 为什么要有它：栈挂在会话的后台任务上会被运行时连带子进程一起杀掉
+ *   （实测两次：一次 60 分钟上限、一次会话结束时）⇒ 现场必须让栈**脱离**会话进程树。
+ */
+export const PIDS_FILE = join(RUN_DIR, 'pids.json')
+
 export interface H4Manifest {
   /** 本轮标识（时间戳） */
   runId: string
