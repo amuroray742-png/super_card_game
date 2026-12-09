@@ -12,7 +12,6 @@ import { RELIC_DEFS, RELIC_SETS } from '../../core/systems/relic.ts'
 import '../../core/config/relics.ts'
 import { formatNumber } from '../utils/format'
 import { useGuideModule } from '../utils/useGuideModule'
-import { useGuideRestriction } from '../utils/useGuideRestriction'
 import GuideAckButton from '../components/GuideAckButton.vue'
 import type { Rarity } from '../../core/model/types.ts'
 
@@ -20,7 +19,7 @@ const store = useGameStore()
 const router = useRouter()
 
 /**
- * ⚠ **图鉴承载「图鉴」这一条模块教学**（细化稿 §6.4 第 17 条）。
+ * ⚠ **图鉴承载「图鉴」这一条模块教学**（细化稿 §6.4 第 15 条）。
  *
  * ⚠ 完成走**确认通道**（`tutorial.ack`）：服务端没有「玩家看了某个界面」这种凭证
  *   ⇒ 档案抽屉里放一个「看过了」按钮，进度才能落库（铁律 #11）。
@@ -28,11 +27,14 @@ const router = useRouter()
 useGuideModule('codex')
 
 /**
- * ⚠ **筛选与切换**在教学未完成时被挡住（细化稿 §6.4 第 17 条）：
- *   图鉴这条先教「队员册里能看到什么」，筛选 / 换册在那之前不给。
+ * ⚠ **图鉴教学不再锁筛选与换册**（评审 §14 · B4，2026-12-08）。
+ *
+ * ⚠ **为什么**：限制的价值在**防误操作**（会消耗资源 / 改变状态的动作），
+ *   不在「教学」—— 锁住筛选 / 换册这类**信息获取型**功能，
+ *   是在阻止玩家查资料（反向教学）。
+ * ⇒ 图鉴这条现在**只提示、不锁任何东西**；
+ *   教学本身照旧：进图鉴 ⇒ 说明卡 ⇒ 打开一名已收录队员的档案 ⇒ 「看过了」落库。
  */
-const filterLock = useGuideRestriction('codex.filter')
-const switchLock = useGuideRestriction('codex.switch')
 
 type Tab = 'heroes' | 'relics' | 'enemies'
 const tab = ref<Tab>('heroes')
@@ -151,33 +153,29 @@ onMounted(() => {
       <div class="tabs-row">
         <button
           class="tab-btn"
-          :class="{ on: tab === 'heroes', 'is-restricted': switchLock.restricted.value }"
+          :class="{ on: tab === 'heroes' }"
           data-testid="codex-tab-heroes"
-          :aria-disabled="switchLock.restricted.value ? 'true' : undefined"
-          @click="switchLock.guard() || (tab = 'heroes')"
+          @click="tab = 'heroes'"
         >
           队员
         </button>
         <button
           class="tab-btn"
-          :class="{ on: tab === 'relics', 'is-restricted': switchLock.restricted.value }"
+          :class="{ on: tab === 'relics' }"
           data-testid="codex-tab-relics"
-          :aria-disabled="switchLock.restricted.value ? 'true' : undefined"
-          @click="switchLock.guard() || (tab = 'relics')"
+          @click="tab = 'relics'"
         >
           遗物
         </button>
         <button
           class="tab-btn"
-          :class="{ on: tab === 'enemies', 'is-restricted': switchLock.restricted.value }"
+          :class="{ on: tab === 'enemies' }"
           data-testid="codex-tab-enemies"
-          :aria-disabled="switchLock.restricted.value ? 'true' : undefined"
-          @click="switchLock.guard() || (tab = 'enemies')"
+          @click="tab = 'enemies'"
         >
           敌人
         </button>
       </div>
-      <p v-if="switchLock.restricted.value" class="guide-lock-hint">{{ switchLock.hint }}</p>
     </section>
 
     <!-- 英灵册 -->
@@ -188,10 +186,9 @@ onMounted(() => {
           <div class="chips">
             <button
               class="chip"
-              :class="{ on: heroRarityFilter === '全部', 'is-restricted': filterLock.restricted.value }"
+              :class="{ on: heroRarityFilter === '全部' }"
               data-testid="codex-rarity-all"
-              :aria-disabled="filterLock.restricted.value ? 'true' : undefined"
-              @click="filterLock.guard() || (heroRarityFilter = '全部')"
+              @click="heroRarityFilter = '全部'"
             >
               全
             </button>
@@ -199,16 +196,14 @@ onMounted(() => {
               v-for="r in RARITIES"
               :key="r"
               class="chip"
-              :class="{ on: heroRarityFilter === r, 'is-restricted': filterLock.restricted.value }"
+              :class="{ on: heroRarityFilter === r }"
               :data-testid="`codex-rarity-${r}`"
-              :aria-disabled="filterLock.restricted.value ? 'true' : undefined"
-              @click="filterLock.guard() || (heroRarityFilter = r)"
+              @click="heroRarityFilter = r"
             >
               {{ r }}
             </button>
           </div>
         </div>
-        <p v-if="filterLock.restricted.value" class="guide-lock-hint">{{ filterLock.hint }}</p>
       </section>
 
       <div class="hero-grid">

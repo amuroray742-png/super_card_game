@@ -1010,6 +1010,8 @@ export type TutorialEventType =
   | 'arena.settled'
   | 'ladder.squadsSaved'
   | 'rebirth.explained'
+  /** 评审 §14 · B8：玩家明确表示「这条教学不用教我」⇒ 教学被跳过（并记为完成） */
+  | 'tutorial.skipped'
 
 /**
  * 教学事件（业务动作成功后由动作层抛出）。
@@ -1039,6 +1041,13 @@ export type TutorialEvent =
   | { type: 'arena.settled' }
   | { type: 'ladder.squadsSaved' }
   | { type: 'rebirth.explained' }
+  /**
+   * **跳过事件**（评审 §14 · B8）。
+   *
+   * ⚠ 带 `moduleId` ⇒ 守卫据此**精确匹配**：
+   *   跳过「营地名册」不会连带完成图鉴 / 背包 / 重整（否则一次跳过清掉四条）。
+   */
+  | { type: 'tutorial.skipped'; moduleId: string }
 
 export interface SaveData {
   version: number

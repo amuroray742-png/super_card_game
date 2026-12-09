@@ -29,7 +29,7 @@ const store = useGameStore()
 const router = useRouter()
 
 /**
- * ⚠ **演武场承载「三队天梯」这条模块教学**（细化稿 §6.4 第 19 条）。
+ * ⚠ **演武场承载「三队天梯」这条模块教学**（细化稿 §6.4 第 17 条）。
  *
  * ⚠ 教学**不扣周机会**：完成凭证是「保存阵容」（`ladder.squadsSaved`），
  *   不是打一场。
@@ -37,7 +37,7 @@ const router = useRouter()
 useGuideModule('ladder')
 
 /**
- * ⚠ **天梯挑战**在教学未完成时被挡住（细化稿 §6.4 第 19 条）。
+ * ⚠ **天梯挑战**在教学未完成时被挡住（细化稿 §6.4 第 17 条）。
  *
  * ⚠ **保存阵容不受限** —— 保存正是要教的动作（`ladder.squadsSaved`）。
  * ⚠ 服务端动作 `arena.ladderChallenge` 也一并被 core 拒收（`isActionRestricted`）。

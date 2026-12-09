@@ -18,7 +18,7 @@ import {
 } from './helpers'
 
 /**
- * **20 条分模块教学**的端到端用例（细化稿 §6.4 / §11.2）。
+ * **18 条分模块教学**的端到端用例（细化稿 §6.4 / §11.2）。
  *
  * ## 每条用例守什么
  *
@@ -174,15 +174,24 @@ test.describe('模块教学 02 · 营地名册', () => {
     await expectModuleDone(page, accountId, 'temple_roster')
   })
 
-  test('教学未完成时，搜索与筛选置灰并给一句解释（不静默拒绝）', async ({ page }) => {
+  test('教学未完成时，搜索与筛选**照常可用**（信息获取型功能不锁）', async ({ page }) => {
     await moduleFixture(page, 'tmTempleLock', (save) => {
       giveTeam(save, [FIRE_HERO], 30)
     })
 
     await page.goto('/#/temple')
-    await expect(page.getByTestId('temple-search')).toHaveAttribute('aria-disabled', 'true')
-    await expect(page.getByTestId('temple-filter-open')).toHaveAttribute('aria-disabled', 'true')
-    await expect(page.getByText('先完成这一步的引导')).toBeVisible()
+
+    // ⚠ 评审 §14 · B4：教学锁的应该是**会消耗资源 / 改变状态**的动作，
+    //   不是「获取信息」⇒ 搜索与筛选**不锁**。
+    await expect(page.getByTestId('temple-search')).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(page.getByTestId('temple-filter-open')).not.toHaveAttribute('aria-disabled', 'true')
+
+    // ⚠ 而且**真的能用**（不是只把置灰样式摘掉）：
+    //   输入框不再 readonly（早先被锁时是 readonly），筛选抽屉也开得了。
+    await page.getByTestId('temple-search').fill('libai')
+    await expect(page.getByTestId('temple-search')).toHaveValue('libai')
+    await page.getByTestId('temple-filter-open').click()
+    await expect(page.getByTestId('temple-filter-sheet')).toBeVisible()
   })
 })
 
@@ -332,17 +341,17 @@ test.describe('模块教学 09 · 训练进阶', () => {
   })
 })
 
-// ─────────────────────────── 10/11/12 · 三条副本教学 ───────────────────────────
+// ─────────────────────────── 10 · 补给线（三条副本教学合并成一条） ───────────────────────────
 
-test.describe('模块教学 10/11/12 · 三条副本教学', () => {
-  test('技能补给：打通一个已解锁的技能关卡 ⇒ 教学完成', async ({ page }) => {
-    const { accountId } = await moduleFixture(page, 'tmDgnSkill', (save) => {
+test.describe('模块教学 10 · 补给线（评审 §14 · B6：三条副本教学合并成一条）', () => {
+  test('技能通道：打通一个已解锁的技能关卡 ⇒ 这条教学完成', async ({ page }) => {
+    const { accountId } = await moduleFixture(page, 'tmDgnSupplySkill', (save) => {
       giveTeam(save, STRONG_TEAM, 60)
     })
 
     await page.goto('/#/dungeon?kind=skill')
     await expect(page.getByTestId('dungeon-kind-skill')).toBeVisible()
-    await expectTeaching(page, 'dungeon_skill')
+    await expectTeaching(page, 'dungeon_supply')
 
     await waitForAction(page, 'dungeon.challenge', {
       trigger: async () => {
@@ -351,18 +360,23 @@ test.describe('模块教学 10/11/12 · 三条副本教学', () => {
     })
     await dismissReplay(page)
 
-    await expectModuleDone(page, accountId, 'dungeon_skill')
+    await expectModuleDone(page, accountId, 'dungeon_supply')
   })
 
-  test('遗物回收：打通一个已解锁的遗物关卡 ⇒ 教学完成', async ({ page }) => {
-    const { accountId } = await moduleFixture(page, 'tmDgnRelic', (save) => {
+  test('遗物通道：指针落在**遗物通道**的关卡上（不串页），打通后同样完成', async ({ page }) => {
+    const { accountId } = await moduleFixture(page, 'tmDgnSupplyRelic', (save) => {
       giveTeam(save, STRONG_TEAM, 60)
       save.campaign.clearedStage = 1
     })
 
     await page.goto('/#/dungeon?kind=relic')
     await expect(page.getByTestId('dungeon-kind-relic')).toBeVisible()
-    await expectTeaching(page, 'dungeon_relic')
+    await expectTeaching(page, 'dungeon_supply')
+
+    // ⚠ 三条教学合并成一条，但**锚点仍按通道分列** ⇒ 指针必须落在**当前 tab** 的关卡上
+    //   （共用一个锚点会串页：技能通道的指针落到遗物通道的关卡上）。
+    const anchorId = await page.getByTestId('guide-highlight').getAttribute('data-guide-anchor-id')
+    expect(anchorId, '指针落在了别的通道的锚点上').toContain('dungeon-challenge-relic')
 
     await waitForAction(page, 'dungeon.challenge', {
       trigger: async () => {
@@ -371,11 +385,11 @@ test.describe('模块教学 10/11/12 · 三条副本教学', () => {
     })
     await dismissReplay(page)
 
-    await expectModuleDone(page, accountId, 'dungeon_relic')
+    await expectModuleDone(page, accountId, 'dungeon_supply')
   })
 
-  test('强化补给：打通一个已解锁的强化关卡 ⇒ 教学完成', async ({ page }) => {
-    const { accountId } = await moduleFixture(page, 'tmDgnEnh', (save) => {
+  test('强化通道：打通一个已解锁的强化关卡 ⇒ 同样是这**一条**教学完成', async ({ page }) => {
+    const { accountId } = await moduleFixture(page, 'tmDgnSupplyEnh', (save) => {
       giveTeam(save, STRONG_TEAM, 60)
       // ⚠ 强化副本按「持有 Lv1 遗物」解锁 ⇒ 夹具得先有一件遗物
       giveRelic(save)
@@ -383,7 +397,7 @@ test.describe('模块教学 10/11/12 · 三条副本教学', () => {
 
     await page.goto('/#/dungeon?kind=enhance')
     await expect(page.getByTestId('dungeon-kind-enhance')).toBeVisible()
-    await expectTeaching(page, 'dungeon_enhance')
+    await expectTeaching(page, 'dungeon_supply')
 
     await waitForAction(page, 'dungeon.challenge', {
       trigger: async () => {
@@ -392,13 +406,13 @@ test.describe('模块教学 10/11/12 · 三条副本教学', () => {
     })
     await dismissReplay(page)
 
-    await expectModuleDone(page, accountId, 'dungeon_enhance')
+    await expectModuleDone(page, accountId, 'dungeon_supply')
   })
 })
 
 // ─────────────────────────── 13 · 遗物装备与仓库 ───────────────────────────
 
-test.describe('模块教学 13 · 遗物装备与仓库', () => {
+test.describe('模块教学 11 · 遗物装备与仓库', () => {
   test('给一名队员装上一件遗物 ⇒ 教学完成', async ({ page }) => {
     const { accountId, token } = await moduleFixture(page, 'tmRelicEquip', (save) => {
       giveTeam(save, [FIRE_HERO], 30)
@@ -430,11 +444,33 @@ test.describe('模块教学 13 · 遗物装备与仓库', () => {
     await expect(page.getByTestId('relic-decompose')).toHaveAttribute('aria-disabled', 'true')
     await expect(page.getByText('先完成这一步的引导')).toBeVisible()
   })
+
+  test('打开遗物详情再关掉 ⇒ 仓库页的「遗物装备与仓库」教学**仍在**', async ({ page }) => {
+    await moduleFixture(page, 'tmRelicHost', (save) => {
+      giveTeam(save, [FIRE_HERO], 30)
+      giveRelic(save)
+    })
+
+    await page.goto('/#/forge?tab=relics')
+    await expect(page.getByTestId('relic-open').first()).toBeVisible()
+    await expectTeaching(page, 'relic_equip')
+
+    // ⚠ 遗物详情抽屉**也承载同一条教学**（`RelicDetailContent`）
+    //   ⇒ 抽屉关掉时**不能把仓库页那一份一起带走**
+    await page.getByTestId('relic-open').first().click()
+    await expect(page.getByTestId('relic-detail-sheet')).toBeVisible()
+    await page.getByTestId('relic-detail-close').click()
+    await expect(page.getByTestId('relic-detail-sheet')).toHaveCount(0)
+
+    // ⚠ 早先的实现是「集合语义」（一个 id 只能被承载一次）
+    //   ⇒ 抽屉一关，仓库页的教学**凭空消失** ⇒ 玩家永远学不会（死路）
+    await expectTeaching(page, 'relic_equip')
+  })
 })
 
 // ─────────────────────────── 14 · 遗物强化 ───────────────────────────
 
-test.describe('模块教学 14 · 遗物强化', () => {
+test.describe('模块教学 12 · 遗物强化', () => {
   test('强化石与银两都够 ⇒ 确认强化 ⇒ 教学完成', async ({ page }) => {
     const { accountId, token } = await moduleFixture(page, 'tmRelicUp', (save) => {
       giveTeam(save, [FIRE_HERO], 30)
@@ -456,7 +492,7 @@ test.describe('模块教学 14 · 遗物强化', () => {
 
 // ─────────────────────────── 15 · 每日签到 ───────────────────────────
 
-test.describe('模块教学 15 · 每日签到', () => {
+test.describe('模块教学 13 · 每日签到', () => {
   test('确认签到 ⇒ 教学完成', async ({ page }) => {
     const { accountId } = await moduleFixture(page, 'tmSignIn', () => {})
 
@@ -471,7 +507,7 @@ test.describe('模块教学 15 · 每日签到', () => {
 
 // ─────────────────────────── 16 · 任务与周目标 ───────────────────────────
 
-test.describe('模块教学 16 · 任务与周目标', () => {
+test.describe('模块教学 14 · 任务与周目标', () => {
   test('签到后领取一项已达标的奖励 ⇒ 教学完成', async ({ page }) => {
     const { accountId } = await moduleFixture(page, 'tmTask', () => {})
 
@@ -490,7 +526,7 @@ test.describe('模块教学 16 · 任务与周目标', () => {
 
 // ─────────────────────────── 17 · 图鉴 ───────────────────────────
 
-test.describe('模块教学 17 · 图鉴', () => {
+test.describe('模块教学 15 · 图鉴', () => {
   test('打开一名已收录队员的档案并「看过了」⇒ 教学完成', async ({ page }) => {
     const { accountId } = await moduleFixture(page, 'tmCodex', (save) => {
       giveTeam(save, [FIRE_HERO], 30)
@@ -507,11 +543,31 @@ test.describe('模块教学 17 · 图鉴', () => {
     await page.getByTestId('guide-ack-codex').click()
     await expectModuleDone(page, accountId, 'codex')
   })
+
+  test('教学未完成时，筛选与换册**照常可用**（信息获取型功能不锁）', async ({ page }) => {
+    await moduleFixture(page, 'tmCodexFree', (save) => {
+      giveTeam(save, [FIRE_HERO], 30)
+    })
+
+    await page.goto('/#/codex')
+    await expect(page.getByTestId('codex-tab-heroes')).toBeVisible()
+
+    // ⚠ 评审 §14 · B4：查资料不该被教学挡住 ⇒ 换册与筛选都不锁
+    await expect(page.getByTestId('codex-tab-relics')).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(page.getByTestId('codex-rarity-all')).not.toHaveAttribute('aria-disabled', 'true')
+
+    // ⚠ 而且**真的能用**（不是只把置灰样式摘掉）：换册能换、筛选能点
+    await page.getByTestId('codex-tab-relics').click()
+    await expect(page.getByTestId('codex-tab-relics')).toHaveClass(/\bon\b/)
+    await page.getByTestId('codex-tab-heroes').click()
+    await page.getByTestId('codex-rarity-SSR').click()
+    await expect(page.getByTestId('codex-rarity-SSR')).toHaveClass(/\bon\b/)
+  })
 })
 
 // ─────────────────────────── 18 · 竞技场 · 镜像试炼 ───────────────────────────
 
-test.describe('模块教学 18 · 竞技场 · 镜像试炼', () => {
+test.describe('模块教学 16 · 竞技场 · 镜像试炼', () => {
   test('完成一场镜像试炼 ⇒ 教学完成', async ({ page }) => {
     const { accountId } = await moduleFixture(page, 'tmArena', (save) => {
       giveTeam(save, STRONG_TEAM, 60)
@@ -530,7 +586,7 @@ test.describe('模块教学 18 · 竞技场 · 镜像试炼', () => {
 
 // ─────────────────────────── 19 · 演武场 · 三队天梯 ───────────────────────────
 
-test.describe('模块教学 19 · 演武场 · 三队天梯', () => {
+test.describe('模块教学 17 · 演武场 · 三队天梯', () => {
   test('保存一支阵容 ⇒ 教学完成（且挑战在此之前被挡住）', async ({ page }) => {
     const { accountId } = await moduleFixture(page, 'tmLadder', (save) => {
       giveTeam(save, STRONG_TEAM, 60)
@@ -554,7 +610,7 @@ test.describe('模块教学 19 · 演武场 · 三队天梯', () => {
 
 // ─────────────────────────── 20 · 队伍重整 ───────────────────────────
 
-test.describe('模块教学 20 · 队伍重整', () => {
+test.describe('模块教学 18 · 队伍重整', () => {
   test('看清重整说明并「看过了」⇒ 教学完成（不真的重整存档）', async ({ page }) => {
     const { accountId } = await moduleFixture(page, 'tmRebirth', (save) => {
       giveTeam(save, [FIRE_HERO], 120)
@@ -624,8 +680,15 @@ test.describe('同页多条教学：各自记录进度、互不阻塞', () => {
     expect(await moduleDone(page, accountId, 'backpack_items')).toBe(false)
     expect(await moduleDone(page, accountId, 'relic_equip')).toBe(false)
 
-    // 「背包物资」未完成 ⇒ 分类切换被置灰（这条教学自己在教「看说明」）
-    await expect(page.getByTestId('backpack-tab-relics')).toHaveAttribute('aria-disabled', 'true')
+    // ⚠ 评审 §14 · B4：「背包物资」未完成 **不再锁分类切换**
+    //   （分类切换是**信息获取型**功能 ⇒ 教学不该挡住玩家翻分类找东西）
+    await expect(page.getByTestId('backpack-tab-relics')).not.toHaveAttribute('aria-disabled', 'true')
+
+    // ⚠ 但**使用物资**仍然被锁（会**消耗资源** ⇒ 防误操作，这条留着）
+    await page.getByTestId('backpack-tab-skillMat').click()
+    await expect(
+      page.locator('[data-testid^="backpack-go-dungeon-"]').first(),
+    ).toHaveAttribute('aria-disabled', 'true')
 
     await page.locator('[data-guide-anchor="backpack-item"]').click()
     await expect(page.getByTestId('backpack-item-info')).toBeVisible()
@@ -636,8 +699,10 @@ test.describe('同页多条教学：各自记录进度、互不阻塞', () => {
     await page.getByTestId('backpack-item-info-ok').click()
     await expect(page.getByTestId('backpack-item-info')).toHaveCount(0)
 
-    // ⚠ 物资那条做完了 ⇒ 分类切换解锁
-    await expect(page.getByTestId('backpack-tab-relics')).not.toHaveAttribute('aria-disabled', 'true')
+    // ⚠ 物资那条做完了 ⇒「使用物资」解锁（消耗型入口随教学完成才放开）
+    await expect(
+      page.locator('[data-testid^="backpack-go-dungeon-"]').first(),
+    ).not.toHaveAttribute('aria-disabled', 'true')
 
     // ⚠ 引导层切到「遗物装备与仓库」⇒ 它的锚点在遗物分类里 ⇒ 切过去指针才指得到
     await page.getByTestId('backpack-tab-relics').click()
@@ -651,6 +716,99 @@ test.describe('同页多条教学：各自记录进度、互不阻塞', () => {
     await page.getByTestId(`relic-picker-hero-${FIRE_HERO}`).click()
 
     await expectModuleDone(page, accountId, 'relic_equip')
+  })
+})
+
+// ─────────────────────────── 跳过（评审 §14 · B8） ───────────────────────────
+
+test.describe('模块教学 · 跳过（纯查看型降级为「路过才提示」）', () => {
+  test('营地名册：点「跳过」⇒ 这条教学完成，且不再提示', async ({ page }) => {
+    const { accountId } = await moduleFixture(page, 'tmSkipTemple', (save) => {
+      giveTeam(save, [FIRE_HERO, 'xiangyu'], 30)
+    })
+
+    await page.goto('/#/temple')
+    await expectTeaching(page, 'temple_roster')
+
+    // ⚠ 纯查看型教学 ⇒ 说明卡里有「跳过」（B8）
+    await expect(page.getByTestId('guide-skip')).toBeVisible()
+    await page.getByTestId('guide-skip').click()
+
+    await expectModuleDone(page, accountId, 'temple_roster')
+    // ⚠ 跳过后**不再提示**这条教学
+    await expect(page.getByTestId('guide-card')).toHaveCount(0)
+  })
+
+  test('背包物资：跳过 ⇒ 保留的「使用物资」锁随之解除', async ({ page }) => {
+    const { accountId } = await moduleFixture(page, 'tmSkipPack', (save) => {
+      giveTeam(save, [FIRE_HERO], 30)
+      save.items[EXP_BOOK.small.id] = 3
+      // ⚠ 同页还有「遗物装备与仓库」⇒ 隔离掉（它先触发，也先被提示）
+      markModulesDone(save, ['relic_equip'])
+    })
+
+    await page.goto('/#/forge')
+    await expect(page.getByTestId('backpack-tab-skillMat')).toBeVisible()
+    await expectTeaching(page, 'backpack_items')
+
+    await page.getByTestId('guide-skip').click()
+    await expectModuleDone(page, accountId, 'backpack_items')
+
+    // ⚠ 教学完成 ⇒ **消耗型入口解锁**（与「看过了」走的是同一条路径）
+    await page.getByTestId('backpack-tab-skillMat').click()
+    await expect(
+      page.locator('[data-testid^="backpack-go-dungeon-"]').first(),
+    ).not.toHaveAttribute('aria-disabled', 'true')
+  })
+
+  test('跳过「营地名册」**不会**连带完成图鉴 / 背包 / 重整', async ({ page }) => {
+    const { accountId } = await moduleFixture(page, 'tmSkipScope', (save) => {
+      giveTeam(save, [FIRE_HERO, 'xiangyu'], 30)
+    })
+
+    await page.goto('/#/temple')
+    await expectTeaching(page, 'temple_roster')
+    await page.getByTestId('guide-skip').click()
+    await expectModuleDone(page, accountId, 'temple_roster')
+
+    // ⚠ 跳过**只完成被跳过的那一条**（否则一次跳过把四条全清了）
+    expect(await moduleDone(page, accountId, 'backpack_items')).toBe(false)
+    expect(await moduleDone(page, accountId, 'codex')).toBe(false)
+    expect(await moduleDone(page, accountId, 'rebirth')).toBe(false)
+  })
+
+  test('不可跳过的教学**没有**「跳过」按钮（不是绕限制的后门）', async ({ page }) => {
+    await moduleFixture(page, 'tmSkipNo', (save) => {
+      giveTeam(save, [FIRE_HERO], 1)
+      save.player.shards[FIRE_HERO] = 20
+    })
+
+    await page.goto(`/#/hero/${FIRE_HERO}`)
+    await expect(page.getByTestId('upgrade-star')).toBeVisible()
+    await expectTeaching(page, 'hero_star')
+
+    // ⚠ 「队员升星」教的是**操作** ⇒ 不给「跳过」
+    await expect(page.getByTestId('guide-skip')).toHaveCount(0)
+  })
+
+  test('队伍重整：点「跳过」⇒ 保留的「实际重整」锁随之解除', async ({ page }) => {
+    const { accountId } = await moduleFixture(page, 'tmSkipRebirth', (save) => {
+      giveTeam(save, [FIRE_HERO], 120)
+      // ⚠ 重整条件：任一队员 Lv120 **且** 通关第 5 章（每章 31 关）
+      save.campaign.clearedStage = 5 * 31
+    })
+
+    await page.goto('/#/legacy')
+    await expect(page.getByTestId('legacy-rebirth')).toBeEnabled()
+    await expectTeaching(page, 'rebirth')
+
+    await page.getByTestId('guide-skip').click()
+    await expectModuleDone(page, accountId, 'rebirth')
+
+    // ⚠ 教学完成 ⇒ **实际重整**的确认不再被挡住（跳过与「看过了」同一条路径）
+    await page.getByTestId('legacy-rebirth').click()
+    await expect(page.getByTestId('legacy-rebirth-confirm')).toBeVisible()
+    await expect(page.getByTestId('legacy-rebirth-confirm')).not.toHaveAttribute('aria-disabled', 'true')
   })
 })
 

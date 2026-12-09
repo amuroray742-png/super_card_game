@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import type { SaveData } from '../../src/core/model/types.ts'
 import { TUTORIAL_MODULES, TUTORIAL_MODULE_INDEX } from '../../src/core/config/tutorial.ts'
 import { RELIC_INDEX } from '../../src/core/config/relics.ts'
+import { ITEM_BY_ELEMENT } from '../../src/core/config/items.ts'
 import { makeRelicUid } from '../../src/core/systems/relic.ts'
 import { E2E_API_BASE, dismissOfflineReport, giveTeam, importFixture, markModulesDone } from './helpers'
 
@@ -34,12 +35,15 @@ test.setTimeout(180_000)
 const FIRE_HERO = 'libai'
 
 /**
- * **依赖服务端仓库统计**的三条教学（它们的触发谓词要仓库事实）。
+ * **依赖服务端仓库统计**的两条教学（它们的触发谓词要仓库事实）。
  *
- * ⚠ 客户端镜像里 `save.relics` 只有**已装备**件 ⇒ 这三条**客户端算不出来**
- *   ⇒ 仓库统计没到位 ⇒ 这三条**一次都不会出现**。
+ * ⚠ 客户端镜像里 `save.relics` 只有**已装备**件 ⇒ 这两条**客户端算不出来**
+ *   ⇒ 仓库统计没到位 ⇒ 这两条**一次都不会出现**。
+ *
+ * ⚠ 评审 §14 · B6：原先的第三条（强化补给）已合并进「补给线」⇒
+ *   「补给线」不再依赖仓库统计（技能 / 遗物线不需要它）。
  */
-const RELIC_ONLY_MODULES = ['relic_equip', 'relic_upgrade', 'dungeon_enhance']
+const RELIC_ONLY_MODULES = ['relic_equip', 'relic_upgrade']
 
 // ─────────────────────────── 辅助 ───────────────────────────
 
@@ -109,7 +113,7 @@ function giveRelic(save: SaveData, defId = 'set_zhanshen_1', level = 1): void {
 
 test.describe('未完成的教学 · 入口', () => {
   test('没有未完成的教学时，入口**整个隐藏**', async ({ page }) => {
-    // ⚠ 默认夹具把 20 条教学全标成「已完成」⇒ 清单为空 ⇒ 入口不该出现
+    // ⚠ 默认夹具把 18 条教学全标成「已完成」⇒ 清单为空 ⇒ 入口不该出现
     await importFixture(page, 'gpHidden', (save) => {
       giveTeam(save, [FIRE_HERO], 30)
     })
@@ -118,7 +122,7 @@ test.describe('未完成的教学 · 入口', () => {
     await expect(page.getByTestId('guide-pending-entry')).toHaveCount(0)
   })
 
-  test('有待完成的教学时：入口出现，角标 = 清单条数，清单按模块表顺序', async ({ page }) => {
+  test('有待完成的教学时：入口出现、角标是**圆点**（条数在可访问名与抽屉里），清单按模块表顺序', async ({ page }) => {
     await pendingFixture(page, 'gpList', (save) => {
       giveTeam(save, [FIRE_HERO], 30)
     })
@@ -131,15 +135,26 @@ test.describe('未完成的教学 · 入口', () => {
     //   ⇒ **全称必须留在可访问名里**（读屏 / 长按提示都拿得到）
     await expect(entry).toHaveAttribute('aria-label', /未完成的教学/)
 
+    // ⚠ 评审 §14 · B5：角标是**圆点**，不是计数 ——
+    //   一个大数字在概览行里和「今日可领补给」「可打首领」这类**真目标**抢显著度，
+    //   而且它提醒的是**没做完的事**（玩家悔恨感）。
+    await expect(page.getByTestId('guide-pending-dot')).toBeVisible()
+    await expect(page.getByTestId('guide-pending-count')).toHaveCount(0)
+    // ⚠ 入口的**可见文字**里不许再出现条数
+    expect((await entry.innerText()).trim(), '可见文字里还有条数（角标没改成圆点）').not.toMatch(/\d/)
+
     await entry.click()
     await expect(page.getByTestId('guide-pending-sheet')).toBeVisible()
 
-    // 清单条数 = 角标上的数字（**同一份口径**，不许两处各算一套）
     const rows = page.locator('.pending-row')
     const count = await rows.count()
     expect(count, '清单是空的 ⇒ 入口不该出现').toBeGreaterThan(0)
-    const badge = Number((await page.getByTestId('guide-pending-count').innerText()).trim())
-    expect(badge).toBe(count)
+
+    // ⚠ **条数没有丢**：在可访问名里，也在**抽屉头部**里（清单内部仍显示条数）
+    //   —— 与清单行数**同一份口径**，不许两处各算一套
+    const label = await entry.getAttribute('aria-label')
+    expect(label, '可访问名里没有条数').toContain(`${count} 条`)
+    await expect(page.locator('.pending-total')).toContainText(`${count} 条`)
 
     // ⚠ 顺序必须与 **core 模块表**一致（唯一一份顺序口径）
     const order: string[] = TUTORIAL_MODULES.map((d) => d.id)
@@ -180,7 +195,7 @@ test.describe('未完成的教学 · 入口', () => {
     expect(before.temple_roster, '夹具本该让「营地名册」处于未完成').toBe(false)
   })
 
-  test('遗物三条是**唯一**未完成时，入口**仍然出现**（不许因为仓库统计没到位就整个隐藏）', async ({ page }) => {
+  test('遗物两条是**唯一**未完成时，入口**仍然出现**（不许因为仓库统计没到位就整个隐藏）', async ({ page }) => {
     await pendingFixture(page, 'gpRelicOnly', (save) => {
       giveTeam(save, [FIRE_HERO], 30)
       giveRelic(save)
@@ -243,10 +258,47 @@ test.describe('未完成的教学 · 点击直达', () => {
     await page.getByTestId('guide-pending-entry').click()
     await expect(page.getByTestId('guide-pending-sheet')).toBeVisible()
 
+    // ⚠ **落地提示**（评审 §14 · B9）：这条的锚点在**遗物详情抽屉**里，
+    //   而直达目标是仓库 ⇒ 清单里就得告诉玩家「到了那儿要点什么」
+    const def = TUTORIAL_MODULE_INDEX.get('relic_upgrade')
+    expect(def?.landingHint, '「遗物强化」没有登记落地提示').toBeTruthy()
+    await expect(page.getByTestId('guide-pending-landing-relic_upgrade')).toContainText(def!.landingHint!)
+
     // ⚠ 仓库走**服务端分页**、客户端镜像里只有已装备件 ⇒ 没有单件 uid 可跳
     //   ⇒ 直达目标落在「遗物仓库」（背包页的遗物分类）
     await page.getByTestId('guide-pending-item-relic_upgrade').click()
     await expect(page).toHaveURL(/#\/forge\?tab=relics/)
+
+    // ⚠ 落地后提示的必须是**玩家点的那一条**（不是同页的「遗物装备与仓库」）
+    //   并带上落地提示 ⇒ 玩家知道「打开任意一件遗物就能看到报价」
+    await expect(page.getByTestId('guide-narrative')).toContainText(def!.narrative)
+    await expect(page.getByTestId('guide-landing')).toContainText(def!.landingHint!)
+  })
+
+  test('点「技能升级」⇒ 落地后提示的是**那一条**（不串成同页的「队员升星」）', async ({ page }) => {
+    await pendingFixture(page, 'gpFocus', (save) => {
+      giveTeam(save, [FIRE_HERO], 30)
+      // ⚠ 故意让**同页承载多条**教学成立：
+      //   队员详情页同时承载「队员升星 / 技能升级 / 训练进阶」
+      //   ⇒ 引导层默认按模块表顺序挑「锚点指得到」的那一条
+      //   ⇒ 不修的话，点「技能升级」会看到「队员升星」（**点 A 弹出 B**）
+      save.player.shards[FIRE_HERO] = 20
+      save.items[ITEM_BY_ELEMENT.火] = 30
+    })
+
+    await gotoTemple(page)
+    await page.getByTestId('guide-pending-entry').click()
+    await expect(page.getByTestId('guide-pending-sheet')).toBeVisible()
+
+    await page.getByTestId('guide-pending-item-skill_upgrade').click()
+    await expect(page).toHaveURL(new RegExp(`/#/hero/${FIRE_HERO}$`))
+
+    // ⚠ 落地后提示的必须是**玩家点的那一条**
+    const def = TUTORIAL_MODULE_INDEX.get('skill_upgrade')
+    expect(def, '「技能升级」不在模块表里').toBeTruthy()
+    await expect(page.getByTestId('guide-narrative')).toContainText(def!.narrative)
+    const anchorId = await page.getByTestId('guide-highlight').getAttribute('data-guide-anchor-id')
+    expect(def!.anchors, `指针落在了别的锚点上：${anchorId}`).toContain(anchorId)
   })
 })
 

@@ -513,6 +513,13 @@ export function parseGameAction(raw: unknown): GameAction | null {
         if (!targetId || targetId.length > 64) return null
         out.targetId = targetId
       }
+      // ⚠ 「跳过」标记（评审 §14 · B8）：**只认布尔**。
+      //   传字符串 / 数字一律判非法 ⇒ 不能靠 `"true"` 之类糊弄过去
+      //   （真值字符串会被当成跳过 ⇒ 客户端就能绕开「是否可跳过」的校验）。
+      if (raw.skipped !== undefined && raw.skipped !== null) {
+        if (typeof raw.skipped !== 'boolean') return null
+        out.skipped = raw.skipped
+      }
       return out
     }
     default:

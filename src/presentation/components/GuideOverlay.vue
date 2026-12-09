@@ -13,7 +13,9 @@
  *   （铁律 #11：只有服务端能写存档）。
  * ⚠ **不锁屏**：说明卡之外 `pointer-events: none` ——
  *   真正的「挡住某个功能」靠受限项的**置灰 + 解释**，不靠全屏遮罩（§7.8）。
- * ⚠ **不跳过**：「知道了」只是收起说明卡，**不推进**教学步骤（D1）。
+ * ⚠ **「收起」不推进**：点「知道了」只是收起说明卡，**不推进**教学步骤（D1）。
+ *   ⚠ 例外（评审 §14 · B8）：**纯查看型教学**另有一个「跳过」按钮 ——
+ *   那四条不教任何操作，强制玩家点「看过了」没有机制价值。
  *
  * ## 让位（§7.4）
  *
@@ -39,6 +41,10 @@ const found = ref(false)
 const pulse = ref(0.5)
 /** 说明卡元素（用于量高度与算避让） */
 const cardEl = ref<HTMLElement | null>(null)
+/** 收起态的摘要行元素（用于量高度与算避让） */
+const chipEl = ref<HTMLElement | null>(null)
+/** 当前贴底的说明面板（完整卡片或摘要行，二选一） */
+const panelEl = computed(() => cardEl.value ?? chipEl.value)
 /** 说明卡的额外上移量（避让目标用；0 = 不上移） */
 const cardLift = ref(0)
 /** 说明卡是否折叠成一行（实在放不下时**目标优先**，§7.6） */
@@ -63,6 +69,15 @@ const teaching = computed(() => guide.opening ?? pickModule())
 function pickModule(): ActiveGuide | null {
   const list = guide.activeModules
   if (list.length === 0) return null
+  // ⚠ 优先提示玩家刚点的那一条（「未完成的教学」清单 ⇒ 直达）
+  //   同一页可能承载多条教学（队员详情页：升星 / 技能升级 / 训练进阶），
+  //   默认按模块表顺序挑 ⇒ 玩家点「技能升级」却看到「队员升星」（点 A 弹出 B）。
+  // ⚠ 只做「优先」不做「强制」：指不到锚点时仍回落到默认挑选（降级形态，§7.5）。
+  const focusId = guide.focusId
+  if (focusId) {
+    const focused = list.find((m) => m.id === focusId)
+    if (focused && resolveAnchor(focused.anchors)) return focused
+  }
   for (const item of list) {
     if (resolveAnchor(item.anchors)) return item
   }
@@ -77,8 +92,17 @@ const isWhitelisted = computed(() =>
 /** 引导层是否该出现 */
 const visible = computed(() => teaching.value !== null && !guide.suspended && !isWhitelisted.value)
 
-/** 说明卡是否显示（「知道了」只收起卡片，不推进步骤） */
+/** 说明卡是否显示（「收起」只折叠卡片，不推进步骤） */
 const cardVisible = computed(() => visible.value && !guide.cardHidden)
+
+/**
+ * 收起态：一行摘要（信息不被删除，点它能展开）
+ *
+ * ⚠ 早先的实现是「点了『知道了』⇒ 卡片整个消失，只剩一个点不动的
+ *   金色高亮框」⇒ 框在、字没了，教学信息被删除而不是转移
+ *   （玩家看到的是「这游戏卡了」）。
+ */
+const chipVisible = computed(() => visible.value && guide.cardHidden)
 
 /** 是否要显示「前往」按钮（不在目标页时才显示） */
 const needGo = computed(
@@ -182,26 +206,67 @@ function measure(scrollFirst = false): void {
 }
 
 /**
+ * **说明卡的「展开态高度」**（折叠态会把两行文案各压成一行 ⇒ 卡片会变矮）。
+ *
+ * ⚠ **为什么折叠判定必须用展开态高度**：
+ *   拿「当前 DOM 高度」判定要不要折叠会**自我反馈**：
+ *   折叠 ⇒ 卡片变矮 ⇒ 不再与目标重叠 ⇒ 取消折叠 ⇒ 卡片变高 ⇒ 又重叠 ⇒ ……
+ *   最终停在哪一相取决于「还能重排几轮」
+ *   （实测：同一份 E2E 用例**单跑绿、全量跑红**，差别只是重排轮数）。
+ * ⇒ 折叠与否只取决于「目标位置 + 展开态高度」⇒ **确定**，不再抖动。
+ *
+ * ⚠ 量法：临时摘掉折叠类量一次再挂回去（同一帧内完成 ⇒ 浏览器不会画出中间态）。
+ * ⚠ 缓存键带**教学 id / 路由 / 视口尺寸**：文案变了高度会变（窄屏换行更多），
+ *   视口变了高度也会变（`.guide-card` 是 `max-height: min(38vh, 210px)` ⇒ **高度也参与**）
+ *   ⇒ 键变了自然重量（只记宽度会漏掉「只改高度」的缩放）。
+ */
+let expandedCacheKey = ''
+let expandedCacheH = 0
+
+function expandedHeight(card: HTMLElement): number {
+  const key = `${teaching.value?.id ?? ''}|${String(route.name ?? '')}|${window.innerWidth}x${window.innerHeight}`
+  if (key === expandedCacheKey && expandedCacheH > 0) return expandedCacheH
+  const had = card.classList.contains('compact')
+  if (had) card.classList.remove('compact')
+  const h = card.offsetHeight
+  if (had) card.classList.add('compact')
+  expandedCacheKey = key
+  expandedCacheH = h
+  return h
+}
+
+/**
  * **避让目标**（§7.6：说明卡不许盖住目标）。
  *
  * 目标在卡片上方 ⇒ 卡片整体上移；实在放不下 ⇒ **目标优先**，卡片折叠成一行。
+ *
+ * ⚠ 折叠与否只看「目标位置 + 展开态高度」⇒ **确定**（不随重排轮数漂移）。
  */
-function layoutCard(): void {  cardLift.value = 0
+function layoutCard(): void {
+  cardLift.value = 0
   compact.value = false
-  const el = cardEl.value
+  const panel = panelEl.value
   const b = box.value
-  if (el && b) {
+  if (panel && b) {
     const vh = window.innerHeight
     const tabH = 58
-    const cardH = el.offsetHeight
-    const cardTop = vh - tabH - 8 - cardH
+    const card = cardEl.value
+    // ⚠ 折叠判定一律用**展开态高度**（见 expandedHeight 的注释：不自我反馈）
+    const expandedH = card ? expandedHeight(card) : panel.offsetHeight
+    // 抬升量按**当前渲染高度**算（折叠态下卡片是矮卡）
+    const actualH = panel.offsetHeight
+    const cardTop = vh - tabH - 8 - expandedH
     // 目标与卡片区域重叠吗？
     if (b.bottom > cardTop && b.top < vh - tabH) {
       const lift = vh - b.top + 8 - (tabH + 8)
-      if (lift + cardH <= vh - 8) {
+      if (b.top - 8 >= expandedH) {
+        // 目标上方放得下整张卡 ⇒ 抬到目标上方
         cardLift.value = lift
       } else {
+        // ⚠ 放不下 ⇒ **目标优先**：折叠成一行；
+        //   再按折叠后的高度抬起来（别盖住目标）
         compact.value = true
+        if (lift + actualH <= vh - 8) cardLift.value = lift
       }
     }
   }
@@ -247,9 +312,9 @@ let publishedCardH = -1
 let relayoutRounds = 0
 
 function publishCardHeight(): boolean {
-  const el = cardEl.value
-  // ⚠ 卡片不可见时高度记 0 ⇒ 抽屉回到原来的位置（不留残余占位）
-  const h = cardVisible.value && el ? el.offsetHeight + 8 : 0
+  const el = panelEl.value
+  // ⚠ 面板不可见时高度记 0 ⇒ 抽屉回到原来的位置（不留残余占位）
+  const h = visible.value && el ? el.offsetHeight + 8 : 0
   if (h === publishedCardH) return false
   publishedCardH = h
   const root = document.documentElement
@@ -337,10 +402,13 @@ onBeforeUnmount(() => {
 /**
  * **卡片显隐 ⇒ 抽屉的让位高度跟着变**。
  *
- * ⚠ 「知道了」收起卡片后，抽屉要**弹回原位**（否则底下留一条空白）。
+ * ⚠ 「收起」折叠卡片后，抽屉要**弹回原位**（否则底下留一条空白）。
  */
-watch(cardVisible, () => {
+watch(cardVisible, async () => {
+  await nextTick()
   publishCardHeight()
+  // ⚠ 完整卡片与摘要行高度不同 ⇒ 避让量也要重量一次
+  layoutCard()
 })
 
 /** 步骤 / 路由变化 ⇒ 重新定位目标 */
@@ -409,6 +477,29 @@ function gotoTarget(): void {
 function openCompliance(): void {
   void router.push('/compliance')
 }
+
+/**
+ * **能不能「跳过」当前这条教学**（评审 §14 · B8）。
+ *
+ * ⚠ 只有**纯查看型**教学为 true（配置里标了 `skippable` 的那四条）
+ *   —— 跳过它们不损失任何机制收益。
+ */
+const canSkip = computed(() => teaching.value?.kind === 'module' && teaching.value.skippable === true)
+
+/**
+ * **跳过当前这条教学**（评审 §14 · B8）。
+ *
+ * ⚠ 动作走**确认通道**（`tutorial.ack` + `skipped: true`）⇒
+ *   服务端校验（模块存在 / 已触发 / 标了可跳过）后才落库（铁律 #11）。
+ * ⚠ 跳过后这条教学 `done` ⇒ 引导层不再提示，它锁住的功能随之解除。
+ */
+async function skipTeaching(): Promise<void> {
+  const def = teaching.value
+  if (!def || def.kind !== 'module') return
+  const res = await game.skipTutorial(def.id)
+  if (!res) return
+  game.notify('已跳过这条教学', 'ok')
+}
 </script>
 
 <template>
@@ -435,18 +526,32 @@ function openCompliance(): void {
       <span class="guide-arrow" />
     </div>
 
-    <!-- 说明卡 -->
+    <!-- 说明卡（完整态） -->
     <div
       v-if="cardVisible && teaching"
       ref="cardEl"
       class="guide-card"
       :class="{ compact }"
+      :data-compact="compact ? 'true' : 'false'"
       data-testid="guide-card"
       :style="{ transform: `translateY(-${cardLift}px)` }"
     >
       <p class="guide-narrative" data-testid="guide-narrative">{{ teaching.narrative }}</p>
-      <p v-if="!compact" class="guide-instruction" data-testid="guide-instruction">
+      <!--
+        ⚠ 功能说明**任何时候都在**（compact 也不例外）：
+          早先的实现是「compact 时整行删掉说明」⇒
+          玩家在最需要知道「该点哪里」的时刻只拿到一句氛围台词
+          ⇒ 教学信息被删除。现在改成「两行都压成一行」（CSS clamp）。
+      -->
+      <p class="guide-instruction" data-testid="guide-instruction">
         {{ teaching.instruction }}
+      </p>
+      <!--
+        ⚠ **落地提示**（可选）：锚点不在当前页上时（例：遗物强化在详情抽屉里，
+          而清单直达的是仓库）⇒ 告诉玩家「到了这儿要点哪里」，别让他以为走错了。
+      -->
+      <p v-if="teaching.landingHint" class="guide-landing" data-testid="guide-landing">
+        {{ teaching.landingHint }}
       </p>
       <div class="guide-actions">
         <button
@@ -458,21 +563,67 @@ function openCompliance(): void {
           {{ teaching.actionLabel }}
         </button>
         <button
-          v-if="teaching.kind === 'opening' && teaching.id === '1' && !compact"
+          v-if="teaching.kind === 'opening' && teaching.id === '1'"
           class="btn btn-sm btn-ghost"
           data-testid="guide-compliance"
           @click="openCompliance"
         >
           概率与保底公示
         </button>
+        <!--
+          ⚠ 「跳过」（评审 §14 · B8）：只给**纯查看型**教学
+            （配置里标了 `skippable` 的那四条）⇒
+            玩家路过时可以「跳过这条教学」，它锁住的功能随之解除。
+        -->
+        <button
+          v-if="canSkip"
+          class="btn btn-sm btn-ghost"
+          data-testid="guide-skip"
+          @click="skipTeaching"
+        >
+          跳过
+        </button>
         <button
           class="btn btn-sm btn-ghost"
           data-testid="guide-dismiss"
           @click="guide.hideCard()"
         >
-          知道了
+          收起
         </button>
       </div>
+    </div>
+
+    <!--
+      收起态：一行摘要。
+
+      ⚠ 为什么要有它：点「收起」后如果什么都不剩，玩家就只剩一个
+        **点不动**的金色高亮框（框 pointer-events:none）⇒
+        说明被删除、且无法再唤回 ⇒ 看起来像「引导坏了」。
+      ⇒ 留一行摘要（引子 + 「展开」）⇒ 信息被折叠，不是被删除。
+    -->
+    <div
+      v-else-if="chipVisible && teaching"
+      ref="chipEl"
+      class="guide-chip"
+      :style="{ transform: `translateY(-${cardLift}px)` }"
+      data-testid="guide-card-collapsed"
+    >
+      <span class="guide-chip-text" data-testid="guide-chip-text">{{ teaching.narrative }}</span>
+      <button
+        v-if="needGo"
+        class="btn btn-primary btn-sm"
+        data-testid="guide-go-collapsed"
+        @click="gotoTarget"
+      >
+        {{ teaching.actionLabel }}
+      </button>
+      <button
+        class="btn btn-sm btn-ghost"
+        data-testid="guide-expand"
+        @click="guide.showCard()"
+      >
+        展开
+      </button>
     </div>
   </div>
 </template>
@@ -544,6 +695,20 @@ function openCompliance(): void {
   overflow: hidden;
 }
 
+/*
+ * ⚠ compact 时**两行都保留**，只是各压成一行（clamp）。
+ *   早先的实现是「compact ⇒ 删掉功能说明」⇒
+ *   玩家在最需要操作说明的时候只拿到一句氛围台词。
+ */
+.guide-card.compact .guide-narrative,
+.guide-card.compact .guide-instruction,
+.guide-card.compact .guide-landing {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .guide-narrative {
   margin: 0 0 6px;
   font-size: 13px;
@@ -558,10 +723,56 @@ function openCompliance(): void {
   color: var(--c-text);
 }
 
+/** 落地提示：比功能说明更轻的一行（「到了那儿再做什么」） */
+.guide-landing {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--c-gold-2);
+}
+
 .guide-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
+}
+
+/*
+ * 收起态的摘要行（贴底，与说明卡同一套让位机制）。
+ *
+ * ⚠ 摘要行自己不吃点击，只有里面的按钮吃 —— 与说明卡同一口径。
+ */
+.guide-chip {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: calc(var(--tab-h) + 8px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 200, 122, 0.45);
+  background: rgba(28, 25, 20, 0.97);
+  box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  transition: transform 0.18s ease-out;
+}
+
+.guide-chip button {
+  pointer-events: auto;
+  flex: none;
+}
+
+.guide-chip-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--c-gold-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

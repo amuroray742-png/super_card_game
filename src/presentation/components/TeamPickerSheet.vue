@@ -47,7 +47,7 @@ import {
 import { heroPower, heroRuntime } from '../utils/hero-view.ts'
 import { slotLabel } from '../utils/team-view.ts'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock.ts'
-import { formatNumber } from '../utils/format'
+import { formatNumber, formatPower } from '../utils/format'
 import type { Element, Rarity, Role } from '../../core/model/types.ts'
 
 const props = defineProps<{
@@ -172,8 +172,19 @@ async function place(heroId: string): Promise<void> {
   const existing = next.indexOf(heroId)
   if (existing >= 0) next[existing] = null
   next[props.slot] = heroId
+  // ⚠ **战力播报**（评审 §14 · B3）：编队成功那一刻把战力变化**讲出来**。
+  //   抽卡（拿到奖）之后紧接着就是「纯配置」⇒ 情感曲线在这里掉进谷底；
+  //   用**已有数据**（同一把尺的 `store.teamPower`）做筹码放大，不新增任何系统。
+  // ⚠ 只在「队伍从空变成有人」时播报（开场第 2 步完成的那一刻）——
+  //   后续换人再报就成了噪音。
+  const wasEmpty = store.teamEmpty
+  const before = store.teamPower
   const res = await store.setSlots(next)
-  if (res) emit('close')
+  if (!res) return
+  if (wasEmpty && !store.teamEmpty) {
+    store.notify(`编队战力 ${formatPower(before)} → ${formatPower(store.teamPower)}`, 'ok')
+  }
+  emit('close')
 }
 
 /** 与另一个槽位交换位置（一次动作，原子） */

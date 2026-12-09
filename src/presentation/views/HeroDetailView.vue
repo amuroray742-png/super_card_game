@@ -61,7 +61,7 @@ useGuideModule('realm_break')
 
 /**
  * ⚠ **自动装备**在「遗物装备与仓库」教学未完成时被挡住
- * （细化稿 §6.4 第 13 条：分解与批量分解由玩家自行决定，教学只要求装备）。
+ * （细化稿 §6.4 第 11 条：分解与批量分解由玩家自行决定，教学只要求装备）。
  * ⚠ 服务端动作 `relic.autoEquip` 也一并被 core 拒收（`isActionRestricted`）。
  */
 const autoEquipLock = useGuideRestriction('relic.autoEquip')

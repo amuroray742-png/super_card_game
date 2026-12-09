@@ -14,7 +14,7 @@ import { useGuideStore } from '../stores/guide'
  * | 战术偏好 | 阵位页的**预设抽屉**里（`TeamPresetSheet`） |
  * | 遗物装备与仓库 | 遗物**详情页**里（`RelicDetailContent`） |
  * | 遗物强化 | 遗物**详情页**里（`RelicDetailContent`） |
- * | 技能补给 / 遗物回收 / 强化补给 | 副本页的**三种通道**（按 `kind` 切换） |
+ * | 补给线 | 副本页（三种通道共用一条；锚点按通道分列，评审 §14 · B6） |
  *
  * ⇒ 路由对不上 ⇒ 只能由**界面自己声明**（抽屉开 ⇒ 承载；抽屉关 ⇒ 不承载）。
  * 表现层**不许自己推导**触发条件（铁律 #3）：触发判定仍在 core 的 `moduleTriggered`。
@@ -25,9 +25,12 @@ import { useGuideStore } from '../stores/guide'
  * // 固定的一条
  * useGuideModule('temple_roster')
  *
- * // 随筛选变化的（副本页按 kind）
- * useGuideModule(computed(() => (kind.value === 'skill' ? 'dungeon_skill' : 'dungeon_relic')))
+ * // 随界面状态变化的一条（**id 必须来自模块表**，不许自己拼）
+ * useGuideModule(computed(() => TUTORIAL_MODULE_INDEX.get(someId)!.id))
  * ```
+ *
+ * ⚠ **不要按通道拼 id**（旧写法 `dungeon_${kind}`）：模块表里只有一条「补给线」，
+ *   拼出来的 id 指向不存在的模块 ⇒ 表现层**静默承载不到任何东西**（教学永远不出现）。
  *
  * @param moduleId 模块 id（可传 ref / computed）
  */

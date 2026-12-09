@@ -38,11 +38,22 @@ export const POOL_WORLD: PoolDef = {
   rates: RATES,
 }
 
+/**
+ * **新手池的保底说明**（**唯一一份**）。
+ *
+ * ⚠ **为什么单独抽出来**：货架卡池文案（`POOL_NEWBIE.desc`）与
+ *   **开场第 1 步的引导说明**都要讲同一条保底规则
+ *   ⇒ 两处各写一遍就可能对不上（铁律 #4「单一数据源」/ 铁律 #8）。
+ * ⚠ 规则本身在 `POOL_NEWBIE.guaranteedHeroId` 与 `gacha.ts` 的替换逻辑里
+ *   ⇒ 这里只是**它的一句话表述**，不是规则的第二处定义。
+ */
+export const NEWBIE_GUARANTEE_TEXT = '首次十连享 1 位传说队员保底。'
+
 /** 新手池：首次可见，10 连保底 1 位指定 SSR */
 export const POOL_NEWBIE: PoolDef = {
   id: 'newbie',
   name: '新手招募',
-  desc: '仅在首次抽卡时可见。首次十连享 1 位传说队员保底。',
+  desc: `仅在首次抽卡时可见。${NEWBIE_GUARANTEE_TEXT}`,
   heroIds: [],
   selection: { rarity: ['SSR', 'SR', 'R', 'N'] },
   rates: RATES,

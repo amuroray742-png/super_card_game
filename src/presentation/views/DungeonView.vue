@@ -65,18 +65,12 @@ const route = useRoute()
 const router = useRouter()
 
 /**
- * ⚠ **副本页承载三条模块教学**，按当前 tab（`kind`）切换：
- *   技能补给 / 遗物回收 / 强化补给（细化稿 §6.4 第 10 ~ 12 条）。
- *
- * ⚠ 三条**各自记录进度、互不阻塞**：玩家在哪个通道就教哪个通道。
- * ⚠ 锚点也按通道分开（`dungeon-challenge-skill` / `-relic` / `-enhance`）
- *   —— 共用一个锚点会**串页**（技能通道的指针落到遗物通道的关卡上）。
- *
- * ⚠ 声明放在 `kind` 定义之后（`kind` 是 TDZ 里的 `const`）。
+ * ⚠ **副本页承载的模块教学**（评审 §14 · B6 后只剩**一条**「补给线」）：
+ *   声明与锚点口径见下方 `useGuideModule('dungeon_supply')` 处。
  */
 
 /**
- * ⚠ **设为挂机通道**在教学未完成时被挡住（细化稿 §6.4 第 10 ~ 12 条）。
+ * ⚠ **设为挂机通道**在教学未完成时被挡住（§6.4 第 10 条「补给线」）。
  * ⚠ 服务端动作 `idle.setChannel` 也一并被 core 拒收（`isActionRestricted`）。
  */
 const setChannelLock = useGuideRestriction('dungeon.setChannel')
@@ -109,13 +103,17 @@ const kind = computed<DungeonKind>(() => {
   return 'skill'
 })
 
-// ⚠ **副本页承载三条模块教学**，按当前 tab（`kind`）切换：
-//   技能补给 / 遗物回收 / 强化补给（细化稿 §6.4 第 10 ~ 12 条）。
-//
-// ⚠ 三条**各自记录进度、互不阻塞**：玩家在哪个通道就教哪个通道。
-// ⚠ 锚点也按通道分开（`dungeon-challenge-skill` / `-relic` / `-enhance`）
-//   —— 共用一个锚点会**串页**（技能通道的指针落到遗物通道的关卡上）。
-useGuideModule(computed(() => `dungeon_${kind.value}`))
+/**
+ * ⚠ **副本页承载一条模块教学**「补给线」（评审 §14 · B6：三条副本教学合并成一条）。
+ *
+ * ⚠ **锚点仍按通道分开**（`dungeon-challenge-skill` / `-relic` / `-enhance`）
+ *   —— 共用一个锚点会**串页**（技能通道的指针落到遗物通道的关卡上）；
+ *   ⇒ 模块表登记成**候选表**，表现层取**当前 tab 指得到的那个**。
+ *
+ * ⚠ 模块 id **不拼**（`dungeon_${kind}`）：表里只有一条 ⇒ 拼出来的 id 会指向不存在的模块
+ *   （表现层会**静默承载不到任何东西**）。
+ */
+useGuideModule('dungeon_supply')
 
 /**
  * **深链指定的变体**（背包页「去副本」会带 `?element=…` / `?tier=…`；

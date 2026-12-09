@@ -60,7 +60,8 @@ async function importFixture(
   mutate(save)
   // ⚠ **教学按「已完成」标**（玩法用例不该被教学挡住）：
   //   新号自带 12 本训练手册 ⇒ 「背包物资」教学必然触发
-  //   ⇒ 背包的分类切换被置灰（`backpack.filter`）、说明卡还会自动滚到锚点
+  //   ⇒ 说明卡会自动滚到锚点、还会压住页面（⚠ 分类切换**不再被锁**，
+  //     见评审 §14 · B4；被挡的是「使用物资」这类消耗型入口）
   //   ⇒ 本文件量的是「5 个分类都能切换」，不标掉教学就量不到。
   markTutorialsDone(save)
   const imported = await postAction(token, `${prefix}-fixture`, {

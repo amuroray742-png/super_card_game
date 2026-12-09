@@ -16,6 +16,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { createNewSave, migrate, normalizeSave, SAVE_VERSION } from '../../src/core/save/schema.ts'
+import { restoreSave, type SaveBody } from '../../src/core/save/serialize.ts'
 import { createHeroState } from '../../src/core/systems/growth.ts'
 import { TUTORIAL_MODULE_IDS } from '../../src/core/config/tutorial.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
@@ -124,10 +125,30 @@ describe('v14 → v15 迁移', () => {
     expect(normalizeSave(raw).tutorial.openingStep).toBe(1)
   })
 
-  it('新号建档的教学状态：开场第 1 步，20 条模块全部未完成', () => {
+  it('新号建档的教学状态：开场第 1 步，18 条模块全部未完成', () => {
     const save = createNewSave(NOW, 7)
     expect(save.tutorial.openingStep).toBe(1)
     expect(Object.keys(save.tutorial.modules)).toHaveLength(TUTORIAL_MODULE_IDS.length)
     expect(Object.values(save.tutorial.modules).every((m) => !m.done)).toBe(true)
+  })
+
+  /**
+   * ⚠ **服务端真实载入路径**（`restoreSave` = `normalizeSave` → `migrate`）。
+   *
+   * 评审 §14 · B6：三条副本教学合并成一条 ⇒ 旧档里的旧 id 必须折算，
+   * 否则它们会被当成**未知 id 丢弃** ⇒ 玩家被重教一遍（§6.3「完成即永久」被打破）。
+   */
+  it('服务端载入路径（restoreSave）也认旧的三条副本 id', () => {
+    const body = JSON.parse(JSON.stringify(legacyV14Save())) as Record<string, unknown>
+    // ⚠ 已是 v15 ⇒ migrate 不再跑迁移链 ⇒ 教学状态就是 normalizeTutorial 的结果
+    body.version = 15
+    body.tutorial = {
+      openingStep: 4,
+      modules: { dungeon_relic: { started: true, done: true, doneBy: 'dungeon.cleared', doneAt: NOW } },
+    }
+    const restored = restoreSave(body as unknown as SaveBody, [])
+    expect(restored.tutorial.modules.dungeon_supply?.done, '旧进度丢了 ⇒ 玩家被重教一遍').toBe(true)
+    // ⚠ 旧 id 不留在存档里（模块表里没有它们 ⇒ 不留黑洞）
+    expect(restored.tutorial.modules.dungeon_relic).toBeUndefined()
   })
 })

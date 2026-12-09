@@ -53,6 +53,9 @@ const firstHeroId = computed(() => store.ownedHeroes[0]?.id)
 function goto(id: string): void {
   const target = pending.value.find((m) => m.id === id)
   if (!target) return
+  // ⚠ 记下玩家点的是哪一条 ⇒ 落到目标页面后优先提示那一条
+  //   （同页承载多条教学时，默认按模块表顺序挑 ⇒ 会「点 A 弹出 B」）
+  guide.focus(target.id)
   // ⚠ 先关抽屉再跳：留在原地时抽屉会**盖住目标页面**（它贴底、盖住一整块）
   emit('close')
   void router.push(guideEntryTarget(target, firstHeroId.value))
@@ -108,6 +111,17 @@ onBeforeUnmount(() => {
             <span class="pending-main">
               <b class="pending-title">{{ m.title }}</b>
               <span class="tiny muted pending-desc">{{ m.instruction }}</span>
+              <!--
+                ⚠ **落地提示**（可选）：直达目标页上指不到这条教学的锚点时，
+                  告诉玩家「到了那儿要点哪里」（例：遗物强化 ⇒ 打开任意一件遗物）。
+              -->
+              <span
+                v-if="m.landingHint"
+                class="tiny muted pending-landing"
+                :data-testid="`guide-pending-landing-${m.id}`"
+              >
+                {{ m.landingHint }}
+              </span>
             </span>
             <span class="pending-arrow">›</span>
           </button>
@@ -178,6 +192,12 @@ onBeforeUnmount(() => {
 
 .pending-desc {
   line-height: 1.5;
+}
+
+/** 落地提示（可选）：比说明更轻的一行，指「到了那儿再做什么」 */
+.pending-landing {
+  line-height: 1.5;
+  color: var(--c-gold-2);
 }
 
 .pending-arrow {

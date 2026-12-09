@@ -1440,6 +1440,19 @@ export const useGameStore = defineStore('game', () => {
     return runAction(action)
   }
 
+  /**
+   * **跳过一条教学**（评审 §14 · B8）。
+   *
+   * ⚠ **复用确认通道**（`tutorial.ack` + `skipped: true`），**不新增动作类型**：
+   *   服务端仍走同一套校验（模块存在 / 已触发 / 标记了可跳过），
+   *   跳过完成后该教学锁住的功能随之解除。
+   *
+   * ⚠ 客户端**不自己判定**能不能跳（那是 core 的口径）⇒ 这里只发意图。
+   */
+  async function skipTutorial(moduleId: string) {
+    return runAction({ type: 'tutorial.ack', moduleId, skipped: true })
+  }
+
   /** 兑换一次性兑换码 */
   async function redeemCode(code: string): Promise<boolean> {
     const res = await runAction({ type: 'code.redeem', code }, true)
@@ -1570,6 +1583,7 @@ export const useGameStore = defineStore('game', () => {
     signInDaily,
     claimTask,
     ackTutorial,
+    skipTutorial,
     now,
     redeemCode,
     exportSaveText,

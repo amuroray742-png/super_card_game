@@ -36,7 +36,6 @@ import {
 } from '../utils/temple-filter.ts'
 import { bodyScrollTop, rememberScroll, restoreScrollWhenReady } from '../utils/scroll-memory.ts'
 import { useGuideModule } from '../utils/useGuideModule'
-import { useGuideRestriction } from '../utils/useGuideRestriction'
 import { useGuideStore } from '../stores/guide'
 import TempleFilterSheet from '../components/TempleFilterSheet.vue'
 import HeroPeekSheet from '../components/HeroPeekSheet.vue'
@@ -52,13 +51,15 @@ const guide = useGuideStore()
 useGuideModule('temple_roster')
 
 /**
- * ⚠ **营地名册教学未完成时，搜索与筛选入口被挡住**（细化稿 §6.4 第 2 条）。
+ * ⚠ **营地名册教学不再锁搜索与筛选**（评审 §14 · B4，2026-12-08）。
  *
- * ⚠ **只锁这一个动作，不锁整个页面**：队员列表照常看、照常点开速览。
- * ⚠ 置灰 + 一句解释（**不隐藏、不静默拒绝**）。
+ * ⚠ **为什么**：限制的价值在**防误操作**（会消耗资源 / 改变状态的动作），
+ *   不在「教学」—— 锁住搜索与筛选这类**信息获取型**功能，
+ *   是在**阻止玩家获取信息**（反向教学）：
+ *   玩家想搜某个队员，搜索却被锁，而锁的理由是「你还没看过名册」。
+ * ⇒ 名册这条现在**只提示、不锁任何东西**；
+ *   教学本身照旧：进名册页 ⇒ 说明卡 ⇒ 点一名队员看速览 ⇒ 「看过了」落库。
  */
-const searchLock = useGuideRestriction('temple.search')
-const filterLock = useGuideRestriction('temple.filter')
 
 /**
  * 筛选条件的**本地镜像**（初始化自 URL）。
@@ -233,10 +234,16 @@ onMounted(() => {
           这里列出「已满足触发条件但尚未完成」的全部模块，点一条直达。
           没有未完成模块时**整个入口隐藏**。
 
-          ⚠ **可见文案只写「教学」+ 角标**：360px 的概览行是**一整行塞满**的
+          ⚠ **可见文案只写「教学」**：360px 的概览行是**一整行塞满**的
           （收藏数 + 进度条 + 每日 + 本入口 + 前往招募）⇒ 写成「未完成的教学」会把
           「前往招募」挤成两行（实测：按钮被 flex 压缩，文字折行）。
           ⇒ 可见文案取**短名**，全称放在 `title` / `aria-label`（读屏与长按提示都拿得到）。
+
+          ⚠ **角标是圆点，不是计数**（评审 §14 · B5，2026-12-08）：
+          一个「教学 ⑪」的大数字在概览行里和「今日可领补给」「可打首领」这类**真目标**
+          抢显著度，而且它提醒的是**没做完的事**（玩家悔恨感）⇒ 可见只留一颗圆点。
+          ⚠ **条数不丢**：在 `title` / `aria-label`（读屏 / 长按提示）与**抽屉头部**里
+          （清单内部仍显示条数）⇒ 想知道还剩几条，点开清单一眼看到。
         -->
         <button
           v-if="pendingGuides.length > 0"
@@ -247,7 +254,7 @@ onMounted(() => {
           @click="openPendingSheet"
         >
           教学
-          <span class="temple-badge" data-testid="guide-pending-count">{{ pendingGuides.length }}</span>
+          <span class="dot" data-testid="guide-pending-dot" aria-hidden="true" />
         </button>
         <button class="btn btn-sm btn-primary temple-gacha" @click="router.push('/gacha')">前往招募</button>
       </div>
@@ -262,30 +269,25 @@ onMounted(() => {
       </div>
 
       <!-- 筛选行：搜索框 + 筛选按钮（其余维度收进抽屉） -->
+      <!--
+        ⚠ 搜索与筛选**不再被教学锁**（评审 §14 · B4）：信息获取型功能不该被挡住。
+      -->
       <div class="temple-filter-row">
         <input
           v-model="keyword"
           class="temple-search"
-          :class="{ 'is-restricted': searchLock.restricted.value }"
           placeholder="搜索队员名或拼音"
           data-testid="temple-search"
-          :aria-disabled="searchLock.restricted.value ? 'true' : undefined"
-          :readonly="searchLock.restricted.value"
-          @focus="searchLock.guard()"
         />
         <button
           class="chip-sm temple-filter-btn"
-          :class="{ 'is-restricted': filterLock.restricted.value }"
           data-testid="temple-filter-open"
-          :aria-disabled="filterLock.restricted.value ? 'true' : undefined"
-          @click="filterLock.guard() || (filterOpen = true)"
+          @click="filterOpen = true"
         >
           筛选
           <span v-if="activeCount > 0" class="temple-badge" data-testid="temple-filter-badge">{{ activeCount }}</span>
         </button>
       </div>
-      <!-- 受限时给一句解释（不静默拒绝） -->
-      <p v-if="filterLock.restricted.value" class="guide-lock-hint">{{ filterLock.hint }}</p>
     </div>
 
     <!-- 一个英灵都没有 -->
@@ -397,7 +399,13 @@ onMounted(() => {
   flex: 0 0 auto;
 }
 
-/** 「每日」旁边的未签到红点 */
+/**
+ * 概览行上的「有待办」圆点。
+ *
+ * ⚠ **同一套圆点语言**：每日未签到（金点）与有未完成的教学（金点）都用它
+ *   ⇒ 概览行里「有事要做」只有一个视觉符号，不用大数字抢显著度
+ *   （评审 §14 · B5：大数字提醒的是「没做完的事」⇒ 玩家悔恨感）。
+ */
 .dot {
   width: 8px;
   height: 8px;

@@ -239,6 +239,13 @@ export type GameAction =
       moduleId: string
       /** 确认时指明的目标（队员 id / 物资 id；不需要目标时可省略） */
       targetId?: string
+      /**
+       * **是否「跳过」这条教学**（评审 §14 · B8）。
+       *
+       * ⚠ 只对**被标记为可跳过**的纯查看型教学有效；
+       *   服务端会校验这个标记 ⇒ 客户端传了也跳不了一条没标记的教学。
+       */
+      skipped?: boolean
     }
 
 export type GameActionType = GameAction['type']
@@ -2140,7 +2147,13 @@ function actionTutorialAck(
   payload: Extract<GameAction, { type: 'tutorial.ack' }>,
   ctx: ActionContext,
 ): ActionOutcome<TutorialAckResult> {
-  const outcome = ackTutorialModule(save, payload.moduleId, payload.targetId ?? null, ctx.now)
+  const outcome = ackTutorialModule(
+    save,
+    payload.moduleId,
+    payload.targetId ?? null,
+    ctx.now,
+    payload.skipped === true,
+  )
   if (!outcome.ok) return fail(outcome.code, outcome.message)
   return ok<TutorialAckResult>({ moduleId: payload.moduleId, completed: outcome.completed })
 }

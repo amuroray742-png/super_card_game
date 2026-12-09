@@ -17,7 +17,7 @@ const store = useGameStore()
 const router = useRouter()
 
 /**
- * ⚠ **传承页承载「队伍重整」这条模块教学**（细化稿 §6.4 第 20 条）。
+ * ⚠ **传承页承载「队伍重整」这条模块教学**（细化稿 §6.4 第 18 条）。
  *
  * ⚠ **教学是只读的**：只教「重整会重置什么、保留什么、能换来什么」，
  *   **不重置存档**（真正重整走 `rebirth.do`，那条动作在教学未完成时被挡住）。
@@ -25,7 +25,7 @@ const router = useRouter()
 useGuideModule('rebirth')
 
 /**
- * ⚠ **实际重整**在教学未完成时被挡住（细化稿 §6.4 第 20 条）。
+ * ⚠ **实际重整**在教学未完成时被挡住（细化稿 §6.4 第 18 条）。
  * ⚠ 服务端动作 `rebirth.do` 也一并被 core 拒收（`isActionRestricted`）。
  */
 const rebirthLock = useGuideRestriction('rebirth.confirm')

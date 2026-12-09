@@ -24,7 +24,7 @@ import {
 import { ITEM_IDS } from '../config/items.ts'
 import { STAGE_INDEX } from '../config/stages.ts'
 import { DUNGEON_INDEX, DUNGEON_STAGE_INDEX } from '../config/dungeons.ts'
-import { TUTORIAL_MODULE_INDEX, type TutorialModuleId } from '../config/tutorial.ts'
+import { resolveTutorialModuleId } from '../config/tutorial.ts'
 import { arenaWeekIndex } from '../time.ts'
 import { Rng, hashSeed } from '../rng.ts'
 import { makeRelicUid, parseLegacyRelicUid, RELIC_DEFS, RELIC_SETS } from '../systems/relic.ts'
@@ -542,8 +542,11 @@ function normalizeTutorial(raw: unknown): SaveData['tutorial'] {
     out.openingDoneAt = r.openingDoneAt
   }
   if (!r.modules || typeof r.modules !== 'object') return out
-  for (const [id, value] of Object.entries(r.modules as Record<string, unknown>)) {
-    if (!TUTORIAL_MODULE_INDEX.has(id as TutorialModuleId)) continue
+  for (const [rawId, value] of Object.entries(r.modules as Record<string, unknown>)) {
+    // ⚠ 评审 §14 · B6：模块 id **合并 / 改名**过 ⇒ 旧 id 先折算成当前的 id
+    //   （否则会被当成未知 id 丢弃 ⇒ 已经完成的教学又冒出来）。
+    const id = resolveTutorialModuleId(rawId)
+    if (!id) continue
     if (!value || typeof value !== 'object') continue
     const m = value as { started?: unknown; done?: unknown; doneBy?: unknown; doneAt?: unknown }
     const progress: TutorialModuleProgress = {
@@ -552,9 +555,31 @@ function normalizeTutorial(raw: unknown): SaveData['tutorial'] {
     }
     if (typeof m.doneBy === 'string') progress.doneBy = m.doneBy
     if (typeof m.doneAt === 'number' && Number.isFinite(m.doneAt)) progress.doneAt = m.doneAt
-    out.modules[id] = progress
+    // ⚠ **合并语义**：多个旧 id 折算到同一个新 id 时 ⇒ 完成状态取「或」
+    //   （任一旧教学已完成 ⇒ 新教学视为已完成）。
+    const prev = out.modules[id]
+    out.modules[id] = prev ? mergeModuleProgress(prev, progress) : progress
   }
   return out
+}
+
+/**
+ * 合并两条模块进度（**完成状态取「或」**）。
+ *
+ * ⚠ 用于「多个旧 id 折算到同一个新 id」的场景（评审 §14 · B6）：
+ *   玩家只要学过其中一条 ⇒ 新教学就视为完成（教的是同一个结构）。
+ * ⚠ `doneBy` / `doneAt` 取**先有值的那条**（不留空 ⇒ 排障时看得到来源）。
+ */
+function mergeModuleProgress(a: TutorialModuleProgress, b: TutorialModuleProgress): TutorialModuleProgress {
+  const merged: TutorialModuleProgress = {
+    started: a.started || b.started,
+    done: a.done || b.done,
+  }
+  const doneBy = a.doneBy ?? b.doneBy
+  const doneAt = a.doneAt ?? b.doneAt
+  if (doneBy !== undefined) merged.doneBy = doneBy
+  if (doneAt !== undefined) merged.doneAt = doneAt
+  return merged
 }
 
 /**

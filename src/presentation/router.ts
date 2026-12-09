@@ -5,7 +5,7 @@ import { useAccountStore } from './stores/account'
 import { useGameStore } from './stores/game'
 import { ACCOUNT_STORAGE_KEYS } from '../core/config/account.ts'
 import { TUTORIAL_OPENING_STEP_INDEX } from '../core/config/tutorial.ts'
-import { openingBlocksRoute, openingStepOf } from '../core/systems/tutorial.ts'
+import { openingBlocksBackKey, openingBlocksRoute, openingStepOf } from '../core/systems/tutorial.ts'
 import { sessionFlags } from '../platform/storage.ts'
 import { planRouteRecovery, ROUTE_FALLBACK } from './utils/route-recovery.ts'
 
@@ -20,7 +20,10 @@ import { planRouteRecovery, ROUTE_FALLBACK } from './utils/route-recovery.ts'
  *   2. 已登录则载入该账号的存档（只载一次）
  *   3. **开场门禁**：开场未完成时，除白名单外的路由一律重定向回当前步骤的目标路由
  *      （进度读服务端存档 `save.tutorial.openingStep`，细化稿 §5.0）。
- *      浏览器「返回 / 前进」同样重定向回当前步骤（返回键不能带回上一步之前的状态）。
+ *      浏览器「返回 / 前进」**按步骤分层**（评审 §14 · B10）：
+ *      第 1 步（首次付费前）仍然劫持（返回键不能把玩家带回上一步之前的状态）；
+ *      第 2–3 步**放开返回键**（深链仍拦、底栏仍灰）—— 口径读 core 的
+ *      `openingBlocksBackKey`，表现层不自己写 `step === 1`（铁律 #3）。
  */
 declare module 'vue-router' {
   interface RouteMeta {
@@ -29,6 +32,73 @@ declare module 'vue-router' {
     /** 底部标签栏标识 */
     tab?: string
   }
+}
+
+/**
+ * **浏览器「返回 / 前进」标记**（popstate）。
+ *
+ * ⚠ **为什么要自己记**：vue-router 的守卫拿不到「这次导航是不是 popstate」——
+ *   `info.delta` 只存在于 history 监听器里，守卫看不见。
+ *   而细化稿 §5.0 要求「返回时重定向到当前步骤」，必须能分辨返回与普通跳转。
+ *
+ * ⚠ **「返回键」怎么认**：靠 `event.state`（见下面的监听器注释）——
+ *   「浏览器自己改 URL」也会派发 popstate，不区分就会把正常跳转当成返回键。
+ *
+ * ⚠⚠ **注册顺序是硬要求（本条踩过坑，探针实测过）**：
+ *
+ *   本监听器**必须注册在 `createRouter(...)` 之前**。
+ *
+ *   **实测到的事实**（探针）：守卫读标记时，本监听器**还没跑**（监听器计数为 0）
+ *   ⇒ 守卫读到的是**上一次**导航留下的标记 ⇒ **迟一拍**。
+ *
+ *   **推断的机制**：vue-router 在 `createWebHashHistory()` 里就注册了它自己的
+ *   popstate 监听器 ⇒ 谁先注册谁先跑；而浏览器在**相邻两个事件监听器之间**
+ *   会做一次微任务冲刷 ⇒ 若本监听器排在 vue-router 之后：
+ *     ① vue-router 的监听器发起导航（守卫跑到第一个 `await` 挂起）；
+ *     ② 微任务冲刷 ⇒ **守卫的续行先跑**（本监听器还没跑 ⇒ 读到上一次的标记）；
+ *     ③ 本监听器才把标记写进去（迟一拍）。
+ *
+ *   ⇒ 后果：「返回键劫持」**整整晚一次导航**才生效——
+ *     上一次按返回键，下一次跳转（可能只是玩家正常点底栏）被当成返回键而遭劫持；
+ *     而真正的返回键当次**不劫持**（第 1 步的硬控等于失效）。
+ *
+ *   ⇒ 修法（**两种时序模型下都成立**）：把自己的监听器注册在 vue-router **之前**
+ *   ⇒ 本监听器先跑 ⇒ 标记在导航发起前就写好了 ⇒ 守卫读到的永远是「这一轮」的标记。
+ *
+ * ⚠ **为什么还要记「落点」（`popTarget`）**：
+ *   vue-router 在导航失败时会 `go(-delta, false)` **回滚历史位置**，
+ *   那次回滚**同样派发 popstate** ⇒ 这次没有导航跟着发生 ⇒ 标记没人读走
+ *   ⇒ 标记会**漏到下一次普通跳转** ⇒ 玩家只是点了底栏却被当成「按了返回键」而遭劫持。
+ *   ⇒ 守卫读标记时**同时要求「这次导航的目标 == 那次遍历落到的位置」**
+ *   （浏览器在派发 popstate 时**已经把地址改好了** ⇒ `location.hash` 就是落点；
+ *   而普通跳转时浏览器还没改地址 ⇒ 落点与目标对不上 ⇒ 判为「不是返回键」）。
+ *
+ * ⚠ **为什么读它要放在第一个 `await` 之后**：
+ *   `popstate` 派发时守卫还没跑（导航是 vue-router 的监听器发起的），
+ *   守卫第一行就是 `await account.ensureRestored()`，
+ *   而 `await` 一定让到微任务 ⇒ 读标记时它已经写好了。
+ */
+let popNavigation = false
+/** 那次遍历**落到的位置**（hash 路由 ⇒ 直接读 `location.hash`） */
+let popTarget = ''
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', (event) => {
+    // ⚠ **只有「真的回退 / 前进」才算返回键**。
+    //
+    //   浏览器**自己改 URL**（地址栏输入 / 外链 / E2E 的 `page.goto`）
+    //   **也会**派发 popstate，但那种事件的 `event.state` 是 `null`；
+    //   真正的历史遍历会带上 vue-router 存的状态对象（带 `position`）。
+    //   ⇒ 这与 vue-router 自己算 `delta` 的口径**完全一致**
+    //   （`state` 为 null ⇒ 算不出 delta ⇒ 不算遍历，见 vue-router 的 popStateHandler）。
+    //
+    //   ⚠ **不这么判的后果**：玩家（或脚本）正常跳到一个**白名单 / 已放行**页面，
+    //   会被当成「按了返回键」⇒ 强行拽回当前步骤
+    //   ⇒ 白名单（合规公示 / 设置）形同虚设。
+    //   历史教训：E2E「离线只读」用例只是 `page.goto('/#/gacha')`（同一个 hash），
+    //   就被拽到了「阵位」页 ⇒ 后面所有断言全在错误的页面上跑。
+    popNavigation = event.state != null
+    popTarget = popNavigation ? location.hash.replace(/^#/, '') : ''
+  })
 }
 
 export const router = createRouter({
@@ -117,42 +187,6 @@ export const router = createRouter({
 let gateRedirectTo: string | null = null
 
 /**
- * **浏览器「返回 / 前进」标记**（popstate）。
- *
- * ⚠ **为什么要自己记**：vue-router 的守卫拿不到「这次导航是不是 popstate」——
- *   `info.delta` 只存在于 history 监听器里，守卫看不见。
- *   而细化稿 §5.0 要求「返回时重定向到当前步骤」，必须能分辨返回与普通跳转。
- *
- * ⚠ **为什么读它要放在第一个 `await` 之后**：
- *   `popstate` 派发时，**vue-router 的监听器先跑**（它内部才发起导航），
- *   本监听器**后**跑 ⇒ 守卫的同步前缀会在标记写入之前执行。
- *   守卫第一行就是 `await account.ensureRestored()`，
- *   而 `await` 一定让到微任务 ⇒ 读标记时它已经写好了。
- *
- * ⚠ **「返回键」怎么认**：靠 `event.state`（见下面的监听器注释）——
- *   「浏览器自己改 URL」也会派发 popstate，不区分就会把正常跳转当成返回键。
- */
-let popNavigation = false
-if (typeof window !== 'undefined') {
-  window.addEventListener('popstate', (event) => {
-    // ⚠ **只有「真的回退 / 前进」才算返回键**。
-    //
-    //   浏览器**自己改 URL**（地址栏输入 / 外链 / E2E 的 `page.goto`）
-    //   **也会**派发 popstate，但那种事件的 `event.state` 是 `null`；
-    //   真正的历史遍历会带上 vue-router 存的状态对象（带 `position`）。
-    //   ⇒ 这与 vue-router 自己算 `delta` 的口径**完全一致**
-    //   （`state` 为 null ⇒ 算不出 delta ⇒ 不算遍历，见 vue-router 的 popStateHandler）。
-    //
-    //   ⚠ **不这么判的后果**：玩家（或脚本）正常跳到一个**白名单 / 已放行**页面，
-    //   会被当成「按了返回键」⇒ 强行拽回当前步骤
-    //   ⇒ 白名单（合规公示 / 设置）形同虚设。
-    //   历史教训：E2E「离线只读」用例只是 `page.goto('/#/gacha')`（同一个 hash），
-    //   就被拽到了「阵位」页 ⇒ 后面所有断言全在错误的页面上跑。
-    popNavigation = event.state != null
-  })
-}
-
-/**
  * **导航结束 ⇒ 标记作废**。
  *
  * ⚠ **为什么需要**：vue-router 遇到「重复导航」（目标路由 == 当前路由）会
@@ -164,6 +198,7 @@ if (typeof window !== 'undefined') {
  */
 router.afterEach(() => {
   popNavigation = false
+  popTarget = ''
 })
 
 router.beforeEach(async (to) => {
@@ -172,8 +207,18 @@ router.beforeEach(async (to) => {
   await account.ensureRestored()
 
   // ⚠ 读「返回 / 前进」标记**必须在这个 await 之后**（见 `popNavigation` 的说明）
-  const isPop = popNavigation
+  //
+  // ⚠ **两个条件都要满足**才算「这一轮是返回键」：
+  //   ① 浏览器派发过「带状态」的 popstate（真的历史遍历 ⇒ 不是浏览器自己改 URL）；
+  //   ② **这次导航的目标就是那次遍历落到的位置**（`popTarget`）——
+  //      浏览器在派发 popstate 时已经把地址改好了 ⇒ `location.hash` 就是落点；
+  //      普通跳转时浏览器还没改地址 ⇒ 对不上 ⇒ 判为「不是返回键」。
+  //   ② 是为了**防标记残留**：vue-router 导航失败会 `go(-delta, false)` 回滚，
+  //   那次回滚也派发 popstate ⇒ 没有导航跟着发生 ⇒ 标记没人读走
+  //   ⇒ 漏到下一次普通跳转 ⇒ 玩家只点了底栏却被劫持回当前步骤。
+  const isPop = popNavigation && popTarget === to.fullPath
   popNavigation = false
+  popTarget = ''
 
   // ── 未登录 ──────────────────────────────────────────
   if (!account.isAuthenticated) {
@@ -218,7 +263,9 @@ router.beforeEach(async (to) => {
       // ⚠ **浏览器返回 / 前进 ⇒ 重定向回当前步骤**（细化稿 §5.0「浏览器返回」）：
       //   返回键不能把玩家带回上一步之前的状态。
       //   「上一轮是门禁自己重定向的」同样要排除（那一轮已经在去当前步骤的路上了）。
-      const isBack = !isGateRedirect && isPop && name !== def.route
+      //   ⚠ 评审 §14 · B10：**只有第 1 步劫持**（首次付费前），
+      //   第 2–3 步**放开返回键**（深链仍拦、底栏仍灰）⇒ 口径读 core，不在这里写死。
+      const isBack = !isGateRedirect && isPop && name !== def.route && openingBlocksBackKey(step)
       if (isLanding || isBack || openingBlocksRoute(name, step)) {
         gateRedirectTo = def.route
         // ⚠ `replace: true`：门禁改写的是**当前这条**历史记录，

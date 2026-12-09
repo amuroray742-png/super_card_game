@@ -31,7 +31,7 @@ import type {
   TutorialState,
 } from '../model/types.ts'
 import type { GameAction } from './actions.ts'
-import { ACTION_RESTRICTION_POLICY, TUTORIAL_MODULES, TUTORIAL_MODULE_INDEX, TUTORIAL_OPENING_STEPS, OPENING_SAFE_ROUTES, OPENING_WHITELIST_ROUTES, type RestrictableActionType, type TutorialAckEventType, type TutorialModuleDef, type TutorialModuleId } from '../config/tutorial.ts'
+import { ACTION_RESTRICTION_POLICY, TUTORIAL_MODULES, TUTORIAL_MODULE_INDEX, TUTORIAL_OPENING_STEPS, TUTORIAL_OPENING_STEP_INDEX, OPENING_SAFE_ROUTES, OPENING_WHITELIST_ROUTES, resolveTutorialModuleId, type RestrictableActionType, type TutorialAckEventType, type TutorialModuleDef, type TutorialModuleId } from '../config/tutorial.ts'
 import { GAME_ERROR_CODES, type GameErrorCode } from '../config/game-errors.ts'
 import { HERO_INDEX } from '../config/heroes/index.ts'
 import { DUNGEON_INDEX, DUNGEON_STAGE_INDEX, DUNGEON_VARIANTS, type DungeonKind } from '../config/dungeons.ts'
@@ -109,6 +109,27 @@ export function openingBlocksRoute(routeName: string, step: OpeningStep): boolea
   if (step < 1 || step > 3) return false
   if ((OPENING_WHITELIST_ROUTES as readonly string[]).includes(routeName)) return false
   return !openingAllowedRoutes(step).has(routeName)
+}
+
+/**
+ * **这一条开场步骤是否劫持浏览器「返回」键**（评审 §14 · B10）。
+ *
+ * | 步骤 | 返回键 | 为什么 |
+ * |---|---|---|
+ * | 1 发出求援 | **劫持** | 首次付费前：防「没看懂概率公示就乱花钱」 |
+ * | 2 编队出发 | **放开** | 没有对应的风险收益，劫持只是「被困住」 |
+ * | 3 打通营地外沿 | **放开** | 同上 |
+ *
+ * ⚠ **口径在配置里**（`TutorialOpeningStepDef.blocksBackKey`）⇒
+ *   表现层（路由守卫）只读这里，**不许自己写 `step === 1`**（铁律 #3）。
+ *
+ * ⚠ **放开返回键 ≠ 放开路由**：深链拦截（`openingBlocksRoute`）与底栏置灰**照旧**
+ *   —— B10 只松了「返回键」这一件。
+ */
+export function openingBlocksBackKey(step: OpeningStep): boolean {
+  if (step < 1 || step > 3) return false
+  const def = TUTORIAL_OPENING_STEP_INDEX.get(step)
+  return def?.blocksBackKey === true
 }
 
 // ─────────────────────────── 触发谓词 ───────────────────────────
@@ -256,9 +277,14 @@ const MODULE_TRIGGERS: Record<
     Object.entries(s.heroes).some(([id, h]) => canStarUp(h, s.player.shards[id] ?? 0)),
   skill_upgrade: (s) => Object.values(s.heroes).some((h) => canUpgradeSkill(s, h)),
   realm_break: (s) => Object.values(s.heroes).some((h) => canBreakRealm(h.level, s.player.silver)),
-  dungeon_skill: (s, _now, f) => hasTeam(s) && hasUnlockedDungeon(s, 'skill', f),
-  dungeon_relic: (s, _now, f) => hasTeam(s) && hasUnlockedDungeon(s, 'relic', f),
-  dungeon_enhance: (s, _now, f) => hasTeam(s) && hasUnlockedDungeon(s, 'enhance', f),
+  // ⚠ 评审 §14 · B6：三条副本教学合并成一条「补给线」⇒ **三条线任一解锁**就触发。
+  //   ⇒ 它**不再依赖服务端仓库统计**（技能 / 遗物线不需要仓库事实）
+  //   ⇒ 少一条「仓库统计没到位 ⇒ 这条教学永远不出现」的死锁。
+  dungeon_supply: (s, _now, f) =>
+    hasTeam(s) &&
+    (hasUnlockedDungeon(s, 'skill', f) ||
+      hasUnlockedDungeon(s, 'relic', f) ||
+      hasUnlockedDungeon(s, 'enhance', f)),
   relic_equip: (s, _now, f) => relicCountOf(s, f) > 0 && Object.keys(s.heroes).length > 0,
   relic_upgrade: (s, _now, f) => {
     // ⚠ 遗物**最低 Lv1** ⇒ 「仓库里一件都没有」时最高等级是 0，
@@ -295,9 +321,11 @@ const MODULE_COMPLETE_BY: Partial<Record<TutorialModuleId, (save: SaveData) => b
   skill_upgrade: (s) => Object.values(s.heroes).some((h) => h.skillLevels.some((lv) => lv > 1)),
   // ⚠ 境界**由等级派生**（`REALMS`），存档里没有 realm 字段 ⇒ 用「已跨过第一境界」判定
   realm_break: (s) => Object.values(s.heroes).some((h) => h.level > REALMS[0].maxLevel),
-  dungeon_skill: (s) => clearedDungeonOfKind(s, 'skill'),
-  dungeon_relic: (s) => clearedDungeonOfKind(s, 'relic'),
-  dungeon_enhance: (s) => clearedDungeonOfKind(s, 'enhance'),
+  // ⚠ 合并后：**任意一种**副本通关 ⇒ 这条教学算完成（教的是同一个结构）
+  dungeon_supply: (s) =>
+    clearedDungeonOfKind(s, 'skill') ||
+    clearedDungeonOfKind(s, 'relic') ||
+    clearedDungeonOfKind(s, 'enhance'),
   relic_equip: (s) => Object.keys(s.equipped).length > 0,
   relic_upgrade: (s) => s.relics.some((r) => r.level > 1),
   daily_signin: (s) => s.daily.signInStreak > 0,
@@ -321,15 +349,15 @@ function clearedDungeonOfKind(save: SaveData, kind: DungeonKind): boolean {
 /**
  * **同一事件在不同上下文下是否算数**。
  *
- * 例：`dungeon.cleared` 三个模块共用一个事件 ⇒ 必须按通道种类分派；
+ * 例：`dungeon.cleared` 现在只对应**一条**「补给线」教学（三种副本都算，评审 §14 · B6）
+ *   ⇒ 不再按通道种类分派；
  * `idle.claimed` 四条通道共用 ⇒ 只有含 `main` 的那次才算主线补给教学完成
  * （空结算与其它通道的结算**都不计入**，细化稿 §9）。
  */
 const MODULE_GUARDS: Partial<Record<TutorialModuleId, (event: TutorialEvent) => boolean>> = {
   main_idle: (e) => e.type === 'idle.claimed' && e.channels.includes('main'),
-  dungeon_skill: (e) => e.type === 'dungeon.cleared' && e.kind === 'skill',
-  dungeon_relic: (e) => e.type === 'dungeon.cleared' && e.kind === 'relic',
-  dungeon_enhance: (e) => e.type === 'dungeon.cleared' && e.kind === 'enhance',
+  // ⚠ 合并后**不再按种类分派**（三种副本都算「学会了补给线」这一件事）
+  dungeon_supply: (e) => e.type === 'dungeon.cleared',
 }
 
 // ─────────────────────────── 状态读写 ───────────────────────────
@@ -384,6 +412,11 @@ export function advanceTutorial(save: SaveData, event: TutorialEvent, now: numbe
     state.modules[def.id] = progress
     if (progress.done) continue
     if (!def.completeOn.includes(event.type)) continue
+    // ⚠ 评审 §14 · B8：**跳过只完成被跳过的那一条**。
+    //   四条纯查看型教学的 `completeOn` 都含 `'tutorial.skipped'`
+    //   ⇒ 不加这一条判断的话，跳过「营地名册」会把图鉴 / 背包 / 重整一起带过去。
+    //   ⇒ 这里按事件自带的 `moduleId` 精确匹配（**通用规则**，不逐模块写守卫）。
+    if (event.type === 'tutorial.skipped' && event.moduleId !== def.id) continue
     const guard = MODULE_GUARDS[def.id]
     if (guard && !guard(event)) continue
     progress.started = true
@@ -502,11 +535,15 @@ export function normalizeImportedTutorialState(
     const input = raw as { modules?: Record<string, unknown> }
     const rawModules = input.modules
     if (rawModules && typeof rawModules === 'object') {
-      for (const def of TUTORIAL_MODULES) {
-        const entry = rawModules[def.id]
+      // ⚠ 评审 §14 · B6：**旧 id 也要认**（三条副本教学合并成一条）⇒ 先折算再取。
+      //   旧档里 `dungeon_skill` / `dungeon_relic` / `dungeon_enhance` 任一已完成
+      //   ⇒ 新 id `dungeon_supply` 视为已完成（玩家已经学过「材料来自副本」）。
+      for (const [rawId, entry] of Object.entries(rawModules)) {
+        const id = resolveTutorialModuleId(rawId)
+        if (!id) continue
         if (!entry || typeof entry !== 'object') continue
         if ((entry as { done?: unknown }).done !== true) continue
-        modules[def.id] = { started: true, done: true }
+        modules[id] = { started: true, done: true }
       }
     }
   }
@@ -554,16 +591,39 @@ export type TutorialAckOutcome =
  *   所以这条通道的口径是「客户端声明 + 服务端校验归属」。
  *
  * @param targetId 确认时指明的目标（队员 id / 物资 id；`target: 'none'` 时可空）
+ * @param skipped 是否是「跳过」这条教学（评审 §14 · B8）
  */
 export function ackTutorialModule(
   save: SaveData,
   moduleId: string,
   targetId: string | null,
   now: number,
+  skipped = false,
 ): TutorialAckOutcome {
   const def = TUTORIAL_MODULE_INDEX.get(moduleId as TutorialModuleId)
   if (!def) {
     return { ok: false, code: GAME_ERROR_CODES.NOT_FOUND, message: '教学模块不存在' }
+  }
+  // ── 跳过分支（评审 §14 · B8）──
+  if (skipped) {
+    // ① 只允许跳过**被标记为可跳过**的教学
+    //    ⇒ 否则「跳过」就变成了绕开教学限制的后门（服务端必须拦）
+    if (!def.skippable) {
+      return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '该教学不支持跳过' }
+    }
+    // ② 配置护栏：可跳过的教学必须真的把 `'tutorial.skipped'` 列为完成凭证
+    //    ⇒ 否则点了「跳过」教学却不完成 ⇒ 玩家还是被锁（死路）
+    if (!def.completeOn.includes('tutorial.skipped')) {
+      return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '该教学的跳过配置有误' }
+    }
+    // 幂等：已完成就什么都不做（不算失败，也不重复落库）
+    if (moduleProgressOf(save, def.id).done) return { ok: true, completed: false }
+    // 前置条件不成立 ⇒ 这条教学当前没有开启（跳过的前提与确认一致）
+    if (!MODULE_TRIGGERS[def.id](save, now)) {
+      return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '该教学当前没有开启' }
+    }
+    // ⚠ **不校验目标归属**：跳过不需要「看过某个队员 / 某件物资」
+    return { ok: true, completed: true }
   }
   const ack = def.ack
   if (!ack) {
@@ -599,11 +659,23 @@ export function ackTutorialModule(
  * ⚠ 目标缺失时返回 `null`：事件负载里必须有目标，
  *   写一个空 id 进去会让回看与排障看到一条假的记录。
  */
-export function ackEventOf(save: SaveData, moduleId: string, targetId: string | null): TutorialEvent | null {
+export function ackEventOf(
+  save: SaveData,
+  moduleId: string,
+  targetId: string | null,
+  skipped = false,
+): TutorialEvent | null {
   const def = TUTORIAL_MODULE_INDEX.get(moduleId as TutorialModuleId)
-  if (!def?.ack) return null
+  if (!def) return null
   // 已完成的模块不再产出事件（`advanceTutorial` 本来也会跳过，但这里早一步更省）
   if (moduleProgressOf(save, def.id).done) return null
+  // ⚠ 跳过分支（评审 §14 · B8）：产出**带模块 id** 的跳过事件
+  //   ⇒ `advanceTutorial` 据此只完成被跳过的**那一条**教学。
+  if (skipped) {
+    if (!def.skippable) return null
+    return { type: 'tutorial.skipped', moduleId: def.id }
+  }
+  if (!def.ack) return null
   return ACK_EVENT_BUILDERS[def.ack.event](targetId ?? '')
 }
 
@@ -631,7 +703,7 @@ export function eventForAction(
 ): TutorialEvent | null {
   switch (action.type) {
     case 'tutorial.ack':
-      return ackEventOf(save, action.moduleId, action.targetId ?? null)
+      return ackEventOf(save, action.moduleId, action.targetId ?? null, action.skipped === true)
     case 'gacha.openPack':
       return { type: 'gacha.opened' }
     case 'team.setSlot':

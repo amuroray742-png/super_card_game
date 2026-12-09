@@ -3,7 +3,7 @@
  *
  * ## 这张表是什么
  *
- * 开场任务「荒原之息」三步 + 20 条分模块强制引导的**纯数据**：
+ * 开场任务「荒原之息」三步 + 18 条分模块强制引导的**纯数据**：
  * 展示名、叙事引子、功能说明、锚点、入口路由、受限项、完成事件。
  *
  * ⚠ **数据驱动**（AGENTS.md 铁律 #3）：新增一条模块教学只加这张表，
@@ -30,6 +30,9 @@
  */
 import type { GameActionType } from '../systems/actions.ts'
 import type { OpeningStep, TutorialEventType } from '../model/types.ts'
+import { GACHA } from './economy.ts'
+import { NEWBIE_GUARANTEE_TEXT } from './pools.ts'
+import { formatNumber } from '../utils/format.ts'
 
 // ─────────────────────────── 动作限制策略 ───────────────────────────
 
@@ -112,15 +115,15 @@ export type RestrictableActionType = {
  *
  * ⚠ id 是**共享词表**（铁律 #4）：表现层按 id 找控件，
  *   不得自己另写一套「哪些入口要锁」的判断。
+ *
+ * ⚠ **只收「会消耗资源 / 改变状态」的能力**（评审 §14 · B4）：
+ *   限制的价值在**防误操作**，不在「教学」——
+ *   锁住**搜索 / 筛选 / 切换**这类**信息获取型**功能，
+ *   是在阻止玩家获取信息（反向教学）⇒ 那三类已从词表里移除。
  */
 export type TutorialUiRestriction =
-  | 'temple.search'
-  | 'temple.filter'
-  | 'backpack.filter'
   | 'backpack.use'
   | 'backpack.batchFeed'
-  | 'codex.filter'
-  | 'codex.switch'
   | 'team.preset.apply'
   | 'team.preset.delete'
   | 'tactic.customEdit'
@@ -146,9 +149,7 @@ export const TUTORIAL_MODULE_IDS = [
   'hero_star',
   'skill_upgrade',
   'realm_break',
-  'dungeon_skill',
-  'dungeon_relic',
-  'dungeon_enhance',
+  'dungeon_supply',
   'relic_equip',
   'relic_upgrade',
   'daily_signin',
@@ -231,8 +232,29 @@ export interface TutorialModuleDef {
    *   否则跳不过去（vue-router 缺必填参数会抛错）。
    */
   entry?: TutorialModuleEntry
+  /**
+   * **落地提示**（可选）：直达目标页之后，告诉玩家「接下来要点哪里」。
+   *
+   * ⚠ **为什么需要它**：「遗物强化」的锚点 `relic-upgrade` 在**遗物详情抽屉**里，
+   *   而清单的直达目标是**遗物仓库**（仓库走服务端分页、没有单件 uid 可跳）
+   *   ⇒ 玩家点「遗物强化」落到仓库，指不到那个锚点 ⇒ 看到的是别的教学
+   *   （A-3 的 focus 只覆盖「指得到锚点」的情形 ⇒ 这个缺口还在）。
+   * ⇒ 这一句把「落地后要做哪一步」补上；需要它的教学只加这一行（铁律 #3）。
+   */
+  landingHint?: string
   /** 完成这条教学所需的事件 */
   completeOn: readonly TutorialEventType[]
+  /**
+   * **这条教学是否允许「跳过」**（评审 §14 · B8）。
+   *
+   * ⚠ 只有**纯查看型**教学可以跳过：它们不教任何操作，
+   *   强制玩家点「看过了」没有任何机制价值（§13.3 的证据）⇒
+   *   跳过 = 立即完成这条教学（它锁住的功能随之解除），且不再提示。
+   *
+   * ⚠ 服务端会校验这个标记 ⇒ 客户端就算传了，也跳不了一条没标记的教学
+   *   （否则「跳过」就变成了绕开限制的后门）。
+   */
+  skippable?: boolean
   /** 教学未完成时受限的**服务端动作** */
   restricted: readonly RestrictableActionType[]
   /** 教学未完成时受限的**纯界面能力** */
@@ -256,7 +278,7 @@ export interface TutorialModuleDef {
 }
 
 /**
- * 20 条分模块强制引导。
+ * 18 条分模块强制引导。
  *
  * ⚠ 顺序 = `plan.md` §分模块强制引导 表里的顺序，不要随意调整（文档与实现要对得上）。
  */
@@ -264,7 +286,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'main_idle',
     title: '主线补给',
-    narrative: '补给队回来了，第一趟车上有货。',
+    narrative: '补给队回来了，第一趟车上有货。你歇着，营地照样攒。',
     instruction: '点「全部领取」把运回的物资收下，之后每攒够一趟就能再领一次。',
     anchors: ['idle-claim-all'],
     route: 'expedition',
@@ -276,20 +298,22 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'temple_roster',
     title: '营地名册',
-    narrative: '名册是你自己写的，得认得清上面的人。',
+    narrative: '名册是你自己写的，得认得清上面的人。认准了才好派他上场。',
     instruction: '点一名队员查看速览，看他的定位、五行和是否上阵。',
     anchors: ['temple-hero'],
     route: 'temple',
-    completeOn: ['temple.rosterViewed'],
+    completeOn: ['temple.rosterViewed', 'tutorial.skipped'],
     restricted: [],
-    restrictedUi: ['temple.search', 'temple.filter'],
+    restrictedUi: [],
     ack: { target: 'hero', event: 'temple.rosterViewed' },
+    // ⚠ 评审 §14 · B8：**纯查看型教学可跳过**（保留锁，但给玩家一条出路）
+    skippable: true,
     restrictionPending: false,
   },
   {
     id: 'team_preset',
     title: '编队预设',
-    narrative: '换阵是常事，先把现在这套存下来。',
+    narrative: '换阵是常事，先把现在这套存下来。存好了，换阵时一键切回。',
     instruction: '保存一份阵容预设，以后一键切回，不用从头排。',
     anchors: ['team-preset-save', 'formation-preset-open'],
     route: 'formation',
@@ -301,7 +325,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'tactic_prefs',
     title: '战术偏好',
-    narrative: '自动战斗也得有人做决断。',
+    narrative: '自动战斗也得有人做决断。战术调好，出手才有章法。',
     instruction: '选一名队员，看他有哪些战术可调，决定群攻何时放、要不要留控制技。',
     anchors: ['team-tactics'],
     route: 'formation',
@@ -313,20 +337,24 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'backpack_items',
     title: '背包物资',
-    narrative: '仓库里的东西，各有各的来路。',
+    narrative: '仓库里的东西，各有各的来路。认得用途，才不会拿错。',
     instruction: '点一件物资看它的用途和来源说明，顺着说明就能找到用法或产地。',
     anchors: ['backpack-item'],
     route: 'forge',
-    completeOn: ['item.viewed'],
+    completeOn: ['item.viewed', 'tutorial.skipped'],
     restricted: [],
-    restrictedUi: ['backpack.filter', 'backpack.use'],
+    // ⚠ 只锁「使用物资」（会**消耗资源** ⇒ 防误操作）；
+    //   **分类切换不锁**（评审 §14 · B4：信息获取型功能不该被教学挡住）。
+    restrictedUi: ['backpack.use'],
     ack: { target: 'item', event: 'item.viewed' },
+    // ⚠ 评审 §14 · B8：纯查看型教学可跳过（保留「使用物资」的锁，但玩家能主动解锁）
+    skippable: true,
     restrictionPending: false,
   },
   {
     id: 'hero_train',
     title: '队员训练',
-    narrative: '新兵上手要时间，训练手册管这个。',
+    narrative: '新兵上手要时间，训练手册管这个。手册喂下去，等级就往上走。',
     instruction: '选一名队员和一本训练手册投进去，确认后手册扣除、队员获得经验。',
     anchors: ['backpack-feed'],
     route: 'forge',
@@ -338,7 +366,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'hero_star',
     title: '队员升星',
-    narrative: '同名碎片是同一个人留下的记录，攒够了就能提他的位次。',
+    narrative: '同名碎片是他留下的记录，攒够就能提位次，越高越强。',
     instruction: '给一名队员升星，确认后扣除同名碎片、星级提高。',
     anchors: ['upgrade-star'],
     route: 'hero',
@@ -351,7 +379,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'skill_upgrade',
     title: '技能升级',
-    narrative: '五行材料要落到刀刃上。',
+    narrative: '五行材料要落到刀刃上。升一级，战技就重一分。',
     instruction: '选一项技能升级，确认后扣除对应材料与银两，技能等级提高。',
     anchors: ['hero-skill-upgrade'],
     route: 'hero',
@@ -364,7 +392,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'realm_break',
     title: '训练进阶',
-    narrative: '到了门槛，再练就得换一档。',
+    narrative: '到了门槛，再练就得换一档。进阶一档，上限就更高。',
     instruction: '确认一次训练进阶，扣除银两，队员进入下一训练阶段，已存的经验同时结算。',
     anchors: ['break-realm'],
     route: 'hero',
@@ -375,35 +403,15 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
     restrictionPending: false,
   },
   {
-    id: 'dungeon_skill',
-    title: '技能补给',
-    narrative: '五行材料不在这儿，在补给线那头。',
-    instruction: '打通一个已解锁的技能补给关卡，对应五行材料就会到账。',
-    anchors: ['dungeon-challenge-skill'],
-    route: 'dungeon',
-    completeOn: ['dungeon.cleared'],
-    restricted: [],
-    restrictedUi: ['dungeon.challenge.locked', 'dungeon.setChannel'],
-    restrictionPending: false,
-  },
-  {
-    id: 'dungeon_relic',
-    title: '遗物回收',
-    narrative: '废墟里还留着能用的东西，得有人去收。',
-    instruction: '打通一个已解锁的遗物回收关卡，回收的遗物就会到账。',
-    anchors: ['dungeon-challenge-relic'],
-    route: 'dungeon',
-    completeOn: ['dungeon.cleared'],
-    restricted: [],
-    restrictedUi: ['dungeon.challenge.locked', 'dungeon.setChannel'],
-    restrictionPending: false,
-  },
-  {
-    id: 'dungeon_enhance',
-    title: '强化补给',
-    narrative: '强化石来自另一条线。',
-    instruction: '打通一个已解锁的强化补给关卡，对应档位的强化石就会到账。',
-    anchors: ['dungeon-challenge-enhance'],
+    id: 'dungeon_supply',
+    title: '补给线',
+    // ⚠ 评审 §14 · B6：三条副本教学（技能 / 遗物 / 强化）**职责同构**
+    //   ⇒ 合并成一条「补给线」总教学（少 2 次打断、少 2 个角标）。
+    narrative: '材料不在营地里，在补给线那头。打通了，它就自己到账。',
+    instruction: '打通任意一条已解锁的补给线关卡，对应的材料就会到账。',
+    // ⚠ 锚点**按通道分开**（技能 / 遗物 / 强化各一个）⇒ 表现层取**第一个指得到的**，
+    //   玩家在哪个 tab 就落在哪个 tab 的关卡上 ⇒ 不会串页。
+    anchors: ['dungeon-challenge-skill', 'dungeon-challenge-relic', 'dungeon-challenge-enhance'],
     route: 'dungeon',
     completeOn: ['dungeon.cleared'],
     restricted: [],
@@ -413,7 +421,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'relic_equip',
     title: '遗物装备与仓库',
-    narrative: '东西有了，得挂到人身上。',
+    narrative: '东西有了，得挂到人身上。挂对了，队里的战力才涨。',
     instruction: '给一名队员装上一件适配的遗物，确认后槽位保存成功。',
     anchors: ['guide-relic-equip-slot', 'relic-open'],
     route: 'forge',
@@ -425,11 +433,12 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'relic_upgrade',
     title: '遗物强化',
-    narrative: '强化一次贵一次，价目得看明白。',
+    narrative: '强化一次贵一次，价目得看明白。等级越高，戴的人越强。',
     instruction: '确认强化一次，扣除报价里的资源与银两，遗物等级提高。',
-    anchors: ['relic-upgrade'],
+    anchors: ['relic-upgrade', 'relic-open'],
     route: 'relic',
     entry: { kind: 'relicWarehouse' },
+    landingHint: '打开仓库里任意一件遗物，就能看到强化报价。',
     completeOn: ['relic.upgraded'],
     restricted: ['relic.upgradeBatch'],
     restrictedUi: ['relic.batchUpgrade'],
@@ -438,7 +447,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'daily_signin',
     title: '每日签到',
-    narrative: '每天来一趟，营地记着你的名字。',
+    narrative: '每天来一趟，营地记着你的名字。断一天，就从头再记。',
     instruction: '确认签到，领取当天的签到奖励。',
     anchors: ['daily-signin'],
     route: 'daily',
@@ -450,7 +459,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'daily_tasks',
     title: '任务与周目标',
-    narrative: '做过的事都记在本子上。',
+    narrative: '做过的事都记在本子上。做完一项，就能换一份奖。',
     instruction: '领取一项已达标的奖励，确认后奖励入账。',
     anchors: ['task-claim'],
     route: 'daily',
@@ -462,20 +471,23 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'codex',
     title: '图鉴',
-    narrative: '名册之外，还有一本册子记着见过的人。',
+    narrative: '名册之外，还有一本册子记着见过的人。见过的越多，册子越厚。',
     instruction: '从队员册打开一名已收录队员的档案，看看收录标记和传记入口。',
     anchors: ['codex-hero'],
     route: 'codex',
-    completeOn: ['codex.viewed'],
+    completeOn: ['codex.viewed', 'tutorial.skipped'],
     restricted: [],
-    restrictedUi: ['codex.filter', 'codex.switch'],
+    // ⚠ 筛选 / 换册**不锁**（评审 §14 · B4：查资料不该被教学挡住）
+    restrictedUi: [],
     ack: { target: 'hero', event: 'codex.viewed' },
+    // ⚠ 评审 §14 · B8：纯查看型教学可跳过
+    skippable: true,
     restrictionPending: false,
   },
   {
     id: 'arena_mirror',
     title: '竞技场 · 镜像试炼',
-    narrative: '想知道自己站得稳不稳，先跟自己的影子打一场。',
+    narrative: '想知道自己站得稳不稳，先跟影子打一场。赢一把，段位分往上走。',
     instruction: '完成一场镜像试炼并查看结算，胜负都算完成。',
     anchors: ['arena-challenge'],
     route: 'arena',
@@ -487,7 +499,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'ladder',
     title: '演武场 · 三队天梯',
-    narrative: '三支队伍，一周一轮，轮流上去见真章。',
+    narrative: '三支队伍，一周一轮，轮流上去见真章。段位是打上去的。',
     instruction: '保存至少一支合法的天梯阵容，并看完赛制与计分说明。',
     anchors: ['ladder-save'],
     route: 'ladder',
@@ -499,14 +511,16 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   {
     id: 'rebirth',
     title: '队伍重整',
-    narrative: '重整会清掉一些东西，先看清楚再决定。',
+    narrative: '重整会清掉一些东西，先看清楚再决定。永久加成，会一直跟着你。',
     instruction: '查看这次重整的重置项、保留项和预计永久加成，确认你已了解说明。',
     anchors: ['legacy-rebirth'],
     route: 'legacy',
-    completeOn: ['rebirth.explained'],
+    completeOn: ['rebirth.explained', 'tutorial.skipped'],
     restricted: ['rebirth.do'],
     restrictedUi: ['rebirth.confirm'],
     ack: { target: 'none', event: 'rebirth.explained' },
+    // ⚠ 评审 §14 · B8：纯查看型教学可跳过（保留「实际重整」的锁）
+    skippable: true,
     restrictionPending: false,
   },
 ]
@@ -515,6 +529,34 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
 export const TUTORIAL_MODULE_INDEX: ReadonlyMap<TutorialModuleId, TutorialModuleDef> = new Map(
   TUTORIAL_MODULES.map((m) => [m.id, m]),
 )
+
+/**
+ * **旧模块 id → 新模块 id 的合并映射**（评审 §14 · B6：三条副本教学合并成一条）。
+ *
+ * ⚠ **为什么需要它**：`save.tutorial.modules` 是**按 id 索引**的记录表，
+ *   模块 id 一旦改名 / 合并，旧存档里的那些 id 会被当成**未知 id 丢弃**
+ *   ⇒ 已经完成的教学又冒出来（玩家被重教一遍，§6.3「完成即永久」被打破）。
+ * ⇒ **载入**（`normalizeTutorial`）与**导入**（`normalizeImportedTutorialState`）
+ *   两条路径都先过这个映射。
+ *
+ * ⚠ **合并语义**：**任一旧 id 已完成 ⇒ 新 id 视为已完成** ——
+ *   三条旧教学教的是**同一个结构**（材料来自副本）⇒ 学会一条就等于学会了它。
+ */
+export const TUTORIAL_MODULE_ALIASES: Readonly<Record<string, TutorialModuleId>> = {
+  dungeon_skill: 'dungeon_supply',
+  dungeon_relic: 'dungeon_supply',
+  dungeon_enhance: 'dungeon_supply',
+}
+
+/**
+ * 把一个（可能过期的）模块 id 折算成**当前**的模块 id。
+ *
+ * ⚠ 返回 `null` = 真的不认识（⇒ 丢弃，不留黑洞）。
+ */
+export function resolveTutorialModuleId(rawId: string): TutorialModuleId | null {
+  const id = TUTORIAL_MODULE_ALIASES[rawId] ?? rawId
+  return TUTORIAL_MODULE_INDEX.has(id as TutorialModuleId) ? (id as TutorialModuleId) : null
+}
 
 // ─────────────────────────── 开场任务「荒原之息」 ───────────────────────────
 
@@ -533,26 +575,58 @@ export interface TutorialOpeningStepDef {
   route: string
   /** 完成这一步所需的事件 */
   completeOn: readonly TutorialEventType[]
+  /**
+   * **这一步是否劫持浏览器「返回」键**（评审 §14 · B10）。
+   *
+   * ⚠ **只有第 1 步（首次付费前）劫持**：那时候的担忧是「没看懂概率公示就乱花钱」；
+   *   第 2–3 步没有对应的风险收益，而返回键劫持是「被困住」的主要来源 ⇒ **放开**。
+   *
+   * ⚠ **口径写在配置里**：表现层（路由守卫）只读 core 的口径，
+   *   **不许自己写 `step === 1`**（铁律 #3）。
+   *
+   * ⚠ 未登记 = **不劫持**（新增步骤默认更宽松 ⇒ 不会把玩家关住）。
+   */
+  blocksBackKey?: boolean
   /** 引导层说明卡上的「前往」按钮文案（**只有这一份**，表现层不许自己写） */
   actionLabel: string
 }
+
+/**
+ * **开场第 1 步的功能说明**（**派生**，不写死数字）。
+ *
+ * ⚠ **为什么必须派生**：
+ *   价格（`GACHA`）与新手保底（`POOL_NEWBIE`）都已经有各自的口径，
+ *   而说明卡是**第二处**会出现这两个数字的地方
+ *   ⇒ 在这里写死「3,000」「保底」就可能与公示对不上（铁律 #4 / #8：口径只有一份）。
+ * ⚠ 保底那一句与**货架卡池文案**共用 `NEWBIE_GUARANTEE_TEXT`。
+ *
+ * ⚠ **为什么要把保底讲出来**（评审 §14 B1 的便宜版）：
+ *   第 1 步一次性花掉 50% 起始资源，而胜利在最末 ⇒ 第一分钟的资源感知是负向的。
+ *   新手池本来就有保底 ⇒ 把这份**已有的确定性**在花钱那一刻讲出来，
+ *   比加一个零消耗的第 0 步便宜得多，也不动存档语义。
+ */
+const OPENING_STEP_1_INSTRUCTION =
+  `用 ${formatNumber(GACHA.COST_SINGLE * GACHA.TEN_PULL_COUNT)} 裂隙结晶开启「新手招募」十连包。`
+  + `${NEWBIE_GUARANTEE_TEXT}概率公示在同页，随时可查。`
 
 export const TUTORIAL_OPENING_STEPS: readonly TutorialOpeningStepDef[] = [
   {
     step: 1,
     title: '发出求援',
     narrative: '天还没亮，守夜人把领队叫到车旁。闸板装好了。天一亮就得送上去。村里的井只剩最后一点水了。',
-    instruction: '用 3,000 裂隙结晶开启「新手招募」十连包。概率与保底规则在同页公示，随时可查。',
+    instruction: OPENING_STEP_1_INSTRUCTION,
     anchor: 'gacha-buy-pack_newbie_ten',
     route: 'gacha',
     completeOn: ['gacha.opened'],
     actionLabel: '前往招募',
+    // ⚠ 评审 §14 · B10：**只有这一步劫持返回键**（首次付费前）
+    blocksBackKey: true,
   },
   {
     step: 2,
     title: '编队出发',
     narrative: '信号发出去了，回音比预想的快。可闸口那头的东西不会等我们慢慢挑人。',
-    instruction: '把已招到的队员放进前排 3 个与后排 3 个共 6 个槽位。前排挡敌、后排支援。',
+    instruction: '点「一键编队」把队伍排好；前排挡敌、后排支援。',
     anchor: 'formation-autofill',
     route: 'formation',
     completeOn: ['team.saved'],

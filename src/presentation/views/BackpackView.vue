@@ -70,16 +70,17 @@ useGuideModule('hero_train')
 /**
  * ⚠ **背包页的三处受限**（细化稿 §6.4 第 5 / 6 条）：
  *
- * - `backpack.filter` —— 分类切换（教学未完成时不让玩家在五个分类里乱翻）；
  * - `backpack.use` —— **使用物资的入口**（投喂 / 选用）：
  *   「背包物资」这条先教「这是干什么用的」，教完才给用；
  * - `backpack.batchFeed` —— **批量投喂**（一次喂多本）：
  *   「队员训练」这条只教一次单本投喂，教完才放开批量。
  *
- * ⚠ 三处都**不锁教学自身的动作**：投喂（`hero.feedBooks`）永远可点，
+ * ⚠ **分类切换不锁**（评审 §14 · B4，2026-12-08）：
+ *   分类切换是**信息获取型**功能 ⇒ 教学不该阻止玩家翻分类找东西。
+ *
+ * ⚠ 两处都**不锁教学自身的动作**：投喂（`hero.feedBooks`）永远可点，
  *   「背包物资」的确认走 `tutorial.ack`（不受这些限制）。
  */
-const filterLock = useGuideRestriction('backpack.filter')
 const useLock = useGuideRestriction('backpack.use')
 const batchFeedLock = useGuideRestriction('backpack.batchFeed')
 
@@ -108,7 +109,7 @@ const itemsTeachingOn = computed(() =>
  *   默认分类依赖「背包物资这条教学是不是在进行中」，
  *   而教学会在玩家看完说明后**当场完成** ⇒
  *   若默认分类跟着教学状态变，玩家正看着「训练手册」时页面会**自己跳到「遗物」**
- *   （分类切换器是受限项 ⇒ 玩家自己都切不回去）。
+ *   （2026-12-08 起分类切换不再受限，但**页面自己跳走**依然是坏体验）。
  *   ⇒ 粘住：进页面时落在哪儿，就一直留在那儿。
  */
 let stickyTab: BackpackTab | null = null
@@ -122,8 +123,8 @@ const tab = computed<BackpackTab>(() => {
   // ⚠ **教学进行中 ⇒ 默认落在「玩家真的有东西」的分类**：
   //   默认分类是「遗物」（仓库走服务端分页），而「背包物资」教学的锚点
   //   落在物资那一栏 ⇒ 不这样落，指针找不到目标（教学等于没出现）。
-  //   ⚠ 而且「背包物资」未完成时**分类切换是受限的** ⇒ 玩家自己切不到有物资的分类
-  //   ⇒ 落错地方这条教学就**永远完不成**（死路，AGENTS.md 铁律 #22）。
+  //   ⚠ 2026-12-08（评审 §14 · B4）：分类切换**不再被教学锁**
+  //     ⇒ 玩家自己就能切到有物资的分类，这里只是**默认落点**更准。
   stickyTab = itemsTeachingOn.value ? defaultTeachingTab() : 'relics'
   return stickyTab
 })
@@ -453,20 +454,19 @@ watch(
 <template>
   <div class="page">
     <!-- 分类标签（360px 下 5 个**一行排完**：第 5 个不再被切在屏幕外） -->
+    <!-- ⚠ 分类切换**不被教学锁**（评审 §14 · B4） -->
     <div class="tabs">
       <button
         v-for="t in TABS"
         :key="t.key"
         class="tab-btn"
-        :class="{ on: tab === t.key, 'is-restricted': filterLock.restricted.value }"
+        :class="{ on: tab === t.key }"
         :data-testid="`backpack-tab-${t.key}`"
-        :aria-disabled="filterLock.restricted.value ? 'true' : undefined"
-        @click="filterLock.guard() || selectTab(t.key)"
+        @click="selectTab(t.key)"
       >
         {{ t.label }}
       </button>
     </div>
-    <p v-if="filterLock.restricted.value" class="guide-lock-hint">{{ filterLock.hint }}</p>
 
     <!-- 遗物 -->
     <template v-if="tab === 'relics'">

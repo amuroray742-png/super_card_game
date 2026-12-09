@@ -81,6 +81,21 @@ export function buildModuleFixture(now = Date.now()): SaveData {
 }
 
 /**
+ * 「队伍重整」教学专用：满足重整条件（任一队员 Lv120 **且** 通关第 5 章，每章 31 关）。
+ *
+ * ⚠ 重整教学的触发谓词就是「重整条件成立」（`previewRebirth(save).eligible`）
+ *   ⇒ 不造这个前置，传承页上根本不会出现这条教学（截图场景会直接报「说明卡没出现」）。
+ * ⚠ 队员 Lv120 ⇒ 「训练进阶」会被状态代理判成**已完成**（`h.level > REALMS[0].maxLevel`）
+ *   ⇒ 这份存档不用于验那条教学。
+ */
+export function buildRebirthFixture(now = Date.now()): SaveData {
+  const save = buildModuleFixture(now)
+  save.heroes.xiangyu.level = 120
+  save.campaign.clearedStage = 5 * 31
+  return save
+}
+
+/**
  * 把前置存档导入隔离后端（走玩家那条 `POST /api/action`）。
  *
  * ⚠ 与 `relic-fixture.ts` / `temple-fixture.ts` 同一口径：

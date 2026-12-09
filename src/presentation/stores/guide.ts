@@ -18,8 +18,14 @@ import { useGameStore } from './game'
  *   模块教学一律读 `save.tutorial.modules[id].done`；
  *   本 store 只持有**会话内**的瞬时状态（让位原因、说明卡是否被收起）。
  *
- * ⚠ **「知道了」不是「跳过」**：收起说明卡**不推进**教学步骤
- *   （D1：模块教学不可跳过）。切页回来时说明卡会重新出现。
+ * ⚠ 「收起」不是「跳过」：收起说明卡不推进教学步骤。
+ *   ⚠ 例外（评审 §14 · B8）：**纯查看型教学**另有一条「跳过」出路 ——
+ *   只有配置里标了 `skippable` 的模块才有（服务端校验，客户端不自己判）。
+ *
+ * ⚠ 收起 ≠ 删除信息：收起后留下一行摘要（引子 + 「展开」），
+ *   点它能再展开完整说明。
+ *   ⇒ 早先的实现是「卡片直接消失、只剩一个点不动的金色高亮框」
+ *   ⇒ 玩家看到的是「框在、字没了」，教学信息被删除而不是转移。
  */
 
 /**
@@ -49,6 +55,21 @@ export interface ActiveGuide {
    *   ⇒ 这几条要说明「参数从哪来」（细化稿 §6.6 的「点击直达」）。
    */
   entry?: TutorialModuleEntry
+  /**
+   * **落地提示**（可选）：直达目标页后告诉玩家「接下来要点哪里」。
+   *
+   * ⚠ 只有少数教学需要（锚点不在直达目标页上时）⇒
+   *   没有就**不显示这一行**（表现层不自己编一句）。
+   */
+  landingHint?: string
+  /**
+   * **这条教学能否「跳过」**（评审 §14 · B8）。
+   *
+   * ⚠ 只有**纯查看型**教学为 true（配置里标了 `skippable`）：
+   *   跳过 = 立即完成这条教学（它锁住的功能随之解除），且不再提示。
+   * ⚠ 服务端会校验这个标记 ⇒ 客户端就算传了也跳不了一条没标记的教学。
+   */
+  skippable?: boolean
   /** 「前往」按钮的文案（只有开场步骤有） */
   actionLabel?: string
 }
@@ -157,6 +178,8 @@ export const useGuideStore = defineStore('guide', () => {
         anchors: def.anchors,
         route: def.route,
         entry: def.entry,
+        landingHint: def.landingHint,
+        skippable: def.skippable,
       })
     }
     return out
@@ -170,18 +193,40 @@ export const useGuideStore = defineStore('guide', () => {
    *   例如「战术偏好」在阵位页的预设抽屉里、「遗物装备」在遗物详情页里，
    *   两者都不是「路由 == 模块入口路由」⇒ 只能由页面自己声明。
    */
-  const hosted = ref<string[]>([])
+  const hostedCounts = ref<Record<string, number>>({})
 
-  /** 页面声明：我在承载这条模块教学 */
+  /** 当前承载中的模块 id 列表（计数 > 0 的） */
+  const hosted = computed(() =>
+    Object.keys(hostedCounts.value).filter((id) => hostedCounts.value[id] > 0),
+  )
+
+  /**
+   * 页面声明：我在承载这条模块教学（同一个 id 可以被多处承载 ⇒ 计数 +1）
+   *
+   * ⚠ 为什么是「计数」而不是「集合」（实测踩到的坑）：
+   *   同一条教学可能被两个组件同时承载 ——
+   *   「遗物装备与仓库」既由遗物仓库页承载（RelicWarehouse），
+   *   又由遗物详情抽屉承载（RelicDetailContent，抽屉开 ⇒ 才有详情页）。
+   *   ⇒ 抽屉一关，它会 unhost('relic_equip')，
+   *   把仓库页那一份也一起带走（集合语义）⇒
+   *   教学在仓库页凭空消失，玩家永远学不会（死路）。
+   * ⇒ 改成计数：卸载一次只减一，减到 0 才真的不算承载。
+   */
   function host(id: string): void {
-    if (hosted.value.includes(id)) return
-    hosted.value = [...hosted.value, id]
+    const cur = hostedCounts.value[id] ?? 0
+    hostedCounts.value = { ...hostedCounts.value, [id]: cur + 1 }
   }
 
-  /** 页面离开（或抽屉关闭）：不再承载这条模块教学 */
+  /**
+   * 页面离开（或抽屉关闭）：不再承载这条模块教学（计数 −1，减到 0 才移除）
+   */
   function unhost(id: string): void {
-    if (!hosted.value.includes(id)) return
-    hosted.value = hosted.value.filter((x) => x !== id)
+    const cur = hostedCounts.value[id] ?? 0
+    if (cur <= 0) return
+    const next = { ...hostedCounts.value }
+    if (cur <= 1) delete next[id]
+    else next[id] = cur - 1
+    hostedCounts.value = next
   }
 
   /**
@@ -211,6 +256,8 @@ export const useGuideStore = defineStore('guide', () => {
         anchors: def.anchors,
         route: def.route,
         entry: def.entry,
+        landingHint: def.landingHint,
+        skippable: def.skippable,
       })
     }
     return out
@@ -239,6 +286,41 @@ export const useGuideStore = defineStore('guide', () => {
     cardHidden.value = false
   }
 
+  /**
+   * 收起 / 展开切换
+   *
+   * ⚠ 收起后不是「什么都不剩」：引导层会留下一行摘要（引子 + 「展开」），
+   *   点它能再展开完整说明 ⇒ 说明信息是被折叠，不是被删除。
+   */
+  function toggleCard(): void {
+    if (cardHidden.value) showCard()
+    else hideCard()
+  }
+
+  /**
+   * 聚焦的模块 id（会话内瞬时；清单点条目时写入）
+   *
+   * ⚠ 为什么需要它：同一页可能承载多条教学 ——
+   *   队员详情页同时承载「队员升星 / 技能升级 / 训练进阶」，
+   *   引导层默认按模块表顺序挑「锚点指得到」的那一条
+   *   ⇒ 玩家在清单里点「技能升级」，落地却看到「队员升星」（点 A 弹出 B）。
+   * ⇒ 记下玩家点的是哪一条，落地后优先提示那一条。
+   *
+   * ⚠ 只做「优先」，不做「强制」：该条在本页指不到锚点时
+   *   仍然回落到默认挑选（降级形态，§7.5）。
+   */
+  const focusId = ref<string | null>(null)
+
+  /** 记下玩家刚点的那一条教学 */
+  function focus(id: string): void {
+    focusId.value = id
+  }
+
+  /** 清掉聚焦 */
+  function clearFocus(): void {
+    focusId.value = null
+  }
+
   return {
     suspendReasons,
     cardHidden,
@@ -252,11 +334,15 @@ export const useGuideStore = defineStore('guide', () => {
     hosted,
     host,
     unhost,
+    focusId,
+    focus,
+    clearFocus,
     restrictedUi,
     isUiRestricted,
     suspend,
     resume,
     hideCard,
     showCard,
+    toggleCard,
   }
 })

@@ -90,10 +90,12 @@ export const GAME_ERROR_CODES = {
   /**
    * 教学确认通道调用不合法。
    *
-   * ⚠ `tutorial.ack` 的三种拒绝理由共用这一个码（服务端会带更具体的 message）：
+   * ⚠ `tutorial.ack` 的几种拒绝理由共用这一个码（服务端会带更具体的 message）：
    *   ① 该教学**没有**确认通道（只有纯查看型教学才有）；
    *   ② 该教学**当前未触发**（前置条件不成立）；
-   *   ③ 确认目标**不属于玩家**（没拥有的队员 / 物资）。
+   *   ③ 确认目标**不属于玩家**（没拥有的队员 / 物资）；
+   *   ④ 该教学**不支持跳过**（评审 §14 · B8：没标 `skippable` 的教学不许跳）；
+   *   ⑤ 跳过**配置有误**（标了可跳过，但 `completeOn` 没列 `'tutorial.skipped'`）。
    */
   TUTORIAL_ACK_INVALID: 'TUTORIAL_ACK_INVALID',
   /**

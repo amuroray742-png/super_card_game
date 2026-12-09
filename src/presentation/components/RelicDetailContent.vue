@@ -65,7 +65,7 @@ const emit = defineEmits<{
 const store = useGameStore()
 
 /**
- * ⚠ **遗物详情承载两条模块教学**（细化稿 §6.4 第 13 / 14 条）：
+ * ⚠ **遗物详情承载两条模块教学**（细化稿 §6.4 第 11 / 12 条）：
  *
  * - 「遗物装备与仓库」—— 教「给一名队员装上一件适配的遗物」；
  * - 「遗物强化」—— 教「强化要花对应档位强化石 + 银两」。
@@ -77,7 +77,7 @@ useGuideModule('relic_upgrade')
 
 /**
  * ⚠ **分解**在「遗物装备与仓库」教学未完成时被挡住：
- *   分解与批量分解**由玩家自行决定**，教学只要求装备（细化稿 §6.4 第 13 条）。
+ *   分解与批量分解**由玩家自行决定**，教学只要求装备（细化稿 §6.4 第 11 条）。
  *   ⚠ 服务端动作 `relic.decompose` / `relic.decomposeBatch` / `relic.decomposeByFilter`
  *     也一并被 core 拒收（`isActionRestricted`）—— 界面置灰只是第一层。
  */
