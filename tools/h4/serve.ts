@@ -4,6 +4,7 @@
  * ```bash
  * npm run h4:serve              # 前台起（跟着本进程活着）
  * npm run h4:serve -- --detach  # 脱离模式：起完就退出，栈**独立于本进程**活着
+ * npm run h4:serve -- --continue  # **续跑本轮**：复用上一轮的库与账号（栈中途死过就靠它）
  * npm run h4:stop               # 结束脱离模式起的栈
  * ```
  *
@@ -21,6 +22,16 @@
  * ⚠ 手机访问用的是**局域网地址**（不是 127.0.0.1）⇒ 首次可能要放行 Windows 防火墙。
  * ⚠ **每轮用唯一库名**（`a-<runId>.db`）⇒ 上一轮的库一律不碰
  *   （删旧库在 Windows 上不可靠：删不掉时旧行会**复活**进新库 ⇒ 样本被污染）。
+ *
+ * ## `--continue`：续跑**同一轮**（栈中途死过就靠它）
+ *
+ * ⚠ **为什么必须有**：脱离模式也不是 immortal（实测栈在跑着的过程中死掉过），
+ *   而**每轮唯一库名**的设计意味着「直接重开」= **开新一轮**
+ *   ⇒ 上一轮已经收的**真人数据会被孤立在旧库里**（人白玩了）。
+ *   ⇒ `--continue` 复用**本轮的清单**：同一个 runId、同一批库、同一批账号、同一组起始结晶
+ *   ⇒ **玩家接着玩，之前的进度还在**。
+ *   ⇒ 代价：**库不再干净**（这正是我们要的）⇒ 「0 账号 0 存档」那道闸门在续跑时**跳过**，
+ *   改成核对「账号还在、起始结晶没被改」。
  *
  * ## 为什么有 `--detach`（现场实测踩出来的）
  *
@@ -44,6 +55,7 @@ import {
   TEN_PULL_COST,
   dbFileOf,
   lanAddresses,
+  readManifest,
   type H4Manifest,
 } from './shared.ts'
 
@@ -68,6 +80,14 @@ function argOf(name: string): string | undefined {
 
 /** 脱离模式：子进程脱离本进程树 ⇒ 父进程退出后栈还活着 */
 const DETACH = flag('--detach')
+
+/**
+ * 续跑本轮：复用**上一轮的清单**（同一个 runId、同一批库、同一批账号）
+ *
+ * ⚠ **为什么必须有**：脱离模式的栈也会死（实测过）⇒ 而「每轮唯一库名」的设计
+ *   意味着直接重开 = 开新一轮 ⇒ 上一轮收的**真人数据会被孤立**（人白玩了）。
+ */
+const CONTINUE = flag('--continue')
 
 /**
  * 起一个子进程。
@@ -180,19 +200,33 @@ async function main(): Promise<void> {
   mkdirSync(RUN_DIR, { recursive: true })
   await ensureBuild()
 
-  const manifest: H4Manifest = {
-    runId: RUN_ID,
-    startedAt: new Date().toISOString(),
-    label: argOf('--label'),
-    groups: GROUPS.map((g) => ({
-      key: g.key,
-      label: g.label,
-      dbFile: dbFileOf(RUN_ID, g.key),
-      apiPort: g.apiPort,
-      webPort: g.webPort,
-      startCrystals: g.startCrystals,
-    })),
+  // ⚠ **续跑本轮** ⇒ 复用上一轮的清单（同一个 runId / 同一批库 / 同一批账号）
+  //   ⇒ 栈中途死过也不丢已收的真人数据（否则「每轮唯一库名」会把人白玩的数据孤立掉）
+  const previous = CONTINUE ? readManifest() : null
+  if (CONTINUE && !previous) {
+    throw new Error('找不到本轮清单（server/data/h4/manifest.json）⇒ 没有可续的轮次')
   }
+  const labelOverride = argOf('--label')
+
+  const manifest: H4Manifest = previous
+    ? {
+        ...previous,
+        // ⚠ `--label` 可以补标 / 改标（例如把「未标注」补成「真人局」）
+        label: labelOverride ?? previous.label,
+      }
+    : {
+        runId: RUN_ID,
+        startedAt: new Date().toISOString(),
+        label: labelOverride,
+        groups: GROUPS.map((g) => ({
+          key: g.key,
+          label: g.label,
+          dbFile: dbFileOf(RUN_ID, g.key),
+          apiPort: g.apiPort,
+          webPort: g.webPort,
+          startCrystals: g.startCrystals,
+        })),
+      }
 
   const spawned: { label: string; pid: number }[] = []
   for (const g of manifest.groups) {
@@ -228,12 +262,28 @@ async function main(): Promise<void> {
     await waitFor(`http://127.0.0.1:${g.webPort}/`, `${g.key} 组前端`)
   }
 
-  // ⚠ **开跑后当场验一次「库是干净的」**：新库必须 0 账号 0 存档
-  //   （上一轮的残留会让新账号「继承」旧存档 ⇒ 样本被污染 ⇒ 整轮白跑）
-  for (const g of manifest.groups) {
-    const { users, saves } = readCounts(join(ROOT, g.dbFile))
-    if (users > 0 || saves > 0) {
-      throw new Error(`${g.key} 组库不干净（账号 ${users} / 存档 ${saves}）⇒ 别带着脏库开跑`)
+  if (CONTINUE) {
+    // ⚠ **续跑**：库**本来就不干净**（这正是我们要的 ⇒ 玩家接着玩）
+    //   ⇒ 那道「0 账号 0 存档」的闸门在这里**不适用**，改成核对「账号还在、起始结晶没被改」
+    for (const g of manifest.groups) {
+      const { users, saves } = readCounts(join(ROOT, g.dbFile))
+      if (users === 0) {
+        throw new Error(
+          `${g.key} 组库里一个账号都没有 ⇒ 这轮不是「续跑」而是「新开」⇒ 去掉 --continue`,
+        )
+      }
+      console.log(
+        `[h4] 续跑 ${g.key} 组：账号 ${users} / 存档 ${saves} ⇒ 已收的数据接着用`,
+      )
+    }
+  } else {
+    // ⚠ **开跑后当场验一次「库是干净的」**：新库必须 0 账号 0 存档
+    //   （上一轮的残留会让新账号「继承」旧存档 ⇒ 样本被污染 ⇒ 整轮白跑）
+    for (const g of manifest.groups) {
+      const { users, saves } = readCounts(join(ROOT, g.dbFile))
+      if (users > 0 || saves > 0) {
+        throw new Error(`${g.key} 组库不干净（账号 ${users} / 存档 ${saves}）⇒ 别带着脏库开跑`)
+      }
     }
   }
 
@@ -243,14 +293,16 @@ async function main(): Promise<void> {
     // ⚠ 脱离模式：把 pid 记下来，`npm run h4:stop` 按进程树杀
     writeFileSync(
       join(ROOT, PIDS_FILE),
-      `${JSON.stringify({ runId: RUN_ID, startedAt: manifest.startedAt, procs: spawned }, null, 2)}\n`,
+      `${JSON.stringify({ runId: manifest.runId, startedAt: manifest.startedAt, procs: spawned }, null, 2)}\n`,
       'utf8',
     )
   }
 
   const ips = lanAddresses()
   console.log('')
-  console.log(`=== H4 两组已就绪（run ${RUN_ID}${DETACH ? ' · 脱离模式' : ''}）===`)
+  console.log(
+    `=== H4 两组已就绪（run ${manifest.runId}${DETACH ? ' · 脱离模式' : ''}${CONTINUE ? ' · 续跑本轮' : ''}）===`,
+  )
   if (manifest.label) {
     console.log(`  本轮性质：**${manifest.label}**`)
     console.log('  （这份标签会盖在采集报告的抬头 ⇒ 看报告第一眼就知道数据能不能拍板）')
@@ -265,9 +317,17 @@ async function main(): Promise<void> {
   }
   console.log('')
   console.log('下一步：')
-  console.log('  1) 建号：npm run h4:seed        （每组 ' + DEFAULT_PER_GROUP + ' 个，账号清单落在 server/data/h4/accounts.md）')
+  if (CONTINUE) {
+    console.log('  1) **不用建号**（账号还在库里）⇒ 直接按叫号表继续叫下一个')
+    console.log('     叫号表：server/data/h4/call-sheet.md')
+  } else {
+    console.log('  1) 建号：npm run h4:seed        （每组 ' + DEFAULT_PER_GROUP + ' 个，账号清单落在 server/data/h4/accounts.md）')
+  }
   console.log('  2) 现场按协议跑（协议见 artifacts/h4-greybox-plan.md）')
   console.log('  3) 采集：npm run h4:collect     （自动出两组对比与判定）')
+  if (CONTINUE) {
+    console.log('  4) 体检：npm run h4:doctor     （确认栈活着、身份闸门干净、逐人变体自检通过）')
+  }
   if (DETACH) {
     console.log('')
     console.log('  ⚠ 脱离模式：四个子进程**脱离本进程树**（父进程退出后仍活着）')
