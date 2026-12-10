@@ -199,6 +199,10 @@ async function main(): Promise<void> {
         g.dbFile,
         '--start-crystals',
         String(g.startCrystals),
+        // ⚠ **禁止导入旧档**：脏设备上残留的 `sgw.save.main` 会被客户端导给
+        //   第一个登录的账号 ⇒ 那个账号就不是从本组变体开局的（**变体失效**）
+        //   ⇒ 这条通道由服务端掐断，不靠「现场提醒大家清缓存」
+        '--no-legacy-import',
       ],
     )
     const web = run(

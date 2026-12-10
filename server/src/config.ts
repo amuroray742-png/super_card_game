@@ -26,6 +26,14 @@ export interface ServerConfig {
    * ⚠ 只改**起始资源**这一项 ⇒ 抽卡价格与概率**一个字都不动**（合规面零改动）。
    */
   startCrystals?: number
+  /**
+   * **灰盒对照测试专用**：**禁止导入旧档**（`save.import` 一律当作 `save.create`）。
+   *
+   * ⚠ `false` = 生产口径（旧档照常迁移）⇒ **默认什么都不改**。
+   * ⚠ **为什么要它**：脏设备上残留的存量单槽位 `sgw.save.main` 会被客户端
+   *   导入给第一个登录的账号 ⇒ 那个账号就不是从本组变体开局的（**变体失效**）。
+   */
+  noLegacyImport: boolean
 }
 
 const DEFAULT_CORS_ORIGINS = [
@@ -67,6 +75,13 @@ export function loadConfig(
   const startCrystalsOverride =
     Number.isFinite(startCrystals) && startCrystals > 0 ? startCrystals : undefined
 
+  // ⚠ 灰盒对照开关：**禁止导入旧档**（缺省 = 生产口径照常迁移旧档）
+  //   开关形式：`--no-legacy-import` 或 `SGW_NO_LEGACY_IMPORT=1`
+  const noLegacyImport =
+    argv.includes('--no-legacy-import') ||
+    env.SGW_NO_LEGACY_IMPORT === '1' ||
+    env.SGW_NO_LEGACY_IMPORT === 'true'
+
   return {
     host: argValue(argv, '--host') ?? env.SGW_HOST ?? '127.0.0.1',
     port: intOf(argValue(argv, '--port') ?? env.SGW_PORT, 8787),
@@ -76,6 +91,7 @@ export function loadConfig(
     refreshTokenTtlSec: intOf(env.SGW_REFRESH_TOKEN_TTL, 30 * 24 * 60 * 60),
     corsOrigins: origins.length > 0 ? origins : DEFAULT_CORS_ORIGINS,
     startCrystals: startCrystalsOverride,
+    noLegacyImport,
   }
 }
 

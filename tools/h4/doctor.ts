@@ -21,6 +21,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ACCOUNTS_FILE,
+  COST_PER_PULL,
   DEFAULT_PER_GROUP,
   GROUPS,
   MANIFEST_FILE,
@@ -29,6 +30,7 @@ import {
   lanAddresses,
   readManifest,
 } from './shared.ts'
+import { VARIANT_CHECK_TOLERANCE } from './judge.ts'
 
 type Level = 'ok' | 'warn' | 'bad'
 
@@ -197,12 +199,28 @@ async function main(): Promise<void> {
 
       // ⚠ 残留：存档比账号还老 ⇒ 上一轮的存档混进来了
       const stale: string[] = []
+      // ⚠ **逐人变体自检**：起始池估计（结余 + 已花）应 ≈ 本组起始结晶
+      //   ⇒ 不对 = 这个账号**不是**从本组的变体开局的（最常见：脏设备把旧档导进来了）
+      const offVariant: string[] = []
+      const startCrystals = mg.startCrystals
       for (const u of own) {
         const payload = saveByUser.get(u.id)
         if (!payload) continue
         try {
-          const body = JSON.parse(payload) as { createdAt?: number }
-          if (body.createdAt && u.created_at && body.createdAt < u.created_at - 60_000) stale.push(u.username)
+          const body = JSON.parse(payload) as {
+            createdAt?: number
+            player?: { crystals?: number }
+            stats?: { totalPulls?: number }
+          }
+          if (body.createdAt && u.created_at && body.createdAt < u.created_at - 60_000) {
+            stale.push(u.username)
+          }
+          const crystals = body.player?.crystals ?? 0
+          const pulls = body.stats?.totalPulls ?? 0
+          const pool = crystals + pulls * COST_PER_PULL
+          if (Math.abs(pool - startCrystals) > VARIANT_CHECK_TOLERANCE) {
+            offVariant.push(`${u.username}(池 ${pool} ≠ ${startCrystals})`)
+          }
         } catch {
           /* 存档解析不了就跳过 */
         }
@@ -216,6 +234,21 @@ async function main(): Promise<void> {
         )
       } else {
         add(`${g.key} 组残留存档`, 'ok', '没有「存档比账号还老」的账号')
+      }
+      if (offVariant.length > 0) {
+        add(
+          `${g.key} 组变体自检（逐人）`,
+          'bad',
+          `**${offVariant.length} 个账号的起始池不对**：${offVariant.join(' / ')}` +
+            ' ⇒ 这些人**不是**从本组变体开局的（最常见：设备没清干净，旧档被导进来了）',
+          '**让这些人当场补测**：清掉该站点的数据（退出登录 / 无痕窗口）后用叫号表里的号重玩',
+        )
+      } else {
+        add(
+          `${g.key} 组变体自检（逐人）`,
+          'ok',
+          `有档账号的起始池都 ≈ ${startCrystals}（容差 ±${VARIANT_CHECK_TOLERANCE}）`,
+        )
       }
     } finally {
       db.close()

@@ -24,6 +24,8 @@ const { app, close } = buildApp({
   logger: true,
   // ⚠ 灰盒对照开关（`--start-crystals` / `SGW_START_CRYSTALS`）：缺省 undefined ⇒ 生产口径不动
   startCrystals: config.startCrystals,
+  // ⚠ 灰盒对照开关（`--no-legacy-import` / `SGW_NO_LEGACY_IMPORT`）：缺省 false ⇒ 生产口径照常迁移旧档
+  noLegacyImport: config.noLegacyImport,
 })
 
 app

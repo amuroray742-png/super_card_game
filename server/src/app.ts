@@ -34,6 +34,12 @@ export interface AppOptions {
    * ⚠ 生产实例**不要传** ⇒ 生产口径与「一处定义」的铁律都不受影响。
    */
   startCrystals?: number
+  /**
+   * **灰盒对照测试专用**：**禁止导入旧档**（`save.import` 一律当作 `save.create`）。
+   *
+   * ⚠ 生产实例**不要传**（缺省 false = 旧档照常迁移）。
+   */
+  noLegacyImport?: boolean
 }
 
 export interface AppBundle {
@@ -84,7 +90,10 @@ export function buildApp(options: AppOptions): AppBundle {
   })
 
   // 服务端权威：唯一能改存档的是 GameService（客户端只发意图）
-  const service = new GameService(db, new UserLock(), { startCrystals: options.startCrystals })
+  const service = new GameService(db, new UserLock(), {
+    startCrystals: options.startCrystals,
+    noLegacyImport: options.noLegacyImport,
+  })
   const actionLimiter = new WindowLimiter(
     ACCOUNT.ACTION_MAX_PER_WINDOW,
     ACCOUNT.ACTION_WINDOW_MS,

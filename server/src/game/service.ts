@@ -172,13 +172,33 @@ export class GameService {
    */
   private readonly startCrystals: number | undefined
 
-  constructor(db: Db, lock: UserLock, options: { startCrystals?: number } = {}) {
+  /**
+   * **灰盒对照测试专用**：**禁止导入旧档**（`save.import` 一律当作 `save.create`）。
+   *
+   * ⚠ `false` = 生产口径（旧档照常迁移）⇒ **默认什么都不改**。
+   *
+   * ⚠ **为什么需要它**：客户端在「服务端还没有存档」时，会把设备上残留的
+   *   **存量单槽位 `sgw.save.main`** 导入给**第一个登录的账号**
+   *   （`takeLegacySave()` ⇒ `save.import`）。
+   *   ⇒ 灰盒轮次里，一个**设备没清干净**的玩家会**带着别人的旧档开局**：
+   *   ① 起始结晶被旧档顶掉（**变体失效**）；
+   *   ② 教学进度是旧的（**行为数据全废**）。
+   *   ⇒ 这条通道必须由**服务端**掐断 ⇒ 不能靠「现场提醒大家清缓存」这种人工纪律。
+   */
+  private readonly noLegacyImport: boolean
+
+  constructor(
+    db: Db,
+    lock: UserLock,
+    options: { startCrystals?: number; noLegacyImport?: boolean } = {},
+  ) {
     this.db = db
     this.lock = lock
     this.startCrystals =
       options.startCrystals !== undefined && Number.isFinite(options.startCrystals) && options.startCrystals >= 0
         ? Math.floor(options.startCrystals)
         : undefined
+    this.noLegacyImport = options.noLegacyImport === true
   }
 
   /**
@@ -297,6 +317,19 @@ export class GameService {
     const isHeartbeat = request.action.type === 'idle.heartbeat'
     const expiresBefore = now - ACCOUNT.ACTION_REPLAY_WINDOW_MS
 
+    /**
+     * ⚠ **灰盒模式：导入旧档 ⇒ 一律当建档处理**（`save.import` → `save.create`）。
+     *
+     * 客户端把设备上的残留旧档导入进来时，服务端**不收**这份旧档，而是**建一份全新档**。
+     * ⇒ 灰盒轮次里每个账号都从**同一套变体**开局（起始结晶 = 本组配置）。
+     * ⚠ 客户端那边**感知不到**这次替换：两个动作的成功回包结构一致（`result: true`），
+     *   回包里带的都是**服务端权威存档** ⇒ 客户端镜像照样被覆盖成新档。
+     */
+    const action =
+      this.noLegacyImport && request.action.type === 'save.import'
+        ? ({ type: 'save.create' } as const)
+        : request.action
+
     // ① 成功动作 ID 永久防重，心跳只按服务端时间续约。
     const logged = isHeartbeat ? undefined : readActionLog(this.db, userId, request.actionId)
     if (logged) {
@@ -328,8 +361,8 @@ export class GameService {
 
     // ② 取存档
     const row = readSave(this.db, userId)
-    const isCreate = request.action.type === 'save.create'
-    const isImport = request.action.type === 'save.import'
+    const isCreate = action.type === 'save.create'
+    const isImport = action.type === 'save.import'
     // 建档 / 导入存档都允许「服务端还没有存档」；其余动作必须已有存档
     if (!row && !isCreate && !isImport) {
       return {
@@ -380,7 +413,7 @@ export class GameService {
     const rng = Rng.fromSnapshot(save.rng.seed, save.rng.counter)
     const outcome = applyAction<GameActionType>(
       save,
-      request.action as Extract<GameAction, { type: GameActionType }>,
+      action as Extract<GameAction, { type: GameActionType }>,
       { now, rng, randomSeed: serverSeed },
     )
 
@@ -427,7 +460,9 @@ export class GameService {
     //   ⇒ 覆盖必须落在**动作之后**（放在动作之前会被冲掉，等于没写）。
     //   ⚠ 只在**建档**这一刻生效：已存在的存档**不动**（存档里已有自己的结晶）。
     //   ⚠ 只改**起始资源**这一项 ⇒ 抽卡价格与概率**一个字都不动**（合规面零改动）。
-    if (this.startCrystals !== undefined && request.action.type === 'save.create') {
+    //   ⚠ 判据用 `action`（不是 `request.action`）⇒ 灰盒模式下被改写成建档的
+    //     `save.import` **同样**吃这个覆盖 ⇒ 起始结晶一定是本组的值。
+    if (this.startCrystals !== undefined && action.type === 'save.create') {
       save.player.crystals = this.startCrystals
     }
 
