@@ -36,6 +36,19 @@ export const COST_PER_PULL = GACHA.COST_SINGLE
 /** B 组的目标占比（文档 §13.7 的 H4 判据） */
 export const TARGET_SPEND_RATIO = 0.15
 
+/**
+ * 现场**每组**的人数（合计 2 × 本值）
+ *
+ * ⚠ **2026-12-10 拍板**：从每组 12 人提到**每组 20 人（合计 40）**。
+ *   理由：主指标（`main_idle`）的触发谓词是 `campaign.clearedStage >= 1`
+ *   ⇒ 它**被首战胜率卡着** ⇒ 每组 12 人时，光是战斗运气就能造出 ≥ 判据（15pp）的差
+ *   （实测 A 组首胜 11/12 = 92%、B 组 7/12 = 58%）
+ *   ⇒ 12 人的样本量**没有区分力** ⇒ 提到 20 人提高功效。
+ * ⚠ 人数口径只有这一处（`seed.ts` 的默认值与 `serve.ts` 的提示都读它）
+ *   ⇒ 避免「脚本说 20、文档写 12」这类对不上。
+ */
+export const DEFAULT_PER_GROUP = 20
+
 export interface H4Group {
   key: 'A' | 'B'
   /** 现场给玩家看的组名（**别让玩家知道自己属于哪组**） */

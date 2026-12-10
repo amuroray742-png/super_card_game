@@ -16,9 +16,15 @@
  * ## 判定
  *
  * 两组主指标比例差 ≥ **15 个百分点** ⇒ 达到设计稿 §13.7 的 H4 判据。
- * ⚠ **同时打印 Fisher 精确检验的 p 值**：每组 12 人时，15pp 的差异**很容易**是噪声
- *   （例：6/12 对 4/12 的 p ≈ 0.55；11/12 对 7/12 的 p ≈ 0.155 ⇒ **也不显著**）
+ * ⚠ **同时打印 Fisher 精确检验的 p 值**：每组 20 人时，15pp 的差异**仍可能**是噪声
  *   ⇒ 按 §13.7「单次对照不作数」，**p ≥ 0.05（α）时结论只能是「再跑一轮」**，不能据此拍板。
+ *
+ * ## 首战胜率（**一等混淆项**）
+ *
+ * ⚠ 主指标的触发谓词是 `campaign.clearedStage >= 1` ⇒ **先赢下第一场战斗**才可能点亮。
+ *   ⇒ 两组首战胜率差得显著时，主指标的差异就**可能整段来自战斗运气**，
+ *   而不是「起始资源花掉的占比」⇒ 这种情况下**不许拍板**（判定档 `confounded`）。
+ *   ⇒ 报告里**必须**把两组首战胜率、差值、它自己的 Fisher p 一起写出来。
  */
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync, writeFileSync } from 'node:fs'
@@ -33,11 +39,12 @@ import {
   type H4Group,
 } from './shared.ts'
 import {
+  CONFOUND_MIN_DIFF_PP,
   SIGNIFICANCE_P,
   VARIANT_CHECK_TOLERANCE,
   VERDICT_THRESHOLD_PP,
   checkVariant,
-  judgeH4,
+  judgeH4WithConfound,
 } from './judge.ts'
 
 interface SaveBodyLike {
@@ -263,7 +270,8 @@ function main(): void {
         : '—',
       抽过十连的人数: rows.filter((r) => r.pulls >= TEN_PULL_COST / COST_PER_PULL).length,
     }
-    out(`辅助指标：首胜 ${aux.首胜}/${rows.length} · 主线补给教学完成 ${aux.教学完成}/${rows.length} · ` +
+    out(`辅助指标：首胜 ${aux.首胜}/${rows.length}（**玩过的人里 ${savedRows.filter((r) => r.firstWin).length}/${savedRows.length}**）· ` +
+      `主线补给教学完成 ${aux.教学完成}/${rows.length} · ` +
       `主线通道有收益 ${aux.主线通道有收益}/${rows.length} · 平均抽数 ${aux.平均抽数} · ` +
       `平均首次十连耗时 ${aux.平均首次十连秒}s`)
     out('')
@@ -279,9 +287,21 @@ function main(): void {
   const bStart = b.rows.filter((r) => r.mainSupplyStarted).length
   const aN = a.rows.length
   const bN = b.rows.length
-  const verdict = judgeH4({ aStart, aN, bStart, bN })
+
+  // ⚠ **首战胜率的分母 = 实际玩过的人**（有档）：没打开游戏的人既没赢也没输
+  //   ⇒ 混进来只会把「参与率」的噪声塞进混淆项里
+  const aPlayed = a.rows.filter((r) => r.hasSave)
+  const bPlayed = b.rows.filter((r) => r.hasSave)
+  const aWin = aPlayed.filter((r) => r.firstWin).length
+  const bWin = bPlayed.filter((r) => r.firstWin).length
+
+  const verdict = judgeH4WithConfound(
+    { aStart, aN, bStart, bN },
+    { aWin, aN: aPlayed.length, bWin, bN: bPlayed.length },
+  )
   const diffPp = verdict.diffPp
   const p = verdict.p
+  const confound = verdict.confound
 
   out('## 判定')
   out('')
@@ -291,23 +311,42 @@ function main(): void {
   out(`- Fisher 精确检验（双侧）：**p = ${p.toFixed(3)}**（显著性门槛 α = ${SIGNIFICANCE_P}）`)
   out('')
 
+  out('### 首战胜率（**一等混淆项**）')
+  out('')
+  out(`- A 组：**${aWin}/${aPlayed.length} = ${pct(aWin, aPlayed.length)}**；B 组：**${bWin}/${bPlayed.length} = ${pct(bWin, bPlayed.length)}**` +
+    '（分母 = **实际玩过的人**，不是建号总数 ⇒ 没打开游戏的人不进这个分母）')
+  out(`- 差值（B − A）：**${confound.diffPp >= 0 ? '+' : ''}${confound.diffPp.toFixed(1)} 个百分点**` +
+    `（混淆门槛：≥ ${CONFOUND_MIN_DIFF_PP}pp 且其 p < ${SIGNIFICANCE_P}）`)
+  out(`- 该差值自己的 Fisher 精确检验（双侧）：**p = ${confound.p.toFixed(3)}**`)
+  out(`- ${confound.summary}`)
+  out('')
+  out('> ⚠ **为什么必须看这一项**：主指标（`main_idle`）的触发谓词是 `campaign.clearedStage >= 1`')
+  out('> ⇒ **必须先赢下第一场战斗**才可能点亮 ⇒ 两组首战胜率若差得显著，')
+  out('> 主指标的差异就**可能整段来自战斗运气** ⇒ 这种情况下**不许拍板 B1**。')
+  out('')
+
   // 变体自检：用「起始池估计」（当前结余 + 已花）的中位数比 ⇒ **与抽数无关**
   //   （抽得多的组两项同向变动 ⇒ 差值不变）
   //   ⇒ 对不上 = 变体没生效 ⇒ 后面所有对比都不算数 ⇒ 直接叫停
   const mid = (xs: number[]): number =>
     xs.length ? [...xs].sort((x, y) => x - y)[Math.floor(xs.length / 2)] : 0
-  const midA = mid(a.rows.filter((r) => r.hasSave).map((r) => r.startCrystals ?? 0))
-  const midB = mid(b.rows.filter((r) => r.hasSave).map((r) => r.startCrystals ?? 0))
-  const poolA = mid(a.rows.filter((r) => r.hasSave).map((r) => r.pool))
-  const poolB = mid(b.rows.filter((r) => r.hasSave).map((r) => r.pool))
+  const midA = mid(aPlayed.map((r) => r.startCrystals ?? 0))
+  const midB = mid(bPlayed.map((r) => r.startCrystals ?? 0))
+  const poolA = mid(aPlayed.map((r) => r.pool))
+  const poolB = mid(bPlayed.map((r) => r.pool))
   const startA = GROUPS.find((g) => g.key === 'A')?.startCrystals ?? 0
   const startB = GROUPS.find((g) => g.key === 'B')?.startCrystals ?? 0
   const expectedGap = startB - startA
   const variant = checkVariant(poolA, poolB, expectedGap)
-  const noData =
-    a.rows.filter((r) => r.hasSave).length === 0 && b.rows.filter((r) => r.hasSave).length === 0
+  const aPlayers = aPlayed.length
+  const bPlayers = bPlayed.length
+  const noData = aPlayers === 0 && bPlayers === 0
+  const thin = !noData && (aPlayers === 0 || bPlayers === 0)
   if (noData) {
     out('- **变体自检**：本轮**还没有任何存档** ⇒ 变体自检**跳过**（等有人玩过再看两组的「起始池估计」中位数差）')
+  } else if (thin) {
+    // ⚠ 一组有人、另一组没人 ⇒ 中位数不可比 ⇒ **不是**「变体没生效」，是**样本太薄**
+    out(`- **变体自检**：**样本太薄**（A 组 ${aPlayers} 人有档 / B 组 ${bPlayers} 人有档）⇒ 中位数不可比 ⇒ 变体自检**无法判定**（不是「变体没生效」）⇒ 先把两组都跑够人再谈这条`)
   } else {
     out(`- **变体自检**：起始池估计（结余 + 已花）中位数 A=${poolA} / B=${poolB} ⇒ 差 **${variant.gap}**` +
       `（应差 ${expectedGap}，容差 ±${VARIANT_CHECK_TOLERANCE}）${variant.ok ? ' ⇒ **变体生效**' : ' ⇒ ⚠ **对不上，先查变体再谈结论**'}`)
@@ -315,6 +354,8 @@ function main(): void {
   }
   out('')
 
+  out(`**判定档：\`${verdict.tier}\`**`)
+  out('')
   out(verdict.summary)
   out('')
   out('> ⚠ **已知混淆**（本轮按拍板**不加第三组**）：B 组整体购买力更大 ⇒ 差异可能混着')

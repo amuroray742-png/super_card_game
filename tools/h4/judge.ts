@@ -1,9 +1,9 @@
 /**
- * H4 判定的**纯逻辑**：Fisher 精确检验 + 三档判定 + 变体自检。
+ * H4 判定的**纯逻辑**：Fisher 精确检验 + 四档判定 + 变体自检。
  *
  * ⚠ **为什么单独成文件**：`collect.ts` 是**脚本**（import 即执行 `main()`）
  *   ⇒ 判定逻辑没法在单测里直接钉住 ⇒ 阈值被手改（尤其是显著性门槛）时**没人拦得住**。
- *   抽成纯函数后，三档判定 / 显著性门槛 / 变体自检都能在 Node 下钉死
+ *   抽成纯函数后，四档判定 / 显著性门槛 / 变体自检都能在 Node 下钉死
  *   （见 `tests/unit/h4-judge.test.ts`）。
  *
  * ⚠ **本模块零 DOM / 零网络**：只吃数字、只出数字与结论（铁律 #1）。
@@ -18,10 +18,24 @@ export const VERDICT_THRESHOLD_PP = 15
  * ⚠ **为什么是 0.05 而不是 0.2**：p = 0.155 这样的值**在统计上并不显著**
  *   （常规显著水平都是 α ≤ 0.05）⇒ 若把 0.2 当门槛，就会把「看起来差很多、
  *   其实分不清是不是噪声」的样本判成「可拍板」⇒ **拿噪声改玩法**。
- *   每组 12 人时要 p < 0.05，样本几乎要完全分离（如 12/12 对 7/12）
+ *   每组 20 人时要 p < 0.05，样本仍要接近完全分离（如 20/20 对 11/20）
  *   ⇒ 达不到这个档，本轮结论就是「**再跑一轮**」，不拍板。
  */
 export const SIGNIFICANCE_P = 0.05
+
+/**
+ * 「首战胜率」要差多少个百分点才算**混淆项够大**（pp）
+ *
+ * ⚠ **为什么必须把首战胜率当一等混淆项**：主指标的触发谓词是
+ *   `campaign.clearedStage >= 1`（`core/systems/tutorial.ts` 的 `main_idle`）
+ *   ⇒ **必须先赢下第一场战斗**，主指标才可能被点亮。
+ *   ⇒ 两组首战胜率一旦差得显著，主指标的差异就**可能整段来自战斗运气**，
+ *   而不是「起始资源花掉的占比」⇒ 这种情况下**不许拍板**。
+ *
+ * ⚠ 门槛与主指标判据同值（15pp）：低于它的差异即便 p 很小也只是小噪声，
+ *   不足以把一条「显著」的主指标结论整个推翻。
+ */
+export const CONFOUND_MIN_DIFF_PP = 15
 
 /**
  * 变体自检的容差（结晶）
@@ -37,13 +51,15 @@ export const SIGNIFICANCE_P = 0.05
  */
 export const VARIANT_CHECK_TOLERANCE = 1_000
 
-/** 三档判定 */
+/** 四档判定 */
 export type VerdictTier =
   /** 差异不足 15pp ⇒ 未达判据 */
   | 'below-threshold'
   /** 差异够了，但 p ≥ α ⇒ 统计上不显著（像噪声） */
   | 'not-significant'
-  /** 差异够了，且 p < α ⇒ 达标且显著 */
+  /** 差异够了且显著，但**两组首战胜率本身差得显著** ⇒ 差异可能来自战斗运气 ⇒ 不可拍板 */
+  | 'confounded'
+  /** 差异够了、显著，且首战胜率不构成显著混淆 ⇒ 可拍板 */
   | 'significant'
 
 export interface H4Counts {
@@ -57,6 +73,39 @@ export interface H4Counts {
   bN: number
 }
 
+/**
+ * 「首战胜率」计数（**混淆项**）
+ *
+ * ⚠ **分母 = 实际玩过的人**（有存档的账号），**不是**建号总数：
+ *   没打开游戏的人既没赢也没输，混进来只会把「参与率」的噪声塞进混淆项。
+ */
+export interface H4FirstWinCounts {
+  /** A 组首胜人数 */
+  aWin: number
+  /** A 组实际玩过的人数 */
+  aN: number
+  /** B 组首胜人数 */
+  bWin: number
+  /** B 组实际玩过的人数 */
+  bN: number
+}
+
+/** 首战胜率的混淆判定结果 */
+export interface H4Confound {
+  rateA: number
+  rateB: number
+  /** 差值（B − A），单位百分点 */
+  diffPp: number
+  /** Fisher 精确检验双侧 p 值 */
+  p: number
+  /** 能不能判定（任一组没人玩过 ⇒ 分母为 0 ⇒ 判不了） */
+  applicable: boolean
+  /** 是否构成「显著混淆」⇒ 主指标即使显著也不可拍板 */
+  confounding: boolean
+  /** 一句话结论（可直接进报告） */
+  summary: string
+}
+
 export interface H4Verdict {
   rateA: number
   rateB: number
@@ -67,6 +116,12 @@ export interface H4Verdict {
   tier: VerdictTier
   /** 一句话结论（可直接进报告） */
   summary: string
+}
+
+/** 带混淆判定的判定结果 */
+export interface H4VerdictWithConfound extends H4Verdict {
+  /** 首战胜率的混淆判定 */
+  confound: H4Confound
 }
 
 /** Fisher 精确检验（双侧）—— n ≤ 24 ⇒ 直接算组合数即可 */
@@ -92,13 +147,16 @@ export function fisherTwoSided(a: number, b: number, c: number, d: number): numb
 }
 
 /**
- * 三档判定。
+ * 基础判定（**只看主指标**，不做混淆降级）。
  *
  * | 档 | 条件 | 能不能据此拍板 |
  * |---|---|---|
  * | `below-threshold` | 差异 < 15pp | **不能**（H4 未被证实 ⇒ 维持现状） |
  * | `not-significant` | 差异 ≥ 15pp 且 p ≥ α | **不能**（像噪声 ⇒ 再跑一轮） |
  * | `significant` | 差异 ≥ 15pp 且 p < α | 可以（仍须写上已知混淆） |
+ *
+ * ⚠ **本函数不会返回 `confounded`** ⇒ 现场判定请用
+ *   **`judgeH4WithConfound()`**（它才把「首战胜率」这条混淆算进去）。
  */
 export function judgeH4(counts: H4Counts): H4Verdict {
   const { aStart, aN, bStart, bN } = counts
@@ -128,6 +186,83 @@ export function judgeH4(counts: H4Counts): H4Verdict {
       ' ⇒ 可据此拍板 B1（见 artifacts/h4-greybox-plan.md 的拍板模板）。'
   }
   return { rateA, rateB, diffPp, p, tier, summary }
+}
+
+/**
+ * 判定「首战胜率」这条**混淆项**。
+ *
+ * ⚠ **分母为 0（有一组没人玩过）⇒ 判不了** ⇒ `applicable = false`
+ *   （这不是「没有混淆」，而是「没数据」⇒ 报告里必须写出来，不能装作干净）。
+ */
+export function judgeConfound(firstWin: H4FirstWinCounts): H4Confound {
+  const { aWin, aN, bWin, bN } = firstWin
+  const applicable = aN > 0 && bN > 0
+  const rateA = aN > 0 ? aWin / aN : 0
+  const rateB = bN > 0 ? bWin / bN : 0
+  const diffPp = (rateB - rateA) * 100
+  const p = applicable
+    ? fisherTwoSided(aWin, Math.max(0, aN - aWin), bWin, Math.max(0, bN - bWin))
+    : 1
+  const bigEnough = Math.abs(diffPp) >= CONFOUND_MIN_DIFF_PP
+  const significant = p < SIGNIFICANCE_P
+  const confounding = applicable && bigEnough && significant
+
+  let summary: string
+  if (!applicable) {
+    summary =
+      '⇒ **首战胜率判不了**：有一组**没人玩过**（分母为 0）⇒ 混淆项**无法排除**' +
+      ' ⇒ 结论只能到「值得重视」，**不许当成干净的因果结论**。'
+  } else if (confounding) {
+    summary =
+      `⇒ ⚠⚠ **构成显著混淆**：两组首战胜率差 **${Math.abs(diffPp).toFixed(1)}pp**（p = ${p.toFixed(3)} < ${SIGNIFICANCE_P}）` +
+      ' ⇒ 主指标（首胜之后才会触发）**可能整段来自战斗运气**，而不是「起始资源花掉的占比」' +
+      ' ⇒ **不可拍板**。'
+  } else if (bigEnough) {
+    summary =
+      `⇒ 首战胜率差 **${Math.abs(diffPp).toFixed(1)}pp**（≥ ${CONFOUND_MIN_DIFF_PP}pp）但 **p = ${p.toFixed(3)} ≥ ${SIGNIFICANCE_P}**` +
+      ' ⇒ 差异够大但**统计上分不清是不是运气** ⇒ 记为**待排除的混淆**，不许当干净的因果结论。'
+  } else {
+    summary =
+      `⇒ 首战胜率差 **${Math.abs(diffPp).toFixed(1)}pp**（< ${CONFOUND_MIN_DIFF_PP}pp，p = ${p.toFixed(3)}）` +
+      ' ⇒ **不构成显著混淆** ⇒ 主指标的差异不太可能整段来自战斗运气。'
+  }
+  return { rateA, rateB, diffPp, p, applicable, confounding, summary }
+}
+
+/**
+ * 完整判定（**主指标 + 首战胜率混淆**）。
+ *
+ * | 档 | 条件 | 能不能据此拍板 |
+ * |---|---|---|
+ * | `below-threshold` | 主指标差异 < 15pp | **不能**（H4 未被证实 ⇒ 维持现状） |
+ * | `not-significant` | 主指标差异 ≥ 15pp 但 p ≥ α | **不能**（像噪声 ⇒ 再跑一轮） |
+ * | `confounded` | 主指标显著，**但两组首战胜率差 ≥ 15pp 且其 p < α** | **不能**（差异可能来自战斗运气） |
+ * | `significant` | 主指标显著，且首战胜率不构成显著混淆 | 可以（仍须写上「不加第三组」那条混淆） |
+ */
+export function judgeH4WithConfound(
+  counts: H4Counts,
+  firstWin: H4FirstWinCounts,
+): H4VerdictWithConfound {
+  const base = judgeH4(counts)
+  const confound = judgeConfound(firstWin)
+
+  if (base.tier === 'significant' && confound.confounding) {
+    // ⚠ 方向一致更致命：主指标与首战胜率**同向**差 ⇒ 整段差异都可能由战斗运气解释
+    const sameDir = Math.sign(base.diffPp) === Math.sign(confound.diffPp)
+    return {
+      ...base,
+      tier: 'confounded',
+      summary:
+        `⇒ **主指标达到判据且显著**（差 ${base.diffPp.toFixed(1)}pp，p = ${base.p.toFixed(3)} < ${SIGNIFICANCE_P}），` +
+        `但 ${confound.summary}\n` +
+        `  （两处差异${sameDir ? '**方向一致** ⇒ 整段差异都可能是战斗运气' : '方向相反 ⇒ 战斗运气不足以单独解释，但仍是未排除的混淆'}）\n` +
+        '  ⇒ **不可拍板 B1**：要么**补测到两组首战胜率对齐**，要么**加第三组**把「花掉的占比」与「起始资源更多」拆开。',
+      confound,
+    }
+  }
+
+  // 非显著档位：把混淆项一并写进结论（显著与否都要写，不能挑着报）
+  return { ...base, summary: `${base.summary}\n  （混淆项：${confound.summary}）`, confound }
 }
 
 /**

@@ -1,8 +1,8 @@
 /**
- * H4 灰盒对照：**批量建号**（现场不用手打 24 个账号）。
+ * H4 灰盒对照：**批量建号**（现场不用手打 40 个账号）。
  *
  * ```bash
- * npm run h4:seed                 # 每组 12 个
+ * npm run h4:seed                 # 每组 20 个（DEFAULT_PER_GROUP）
  * npm run h4:seed -- --per-group 6
  * ```
  *
@@ -12,7 +12,14 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ACCOUNTS_FILE, DEFAULT_PASSWORD, GROUPS, RUN_DIR, readManifest } from './shared.ts'
+import {
+  ACCOUNTS_FILE,
+  DEFAULT_PASSWORD,
+  DEFAULT_PER_GROUP,
+  GROUPS,
+  RUN_DIR,
+  readManifest,
+} from './shared.ts'
 
 interface SeedRow {
   group: 'A' | 'B'
@@ -57,7 +64,10 @@ async function register(apiPort: number, username: string, password: string): Pr
 }
 
 async function main(): Promise<void> {
-  const perGroup = Number.parseInt(argOf(process.argv.slice(2), '--per-group') ?? '12', 10)
+  const perGroup = Number.parseInt(
+    argOf(process.argv.slice(2), '--per-group') ?? String(DEFAULT_PER_GROUP),
+    10,
+  )
   const password = argOf(process.argv.slice(2), '--password') ?? DEFAULT_PASSWORD
   const only = argOf(process.argv.slice(2), '--group')?.toUpperCase()
 

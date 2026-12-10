@@ -36,6 +36,7 @@ import { closeSync, existsSync, mkdirSync, openSync, writeFileSync } from 'node:
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import {
+  DEFAULT_PER_GROUP,
   GROUPS,
   MANIFEST_FILE,
   PIDS_FILE,
@@ -245,7 +246,7 @@ async function main(): Promise<void> {
   }
   console.log('')
   console.log('下一步：')
-  console.log('  1) 建号：npm run h4:seed        （每组 12 个，账号清单落在 server/data/h4/accounts.md）')
+  console.log('  1) 建号：npm run h4:seed        （每组 ' + DEFAULT_PER_GROUP + ' 个，账号清单落在 server/data/h4/accounts.md）')
   console.log('  2) 现场按协议跑（协议见 artifacts/h4-greybox-plan.md）')
   console.log('  3) 采集：npm run h4:collect     （自动出两组对比与判定）')
   if (DETACH) {
