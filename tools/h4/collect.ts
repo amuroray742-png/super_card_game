@@ -213,6 +213,15 @@ function main(): void {
 
   out('# H4 灰盒对照 · 采集报告')
   out('')
+  // ⚠ **本轮性质**（起栈时 `--label` 写的；采集时 `--label` 可覆盖）⇒ 盖在抬头
+  //   ⇒ **看报告第一眼就知道这份数据能不能拍板**（机器人干跑的报告绝不能当真人数据用）
+  const cliLabel = (() => {
+    const i = process.argv.indexOf('--label')
+    const v = i >= 0 ? process.argv[i + 1] : undefined
+    return v && !v.startsWith('--') ? v : undefined
+  })()
+  const label = cliLabel ?? manifest.label ?? '（未标注 ⚠ 起栈时加 `--label` 写明本轮性质）'
+  out(`> **本轮性质：${label}**`)
   out(`> 口径：主指标 = \`tutorial.modules.main_idle.started\`（玩家进入了「主线补给」这条线）。`)
   out(`> 本轮 run：${manifest.runId}（库：${manifest.groups.map((g) => g.dbFile).join(' / ')}）`)
   out('')

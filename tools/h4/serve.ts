@@ -58,6 +58,14 @@ function flag(name: string): boolean {
   return process.argv.includes(name)
 }
 
+/** 命令行参数（`--label <文本>`）：本轮性质，写进清单 ⇒ 盖在报告抬头 */
+function argOf(name: string): string | undefined {
+  const i = process.argv.indexOf(name)
+  if (i < 0) return undefined
+  const v = process.argv[i + 1]
+  return v && !v.startsWith('--') ? v : undefined
+}
+
 /** 脱离模式：子进程脱离本进程树 ⇒ 父进程退出后栈还活着 */
 const DETACH = flag('--detach')
 
@@ -175,6 +183,7 @@ async function main(): Promise<void> {
   const manifest: H4Manifest = {
     runId: RUN_ID,
     startedAt: new Date().toISOString(),
+    label: argOf('--label'),
     groups: GROUPS.map((g) => ({
       key: g.key,
       label: g.label,
@@ -242,6 +251,12 @@ async function main(): Promise<void> {
   const ips = lanAddresses()
   console.log('')
   console.log(`=== H4 两组已就绪（run ${RUN_ID}${DETACH ? ' · 脱离模式' : ''}）===`)
+  if (manifest.label) {
+    console.log(`  本轮性质：**${manifest.label}**`)
+    console.log('  （这份标签会盖在采集报告的抬头 ⇒ 看报告第一眼就知道数据能不能拍板）')
+  } else {
+    console.log('  ⚠ **没写 --label** ⇒ 报告抬头不会标明本轮性质 ⇒ 采集后记得自己写清楚是真人局还是干跑')
+  }
   for (const g of manifest.groups) {
     const ratio = ((TEN_PULL_COST / g.startCrystals) * 100).toFixed(0)
     console.log(`  ${g.label}  起始结晶 ${g.startCrystals} · 首个十连占 ${ratio}%`)
