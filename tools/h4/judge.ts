@@ -38,6 +38,24 @@ export const SIGNIFICANCE_P = 0.05
 export const CONFOUND_MIN_DIFF_PP = 15
 
 /**
+ * **每组最少「实际玩过」的人数**（低于它就不给结论）
+ *
+ * ⚠ **为什么要有这条**：主指标的分母是**建号总数**（20），但没打开游戏的人
+ *   既没进主线补给、也没赢 ⇒ 他们只是把比例稀释了，**不是**有效样本。
+ *   ⇒ 判定必须按**实际玩过的人数**设门槛。
+ *
+ * ⚠ **不设门槛会出什么事（实测）**：只跑了 1 个人时，脚本照样打出
+ *   「**未达判据：两组差异不足 15pp ⇒ H4 未被证实 ⇒ B1 继续暂缓**」
+ *   —— 一句**看着像结论**的话，底下只有 1 个样本。
+ *   ⇒ 「H4 未被证实」和「H4 已被证实」一样，都必须建立在够大的样本上。
+ *
+ * ⚠ 取 10 的理由：每组 10 人时，Fisher 检验连 40pp 的差都常常不显著
+ *   （8/10 对 4/10 的 p ≈ 0.23）⇒ 低于这个量，判定**本来就没有区分力**，
+ *   与其给一个会被误读的结论，不如明说「样本不足」。
+ */
+export const MIN_PLAYED_PER_GROUP = 10
+
+/**
  * 变体自检的容差（结晶）
  *
  * ⚠ 口径 = 「当前结余 + 已花掉的结晶」= 起始池 + 小额收入（签到等）
@@ -51,7 +69,7 @@ export const CONFOUND_MIN_DIFF_PP = 15
  */
 export const VARIANT_CHECK_TOLERANCE = 1_000
 
-/** 四档判定 */
+/** 五档判定 */
 export type VerdictTier =
   /** 差异不足 15pp ⇒ 未达判据 */
   | 'below-threshold'
@@ -61,16 +79,26 @@ export type VerdictTier =
   | 'confounded'
   /** 差异够了、显著，且首战胜率不构成显著混淆 ⇒ 可拍板 */
   | 'significant'
+  /** **样本不够**（任一组实际玩过的人数 < 10）⇒ 不给任何结论 */
+  | 'insufficient-sample'
 
 export interface H4Counts {
   /** A 组「进入主线补给」的人数 */
   aStart: number
-  /** A 组样本数 */
+  /** A 组样本数（建号总数） */
   aN: number
   /** B 组「进入主线补给」的人数 */
   bStart: number
-  /** B 组样本数 */
+  /** B 组样本数（建号总数） */
   bN: number
+  /**
+   * A 组**实际玩过**的人数（没打开游戏的人不算有效样本）
+   *
+   * ⚠ 缺省 = `aN`（老口径）⇒ 但新采集一律显式传。
+   */
+  aPlayed?: number
+  /** B 组**实际玩过**的人数 */
+  bPlayed?: number
 }
 
 /**
@@ -151,6 +179,7 @@ export function fisherTwoSided(a: number, b: number, c: number, d: number): numb
  *
  * | 档 | 条件 | 能不能据此拍板 |
  * |---|---|---|
+ * | `insufficient-sample` | 任一组实际玩过的人数 < `MIN_PLAYED_PER_GROUP` | **不能**（样本不够 ⇒ 任何结论都是噪声） |
  * | `below-threshold` | 差异 < 15pp | **不能**（H4 未被证实 ⇒ 维持现状） |
  * | `not-significant` | 差异 ≥ 15pp 且 p ≥ α | **不能**（像噪声 ⇒ 再跑一轮） |
  * | `significant` | 差异 ≥ 15pp 且 p < α | 可以（仍须写上已知混淆） |
@@ -160,6 +189,8 @@ export function fisherTwoSided(a: number, b: number, c: number, d: number): numb
  */
 export function judgeH4(counts: H4Counts): H4Verdict {
   const { aStart, aN, bStart, bN } = counts
+  const aPlayed = counts.aPlayed ?? aN
+  const bPlayed = counts.bPlayed ?? bN
   const rateA = aN > 0 ? aStart / aN : 0
   const rateB = bN > 0 ? bStart / bN : 0
   const diffPp = (rateB - rateA) * 100
@@ -169,7 +200,16 @@ export function judgeH4(counts: H4Counts): H4Verdict {
 
   let tier: VerdictTier
   let summary: string
-  if (!reached) {
+  // ⚠ **样本量门槛先判**：样本不够时，下面任何一档的结论都不成立
+  //   （实测：只跑 1 个人就打出「H4 未被证实 ⇒ B1 继续暂缓」——看着像结论）
+  if (aPlayed < MIN_PLAYED_PER_GROUP || bPlayed < MIN_PLAYED_PER_GROUP) {
+    tier = 'insufficient-sample'
+    summary =
+      `⇒ **样本不足，不给结论**：A 组实际玩过 **${aPlayed}** 人 / B 组 **${bPlayed}** 人` +
+      `（门槛：每组 ≥ ${MIN_PLAYED_PER_GROUP} 人）` +
+      ' ⇒ 此时的差异与 p 值**都只是噪声** ⇒ **既不能说 H4 成立，也不能说 H4 未被证实**' +
+      ' ⇒ **先继续叫人**，两组都跑够人再采集。'
+  } else if (!reached) {
     tier = 'below-threshold'
     summary = `⇒ **未达判据**：两组差异不足 ${VERDICT_THRESHOLD_PP}pp ⇒ H4 未被证实 ⇒ **B1 的「零消耗第 0 步」继续暂缓**。`
   } else if (noise) {
@@ -230,10 +270,11 @@ export function judgeConfound(firstWin: H4FirstWinCounts): H4Confound {
 }
 
 /**
- * 完整判定（**主指标 + 首战胜率混淆**）。
+ * 完整判定（**主指标 + 样本量门槛 + 首战胜率混淆**）。
  *
  * | 档 | 条件 | 能不能据此拍板 |
  * |---|---|---|
+ * | `insufficient-sample` | 任一组实际玩过的人数 < 10 | **不能**（样本不够 ⇒ 不给结论） |
  * | `below-threshold` | 主指标差异 < 15pp | **不能**（H4 未被证实 ⇒ 维持现状） |
  * | `not-significant` | 主指标差异 ≥ 15pp 但 p ≥ α | **不能**（像噪声 ⇒ 再跑一轮） |
  * | `confounded` | 主指标显著，**但两组首战胜率差 ≥ 15pp 且其 p < α** | **不能**（差异可能来自战斗运气） |

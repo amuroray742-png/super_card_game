@@ -305,7 +305,9 @@ function main(): void {
   const bWin = bPlayed.filter((r) => r.firstWin).length
 
   const verdict = judgeH4WithConfound(
-    { aStart, aN, bStart, bN },
+    // ⚠ **实际玩过的人数**要一起传进去：没打开游戏的人不是有效样本
+    //   ⇒ 样本不够时判定必须拒绝给结论（见 `MIN_PLAYED_PER_GROUP`）
+    { aStart, aN, bStart, bN, aPlayed: aPlayed.length, bPlayed: bPlayed.length },
     { aWin, aN: aPlayed.length, bWin, bN: bPlayed.length },
   )
   const diffPp = verdict.diffPp

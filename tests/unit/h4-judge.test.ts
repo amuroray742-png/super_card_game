@@ -14,6 +14,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CONFOUND_MIN_DIFF_PP,
+  MIN_PLAYED_PER_GROUP,
   SIGNIFICANCE_P,
   VARIANT_CHECK_TOLERANCE,
   VERDICT_THRESHOLD_PP,
@@ -140,6 +141,49 @@ describe('H4 判定 · 首战胜率混淆项', () => {
 
   it('混淆门槛与主指标判据同值（15pp）⇒ 低于它的差异不足以推翻一条显著结论', () => {
     expect(CONFOUND_MIN_DIFF_PP).toBe(VERDICT_THRESHOLD_PP)
+  })
+})
+
+/**
+ * 样本量门槛（2026-12-10 补）
+ *
+ * ⚠ **为什么必须有**：实测只跑 1 个人时，脚本照样打出
+ *   「**未达判据：两组差异不足 15pp ⇒ H4 未被证实 ⇒ B1 继续暂缓**」
+ *   —— 一句**看着像结论**的话，底下只有 1 个样本。
+ *   ⇒ 「H4 未被证实」和「H4 已被证实」一样，都必须建立在够大的样本上。
+ */
+describe('H4 判定 · 样本量门槛', () => {
+  it('任一组实际玩过的人数 < 10 ⇒ 判成「样本不足」，不给任何结论', () => {
+    const v = judgeH4WithConfound(
+      { aStart: 1, aN: 20, bStart: 0, bN: 20, aPlayed: 1, bPlayed: 0 },
+      { aWin: 1, aN: 1, bWin: 0, bN: 0 },
+    )
+    expect(v.tier).toBe('insufficient-sample')
+    expect(v.summary).toContain('样本不足')
+    expect(v.summary).toContain('先继续叫人')
+    // ⚠ **不许**出现「像结论」的话术（结论档的措辞）
+    //   （注意：提醒句里会出现「不能说 H4 未被证实」这种字样 ⇒ 只查结论档的原文）
+    expect(v.summary).not.toContain('未达判据')
+    expect(v.summary).not.toContain('继续暂缓')
+    expect(v.summary).not.toContain('再跑一轮')
+  })
+
+  it('两组都 ≥ 10 人 ⇒ 正常给出结论档（不再被样本量挡住）', () => {
+    const v = judgeH4WithConfound(
+      { aStart: 5, aN: 20, bStart: 6, bN: 20, aPlayed: 12, bPlayed: 14 },
+      { aWin: 6, aN: 12, bWin: 7, bN: 14 },
+    )
+    expect(v.tier).not.toBe('insufficient-sample')
+    expect(v.tier).toBe('below-threshold')
+  })
+
+  it('基础判定也守这条门槛（不靠「现场记得用带混淆那版」）', () => {
+    const v = judgeH4({ aStart: 0, aN: 20, bStart: 0, bN: 20, aPlayed: 2, bPlayed: 3 })
+    expect(v.tier).toBe('insufficient-sample')
+  })
+
+  it('门槛是每组 10 人', () => {
+    expect(MIN_PLAYED_PER_GROUP).toBe(10)
   })
 })
 
