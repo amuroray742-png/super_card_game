@@ -25,6 +25,7 @@
     "validate:config": "tsx tools/validate-config.ts",
     "h4:serve": "tsx tools/h4/serve.ts",
     "h4:seed": "tsx tools/h4/seed.ts",
+    "h4:doctor": "tsx tools/h4/doctor.ts",
     "h4:collect": "tsx tools/h4/collect.ts",
     "h4:stop": "tsx tools/h4/stop.ts",
     "scan:forbidden": "tsx tools/scan-forbidden-words.ts",

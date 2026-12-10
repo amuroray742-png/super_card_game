@@ -95,6 +95,16 @@ export const MANIFEST_FILE = join(RUN_DIR, 'manifest.json')
 /** 现场用的账号清单（用户名 + 口令）落在运行目录里 ⇒ 同样不入库 */
 export const ACCOUNTS_FILE = join(RUN_DIR, 'accounts.md')
 
+/**
+ * 现场**叫号表**（交替 A/B 的实叫顺序）⇒ 同样不入库（里面有口令）。
+ *
+ * ⚠ **为什么要单独一张表**：`accounts.md` 是**按组分列**的（A 组一段、B 组一段），
+ *   现场按 §2「交替分配」叫人时得在两组之间来回跳 ⇒ 容易叫错、也容易漏。
+ *   ⇒ 叫号表把 **A01 → B01 → A02 → B02 …** 的实叫顺序摊平，
+ *   观察员**顺着往下念**即可（顺序即分配 ⇒ 杜绝「A 组总在上午」的时段效应）。
+ */
+export const CALL_SHEET_FILE = join(RUN_DIR, 'call-sheet.md')
+
 /** 采集报告 */
 export const REPORT_FILE = join(RUN_DIR, 'report.md')
 

@@ -14,6 +14,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ACCOUNTS_FILE,
+  CALL_SHEET_FILE,
   DEFAULT_PASSWORD,
   DEFAULT_PER_GROUP,
   GROUPS,
@@ -112,6 +113,32 @@ async function main(): Promise<void> {
   }
   writeFileSync(join(process.cwd(), ACCOUNTS_FILE), `${lines.join('\n')}\n`, 'utf8')
 
+  // ⚠ **叫号表**：把「交替 A/B 的实叫顺序」摊平 ⇒ 观察员顺着往下念即可
+  //   （顺序即分配 ⇒ 杜绝「A 组总在上午、B 组总在下午」的时段效应）
+  const callLines: string[] = []
+  callLines.push(`# H4 现场叫号表（每组 ${perGroup} 人 · 交替 A/B）`)
+  callLines.push('')
+  callLines.push('> **顺着往下叫** ⇒ 顺序即分配（A、B、A、B…）。别跳着叫。')
+  callLines.push('> 一个号只用一次；玩完把这行填了，账号作废。')
+  callLines.push('> **别把「组」告诉玩家**（也别让他们看到这张表）。')
+  callLines.push('')
+  callLines.push('| # | 组 | 账号 | 口令 | 看概率公示？ | 十连时犹豫/退出？ | 玩了(分) | 备注 |')
+  callLines.push('|---|---|---|---|---|---|---|---|')
+  const byGroup = new Map(GROUPS.map((g) => [g.key, rows.filter((r) => r.group === g.key)]))
+  let idx = 0
+  for (let i = 1; i <= perGroup; i += 1) {
+    for (const g of GROUPS) {
+      const r = byGroup.get(g.key)?.[i - 1]
+      if (!r) continue
+      idx += 1
+      callLines.push(
+        `| ${idx} | ${g.key} | \`${r.username}\` | \`${r.password}\` |  |  |  |  |`,
+      )
+    }
+  }
+  callLines.push('')
+  writeFileSync(join(process.cwd(), CALL_SHEET_FILE), `${callLines.join('\n')}\n`, 'utf8')
+
   console.log('')
   for (const g of GROUPS) {
     const own = rows.filter((r) => r.group === g.key)
@@ -121,6 +148,7 @@ async function main(): Promise<void> {
   }
   console.log('')
   console.log(`清单已写入 ${ACCOUNTS_FILE}`)
+  console.log(`叫号表已写入 ${CALL_SHEET_FILE}（交替 A/B 的实叫顺序）`)
   console.log('口令统一：', password)
 }
 
