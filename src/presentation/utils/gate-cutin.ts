@@ -1,4 +1,3 @@
-import { GATE_ULTIMATE_ART } from '../../core/config/art.ts'
 import type { Cast } from './gate-director.ts'
 import { TAU, clamp, glow } from './gate-effects.ts'
 import { accents, sigil } from './gate-ultimate.ts'
@@ -130,13 +129,35 @@ export function drawCutin(c: Pen, w: number, h: number, ult: Ultimate, p: number
   }
   c.restore()
   if (image) {
-    const src = GATE_ULTIMATE_ART[style]
+    const src = ult.art
     const width = w * (1.06 + p * 0.075)
-    const height = (width * src.height) / src.width
     const x = (w - width) * 0.5 + side * w * (-0.58 * (1 - enter) + 0.27 * exit)
     const y = mid - w * 0.635 - w * p * 0.035
     c.imageSmoothingEnabled = true
-    c.drawImage(image, src.x, 0, src.width, src.height, x, y, width, height)
+    if ('x' in src) {
+      c.drawImage(image, src.x, 0, src.width, src.height, x, y, width, (width * src.height) / src.width)
+    } else {
+      // 原卡有完整背景，用斜切金边与暗角连接法阵，保留人物比例。
+      const height = (width * image.naturalHeight) / image.naturalWidth
+      c.save()
+      c.beginPath()
+      c.moveTo(x, y + width * 0.12)
+      c.lineTo(x + width, y)
+      c.lineTo(x + width, y + height - width * 0.12)
+      c.lineTo(x, y + height)
+      c.closePath()
+      c.clip()
+      c.drawImage(image, x, y, width, height)
+      const edge = c.createRadialGradient(w / 2, mid - w * 0.15, w * 0.24, w / 2, mid, w * 0.75)
+      edge.addColorStop(0, '#070a1500')
+      edge.addColorStop(1, dark + 'ea')
+      c.fillStyle = edge
+      c.fillRect(x, y, width, height)
+      c.strokeStyle = '#ffdc91'
+      c.lineWidth = 4
+      c.stroke()
+      c.restore()
+    }
   }
   const fade = c.createLinearGradient(0, titleY - w * 0.22, 0, titleY + w * 0.31)
   fade.addColorStop(0, '#09071500')

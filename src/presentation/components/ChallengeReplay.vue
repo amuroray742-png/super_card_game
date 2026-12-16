@@ -50,6 +50,7 @@ const replay = computed(() => store.challengeReplay)
 
 /** 演出是否播完（播完才出战后结算） */
 const finished = ref(false)
+const player = ref<InstanceType<typeof BattleCanvas>>()
 function finishBattle() {
   finished.value = true
   store.revealChallenge()
@@ -208,7 +209,7 @@ async function retry() {
 <template>
   <div v-if="replay" class="overlay" data-testid="challenge-replay">
     <!-- 头部：关卡名 + 胜负 + 收起 -->
-    <div class="overlay-head">
+    <div v-if="!player?.immersive" class="overlay-head">
       <div class="row" style="gap: 6px; min-width: 0">
         <b class="tiny">{{ title }}</b>
         <span v-if="battleDone" class="tag" :class="replay.win ? 'tag-sr' : ''">{{ replay.win ? '胜利' : '失败' }}</span>
@@ -222,6 +223,8 @@ async function retry() {
       <!-- 战斗演出（画面是时间的纯函数，倍速 / 跳过都由 BattleCanvas 负责） -->
       <BattleCanvas
         v-if="replay.battle"
+        ref="player"
+        in-challenge
         :battle="replay.battle"
         :speed="store.battleSpeed"
         :chapter="chapter"
@@ -276,7 +279,7 @@ async function retry() {
     <DefeatAssist :active="showDefeatAssist && battleDone" @retry="retry" @close="close" />
 
     <!-- 底部：回原位 / 接着推进 -->
-    <div class="overlay-foot">
+    <div v-if="!player?.immersive" class="overlay-foot">
       <button class="btn" style="flex: 1" data-testid="challenge-replay-return" @click="close">
         {{ backLabel }}
       </button>

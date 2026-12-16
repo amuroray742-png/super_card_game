@@ -126,6 +126,8 @@ import { assertSafeOrigin, ISOLATED_PREVIEW_URL } from './origin-guard.ts'
 import { buildRelicFixture, buildBackpackFixture, importRelicFixture } from './relic-fixture.ts'
 import { buildTempleFixture, importTempleFixture } from './temple-fixture.ts'
 import { buildFormationFixture, importFormationFixture } from './formation-fixture.ts'
+import { GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE, hasGateScene } from '../../src/core/config/art.ts'
+import { createHeroState } from '../../src/core/systems/growth.ts'
 import { buildDungeonFixture, importDungeonFixture } from './dungeon-fixture.ts'
 import {
   buildModuleFixture,
@@ -189,6 +191,8 @@ interface Options {
   recordGate: boolean
   /** 从首轮大招开始录制第 31 关。 */
   ultimates: boolean
+  /** 走关卡详情，使用混编阵容，取代设置页样板试映。 */
+  chapterTeam: boolean
   /**
    * **新手引导场景**（P3 截图验收）：导入前置 → 开场三步 + 两条模块教学，
    * **量**说明卡有没有盖住目标 / 有没有溢出视口（细化稿 §11.3）。
@@ -255,6 +259,7 @@ function parseArgs(argv: string[]): Options {
     gate: argv.includes('--gate'),
     recordGate: argv.includes('--gate') && argv.includes('--record'),
     ultimates: argv.includes('--ultimates'),
+    chapterTeam: argv.includes('--chapter-team'),
     tutorial: argv.includes('--tutorial'),
     stagesOneScreen: argv.includes('--stages-one-screen'),
     chapterRoute: argv.includes('--chapter-route'),
@@ -729,17 +734,30 @@ async function runBattleChargeScenario(
 ): Promise<string> {
   const session = await registerSession(opts.api)
   const save = buildFormationFixture()
+  const stage = opts.stage || String(GATE_SHOWCASE_STAGE)
+  const mixed = opts.gate && !opts.ultimates && (opts.chapterTeam || !GATE_DEMO_STAGES.some(id => id === Number(stage)))
+  if (mixed) {
+    if (!hasGateScene(Number(stage))) throw new Error('混编试映需要指定第一章关卡')
+    save.team.slots = ['zhaoyun', 'zhangfei', 'liguang', 'luban', 'zhugeliang', 'wangzhaojun']
+    for (const id of save.team.slots) {
+      if (id) save.heroes[id] = { ...createHeroState(id, Date.now()), level: Number(stage) }
+    }
+  }
   if (opts.gate) save.campaign.clearedStage = 1
   await importFormationFixture(opts.api, session.accessToken, save)
   await injectSession(context, opts, session)
   const base = opts.url.replace(/\/$/, '')
 
   // 关卡详情弹窗 → 「战斗预览」（客户端本地预览，不发奖；时序可控）
-  const stage = opts.stage || '31'
   if (opts.gate) {
     page.on('pageerror', err => console.error(err.message))
-    await page.goto(base + '/#/settings')
-    await page.getByTestId('gate-demo-' + (opts.ultimates ? 'ultimates' : stage)).click()
+    if (mixed) {
+      await page.goto(base + '/#/stage/' + stage)
+      await page.getByRole('button', { name: '战斗预览', exact: true }).click()
+    } else {
+      await page.goto(base + '/#/settings')
+      await page.getByTestId('gate-demo-' + (opts.ultimates ? 'ultimates' : stage)).click()
+    }
     const screen = page.locator('.gate-stage')
     const canvas = screen.locator('canvas.battle-canvas')
     await screen.locator('[data-renderer="layers"],[data-renderer="webgl"]').waitFor({ state: 'visible' })

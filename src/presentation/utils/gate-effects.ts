@@ -1,5 +1,5 @@
 import type { Element } from '../../core/model/types.ts'
-import type { GateStyle, MeleeStyle } from '../../core/config/art.ts'
+import type { GateSprite, GateStyle, MeleeStyle } from '../../core/config/art.ts'
 
 type Pen = CanvasRenderingContext2D
 type Point = { x: number; y: number }
@@ -29,6 +29,51 @@ export function ring(c: Pen, x: number, y: number, w: number, h: number, color: 
   c.strokeStyle = color
   c.lineWidth = line
   c.stroke()
+}
+
+/** 弓手的流光和工匠的齿轮沿弧线飞行，最后一帧抵达本次实际落点。 */
+export function projectile(
+  c: Pen,
+  kind: NonNullable<GateSprite['projectile']>,
+  from: Point,
+  to: Point,
+  p: number,
+  color: string,
+  heavy: boolean,
+) {
+  const span = heavy ? 56 : 28
+  const dx = to.x - from.x,
+    dy = to.y - from.y
+  for (let i = 0; i < 6; i++) {
+    const q = Math.max(0, p - i * 0.032)
+    const x = from.x + dx * q,
+      y = from.y + dy * q - Math.sin(q * Math.PI) * span
+    c.save()
+    c.translate(x, y)
+    c.globalAlpha = 1 - i / 6
+    glow(c, 0, 0, 18, color, 0.64)
+    c.fillStyle = i ? color : '#fff6d2'
+    if (i) {
+      c.fillRect(-2, -2, 4, 4)
+    } else if (kind === 'arrow') {
+      c.rotate(Math.atan2(dy - Math.PI * span * Math.cos(q * Math.PI), dx))
+      c.fillRect(-28, -1, 27, 2)
+      c.beginPath()
+      c.moveTo(8, 0)
+      c.lineTo(-5, 5)
+      c.lineTo(-2, 0)
+      c.lineTo(-5, -5)
+      c.fill()
+    } else {
+      c.rotate(q * TAU)
+      ring(c, 0, 0, 8, 8, '#ffce73', 4)
+      for (let j = 0; j < 8; j++) {
+        c.rotate(TAU / 8)
+        c.fillRect(9, -2, 4, 4)
+      }
+    }
+    c.restore()
+  }
 }
 
 /** 共用出手阶段，样板的六种终技使用不同的运动轨迹。 */

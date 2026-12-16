@@ -8,6 +8,8 @@
  * 其余部分（资源扩展名、路径函数）手工维护，是 core 与流水线共用的唯一口径。
  */
 
+import { STAGE } from './economy.ts'
+
 /**
  * AI 卡面资源扩展名。
  *
@@ -16,19 +18,24 @@
  */
 export const AI_CARD_EXT = '.webp'
 
-/** 闸口样板资源。帧序为待机、蓄势、出手、受击，按行优先排列。 */
+/** 第一章战场资源。帧序为待机、蓄势、出手、受击，按行优先排列。 */
 export const GATE_ART = {
   gate: '/battle/gate.webp',
   party: '/battle/party.webp',
+  guards: '/battle/guards.webp',
+  courts: '/battle/courts.webp',
+  guild: '/battle/guild.webp',
+  voyagers: '/battle/voyagers.webp',
   leap: '/battle/leap.webp',
   foes: '/battle/foes.webp',
   colossus: '/battle/colossus.webp',
 } as const
 
-export const GATE_SHOWCASE_STAGE = 31
-export const GATE_STAGES = [30, GATE_SHOWCASE_STAGE] as const
+// 试映只挑章末两场，实战覆盖第一章全部普通关与章末首领。
+export const GATE_SHOWCASE_STAGE = STAGE.STAGES_PER_CHAPTER + 1
+export const GATE_DEMO_STAGES = [STAGE.STAGES_PER_CHAPTER, GATE_SHOWCASE_STAGE] as const
 export function hasGateScene(stageId?: number): boolean {
-  return GATE_STAGES.some(id => id === stageId)
+  return stageId !== undefined && Number.isInteger(stageId) && stageId >= 1 && stageId <= GATE_SHOWCASE_STAGE
 }
 
 export type GateStyle = 'quake' | 'standard' | 'ink' | 'coil' | 'leaf' | 'scroll'
@@ -52,29 +59,118 @@ export interface GateSprite {
   style: GateStyle
   /** 仅有近身动作的造型配置。一次施法里只有对敌直接命中才会接敌。 */
   melee?: MeleeStyle
+  /** 同一动作底稿的服装色相差，按参战名册在载入时应用一次。 */
+  hue?: number
+  projectile?: 'arrow' | 'gear'
+  /** 有专属立绘的造型按图集裁切，其余造型使用自己的完整卡面。 */
+  splash?: keyof typeof GATE_ULTIMATE_ART
+  leapSheet?: boolean
 }
 const gateEnemies: Record<string, GateSprite> = {
   boss_wasteland: { atlas: 'colossus', row: 0, style: 'quake' },
   wanderer: { atlas: 'foes', row: 0, style: 'ink' },
   dust_shade: { atlas: 'foes', row: 1, style: 'scroll' },
 }
+function figure(
+  atlas: 'guards' | 'courts' | 'guild' | 'voyagers' | 'party', row: number, style: GateStyle,
+  hue = 0, action?: MeleeStyle | GateSprite['projectile'],
+): GateSprite {
+  const base = { atlas, row, style, hue }
+  return action === 'arrow' || action === 'gear' ? { ...base, projectile: action } : { ...base, melee: action }
+}
+
+/** 动作取自造型配置，与定位、槽位独立。同一套帧可以给同类装束使用。 */
 const gateParty: Record<string, GateSprite> = {
-  xiangyu: { atlas: 'party', row: 0, style: 'quake', melee: 'cleave' },
-  hanxin: { atlas: 'party', row: 1, style: 'standard', melee: 'thrust' },
-  libai: { atlas: 'party', row: 2, style: 'ink', melee: 'crescent' },
-  tesla: { atlas: 'party', row: 3, style: 'coil' },
-  huatuo: { atlas: 'party', row: 4, style: 'leaf' },
-  zhangliang: { atlas: 'party', row: 5, style: 'scroll' },
+  xiangyu: { atlas: 'party', row: 0, style: 'quake', melee: 'cleave', splash: 'quake', leapSheet: true },
+  hanxin: { atlas: 'party', row: 1, style: 'standard', melee: 'thrust', splash: 'standard', leapSheet: true },
+  libai: { atlas: 'party', row: 2, style: 'ink', melee: 'crescent', splash: 'ink', leapSheet: true },
+  tesla: { atlas: 'party', row: 3, style: 'coil', splash: 'coil' },
+  huatuo: { atlas: 'party', row: 4, style: 'leaf', splash: 'leaf' },
+  zhangliang: { atlas: 'party', row: 5, style: 'scroll', splash: 'scroll' },
+  turing: figure('party', 3, 'coil', -155, 'gear'),
+
+  zhaoyun: figure('guards', 0, 'standard', 0, 'thrust'),
+  huoqingbing: figure('guards', 0, 'ink', 135, 'thrust'),
+  yuefei: figure('guards', 1, 'standard', -17, 'thrust'),
+  zhangfei: figure('guards', 1, 'quake', 0, 'thrust'),
+  mengtian: figure('guards', 1, 'standard', 28, 'thrust'),
+  fankuai: figure('guards', 2, 'quake', 0, 'cleave'),
+  yuchigong: figure('guards', 2, 'quake', 95, 'cleave'),
+  weiqing: figure('guards', 3, 'standard', 0, 'cleave'),
+  mayuan: figure('guards', 3, 'quake', -152, 'cleave'),
+  lijing: figure('guards', 3, 'ink', 155, 'cleave'),
+  guoziyi: figure('guards', 3, 'standard', 99, 'cleave'),
+  qijiguang: figure('guards', 3, 'standard', -178, 'cleave'),
+  tiandan: figure('guards', 3, 'quake', -165, 'cleave'),
+  fuhao: figure('guards', 4, 'quake', 0, 'cleave'),
+  chengjisihan: figure('guards', 5, 'standard', -15, 'arrow'),
+  liguang: figure('guards', 5, 'ink', 0, 'arrow'),
+  huangzhong: figure('guards', 5, 'standard', 19, 'arrow'),
+
+  zhugeliang: figure('courts', 0, 'scroll'),
+  zhouyu: figure('courts', 0, 'ink', -45),
+  direnjie: figure('courts', 1, 'scroll'),
+  zhenghe: figure('courts', 1, 'standard', -138),
+  yuanchonghuan: figure('courts', 1, 'quake', 25),
+  cailun: figure('courts', 1, 'ink', -67),
+  caocao: figure('courts', 2, 'standard'),
+  hanfei: figure('courts', 2, 'scroll', -54),
+  shangyang: figure('courts', 2, 'standard', 80),
+  sunwu: figure('courts', 2, 'standard', -112),
+  sunbin: figure('courts', 2, 'scroll', 120),
+  banzhao: figure('courts', 3, 'leaf'),
+  caodajia: figure('courts', 3, 'leaf', 57),
+  xianfuren: figure('courts', 3, 'leaf', -95),
+  wangzhaojun: figure('courts', 4, 'leaf'),
+  caiwenji: figure('courts', 4, 'scroll', -86),
+  suqin: figure('courts', 5, 'scroll'),
+  libing: figure('courts', 5, 'standard', 42),
+  banchao: figure('courts', 5, 'scroll', 69),
+  xuxiake: figure('courts', 5, 'standard', -66),
+  fanli: figure('courts', 5, 'leaf', -134),
+
+  luban: figure('guild', 0, 'coil', 0, 'gear'),
+  bisheng: figure('guild', 0, 'ink', -37),
+  likui: figure('guild', 0, 'leaf', 145),
+  zhangheng: figure('guild', 1, 'scroll', 0, 'gear'),
+  zuchongzhi: figure('guild', 1, 'coil', 49, 'gear'),
+  shenkuo: figure('guild', 1, 'scroll', -51, 'gear'),
+  zhangqian: figure('guild', 1, 'leaf', -95),
+  bianque: figure('guild', 2, 'leaf'),
+  lishizhen: figure('guild', 2, 'leaf', 55),
+  taoyuanming: figure('guild', 2, 'leaf', -83),
+  wentianxiang: figure('guild', 2, 'standard', 154),
+  xuanzang: figure('guild', 3, 'leaf'),
+  nangdengel: figure('guild', 4, 'leaf'),
+  curie: figure('guild', 4, 'coil', -53),
+  davinci: figure('guild', 5, 'coil', 0, 'gear'),
+  galileo: figure('guild', 5, 'scroll', -95),
+  newton: figure('guild', 5, 'coil', -49),
+
+  alexander: figure('voyagers', 0, 'standard', 0, 'thrust'),
+  caesar: figure('voyagers', 1, 'standard', 0, 'cleave'),
+  hannibal: figure('voyagers', 1, 'quake', -37, 'cleave'),
+  archimedes: figure('voyagers', 2, 'coil', 0, 'gear'),
+  aristotle: figure('voyagers', 2, 'scroll', 133),
+  sugeliadi: figure('voyagers', 2, 'scroll', -88),
+  octave: figure('voyagers', 2, 'standard', 51),
+  jeannedarc: figure('voyagers', 3, 'leaf'),
+  napoleon: figure('voyagers', 4, 'quake', 0, 'thrust'),
+  elizabeth: figure('voyagers', 5, 'standard'),
 }
 
 type Combatant = import('../model/types.ts').BattleUnitRosterEntry
-export function gateSprite(unit: Combatant): GateSprite | undefined {
+export function gateSprite(unit: Pick<Combatant, 'side' | 'defId'>): GateSprite | undefined {
   return unit.side === 'ally' ? gateParty[unit.defId] : gateEnemies[unit.defId]
+}
+export function gateUltimateArt(defId: string) {
+  const key = gateParty[defId]?.splash
+  return key ? GATE_ULTIMATE_ART[key] : { path: portraitPath(defId) }
 }
 export function gateFrame(sprite: GateSprite, frame: number) {
   const [w, h, columns] = sprite.atlas === 'colossus' ? [288, 192, 2]
     // 64 × 64 逻辑画布使用 2× 源图，窄屏与特写共用同一套帧。
-    : sprite.atlas === 'party' ? [128, 128, 4] : [160, 160, 4]
+    : sprite.atlas === 'foes' ? [160, 160, 4] : [128, 128, 4]
   return { x: frame % columns * w, y: (sprite.row + Math.floor(frame / columns)) * h, w, h }
 }
 

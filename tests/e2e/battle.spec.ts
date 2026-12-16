@@ -100,6 +100,7 @@ test.describe('战斗演出（关卡详情弹窗 · §6.3 数值型轻演出）'
 
     const canvas = page.locator('canvas.battle-canvas')
     await expect(canvas).toBeVisible()
+    await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
     await expect(page.getByText('战斗预览').first()).toBeVisible()
 
     // 高分屏必须按 DPR 建缓冲并设置变换矩阵（铁律 #17）
@@ -229,6 +230,8 @@ test.describe('战斗演出（关卡详情弹窗 · §6.3 数值型轻演出）'
 
     const panel = page.locator('[data-testid="battle-log"]')
     const list = page.locator('[data-testid="battle-log-list"]')
+    await expect(panel).toHaveCount(0)
+    await page.locator('.gate-stage').getByText('战报', { exact: true }).click()
     await expect(panel).toBeVisible()
     await expect(list).toBeVisible()
 
@@ -397,6 +400,7 @@ test.describe('手动挑战主线关卡（挂机改版 v11）', () => {
     // ② 画布上真的有人（不是一张空画布）
     const canvas = panel.locator('canvas.battle-canvas')
     await expect(canvas).toBeVisible()
+    await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
     await expect(canvas).toHaveAttribute('data-visible-units', /[1-9]/)
 
     // ③ 跳过演出 → 战后结算 + 实发奖励

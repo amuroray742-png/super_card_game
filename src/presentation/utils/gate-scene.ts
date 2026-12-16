@@ -1,5 +1,5 @@
 import type { CloseupMode } from '../../core/model/types.ts'
-import { GATE_ART, GATE_ULTIMATE_ART, gateFrame, gateLeapFrame, gateSprite } from '../../core/config/art.ts'
+import { GATE_ART, gateFrame, gateLeapFrame, gateSprite, type GateSprite } from '../../core/config/art.ts'
 import { tweenedHp, type BattleState, type BattleEffect, type BattleTimeline } from './battle-timeline.ts'
 import { directGate, gatePosition, gateMoment } from './gate-director.ts'
 import { leapPose } from './gate-melee.ts'
@@ -10,6 +10,7 @@ import {
   burst,
   clamp,
   flourish,
+  projectile,
   glow,
   label,
   meleeStrike,
@@ -28,6 +29,23 @@ async function load(src: string) {
   return img
 }
 
+/** 同造型的配色只在载入时生成一行，逐帧绘制不跑滤镜。旧浏览器仍可显示原配色。 */
+function costume(image: HTMLImageElement, sprite: GateSprite) {
+  const first = gateFrame(sprite, 0)
+  if (sprite.hue) {
+    const strip = document.createElement('canvas')
+    strip.width = image.width
+    strip.height = first.h
+    const pen = strip.getContext('2d')
+    if (pen && 'filter' in pen) {
+      pen.filter = 'hue-rotate(' + sprite.hue + 'deg)'
+      pen.drawImage(image, 0, -first.y)
+      return { image: strip, sprite: { ...sprite, row: 0 } }
+    }
+  }
+  return { image, sprite }
+}
+
 /** 三层都用同一时刻。WebGL 不可用、上下文丢失或设备内存有限时保留可观战的二维场景。 */
 export async function prepareGate(
   tl: BattleTimeline,
@@ -38,15 +56,14 @@ export async function prepareGate(
   const plan = directGate(tl)
   const atlases = new Map<string, HTMLImageElement>()
   const splashes = new Map<string, HTMLImageElement>()
-  const sheets = new Set(
-    plan.ultimates.filter((c) => !c.ultimate.wide).map((c) => GATE_ULTIMATE_ART[c.ultimate.style].path),
-  )
+  const sheets = new Set(plan.ultimates.filter((c) => !c.ultimate.wide).map((c) => c.ultimate.art.path))
   const keys = new Set(tl.roster.map((u) => gateSprite(u)!.atlas))
   const hasBoss = tl.roster.some((u) => u.mechanic)
+  const enemyRear = tl.roster.some((u) => u.side === 'enemy' && u.slot >= 3)
   // 补帧图集缺失也可以用基础出手帧完成跳斩。
   const [landscape, leapSheet] = await Promise.all([
     load(GATE_ART.gate),
-    plan.casts.some((c) => c.leap) ? load(GATE_ART.leap).catch(() => null) : null,
+    tl.roster.some((u) => gateSprite(u)?.leapSheet) ? load(GATE_ART.leap).catch(() => null) : null,
     ...[...keys].map(async (key) => {
       atlases.set(key, await load(GATE_ART[key]))
     }),
@@ -58,8 +75,14 @@ export async function prepareGate(
   ])
   // 可选图集失效时保留战场动作，跳过对应的立绘和慢镜头。
   for (const { ultimate } of plan.ultimates) {
-    if (!splashes.has(GATE_ULTIMATE_ART[ultimate.style].path)) ultimate.wide = true
+    if (!splashes.has(ultimate.art.path)) ultimate.wide = true
   }
+  const actors = new Map(
+    tl.roster.map((u) => {
+      const sprite = gateSprite(u)!
+      return [u.id, costume(atlases.get(sprite.atlas)!, sprite)]
+    }),
+  )
   let world: World = null
   let disposed = false
   const device = navigator as Navigator & { deviceMemory?: number }
@@ -106,7 +129,7 @@ export async function prepareGate(
       recent,
       intro,
     } = gateMoment(plan, state, t, mode, speed)
-    const positions = new Map(tl.roster.map((u) => [u.id, gatePosition(u, w, h)]))
+    const positions = new Map(tl.roster.map((u) => [u.id, gatePosition(u, w, h, enemyRear)]))
     const owner = tl.roster.find((u) => u.id === cast?.entry.actorId)
     const active = owner && positions.get(owner.id)
     const leap = cast?.leap
@@ -202,6 +225,25 @@ export async function prepareGate(
       c.stroke()
       c.restore()
     }
+    if (warning?.telegraph?.scope === 'rear') {
+      // 越阵仅预告后排范围，具体承受者等实际事件发生后再亮起。
+      c.save()
+      const top = Math.min(
+        ...tl.roster
+          .filter((u) => u.side === 'ally' && u.slot >= 3 && state.units[u.id]?.visible)
+          .map((u) => positions.get(u.id)!.minTop),
+      )
+      if (Number.isFinite(top)) {
+        c.fillStyle = 'rgba(240,67,20,' + (0.14 + 0.05 * Math.sin(t * 0.012)) + ')'
+        c.fillRect(0, top, w, h - top)
+        c.strokeStyle = '#ffdc90'
+        c.lineWidth = 2
+        c.setLineDash([8, 5])
+        c.lineDashOffset = -t * 0.033
+        c.strokeRect(2, top, w - 4, h - top - 4)
+      }
+      c.restore()
+    }
     const byId = (id: string) => {
       const point = positions.get(id)
       return point && { x: point.x, y: point.y - point.height * 0.53 }
@@ -217,7 +259,7 @@ export async function prepareGate(
       const st = state.units[u.id]
       const death = st.deathAt === undefined ? 0 : clamp((t - st.deathAt) / 320)
       if (death >= 1) continue
-      const sprite = gateSprite(u)!
+      const { sprite, image } = actors.get(u.id)!
       const pos = positions.get(u.id)!
       const isActor = cast && owner === u
       const pose = isActor ? jump : undefined
@@ -277,15 +319,16 @@ export async function prepareGate(
       c.imageSmoothingEnabled = false
       if (pose && leap && target) {
         const drawPose = (p: typeof pose, px: number, py: number, opacity: number) => {
-          const rect = leapSheet
+          const extra = sprite.leapSheet && leapSheet
+          const rect = extra
             ? gateLeapFrame(leap.style, p.frame)
-            : gateFrame(sprite, p.frame === 0 ? 1 : 2)
+            : gateFrame(sprite, p.frame === 0 || p.frame === 3 ? 1 : 2)
           c.save()
           c.globalAlpha *= opacity
           c.translate(Math.round(px), Math.round(py))
           c.scale(p.facing, 1)
           c.drawImage(
-            leapSheet ?? atlases.get(sprite.atlas)!,
+            extra || image,
             rect.x,
             rect.y,
             rect.w,
@@ -307,7 +350,7 @@ export async function prepareGate(
         drawPose(pose, x, y, 1)
       } else
         c.drawImage(
-          atlases.get(sprite.atlas)!,
+          image,
           src.x,
           src.y,
           src.w,
@@ -331,8 +374,15 @@ export async function prepareGate(
         const target = byId(hit.entry.targetId)
         if (!target) continue
         const start = Math.max(cast.at, hit.at - (heavy ? 320 : 205))
-        if (t >= start && t < hit.at)
-          flourish(c, gateSprite(owner)!.style, origin, target, (t - start) / (hit.at - start), color, heavy)
+        if (t >= start && t < hit.at) {
+          const sprite = actors.get(owner.id)!.sprite
+          const p = (t - start) / (hit.at - start)
+          if (sprite.projectile && hit.entry.kind === 'damage') {
+            projectile(c, sprite.projectile, origin, target, p, color, heavy)
+          } else {
+            flourish(c, sprite.style, origin, target, p, color, heavy)
+          }
+        }
       }
     }
 
@@ -460,7 +510,7 @@ export async function prepareGate(
                 ? ['盾 ', '#89d9ff']
                 : ['−', '#fff6e9']
       const py = Math.max(
-        floats.get(e.targetId) ?? (hasBoss ? 108 : 88),
+        floats.get(e.targetId) ?? (pt.minTop ? pt.minTop + 10 : hasBoss ? 108 : 88),
         pt.y - pt.height * 0.8 - 18 * e.progress,
       )
       floats.set(e.targetId, py + 20)
@@ -502,7 +552,7 @@ export async function prepareGate(
     }
     const splash = intro === undefined ? undefined : cast?.ultimate
     if (splash && intro !== undefined) {
-      drawCutin(c, w, h, splash, intro, splashes.get(GATE_ULTIMATE_ART[splash.style].path))
+      drawCutin(c, w, h, splash, intro, splashes.get(splash.art.path))
     }
     c.restore()
     return { renderer: world ? 'webgl' : 'layers', intro: splash?.actor.id }

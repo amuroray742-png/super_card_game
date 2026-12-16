@@ -46,6 +46,8 @@ const props = defineProps<{
   /** 「跳过演出」：开启时直接出结算 */
   skipAnim?: boolean
   stageId?: number
+  /** 挑战页已有全屏覆盖层，保留在层内，预览窗口和试映才需要移到 body。 */
+  inChallenge?: boolean
   closeup?: CloseupMode
   /** 专项试映定位到本场首次终结技前。正常预览和挑战从开场播放。 */
   startAtUltimate?: boolean
@@ -680,7 +682,7 @@ const visibleUnits = computed(() => {
   return Object.values(st.units).filter((u) => u.visible).length
 })
 
-defineExpose({ replay, skipToEnd })
+defineExpose({ replay, skipToEnd, immersive })
 
 watch(
   () => props.battle,
@@ -734,7 +736,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body" :disabled="!immersive">
+  <Teleport to="body" :disabled="!immersive || inChallenge">
   <div v-if="immersive" class="gate-backdrop" aria-hidden="true"></div>
   <div class="battle-box" :class="{ 'gate-stage': immersive, 'gate-ended': gate && !immersive }">
     <div class="screen">
@@ -753,9 +755,9 @@ onBeforeUnmount(() => {
     ></canvas>
     <div v-if="immersive" class="gate-head">
       <span>第 {{ currentRound }} 回合</span>
-      <button @click="emit('close')" data-testid="gate-close">收起</button>
+      <button @click="emit('close')" :data-testid="inChallenge ? 'challenge-replay-close' : 'gate-close'">收起</button>
     </div>
-    <div v-if="loading && immersive" class="gate-loading">荒原之息 · 进入闸口</div>
+    <div v-if="loading && immersive" class="gate-loading">荒原之息 · 进入战场</div>
     </div>
 
     <!-- 回合进度条：按回合分段，可点击跳到该回合起点 -->

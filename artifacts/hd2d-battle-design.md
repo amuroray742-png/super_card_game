@@ -1,10 +1,16 @@
-# 《待旦》第一章 · 国风 HD-2D 战斗样板
+# 《待旦》第一章 · 国风 HD-2D 战斗
 
-**首个可运行样板，2026-12-16。** 打开「设置 → 荒原之息 · 战斗试映」，选择「流沙贯阵」或「荒原巨影」。试映使用独立六人阵容，不消耗资源、不发奖、不推进关卡。即使开启自动跳过，主动试映仍会播放。
+**第一章全章开放，2026-12-16。** 第 1 至 31 关的关卡预览与手动挑战都使用自己的真实阵容。72 名队员均可上场，允许空槽与混编。打开「设置 → 荒原之息 · 战斗试映」还能单独查看章末两场或六人终结技。设置页试映使用独立阵容，不消耗资源、不发奖、不推进关卡。即使开启自动跳过，主动试映仍会播放。
 
-关卡预览和手动挑战使用自己的阵容。第 30、31 关的参战队员均在项羽、韩信、李白、特斯拉、华佗、张良这六人之内时启用新画面，允许空槽。其余阵容、其他关卡或基础图集加载失败时整场使用原有头像回放。关闭 WebGL 仍可看分层像素动画。
+其他章节、副本、名册里有未登记的造型或基础图集加载失败时使用原有头像回放。关闭 WebGL 仍可看分层像素动画。画面只读取战斗结果和事件时刻，通关、发奖和存档沿用原有流程。
 
 ## 浏览器实拍
+
+**第一章混编**　[第 3 关录像 · 28 秒，无声](art-preview/gate-chapter.webm) · [后排蓄力预告](art-preview/gate-chapter.png) · [诸葛亮「八阵图」](art-preview/gate-chapter-portrait.png) · [图集与生成提示词](art-preview/hd2d-sprite-prompts.md#第一章混编队员)
+
+第 3 关的两个敌人在同一列，前后排之间给名牌和血条留出间距。黄沙之影预告「飞沙越阵」时，用虚线框出后排范围，等战报给出实际受击者再展示命中。赵云和张飞贴近目标，李广发出流光，鲁班送出旋转齿轮，诸葛亮的削弱和王昭君的护盾按各自技能生效。
+
+原六名队员保留独立出招立绘和已有跳斩补帧。其余 66 人沿用各自的高清卡面，配合斜切金边、技能题字与光效。新增四张图集，含 24 套四帧造型。相近装束共用动作，按配置变换服饰配色。不支持 Canvas 滤镜的浏览器保留图集原色。纯增益、削弱、控制与持续效果也能按日志展示特写。仅有零治疗或无目标的施法不补命中。
 
 **六人终结技**　[连放录像 · 16 秒，无声](art-preview/gate-ultimates.webm) · [张良「运筹帷幄」](art-preview/gate-ultimates.png) · [六人出招立绘与提示词](art-preview/hd2d-sprite-prompts.md#六人终结技立绘)
 
@@ -27,6 +33,9 @@
 在[隔离预览环境](../AGENTS.md)启动前端和临时后端后，可用以下命令复拍。去掉 `--record` 则只截取静帧。`--wait` 以本场回放毫秒数计时，每场试映使用独立种子，事件时刻可能有小幅变化。
 
 ```sh
+npm run art:capture -- --gate --chapter-team --record --stage 3 --wait 20050 --viewport 390x844 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-chapter.png
+npm run art:capture -- --gate --chapter-team --stage 3 --wait 5750 --viewport 360x640 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-chapter.png
+npm run art:capture -- --gate --chapter-team --stage 31 --wait 15108 --viewport 360x800 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-chapter-portrait.png
 npm run art:capture -- --gate --ultimates --record --stage 31 --wait 22300 --viewport 430x932 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-ultimates.png
 npm run art:capture -- --gate --ultimates --stage 31 --wait 15678 --viewport 360x800 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-ultimates.png
 npm run art:capture -- --gate --record --stage 31 --wait 23700 --viewport 430x932 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-trial.png
@@ -101,7 +110,7 @@ npm run art:capture -- --gate --record --stage 31 --wait 23700 --viewport 430x93
 4. **时间与声音。** 同一行动的多个效果共用起势，保持日志次序。位移、帧号、运镜、特写资格、血条、蓄力与可见战报均由时间推导。声音只在正常向前播放跨过事件时触发。沿用[合成音效的手势解锁方式](../src/presentation/utils/gacha-audio.ts)，解锁失败仍可观战。
 5. **交互。** [挑战覆盖层](../src/presentation/components/ChallengeReplay.vue)和[战斗预览](../src/presentation/components/StageDetailModal.vue)共用演出。同步检查[主线通知](../src/presentation/stores/game.ts)和[副本通知](../src/presentation/views/DungeonView.vue)，防止开播即揭晓。保存特写偏好时沿用服务端设置动作，旧档缺省按首次完整处理。
 
-样板只覆盖第 30、31 关和下列测试资源。作战使用玩家真实编队。六人名单仅用于复测。后续扩展到全部 72 名队员、其他章节和副本，保持自动战斗、手动挑战与挂机结算原有边界。竞技、天梯和挂机均不在本批新增回放。
+第一章的 31 关和 72 名队员均已接入。以下六人名单仅用于复测。后续按队员补充独立出招立绘和动作，再扩展到其他章节与副本。竞技、天梯和挂机均不在本批新增回放。
 
 ## 样本与验收
 

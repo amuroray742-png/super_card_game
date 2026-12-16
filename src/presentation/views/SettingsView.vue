@@ -11,7 +11,7 @@ import { useAccountStore } from '../stores/account'
 import { storage } from '../../platform/storage.ts'
 import { GAME_TITLE } from '../../core/config/game-terms.ts'
 import { BATTLE } from '../../core/config/economy.ts'
-import { GATE_STAGES, GATE_SHOWCASE_STAGE } from '../../core/config/art.ts'
+import { GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE } from '../../core/config/art.ts'
 import { CLOSEUP_MODES, type CloseupMode, type BattleResult } from '../../core/model/types.ts'
 import { previewGate } from '../../core/systems/gate-preview.ts'
 import { unlockBattleSound } from '../utils/gate-audio'
@@ -213,12 +213,12 @@ async function doReset() {
         </div>
       </div>
       <div class="panel-title"><span>荒原之息 · 战斗试映</span></div>
-      <p class="tiny muted">使用六人样板队伍，主动试映会播放动画。不会消耗资源、发放奖励或推进关卡。</p>
+      <p class="tiny muted">第一章全章可用自己的队伍观战。下方试映使用六人样板队伍，不消耗资源、不发放奖励、不推进关卡。</p>
       <button class="btn btn-primary" style="width:100%" data-testid="gate-demo-ultimates"
         @click="playSample(GATE_SHOWCASE_STAGE, true)">六人终结技 · 连放试映</button>
       <p class="tiny muted">直接看首轮大招，试映从 1 倍速开始，临时开启每次特写。4 倍速及以上只看战场动作和特效。</p>
       <div class="row" style="gap:8px">
-        <button v-for="(stage, index) in GATE_STAGES" :key="stage" class="btn" style="flex:1"
+        <button v-for="(stage, index) in GATE_DEMO_STAGES" :key="stage" class="btn" style="flex:1"
           :data-testid="'gate-demo-'+stage" @click="playSample(stage)">
           {{ index === 0 ? '流沙贯阵' : '荒原巨影' }} · 试映
         </button>

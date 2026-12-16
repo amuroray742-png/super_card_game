@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { BATTLE } from '../../src/core/config/economy.ts'
-import { GATE_ART, GATE_ULTIMATE_ART } from '../../src/core/config/art.ts'
+import { GATE_ART, GATE_ULTIMATE_ART, portraitPath } from '../../src/core/config/art.ts'
 import { cachedSaveOf, giveTeam, importFixture, waitForAction } from './helpers'
 
 test('设置试映不推进主线，特写偏好通过服务端保存，暂停、跳转与重播同一场', async ({ page }) => {
@@ -91,6 +91,39 @@ test('真实预览与手动挑战共享闸口战场，缺少 WebGL 时能看完�
     replay!.log.map((e) => (e.kind === 'round' ? `第 ${e.round} 回合` : e.text)),
   )
   await expect(result.getByTestId('challenge-next-stage')).toBeVisible()
+})
+
+test('第一章实战混编只加载参战图集，第四回合使用自己的卡面演出', async ({ page }) => {
+  const resources = new Set<string>()
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('request', (r) => resources.add(new URL(r.url()).pathname))
+  await importFixture(page, 'mixedteam', (save) => {
+    giveTeam(save, ['zhaoyun', 'zhangfei', 'liguang', 'luban', 'zhugeliang', 'wangzhaojun'], 31)
+    save.campaign.clearedStage = 30
+  })
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto('/#/stage/31')
+  await page.getByRole('button', { name: '战斗预览', exact: true }).click()
+  const stage = page.locator('.gate-stage')
+  const canvas = stage.locator('.battle-canvas')
+  await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
+  for (const path of [GATE_ART.courts, GATE_ART.guards, GATE_ART.guild, portraitPath('zhugeliang')]) {
+    expect(resources.has(path), path).toBe(true)
+  }
+  for (const path of [
+    GATE_ART.leap,
+    GATE_ART.party,
+    GATE_ART.voyagers,
+    ...Object.values(GATE_ULTIMATE_ART).map((a) => a.path),
+  ]) {
+    expect(resources.has(path), path).toBe(false)
+  }
+  await stage.locator('.track-tick').nth(3).click({ force: true })
+  await expect(canvas).toHaveAttribute('data-intro', 'zhugeliang')
+  await stage.getByTestId('battle-skip').click()
+  await expect(page.locator('.result-panel')).toBeVisible()
+  expect(errors).toEqual([])
 })
 
 test('近战补帧缺失时仍能用基础像素动作播完首回合', async ({ page }) => {

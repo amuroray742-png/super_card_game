@@ -154,7 +154,11 @@ export function ultimateImpact(
   age: number,
   fast: boolean,
 ) {
-  const support = kind === 'heal' || kind === 'shield'
+  const support = kind === 'heal' || kind === 'shield' || kind === 'buff'
+  if (kind === 'heal') style = 'leaf'
+  if (kind === 'shield') style = 'standard'
+  const status = kind === 'buff' || kind === 'debuff' || kind === 'control' || kind === 'dot'
+  if (status) style = 'scroll'
   const duration = fast ? 235 : support ? 520 : 425
   if (age < (fast ? 0 : -215) || age >= duration) return
   const p = clamp(age / duration)
@@ -178,7 +182,16 @@ export function ultimateImpact(
   }
   c.globalCompositeOperation = 'lighter'
   glow(c, 0, 0, r * 1.3, light, (1 - p) * 0.45)
-  if (style === 'leaf') {
+  if (status) {
+    const tint = kind === 'buff' ? '#ffdb57' : kind === 'dot' ? '#cc83ff' : '#ff765e'
+    sigil(c, style, r * (1.2 - 0.34 * p), p * 1.7)
+    c.scale(1, kind === 'buff' ? -1 : 1)
+    for (let i = -1; i <= 1; i++) {
+      const y = r * (i * 0.32 + p - 0.43)
+      ray(c, -r * 0.48, y, 0, y + r * 0.18, 3, tint)
+      ray(c, r * 0.48, y, 0, y + r * 0.18, 3, tint)
+    }
+  } else if (style === 'leaf') {
     c.translate(0, r * (0.5 - p * 0.62))
     for (let j = 0; j < 9; j++) {
       c.save()

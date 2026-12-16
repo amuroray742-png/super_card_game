@@ -85,3 +85,59 @@ LEFT white-robed long-haired character from the first reference, gold layered sh
 ```text
 LEFT youthful sage physician with topknot from first reference, flowing jade robes with cream inner collar, calm compassionate but focused gaze as he casts with hand outstretched over a tiny bronze lamp with a glowing emerald bloom in his palm, small green leaves, elegant rippling fabric. RIGHT serene calculating strategist with tall pleated blue crown on black hair from second reference, rich indigo and ivory robes, one sleeve sweeping upward in a commanding gesture. In his hands an unfurling golden bamboo scroll of bound slips, curving across the lower foreground. Both wear their own distinct layered period costumes in different color palettes.
 ```
+
+## 第一章混编队员
+
+四组动作以[第一版队员动作图集](../../public/battle/party.webp)为参考，用内置 ImageGen 生成。通用提示词和各组分段用换行连接。每张透明 PNG 为 1024 × 1536，每行一种造型。由左至右为待机、蓄势、出手、受击。共 24 套造型，96 个动作帧。
+
+发布时按透明通道识别每个角色的外接矩形，留 1 像素外边距，四周不透明的独立区域按行列排序。每帧等比缩放到原画的 46%，底边对齐到 128 像素格的第 123 像素。Sharp 输出 512 × 768 WebP，颜色质量 93，透明度质量 98。运行时根据[美术配置](../../src/core/config/art.ts)选取造型、配色、出手方式和特写图。
+
+### 通用段
+
+```text
+Use reference image ONLY as exact sprite sheet template, pixel scale, anatomy, style, and grid. Replace ALL characters. Original fantasy HD-2D RPG game assets on transparent background. A portrait 2:3 rectangular sheet of EXACTLY FOUR COLUMNS AND SIX ROWS. 24 separate FULL-BODY dynamic 64x64 style pixel sprites. Every cell is a perfect square with transparent margin all around. Match bold hand-pixeled details, blocky stair steps, dark outlines, gold rim light, four-head-high figures from the example. Every person is an ANONYMOUS ADULT fictional adventurer, SEEN FROM BEHIND, full back view facing top of screen, looking away, slightly overhead, NO faces visible. Each row is one repeated costume in four animation poses, no changes to colors, hairstyle, or item within row. In every row from left to right show 1 standing at rest; 2 anticipation compressed pose with bent knees, shoulders turned; 3 powerful lunging or casting forward towards screen upper right, one arm fully extended, back foot up, fabric trailing to lower left; 4 flinching recoil hunched, one arm outstretched sideways. Clear different silhouettes. Keep ALL edges separated NO contact, no partial bodies, no shadows, no particles, no scenery, no VFX, no weapons extending out of their square, NO grid lines, no labels, no text. Use precisely this row order, each row contains all FOUR frames of a single new character:
+```
+
+### [guards.webp](../../public/battle/guards.webp)
+
+```text
+1. Silver and sky blue light armor, polished silver helmet with flowing white plume, bright blue half cape, silver lance.
+2. Heavy black Chinese lamellar armor with dark red sash, black helmet with tall red plume, long dark brass halberd.
+3. Bare black hair knotted on top, sleeveless fur and brown leather armor, bulky gold mallet held low.
+4. Teal and silver armored general with deep peacock teal long cape and black high topknot, long curved sword.
+5. Ancient adventuress in ornate jade and copper bronze armor, twin high black hair buns joined with red braided ribbon, bronze axe.
+6. Golden tan leather ranger with tall curved bow and quiver on back, brown fur shoulder cloak and tied hair.
+```
+
+### [courts.webp](../../public/battle/courts.webp)
+
+```text
+1. Scholar in silver gray Chinese robes, white cloth headdress and a white feather folding fan.
+2. Magistrate with vivid scarlet ornate wide sleeves, flat winged black official headwear, tall ivory tablet.
+3. Tall dark purple black robed royal advisor, black crown with gold decor, bright bronze scroll case and leather belt.
+4. Female Chinese scholar in long layered ivory and lavender dress, elaborate tall black bun and gold hairpins, scroll.
+5. Chinese musician in bright crimson and pale pink flowing silks, loose long black hair below shoulder blades, a lute over one shoulder.
+6. Broad conical woven straw hat, worn dusty turquoise travel coat, large rolled sack on back, walking staff.
+```
+
+### [guild.webp](../../public/battle/guild.webp)
+
+```text
+1. Mechanic in rough tan tunic and brown apron, wood backpack and tiny wood bird held in hand, black hair tied up.
+2. Blue and aquamarine robed Chinese astronomer, high black scholars cap, holding a large copper armillary ring.
+3. Elder apothecary with gray tied hair, white and sage robes, square dark medicine chest on back.
+4. Travelling monk with shaved head, rich crimson and saffron patchwork robe, small box strapped to back and pilgrim staff with gold hoop.
+5. Woman in dark violet blue long Victorian dress with a pale white apron, brown hair in a bun, brass hand lantern.
+6. Elder in renaissance burgundy and aubergine velvet coat, white wavy shoulder length hair, rolled parchment in hand.
+```
+
+### [voyagers.webp](../../public/battle/voyagers.webp)
+
+```text
+1. Bronze armored champion in plum violet cape, gold helmet and purple crest, long gold spear.
+2. Roman fantasy captain in ornate patterned crimson cape, bronze cuirass, dark curls and gold laurel, round shield and short sword.
+3. Ancient Mediterranean scholar with wavy salt and pepper hair and long draped ivory linen tunic with a purple sash, holding a big scroll.
+4. Knight in shining silver armor, blonde ponytail, white red-trimmed triangular banner waving to one side.
+5. Ceremonial officer with dark navy bicorne hat, navy long coat with gold epaulettes, red sash, white pants and black tall boots, drawn saber.
+6. Royal lady in ornate crimson brocade court gown, white ruff, ornate golden red hair bun with tiny golden crown, golden scepter.
+```

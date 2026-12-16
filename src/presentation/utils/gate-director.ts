@@ -1,5 +1,5 @@
 import type { BattleLogEntry, BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
-import { gateSprite, hasGateScene, type GateStyle } from '../../core/config/art.ts'
+import { gateSprite, gateUltimateArt, hasGateScene, type GateStyle } from '../../core/config/art.ts'
 import { projectState, type BattleState, type BattleTimeline, type TimelineEvent } from './battle-timeline.ts'
 import { planLeap, type Leap } from './gate-melee.ts'
 
@@ -15,7 +15,13 @@ export interface Cast {
   first: boolean
   targets: TimelineEvent[]
   leap?: Leap
-  ultimate?: { style: GateStyle; actor: BattleUnitRosterEntry; name: string; wide: boolean }
+  ultimate?: {
+    style: GateStyle
+    actor: BattleUnitRosterEntry
+    name: string
+    wide: boolean
+    art: ReturnType<typeof gateUltimateArt>
+  }
 }
 export type GatePlan = ReturnType<typeof directGate>
 
@@ -23,12 +29,20 @@ export type GatePlan = ReturnType<typeof directGate>
 export function directGate(tl: BattleTimeline) {
   const casts: Cast[] = []
   const spent = new Set<string>()
+  let statuses: TimelineEvent[] = []
   let cast: Cast | undefined
   for (const ev of tl.events) {
     const e = ev.entry
     if (e.kind === 'skill' || e.kind === 'round' || e.kind === 'end') {
-      if (cast) cast.end = Math.min(cast.end, ev.at)
+      if (cast) {
+        cast.end = Math.min(cast.end, ev.at)
+        if (!cast.targets.length && statuses.length) {
+          cast.targets = statuses
+          cast.contact = statuses[0].at
+        }
+      }
       cast = undefined
+      statuses = []
     }
     if (e.kind === 'skill') {
       const ultimate = !!e.charge?.spent
@@ -47,9 +61,20 @@ export function directGate(tl: BattleTimeline) {
       e.actionId !== undefined &&
       e.actionId === cast.entry.actionId &&
       e.actorId === cast.entry.actorId &&
-      ['damage', 'shield', 'heal'].includes(e.kind) &&
-      e.amount > 0
+      e.targetId
     ) {
+      // 对纯增减益、控制和持续效果，零伤害也有真实落点。回合末的持续扣血不属于出手。
+      if (
+        e.kind === 'buff' ||
+        e.kind === 'debuff' ||
+        e.kind === 'control' ||
+        (e.kind === 'dot' && !e.amount)
+      ) {
+        statuses.push(ev)
+        cast.end = Math.min(tl.duration, Math.max(cast.end, ev.at + 150))
+        continue
+      }
+      if (!['damage', 'shield', 'heal'].includes(e.kind) || e.amount <= 0) continue
       cast.targets.push(ev)
       // 群攻按实际受击者依次落点。最后一击也要留在同一次施法内。
       cast.end = Math.min(tl.duration, Math.max(cast.end, ev.at + 150))
@@ -65,7 +90,13 @@ export function directGate(tl: BattleTimeline) {
     const { skill, charge } = action.entry
     if (actor.side === 'ally' && charge?.spent && skill?.kind === 'ultimate' && action.targets.length) {
       const wide = Object.values(projectState(tl, action.at).units).some((unit) => unit.warning)
-      action.ultimate = { style: sprite.style, actor, name: skill.name, wide }
+      action.ultimate = {
+        style: sprite.style,
+        actor,
+        name: skill.name,
+        wide,
+        art: gateUltimateArt(actor.defId),
+      }
     }
     const style = sprite.melee
     if (!style) continue
@@ -144,13 +175,19 @@ export function gateMoment(plan: GatePlan, state: BattleState, t: number, mode: 
 export type GateMoment = ReturnType<typeof gateMoment>
 
 /** 所有坐标为逻辑像素。队员下方预留血条、蓄力点、名牌，移动时名牌仍留在阵位。 */
-export function gatePosition(u: BattleUnitRosterEntry, w: number, h: number) {
+export function gatePosition(u: BattleUnitRosterEntry, w: number, h: number, enemyRear = false) {
   const ally = u.side === 'ally'
   const boss = !!u.mechanic
   const rank = Math.floor(u.slot / 3)
   const col = u.slot % 3
   const spacing = Math.min(h * 0.222, w * 0.44)
   const feet = h - 47
+  if (enemyRear && !ally && !boss) {
+    // 第三关的两只怪同列。给后排名牌留出 42px，蓄力时也不遮住前排。
+    const size = Math.max(1, Math.min(w * 0.29, (h * 0.44 - 88 - 42) / 2))
+    const y = h * 0.44 - rank * (size + 42)
+    return { x: w * (0.5 + (col - 1) * 0.259), y, size, height: size, minTop: y - size - 1 }
+  }
   const y = boss ? h * 0.46 : ally ? feet - (1 - rank) * spacing : h * (0.393 - rank * 0.135)
   const x = boss ? w / 2 : w * (0.5 + (col - 1) * (ally ? 0.306 : 0.259))
   const size = boss
