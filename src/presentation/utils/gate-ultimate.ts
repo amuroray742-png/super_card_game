@@ -1,18 +1,24 @@
-import type { GateStyle } from '../../core/config/art.ts'
+import type { GateStyle, GateTechnique } from '../../core/config/art.ts'
 import type { BattleLogKind } from '../../core/model/types.ts'
 import { TAU, clamp, glow, ring } from './gate-effects.ts'
 
 type Pen = CanvasRenderingContext2D
-export const accents: Record<GateStyle, [string, string]> = {
+export const accents: Record<GateStyle | GateTechnique, [string, string]> = {
   quake: ['#ff782e', '#76141c'],
   standard: ['#ffd36a', '#583106'],
   ink: ['#ff593c', '#681423'],
   coil: ['#77dfff', '#2b308a'],
   leaf: ['#7cffbb', '#075953'],
   scroll: ['#82ceff', '#14256b'],
+  dragon: ['#75e8ff', '#12387a'],
+  roar: ['#ff5737', '#490e28'],
+  falcon: ['#ffe495', '#9f3710'],
+  woodbird: ['#ffb252', '#63321f'],
+  trigram: ['#86ffe1', '#0d3a59'],
+  lute: ['#ffa6c6', '#721e50'],
 }
 
-function ray(c: Pen, x: number, y: number, ex: number, ey: number, width: number, color: string) {
+export function ray(c: Pen, x: number, y: number, ex: number, ey: number, width: number, color: string) {
   const angle = Math.atan2(ey - y, ex - x)
   c.save()
   c.translate(x, y)
@@ -29,7 +35,7 @@ function ray(c: Pen, x: number, y: number, ex: number, ey: number, width: number
   c.restore()
 }
 
-function petal(c: Pen, length: number, width: number, fill: string) {
+export function petal(c: Pen, length: number, width: number, fill: string) {
   c.beginPath()
   c.moveTo(0, 0)
   c.bezierCurveTo(length * 0.38, -width, length * 0.74, -width, length, 0)
@@ -42,19 +48,38 @@ function petal(c: Pen, length: number, width: number, fill: string) {
 }
 
 /** 立绘背后的纹样与命中特效复用各自的形状。所有轨迹以中心为原点。 */
-export function sigil(c: Pen, style: GateStyle, r: number, turn: number) {
+export function sigil(c: Pen, style: GateStyle | GateTechnique, r: number, turn: number) {
   c.save()
   c.rotate(turn)
   const [light] = accents[style]
   ring(c, 0, 0, r, r, light, 1.2)
   ring(c, 0, 0, r * 0.94, r * 0.94, '#fff5ce', 0.65)
-  const count = style === 'leaf' ? 12 : style === 'scroll' ? 8 : 24
+  const count =
+    style === 'leaf' || style === 'woodbird' ? 12 : style === 'scroll' || style === 'trigram' ? 8 : 24
+  if (style === 'trigram') {
+    c.beginPath()
+    for (let i = 0; i < 8; i++) {
+      const a = ((i + 0.5) * TAU) / 8
+      c.lineTo(r * 1.31 * Math.cos(a), r * 1.31 * Math.sin(a))
+    }
+    c.closePath()
+    c.strokeStyle = light
+    c.lineWidth = 2
+    c.stroke()
+  }
   for (let i = 0; i < count; i++) {
     c.rotate(TAU / count)
     c.save()
     c.translate(r, 0)
     if (style === 'leaf') petal(c, r * 0.32, r * 0.13, light + 'a0')
-    else if (style === 'scroll') {
+    else if (style === 'woodbird') {
+      c.fillStyle = light
+      c.fillRect(0, -r * 0.086, r * 0.15, r * 0.172)
+      ray(c, -r * 0.13, 0, -r * 0.55, 0, 2, light)
+    } else if (style === 'lute' || style === 'falcon') {
+      c.rotate(style === 'lute' ? 0.66 : -0.47)
+      petal(c, r * (i % 2 ? 0.12 : 0.29), r * (style === 'lute' ? 0.072 : 0.035), light + '99')
+    } else if (style === 'scroll' || style === 'trigram') {
       for (let j = 0; j < 3; j++) {
         c.fillStyle = '#ffe8aa'
         c.fillRect(r * (0.05 + j * 0.052), -r * 0.107, 1.7, r * 0.214)
@@ -63,7 +88,16 @@ export function sigil(c: Pen, style: GateStyle, r: number, turn: number) {
           c.fillRect(r * (0.05 + j * 0.052), -r * 0.024, 1.7, r * 0.048)
         }
       }
-    } else ray(c, 0, 0, i % 3 ? r * 0.074 : r * 0.24, style === 'ink' ? r * 0.17 : 0, i % 3 ? 1 : 3, light)
+    } else
+      ray(
+        c,
+        0,
+        0,
+        i % 3 ? r * 0.074 : r * 0.24,
+        style === 'ink' || style === 'dragon' ? r * 0.17 : 0,
+        i % 3 ? 1 : 3,
+        light,
+      )
     c.restore()
   }
   c.restore()
@@ -108,14 +142,28 @@ function thunder(c: Pen, r: number, p: number) {
 }
 
 /** 起势随本人移动，命中特效另以实际受击者为锚点。 */
-export function ultimateChannel(c: Pen, style: GateStyle, x: number, y: number, size: number, p: number) {
+export function ultimateChannel(
+  c: Pen,
+  style: GateStyle | GateTechnique,
+  x: number,
+  y: number,
+  size: number,
+  p: number,
+) {
   const [light] = accents[style]
   c.save()
   c.translate(x, y - size * 0.42)
   c.globalAlpha *= Math.sin(Math.PI * p) * 0.82
   c.globalCompositeOperation = 'lighter'
   const r = size * (0.44 + p * 0.1)
-  if (style === 'scroll' || style === 'leaf') {
+  if (
+    style === 'scroll' ||
+    style === 'leaf' ||
+    style === 'woodbird' ||
+    style === 'trigram' ||
+    style === 'falcon' ||
+    style === 'lute'
+  ) {
     sigil(c, style, r, p * 2.8)
   } else if (style === 'coil') {
     for (let i = 0; i < 3; i++) {
@@ -137,7 +185,7 @@ export function ultimateChannel(c: Pen, style: GateStyle, x: number, y: number, 
     for (let j = -5; j <= 5; j++) {
       const d = j * r * 0.19
       const height = r * (0.5 + (((j + 6) * 0.74 + p * 1.5) % 1))
-      ray(c, d, r, d + (style === 'quake' ? d * 0.42 : 0), -height, 2.6, light)
+      ray(c, d, r, d + (style === 'quake' || style === 'roar' ? d * 0.42 : 0), -height, 2.6, light)
     }
   }
   c.restore()

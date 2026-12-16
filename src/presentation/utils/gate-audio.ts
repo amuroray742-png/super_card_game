@@ -1,5 +1,6 @@
 import { fullCut, type GatePlan } from './gate-director.ts'
 import type { CloseupMode, Element } from '../../core/model/types.ts'
+import type { GateTechnique } from '../../core/config/art.ts'
 
 let context: AudioContext | undefined
 
@@ -15,6 +16,14 @@ export function unlockBattleSound(enabled: boolean) {
 }
 
 const note: Record<Element, number> = { 金: 740, 木: 523, 水: 392, 火: 294, 土: 147 }
+const phrases: Record<GateTechnique, number[]> = {
+  dragon: [440, 660, 1320],
+  roar: [130, 98, 65, 49],
+  falcon: [1568, 1175, 784],
+  woodbird: [294, 587, 440, 880],
+  trigram: [659, 494, 330],
+  lute: [523, 659, 784, 1047, 1319],
+}
 
 /** 音效仅消费实际连续播放经过的区间。暂停、跳转、跳过均丢弃余音。 */
 export class GateAudio {
@@ -83,6 +92,13 @@ export class GateAudio {
           tone(pitch * 1.5, pitch * 0.5, 0.19 / speed, 0.15, 0, 0.81 / speed)
         }
         const leap = cast.leap
+        const technique = cast.ultimate?.technique
+        const contact = leap?.hit.at ?? cast.contact
+        if (technique && contact >= from && contact < to) {
+          phrases[technique].forEach((hz, i) =>
+            tone(hz, hz * 0.994, 0.24 / speed, 0.16, 0, (i * 0.059) / speed),
+          )
+        }
         if (!leap || leap.end < from) continue
         const launch = leap.takeoff
         const hit = leap.hit.at

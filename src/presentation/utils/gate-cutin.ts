@@ -29,7 +29,7 @@ function brush(c: Pen, w: number, h: number, color: string) {
 }
 
 function lettering(c: Pen, w: number, ult: Ultimate, p: number) {
-  const [accent] = accents[ult.style]
+  const [accent] = accents[ult.technique ?? ult.style]
   c.save()
   c.rotate(-0.074)
   c.translate(w * (1 - ease((p - 0.08) / 0.22)) * 0.55, 0)
@@ -92,13 +92,13 @@ function lettering(c: Pen, w: number, ult: Ultimate, p: number) {
 
 /** 立绘、光轮、笔触与技能名分层推进。退场完成后再让出战场给像素角色。 */
 export function drawCutin(c: Pen, w: number, h: number, ult: Ultimate, p: number, image?: HTMLImageElement) {
-  const { style } = ult
+  const style = ult.technique ?? ult.style
   const [light, dark] = accents[style]
   const enter = ease(p / 0.23)
   const exit = clamp((p - 0.81) / 0.19) ** 2
   const mid = h * 0.48
   const titleY = mid + w * 0.39
-  const side = style === 'standard' || style === 'coil' || style === 'scroll' ? -1 : 1
+  const side = ['standard', 'coil', 'scroll', 'dragon', 'woodbird', 'trigram'].includes(style) ? -1 : 1
   c.save()
   c.globalAlpha *= clamp(p * 10) * (1 - exit)
   c.fillStyle = '#080916f0'

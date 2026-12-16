@@ -6,11 +6,13 @@ import { createHeroState } from './growth.ts'
 import { runBattle } from './battle.ts'
 
 /** 独立试映。仅产生 BattleResult，既不读取玩家养成也不调用挑战动作。 */
-export function previewGate(stageId: number, seed: number) {
+export function previewGate(stageId: number, seed: number, team: 'original' | 'second' = 'original') {
   if (!hasGateScene(stageId)) throw new Error('此关无闸口试映')
   const stage = getStage(stageId)
+  const { ids, level, star } = BATTLE.GATE_TECHNIQUE_DEMO
+  const squad = team === 'second' ? ids.map((id) => ({ id, level, star })) : BATTLE.GATE_DEMO
   return runBattle({
-    allies: BATTLE.GATE_DEMO.map(({ id, level, star }, slot) => ({
+    allies: squad.map(({ id, level, star }, slot) => ({
       def: getHero(id),
       state: { ...createHeroState(id, 0), level, star },
       relics: [],

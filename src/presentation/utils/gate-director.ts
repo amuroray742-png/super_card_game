@@ -1,5 +1,12 @@
 import type { BattleLogEntry, BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
-import { gateSprite, gateUltimateArt, hasGateScene, type GateStyle } from '../../core/config/art.ts'
+import {
+  gateSprite,
+  gateTechnique,
+  gateUltimateArt,
+  hasGateScene,
+  type GateStyle,
+  type GateTechnique,
+} from '../../core/config/art.ts'
 import { projectState, type BattleState, type BattleTimeline, type TimelineEvent } from './battle-timeline.ts'
 import { planLeap, type Leap } from './gate-melee.ts'
 
@@ -17,6 +24,7 @@ export interface Cast {
   leap?: Leap
   ultimate?: {
     style: GateStyle
+    technique?: GateTechnique
     actor: BattleUnitRosterEntry
     name: string
     wide: boolean
@@ -92,6 +100,7 @@ export function directGate(tl: BattleTimeline) {
       const wide = Object.values(projectState(tl, action.at).units).some((unit) => unit.warning)
       action.ultimate = {
         style: sprite.style,
+        technique: gateTechnique(sprite),
         actor,
         name: skill.name,
         wide,

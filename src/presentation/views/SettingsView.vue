@@ -30,11 +30,11 @@ const modeNames: Record<CloseupMode,string> = { first: '每人首次', all: '每
 const sample = ref<{ stage: number; battle: BattleResult; showcase: boolean }>()
 const showcaseSpeed = ref(1)
 const sampleDone = ref(false)
-function playSample(stage: number, showcase = false) {
+function playSample(stage: number, team?: 'original' | 'second') {
   unlockBattleSound(settings.value.sfx)
   sampleDone.value = false
   showcaseSpeed.value = 1
-  sample.value = { stage, battle: previewGate(stage,store.nextBattleSeed()), showcase }
+  sample.value = { stage, battle: previewGate(stage, store.nextBattleSeed(), team), showcase: !!team }
 }
 
 function setSampleSpeed(value: number) {
@@ -214,9 +214,14 @@ async function doReset() {
       </div>
       <div class="panel-title"><span>荒原之息 · 战斗试映</span></div>
       <p class="tiny muted">第一章全章可用自己的队伍观战。下方试映使用六人样板队伍，不消耗资源、不发放奖励、不推进关卡。</p>
-      <button class="btn btn-primary" style="width:100%" data-testid="gate-demo-ultimates"
-        @click="playSample(GATE_SHOWCASE_STAGE, true)">六人终结技 · 连放试映</button>
-      <p class="tiny muted">直接看首轮大招，试映从 1 倍速开始，临时开启每次特写。4 倍速及以上只看战场动作和特效。</p>
+      <b class="tiny">六人终结技 · 连放试映</b>
+      <div class="row" style="gap:8px">
+        <button class="btn" style="flex:1" data-testid="gate-demo-ultimates"
+          @click="playSample(GATE_SHOWCASE_STAGE, 'original')">第一队 · 力拔千钧</button>
+        <button class="btn btn-primary" style="flex:1" data-testid="gate-demo-techniques"
+          @click="playSample(GATE_SHOWCASE_STAGE, 'second')">第二队 · 八阵图</button>
+      </div>
+      <p class="tiny muted">两队都从首轮大招前开始，临时使用 1 倍速和每次特写。4 倍速及以上只看战场动作和特效。</p>
       <div class="row" style="gap:8px">
         <button v-for="(stage, index) in GATE_DEMO_STAGES" :key="stage" class="btn" style="flex:1"
           :data-testid="'gate-demo-'+stage" @click="playSample(stage)">

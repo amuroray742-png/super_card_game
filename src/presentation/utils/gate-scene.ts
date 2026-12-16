@@ -1,10 +1,18 @@
 import type { CloseupMode } from '../../core/model/types.ts'
-import { GATE_ART, gateFrame, gateLeapFrame, gateSprite, type GateSprite } from '../../core/config/art.ts'
+import {
+  GATE_ART,
+  gateFrame,
+  gateLeapFrame,
+  gateSprite,
+  gateTechniqueFrame,
+  type GateSprite,
+} from '../../core/config/art.ts'
 import { tweenedHp, type BattleState, type BattleEffect, type BattleTimeline } from './battle-timeline.ts'
 import { directGate, gatePosition, gateMoment } from './gate-director.ts'
 import { leapPose } from './gate-melee.ts'
 import { drawCutin } from './gate-cutin.ts'
 import { ultimateChannel, ultimateImpact } from './gate-ultimate.ts'
+import { techniqueFlight, techniqueImpact, techniqueOrigin, techniquePose } from './gate-techniques.ts'
 import {
   PALETTE,
   burst,
@@ -61,9 +69,10 @@ export async function prepareGate(
   const hasBoss = tl.roster.some((u) => u.mechanic)
   const enemyRear = tl.roster.some((u) => u.side === 'enemy' && u.slot >= 3)
   // 补帧图集缺失也可以用基础出手帧完成跳斩。
-  const [landscape, leapSheet] = await Promise.all([
+  const [landscape, leapSheet, techniques] = await Promise.all([
     load(GATE_ART.gate),
     tl.roster.some((u) => gateSprite(u)?.leapSheet) ? load(GATE_ART.leap).catch(() => null) : null,
+    plan.ultimates.some((c) => c.ultimate.technique) ? load(GATE_ART.techniques).catch(() => null) : null,
     ...[...keys].map(async (key) => {
       atlases.set(key, await load(GATE_ART[key]))
     }),
@@ -249,6 +258,7 @@ export async function prepareGate(
       return point && { x: point.x, y: point.y - point.height * 0.53 }
     }
     const cameraX = (x: number) => x + dx * w + (x - w / 2) * zoom * 0.37
+    let releasePoint: ReturnType<typeof techniqueOrigin> | undefined
     const units = tl.roster
       .filter((u) => state.units[u.id]?.visible)
       .sort((a, b) => {
@@ -274,7 +284,12 @@ export async function prepareGate(
       const winPose = win && ally && t >= tl.duration - 260
       const frame =
         hurt || death ? 3 : attacking || winPose ? 2 : (isActor && windup < 0.67) || st.warning ? 1 : 0
-      const src = gateFrame(sprite, frame)
+      const special = isActor ? cast.ultimate?.technique : undefined
+      const dedicated = special && techniques && !hurt && !death && (!leap || t < leap.start)
+      const src =
+        dedicated && cast
+          ? gateTechniqueFrame(special, leap ? 0 : techniquePose(special, t, cast.at, contact, cast.end))
+          : gateFrame(sprite, frame)
       const breath = Math.sin(t * (boss ? 0.0031 : 0.0047) + u.slot * 2.3)
       const scale =
         1 + (isActor ? focus * (leap ? 0.1 : 0.2) : 0) + launch * 0.065 - (pose?.reach ?? 0) * 0.06
@@ -289,6 +304,7 @@ export async function prepareGate(
         h * dy
       const feet = pos.minTop && !pose ? Math.max(ground, pos.minTop + height + 1) : ground
       const y = pose ? pose.feet + h * dy : feet + Math.round(breath * (boss ? 4 : 1)) - (boss ? 2 : 0)
+      if (special) releasePoint = techniqueOrigin(special, x, y, size)
       c.save()
       c.globalAlpha = 1 - death
       const radius = (size * (boss ? 0.39 : 0.41)) / (1 + (pose?.lift ?? 0) / size)
@@ -306,7 +322,7 @@ export async function prepareGate(
       c.restore()
       if (isActor && cast.ultimate && intro === undefined) {
         const channel = (t - cast.at) / (cast.end - cast.at)
-        ultimateChannel(c, cast.ultimate.style, x, y, size, channel)
+        ultimateChannel(c, special ?? cast.ultimate.style, x, y, size, channel)
       }
       if (isActor || st.warning) {
         const tint = st.warning ? '#ff8e36' : color
@@ -320,15 +336,18 @@ export async function prepareGate(
       if (pose && leap && target) {
         const drawPose = (p: typeof pose, px: number, py: number, opacity: number) => {
           const extra = sprite.leapSheet && leapSheet
-          const rect = extra
-            ? gateLeapFrame(leap.style, p.frame)
-            : gateFrame(sprite, p.frame === 0 || p.frame === 3 ? 1 : 2)
+          const rect =
+            special && techniques
+              ? gateTechniqueFrame(special, p.frame)
+              : extra
+                ? gateLeapFrame(leap.style, p.frame)
+                : gateFrame(sprite, p.frame === 0 || p.frame === 3 ? 1 : 2)
           c.save()
           c.globalAlpha *= opacity
           c.translate(Math.round(px), Math.round(py))
           c.scale(p.facing, 1)
           c.drawImage(
-            extra || image,
+            (special && techniques) || extra || image,
             rect.x,
             rect.y,
             rect.w,
@@ -350,7 +369,7 @@ export async function prepareGate(
         drawPose(pose, x, y, 1)
       } else
         c.drawImage(
-          image,
+          dedicated ? techniques : image,
           src.x,
           src.y,
           src.w,
@@ -377,7 +396,16 @@ export async function prepareGate(
         if (t >= start && t < hit.at) {
           const sprite = actors.get(owner.id)!.sprite
           const p = (t - start) / (hit.at - start)
-          if (sprite.projectile && hit.entry.kind === 'damage') {
+          if (cast.ultimate?.technique) {
+            if (speed <= 2 && releasePoint)
+              techniqueFlight(
+                c,
+                cast.ultimate.technique,
+                releasePoint,
+                { x: cameraX(target.x), y: target.y + dy * h },
+                hit.at - t,
+              )
+          } else if (sprite.projectile && hit.entry.kind === 'damage') {
             projectile(c, sprite.projectile, origin, target, p, color, heavy)
           } else {
             flourish(c, sprite.style, origin, target, p, color, heavy)
@@ -398,16 +426,16 @@ export async function prepareGate(
         const point = positions.get(hit.entry.targetId)
         if (!point) continue
         const radius = hit.entry.kind === 'damage' ? Math.min(w * 0.207, point.height * 0.54) : w * 0.112
-        ultimateImpact(
-          c,
-          action.ultimate.style,
+        const impactArgs = [
           hit.entry.kind,
           cameraX(point.x),
           point.y - point.height * 0.53 + h * dy,
           radius,
           t - hit.at,
           speed > 2,
-        )
+        ] as const
+        if (action.ultimate.technique) techniqueImpact(c, action.ultimate.technique, ...impactArgs)
+        else ultimateImpact(c, action.ultimate.style, ...impactArgs)
       }
     }
     c.restore()
@@ -437,7 +465,7 @@ export async function prepareGate(
         }
       }
     }
-    if (jump && leap && target && active) {
+    if (jump && leap && target && active && !cast?.ultimate?.technique) {
       const contact = { x: cameraX(target.x), y: target.y - target.height * 0.53 + dy * h }
       meleeStrike(c, leap.style, contact, jump.facing, active.size, t - leap.hit.at, leap.heavy)
     }

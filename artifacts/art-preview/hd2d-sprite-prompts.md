@@ -141,3 +141,54 @@ Use reference image ONLY as exact sprite sheet template, pixel scale, anatomy, s
 5. Ceremonial officer with dark navy bicorne hat, navy long coat with gold epaulettes, red sash, white pants and black tall boots, drawn saber.
 6. Royal lady in ornate crimson brocade court gown, white ruff, ornate golden red hair bun with tiny golden crown, golden scepter.
 ```
+
+## 第二队终结技
+
+内置 ImageGen 参考项目原画生成透明 PNG。三张双人立绘按通用段和各组补充段组合生成，左右顺序与参考图一致。图集转为 WebP，裁切坐标统一在 [art.ts](../../src/core/config/art.ts) 登记。技能题字、纹样、飞行物和命中特效由游戏实时绘制。
+
+### 立绘通用段
+
+```text
+Create ONE wide 3:2 transparent PNG game art atlas, TWO separate waist-up character illustrations placed side by side in TWO equal portrait cells of 3:4 aspect, on a fully transparent canvas. Use the two provided project illustrations as the EXACT respective costume, face, and hair references of the original fantasy game characters. First reference goes in the LEFT half, second in the RIGHT half. This is an ultimate ability splash art upgrade. Capture two dramatically different, explosive action poses. Strong 3/4 faces TURNED TOWARD SCREEN RIGHT with sharp expressive eyes, the center of each face is at ABOUT 32 PERCENT from the TOP. Both characters at equal scale, dynamic low camera angle, foreshortened arms, realistic athletic anatomy. Frame each from head to lower waist, full top of head and hair with breathing room above. Bright faces with exquisite eye detail, expressive brows. High-end illustrated Chinese fantasy RPG splash art, elegant hand-painted volumetric details in hair, silk and aged gold metal, graphic clean cel-shadow edges, bold wind-swept silhouettes, dazzling thin warm gold rim lights and jewel colors, dramatic motion. Against truly TRANSPARENT EMPTY BACKGROUND ONLY. No backdrops, particles, smoke, abstract shapes outside the character, borders, shadows, writing, text, title, emblem, logo, or divider lines. Keep a CLEAR band of transparent space at the middle seam, no overlap between the subjects at all. Character shapes fit fully within their half, including their garments. Each waist can be cropped off at the bottom edge.
+```
+
+### [fury.webp](../../public/battle/fury.webp)
+
+参考图从左到右为[赵云](../../public/portraits/zhaoyun.webp)、[张飞](../../public/portraits/zhangfei.webp)。
+
+```text
+LEFT sleek silver winged helmet, silver dragon scale plate pauldrons and windblown cobalt mantle. The athletic young guardian, fierce eyes, twisting into a dramatic dive, holding gleaming silver lance diagonally across the lower foreground, blue lining of cape flaring out. RIGHT huge dark-bearded champion in pitch black plate armor with heavy burgundy red cape. He unleashes a thunderous roar, torso surging forward, muscular arm outstretched, one clenched fist silhouetted against his breastplate, the shaft of a long bronze fantasy halberd crossing his lower chest. The two have VERY DIFFERENT faces, builds and costumes.
+```
+
+### [wings.webp](../../public/battle/wings.webp)
+
+参考图从左到右为[李广](../../public/portraits/liguang.webp)、[鲁班](../../public/portraits/luban.webp)。
+
+```text
+LEFT the gray-bearded ranger, red headscarf fluttering, black cape and gold bronze bracers, very intense narrowed eyes, looking to the right past a beautiful golden curved bow with a feathered arrow. RIGHT the young black-haired inventor with a topknot and dark brown robe, green cuffs, projecting a majestic unfolding small jointed wooden bird with bronze fittings and articulated wings from his open palm, dramatic strong perspective, holding it within his half of the canvas close to the camera in front of his chest. Two very different silhouettes.
+```
+
+### [harmony.webp](../../public/battle/harmony.webp)
+
+参考图从左到右为[诸葛亮](../../public/portraits/zhugeliang.webp)、[王昭君](../../public/portraits/wangzhaojun.webp)。
+
+```text
+LEFT commanding scholar of the first reference, thin dark moustache and goatee, white headband with long streaming ribbons, dark peacock mantle embroidered with silver and jade brocade. His spread white crane feather fan swirls across his lower chest as his right arm sweeps through the air, summoning a storm. RIGHT graceful adult musician from the second reference with gold pin phoenix hair ornament, long earrings, red silk robe with luminous turquoise inner sleeves and swirling long scarves. In a strong sweeping flourish she strums a pear shaped carved golden brown Chinese pipa held diagonally upright at her chest, fingers in motion. Focused, confident, elegant expression. Keep both of their heads fully inside the canvas.
+```
+
+### [techniques.webp](../../public/battle/techniques.webp)
+
+动作参考依次为 [guards](../../public/battle/guards.webp)、[guild](../../public/battle/guild.webp)、[courts](../../public/battle/courts.webp)。四列六行，逐个姿势按透明轮廓取帧，保留弓身等分离部分，统一比例并对齐脚底。每格 128 × 128 像素，整张图集 512 × 768 像素。
+
+```text
+Create a NEW animation sprite sheet using only these three project sheets as design and style references. Portrait 2:3 transparent PNG, exactly 4 columns by 6 rows of square cells, 24 individual separate full-body sprites. Authentic crisp 64x64 pixel art, jewel colors, black stepped outlines, pale gold top rim light, same chunky proportions as the reference. ALL viewed from BEHIND and slightly above, away from camera facing toward screen upper right, no visible faces. Each ROW is one anonymous fantasy adventurer in FOUR distinctly different action frames of their signature magic ability. Large silhouettes and clearly different arm gestures in each pose, dynamic cloth. Each fits fully within its own cell with a generous transparent margin on all sides even for outstretched hands, absolutely no overlapping. No grid lines, no text, no backdrop, no glows, no separate particles, no unconnected parts, no shadows. Left to right EXACT poses and costumes:
+ROW 1, silver armored guardian in blue cape with white plume (reference 1 row 1), crouched ready; then airborne with one knee up and cloak billowing as he turns; then dramatic horizontal diving lunge with silver lance extended to upper right; then landing on one knee.
+ROW 2, very heavy black armored champion with red helmet plume, crimson sash, dark halberd (reference 1 row 2). Coiled low; then high leap raising item overhead, both knees tucked back; explosive downward sweeping arc of arms; low squat wide landing with hands close to ground.
+ROW 3, brown cloak archer with curved gold bow and quiver (reference 1 last row), reaches back for arrow; then wide stance turning sideways drawing bow to face; then release into the sky; then one hand extended with bow lowered.
+ROW 4, brown craftsman with square wooden backpack and topknot (reference 2 first row), hunched tinkering; lifting jointed wooden bird to chest; throwing bird from a raised palm, where it spreads wings while still perching on his hand; then empty hand extended upward and forward.
+ROW 5, white turban, flowing white headband tails, silver Chinese robes, white feather fan (reference 3 row 1), leans right; raises spread fan overhead; whirls around in a flourish with sleeves unfurled and fan striking to upper right; then windswept robes with fan lowered at his side.
+ROW 6, adult woman with long black hair, gold hair ornaments, red flowing silk gown and golden wooden pipa (reference 3 row 5). Twists to left holding pipa; raises one hand high; a full body turn right in a forceful strum with bright red fabric swirling wide; then final graceful bow with long sleeves falling down.
+Strict 6 rows, strict 4 sprites per row, no repeated rows.
+```
+
+[设置页连放录像](gate-techniques.webm) · [鲁班「机关之巧」](gate-techniques.png) · [战场动作](gate-techniques-impact.png)

@@ -12,6 +12,10 @@ const motion = {
   thrust: { height: 0.21, crouch: 0.31, sideStep: 0, hold: 0.24 },
   crescent: { height: 0.55, crouch: 0.16, sideStep: 0.24, hold: 0.26 },
 } satisfies Record<MeleeStyle, object>
+const finishers = {
+  dragon: { height: 0.43, crouch: 0.16, sideStep: 0.25, hold: 0.26 },
+  roar: { height: 0.97, crouch: 0.22, sideStep: 0, hold: 0.38 },
+}
 
 export type Leap = ReturnType<typeof planLeap>
 
@@ -24,16 +28,16 @@ export function planLeap(cast: Cast, hit: TimelineEvent, style: MeleeStyle) {
   }
   const heavy = !!cast.entry.charge?.spent
   const end = Math.min(cast.end, hit.at + (heavy ? 320 : 250))
-  const profile = motion[style]
+  const key = cast.ultimate?.technique
+  const profile = key === 'dragon' || key === 'roar' ? finishers[key] : motion[style]
   const takeoff = mix(start, hit.at, profile.crouch)
   const recoil = hit.at + Math.min(78, (end - hit.at) * profile.hold)
-  return { style, hit, start, takeoff, recoil, end, heavy }
+  return { style, hit, start, takeoff, recoil, end, heavy, profile }
 }
 
 /** ground 为地面投影，feet 为腾空后的脚底位置。正反两段轨迹都只取决于时刻。 */
 export function leapPose(leap: Leap, t: number, home: Anchor, target: Anchor, width: number) {
-  const { start, takeoff, hit, recoil, end, style, heavy } = leap
-  const profile = motion[style]
+  const { start, takeoff, hit, recoil, end, profile, heavy } = leap
   const approach = clamp((t - takeoff) / (hit.at - takeoff))
   const retreat = clamp((t - recoil) / (end - recoil))
   const crouch = clamp((t - start) / (takeoff - start))

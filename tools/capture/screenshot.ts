@@ -127,6 +127,7 @@ import { buildRelicFixture, buildBackpackFixture, importRelicFixture } from './r
 import { buildTempleFixture, importTempleFixture } from './temple-fixture.ts'
 import { buildFormationFixture, importFormationFixture } from './formation-fixture.ts'
 import { GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE, hasGateScene } from '../../src/core/config/art.ts'
+import { BATTLE } from '../../src/core/config/economy.ts'
 import { createHeroState } from '../../src/core/systems/growth.ts'
 import { buildDungeonFixture, importDungeonFixture } from './dungeon-fixture.ts'
 import {
@@ -191,7 +192,7 @@ interface Options {
   recordGate: boolean
   /** 从首轮大招开始录制第 31 关。 */
   ultimates: boolean
-  /** 走关卡详情，使用混编阵容，取代设置页样板试映。 */
+  /** 使用第二队，搭配 --ultimates 走设置页连放，否则走关卡详情。 */
   chapterTeam: boolean
   /**
    * **新手引导场景**（P3 截图验收）：导入前置 → 开场三步 + 两条模块教学，
@@ -738,7 +739,7 @@ async function runBattleChargeScenario(
   const mixed = opts.gate && !opts.ultimates && (opts.chapterTeam || !GATE_DEMO_STAGES.some(id => id === Number(stage)))
   if (mixed) {
     if (!hasGateScene(Number(stage))) throw new Error('混编试映需要指定第一章关卡')
-    save.team.slots = ['zhaoyun', 'zhangfei', 'liguang', 'luban', 'zhugeliang', 'wangzhaojun']
+    save.team.slots = [...BATTLE.GATE_TECHNIQUE_DEMO.ids]
     for (const id of save.team.slots) {
       if (id) save.heroes[id] = { ...createHeroState(id, Date.now()), level: Number(stage) }
     }
@@ -756,7 +757,8 @@ async function runBattleChargeScenario(
       await page.getByRole('button', { name: '战斗预览', exact: true }).click()
     } else {
       await page.goto(base + '/#/settings')
-      await page.getByTestId('gate-demo-' + (opts.ultimates ? 'ultimates' : stage)).click()
+      const demo = opts.ultimates ? (opts.chapterTeam ? 'techniques' : 'ultimates') : stage
+      await page.getByTestId('gate-demo-' + demo).click()
     }
     const screen = page.locator('.gate-stage')
     const canvas = screen.locator('canvas.battle-canvas')

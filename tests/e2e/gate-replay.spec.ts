@@ -99,7 +99,7 @@ test('第一章实战混编只加载参战图集，第四回合使用自己的�
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('request', (r) => resources.add(new URL(r.url()).pathname))
   await importFixture(page, 'mixedteam', (save) => {
-    giveTeam(save, ['zhaoyun', 'zhangfei', 'liguang', 'luban', 'zhugeliang', 'wangzhaojun'], 31)
+    giveTeam(save, ['zhaoyun', 'zhangfei', 'liguang', 'luban', 'zhouyu', 'wangzhaojun'], 31)
     save.campaign.clearedStage = 30
   })
   await page.setViewportSize({ width: 360, height: 640 })
@@ -108,19 +108,30 @@ test('第一章实战混编只加载参战图集，第四回合使用自己的�
   const stage = page.locator('.gate-stage')
   const canvas = stage.locator('.battle-canvas')
   await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
-  for (const path of [GATE_ART.courts, GATE_ART.guards, GATE_ART.guild, portraitPath('zhugeliang')]) {
+  for (const path of [
+    GATE_ART.courts,
+    GATE_ART.guards,
+    GATE_ART.guild,
+    GATE_ART.techniques,
+    GATE_ULTIMATE_ART.dragon.path,
+    GATE_ULTIMATE_ART.falcon.path,
+    GATE_ULTIMATE_ART.lute.path,
+    portraitPath('zhouyu'),
+  ]) {
     expect(resources.has(path), path).toBe(true)
   }
   for (const path of [
     GATE_ART.leap,
     GATE_ART.party,
     GATE_ART.voyagers,
-    ...Object.values(GATE_ULTIMATE_ART).map((a) => a.path),
+    GATE_ULTIMATE_ART.quake.path,
+    GATE_ULTIMATE_ART.ink.path,
+    GATE_ULTIMATE_ART.scroll.path,
   ]) {
     expect(resources.has(path), path).toBe(false)
   }
   await stage.locator('.track-tick').nth(3).click({ force: true })
-  await expect(canvas).toHaveAttribute('data-intro', 'zhugeliang')
+  await expect(canvas).toHaveAttribute('data-intro', 'zhouyu')
   await stage.getByTestId('battle-skip').click()
   await expect(page.locator('.result-panel')).toBeVisible()
   expect(errors).toEqual([])
@@ -181,6 +192,55 @@ test('连放试映直接看到首轮六人的独立立绘，暂停、倍速和�
   await screen.getByTestId('battle-skip').click()
   await expect(page.locator('.result-panel')).toBeVisible()
   expect((await cachedSaveOf(page, accountId))?.settings).toMatchObject({ closeup: 'off', speed: 8 })
+  expect(errors).toEqual([])
+})
+
+test('第二队从八阵图开始连放六人特写，结束后保留原编队', async ({ page }) => {
+  test.setTimeout(45000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const { accountId } = await importFixture(page, 'secondteam', (save) => giveTeam(save, ['libai'], 1))
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto('/#/settings')
+  const button = page.getByTestId('gate-demo-techniques')
+  await expect(button).toBeVisible()
+  const before = await cachedSaveOf(page, accountId)
+  expect(before?.team?.slots[0]).toBe('libai')
+  await button.click()
+  const canvas = page.locator('.gate-stage .battle-canvas')
+  await expect(canvas).toHaveAttribute('data-intro', 'zhugeliang')
+  const seen = new Set<string>()
+  await expect
+    .poll(
+      async () => {
+        const id = await canvas.getAttribute('data-intro')
+        if (id) seen.add(id)
+        return [...seen].sort()
+      },
+      { timeout: 22000, intervals: [65] },
+    )
+    .toEqual([...BATTLE.GATE_TECHNIQUE_DEMO.ids].sort())
+  await page.getByTestId('battle-skip').click()
+  await expect(page.locator('.result-panel')).toBeVisible()
+  expect((await cachedSaveOf(page, accountId))?.team).toEqual(before?.team)
+  expect(errors).toEqual([])
+})
+
+test('第二队动作图集缺失时仍可看立绘和基础动作', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.route('**' + GATE_ART.techniques, (r) => r.abort())
+  await importFixture(page, 'gateframes', (save) => giveTeam(save, ['libai'], 1))
+  await page.goto('/#/settings')
+  const missing = page.waitForEvent(
+    'requestfailed',
+    (req) => new URL(req.url()).pathname === GATE_ART.techniques,
+  )
+  await page.getByTestId('gate-demo-techniques').click()
+  await missing
+  const canvas = page.locator('.gate-stage .battle-canvas')
+  await expect(canvas).toHaveAttribute('data-intro', 'luban', { timeout: 10000 })
+  await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
   expect(errors).toEqual([])
 })
 

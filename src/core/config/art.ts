@@ -27,6 +27,7 @@ export const GATE_ART = {
   guild: '/battle/guild.webp',
   voyagers: '/battle/voyagers.webp',
   leap: '/battle/leap.webp',
+  techniques: '/battle/techniques.webp',
   foes: '/battle/foes.webp',
   colossus: '/battle/colossus.webp',
 } as const
@@ -39,11 +40,16 @@ export function hasGateScene(stageId?: number): boolean {
 }
 
 export type GateStyle = 'quake' | 'standard' | 'ink' | 'coil' | 'leaf' | 'scroll'
+const techniqueRows = { dragon: 0, roar: 1, falcon: 2, woodbird: 3, trigram: 4, lute: 5 } as const
+export type GateTechnique = keyof typeof techniqueRows
 
 /** 终结技立绘与卡面分开。每张图包含两个独立角色，裁掉中缝，保留原图透明度。 */
 const vanguard = '/battle/vanguard.webp'
 const tempest = '/battle/tempest.webp'
 const wisdom = '/battle/wisdom.webp'
+const fury = '/battle/fury.webp'
+const wings = '/battle/wings.webp'
+const harmony = '/battle/harmony.webp'
 export const GATE_ULTIMATE_ART = {
   quake:    { path: vanguard, x: 10,  width: 738, height: 1016 },
   standard: { path: vanguard, x: 774, width: 752, height: 1016 },
@@ -51,10 +57,16 @@ export const GATE_ULTIMATE_ART = {
   coil:     { path: tempest,  x: 778, width: 748, height: 1014 },
   leaf:     { path: wisdom,   x: 0,   width: 747, height: 1024 },
   scroll:   { path: wisdom,   x: 753, width: 774, height: 1024 },
-} satisfies Record<GateStyle, { path: string; x: number; width: number; height: number }>
+  dragon:   { path: fury,    x: 0,   width: 768, height: 1024 },
+  roar:     { path: fury,    x: 778, width: 758, height: 1024 },
+  falcon:   { path: wings,   x: 0,   width: 760, height: 1024 },
+  woodbird: { path: wings,   x: 766, width: 770, height: 1024 },
+  trigram:  { path: harmony, x: 0,   width: 766, height: 1024 },
+  lute:     { path: harmony, x: 770, width: 766, height: 1024 },
+} satisfies Record<GateStyle | GateTechnique, { path: string; x: number; width: number; height: number }>
 export type MeleeStyle = 'cleave' | 'thrust' | 'crescent'
 export interface GateSprite {
-  atlas: Exclude<keyof typeof GATE_ART, 'gate' | 'leap'>
+  atlas: Exclude<keyof typeof GATE_ART, 'gate' | 'leap' | 'techniques'>
   row: number
   style: GateStyle
   /** 仅有近身动作的造型配置。一次施法里只有对敌直接命中才会接敌。 */
@@ -89,10 +101,10 @@ const gateParty: Record<string, GateSprite> = {
   zhangliang: { atlas: 'party', row: 5, style: 'scroll', splash: 'scroll' },
   turing: figure('party', 3, 'coil', -155, 'gear'),
 
-  zhaoyun: figure('guards', 0, 'standard', 0, 'thrust'),
+  zhaoyun: { ...figure('guards', 0, 'standard', 0, 'thrust'), splash: 'dragon' },
   huoqingbing: figure('guards', 0, 'ink', 135, 'thrust'),
   yuefei: figure('guards', 1, 'standard', -17, 'thrust'),
-  zhangfei: figure('guards', 1, 'quake', 0, 'thrust'),
+  zhangfei: { ...figure('guards', 1, 'quake', 0, 'thrust'), splash: 'roar' },
   mengtian: figure('guards', 1, 'standard', 28, 'thrust'),
   fankuai: figure('guards', 2, 'quake', 0, 'cleave'),
   yuchigong: figure('guards', 2, 'quake', 95, 'cleave'),
@@ -104,10 +116,10 @@ const gateParty: Record<string, GateSprite> = {
   tiandan: figure('guards', 3, 'quake', -165, 'cleave'),
   fuhao: figure('guards', 4, 'quake', 0, 'cleave'),
   chengjisihan: figure('guards', 5, 'standard', -15, 'arrow'),
-  liguang: figure('guards', 5, 'ink', 0, 'arrow'),
+  liguang: { ...figure('guards', 5, 'ink', 0, 'arrow'), splash: 'falcon' },
   huangzhong: figure('guards', 5, 'standard', 19, 'arrow'),
 
-  zhugeliang: figure('courts', 0, 'scroll'),
+  zhugeliang: { ...figure('courts', 0, 'scroll'), splash: 'trigram' },
   zhouyu: figure('courts', 0, 'ink', -45),
   direnjie: figure('courts', 1, 'scroll'),
   zhenghe: figure('courts', 1, 'standard', -138),
@@ -121,7 +133,7 @@ const gateParty: Record<string, GateSprite> = {
   banzhao: figure('courts', 3, 'leaf'),
   caodajia: figure('courts', 3, 'leaf', 57),
   xianfuren: figure('courts', 3, 'leaf', -95),
-  wangzhaojun: figure('courts', 4, 'leaf'),
+  wangzhaojun: { ...figure('courts', 4, 'leaf'), splash: 'lute' },
   caiwenji: figure('courts', 4, 'scroll', -86),
   suqin: figure('courts', 5, 'scroll'),
   libing: figure('courts', 5, 'standard', 42),
@@ -129,7 +141,7 @@ const gateParty: Record<string, GateSprite> = {
   xuxiake: figure('courts', 5, 'standard', -66),
   fanli: figure('courts', 5, 'leaf', -134),
 
-  luban: figure('guild', 0, 'coil', 0, 'gear'),
+  luban: { ...figure('guild', 0, 'coil', 0, 'gear'), splash: 'woodbird' },
   bisheng: figure('guild', 0, 'ink', -37),
   likui: figure('guild', 0, 'leaf', 145),
   zhangheng: figure('guild', 1, 'scroll', 0, 'gear'),
@@ -166,6 +178,13 @@ export function gateSprite(unit: Pick<Combatant, 'side' | 'defId'>): GateSprite 
 export function gateUltimateArt(defId: string) {
   const key = gateParty[defId]?.splash
   return key ? GATE_ULTIMATE_ART[key] : { path: portraitPath(defId) }
+}
+export function gateTechnique(sprite: GateSprite): GateTechnique | undefined {
+  const key = sprite.splash
+  return key && Object.hasOwn(techniqueRows, key) ? key as GateTechnique : undefined
+}
+export function gateTechniqueFrame(key: GateTechnique, frame: number) {
+  return { x: frame * 128, y: techniqueRows[key] * 128, w: 128, h: 128 }
 }
 export function gateFrame(sprite: GateSprite, frame: number) {
   const [w, h, columns] = sprite.atlas === 'colossus' ? [288, 192, 2]

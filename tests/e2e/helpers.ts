@@ -532,6 +532,7 @@ export async function claimIdleThroughUi(
 
 /** 本地缓存里常用的一小片字段 */
 export interface CachedSave {
+  team?: SaveData['team']
   savedAt?: number
   stats?: { totalPulls: number }
   player?: {

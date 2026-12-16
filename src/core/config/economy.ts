@@ -365,6 +365,11 @@ export const BATTLE = {
     { id: 'libai', level: 38, star: 2 }, { id: 'tesla', level: 60, star: 4 },
     { id: 'huatuo', level: 25, star: 2 }, { id: 'zhangliang', level: 30, star: 2 },
   ],
+  /** 第二组连放试映。按真实战斗复测，第四回合六人均有有效目标。 */
+  GATE_TECHNIQUE_DEMO: {
+    ids: ['zhaoyun', 'zhangfei', 'liguang', 'luban', 'zhugeliang', 'wangzhaojun'],
+    level: 45, star: 1,
+  },
   MAX_ROUNDS: 30,
   /**
    * **相性系数**（攻击侧）。
