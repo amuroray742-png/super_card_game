@@ -16,6 +16,50 @@
  */
 export const AI_CARD_EXT = '.webp'
 
+/** 闸口样板资源。帧序为待机、蓄势、出手、受击，按行优先排列。 */
+export const GATE_ART = {
+  gate: '/battle/gate.webp',
+  party: '/battle/party.webp',
+  foes: '/battle/foes.webp',
+  colossus: '/battle/colossus.webp',
+} as const
+
+export const GATE_STAGES = [30, 31] as const
+export function hasGateScene(stageId?: number): boolean {
+  return GATE_STAGES.some(id => id === stageId)
+}
+
+export type GateStyle = 'quake' | 'standard' | 'ink' | 'coil' | 'leaf' | 'scroll'
+export interface GateSprite {
+  atlas: Exclude<keyof typeof GATE_ART, 'gate'>
+  row: number
+  style: GateStyle
+}
+const gateEnemies: Record<string, GateSprite> = {
+  boss_wasteland: { atlas: 'colossus', row: 0, style: 'quake' },
+  wanderer: { atlas: 'foes', row: 0, style: 'ink' },
+  dust_shade: { atlas: 'foes', row: 1, style: 'scroll' },
+}
+const gateParty: Record<string, GateSprite> = {
+  xiangyu: { atlas: 'party', row: 0, style: 'quake' },
+  hanxin: { atlas: 'party', row: 1, style: 'standard' },
+  libai: { atlas: 'party', row: 2, style: 'ink' },
+  tesla: { atlas: 'party', row: 3, style: 'coil' },
+  huatuo: { atlas: 'party', row: 4, style: 'leaf' },
+  zhangliang: { atlas: 'party', row: 5, style: 'scroll' },
+}
+
+type Combatant = import('../model/types.ts').BattleUnitRosterEntry
+export function gateSprite(unit: Combatant): GateSprite | undefined {
+  return unit.side === 'ally' ? gateParty[unit.defId] : gateEnemies[unit.defId]
+}
+export function gateFrame(sprite: GateSprite, frame: number) {
+  const [w, h, columns] = sprite.atlas === 'colossus' ? [288, 192, 2]
+    // 64 × 64 逻辑画布使用 2× 源图，窄屏与特写共用同一套帧。
+    : sprite.atlas === 'party' ? [128, 128, 4] : [160, 160, 4]
+  return { x: frame % columns * w, y: (sprite.row + Math.floor(frame / columns)) * h, w, h }
+}
+
 /** 已产出 AI 卡面的英灵 id */
 export const AI_CARD_IDS: readonly string[] = [
   'alexander',

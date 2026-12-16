@@ -59,6 +59,7 @@ export class BattlePartners {
       actorId: actor.id,
       targetId: target.id,
       amount,
+      ...(kind === 'shield' ? { shieldState: { remaining: target.shield, raised: true } } : {}),
       text: `${actor.name}为${target.name}${kind === 'heal' ? '回复生命' : '补盾'} ${amount}`,
     })
   }

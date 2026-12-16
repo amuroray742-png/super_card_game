@@ -134,6 +134,9 @@ test.describe('首章叙事反馈 · 路线图', () => {
     expect(result.win, '这支队伍应当能打赢第 1 章首领关').toBe(true)
 
     // ⚠ 章末提示句（唯一一份，来自 core 节点表）
+    await expect(page.getByTestId('battle-skip')).toBeVisible()
+    await expect(page.locator('.toast').filter({ hasText: '闸口通水，补给车回营' })).toHaveCount(0)
+    await page.getByTestId('battle-skip').click()
     await expect(page.locator('.toast')).toContainText('闸口通水，补给车回营', { timeout: 8000 })
 
     await dismissReplay(page)

@@ -1,4 +1,4 @@
-import type { SaveData } from '../model/types.ts'
+import { isCloseupMode, type SaveData } from '../model/types.ts'
 import { migrate, normalizeSave, SAVE_VERSION, createChannelRng } from './schema.ts'
 import { SAVE_IMPORT } from '../config/save-import.ts'
 import { HERO_INDEX } from '../config/heroes/index.ts'
@@ -239,6 +239,7 @@ export function validateImportedSave(text: string, now: number, seed: () => numb
   for (const id of Object.keys(save.gacha.pools)) requireValid(POOLS.some(p => p.id === id) && integer(save.gacha.pools[id]?.totalPulls))
   for (const draw of save.gacha.history) requireValid(record(draw) && HERO_INDEX.has(draw.heroId))
   requireValid((BATTLE.SPEED_OPTIONS as readonly number[]).includes(save.settings.speed) && typeof save.settings.sfx === 'boolean' && typeof save.settings.skipAnim === 'boolean')
+  requireValid(save.settings.closeup === undefined || isCloseupMode(save.settings.closeup))
   // 控制字段不信任导入值：不补历史离线收益、不继承可预测序列或周期领取资格。
   // ⚠ 挂机改版 v11：四条通道的随机序列也**重新派生**（导入的档不能决定随机序列）。
   const importedSeed = seed()

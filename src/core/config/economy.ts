@@ -359,6 +359,12 @@ export const ZONE = {
 // ─────────────────────────── 战斗（§6.1 / §6.2） ───────────────────────────
 
 export const BATTLE = {
+  /** 设置页试映专用的临时阵容。正式挑战及关卡预览都读取玩家自己的队伍。 */
+  GATE_DEMO: [
+    { id: 'xiangyu', level: 42, star: 3 }, { id: 'hanxin', level: 40, star: 2 },
+    { id: 'libai', level: 38, star: 2 }, { id: 'tesla', level: 60, star: 4 },
+    { id: 'huatuo', level: 25, star: 2 }, { id: 'zhangliang', level: 30, star: 2 },
+  ],
   MAX_ROUNDS: 30,
   /**
    * **相性系数**（攻击侧）。

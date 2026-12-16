@@ -1,0 +1,23 @@
+import { getHero } from '../config/heroes/index.ts'
+import { BATTLE } from '../config/economy.ts'
+import { getStage, stageEncounter } from '../config/stages.ts'
+import { hasGateScene } from '../config/art.ts'
+import { createHeroState } from './growth.ts'
+import { runBattle } from './battle.ts'
+
+/** 独立试映。仅产生 BattleResult，既不读取玩家养成也不调用挑战动作。 */
+export function previewGate(stageId: number, seed: number) {
+  if (!hasGateScene(stageId)) throw new Error('此关无闸口试映')
+  const stage = getStage(stageId)
+  return runBattle({
+    allies: BATTLE.GATE_DEMO.map(({ id, level, star }, slot) => ({
+      def: getHero(id),
+      state: { ...createHeroState(id, 0), level, star },
+      relics: [],
+      slot,
+    })),
+    ...stageEncounter(stage),
+    enemyScale: stage.enemyScale,
+    ctx: { mode: 'pve', seed },
+  })
+}

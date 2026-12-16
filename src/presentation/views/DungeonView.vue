@@ -409,6 +409,11 @@ async function challenge(stage: DungeonStageDef) {
   }
   const res = await store.challengeDungeon(stage.id)
   if (!res) return
+  if (res.win && !stage.drop) void store.loadRelicStats()
+  store.queueChallengeNotice(() => notifyDungeon(stage, res))
+}
+
+function notifyDungeon(stage: DungeonStageDef, res: NonNullable<Awaited<ReturnType<typeof store.challengeDungeon>>>) {
   const drop = stage.drop
   if (drop) {
     // 材料副本：产出是堆叠物 → 报「道具名 ×数量」
@@ -435,8 +440,6 @@ async function challenge(stage: DungeonStageDef) {
       res.firstClear ? `首次通关 ${stage.name} · 遗物 ${detail}` : `${stage.name} 胜利 · 遗物 ${detail}`,
       'ok',
     )
-    // 仓库件数变了 → 重新拉一次统计（套装进度要跟着变）
-    void store.loadRelicStats()
   } else {
     store.notify(`${stage.name} 挑战失败`, 'warn')
   }

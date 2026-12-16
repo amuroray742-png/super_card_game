@@ -440,7 +440,8 @@ test.describe('手动挑战主线关卡（挂机改版 v11）', () => {
     await expect
       .poll(async () => (await cachedSaveOf(page, accountId))?.campaign?.clearedStage, { timeout: 8000 })
       .toBe(0)
-    // 界面给出失败提示
+    // 跳过回放后才揭晓结果
+    await page.getByTestId('battle-skip').click()
     await expect(page.locator('.toast')).toContainText('挑战失败', { timeout: 8000 })
   })
 })

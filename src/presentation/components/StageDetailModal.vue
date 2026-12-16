@@ -20,7 +20,8 @@ import { useGameStore } from '../stores/game'
 import { CHAPTERS, STAGES, stageEncounter } from '../../core/config/stages.ts'
 import { BOARD_SLOTS, COLUMNS } from '../../core/systems/battle-grid.ts'
 import { DROP_TABLES } from '../../core/config/economy.ts'
-import { resourceIconPath } from '../../core/config/art.ts'
+import { resourceIconPath, hasGateScene } from '../../core/config/art.ts'
+import { unlockBattleSound } from '../utils/gate-audio'
 import { runBattle } from '../../core/systems/battle.ts'
 import { buildPveContext } from '../../core/systems/derive.ts'
 import { previewDanger } from '../../core/systems/formation-preview.ts'
@@ -90,6 +91,7 @@ function previewBattle() {
   }
   const list = enemies.value
   if (list.length === 0) return
+  if (hasGateScene(props.stageId)) unlockBattleSound(store.save.settings.sfx)
   preview.value = runBattle({
     allies: store.team,
     enemies: list,
@@ -259,12 +261,17 @@ async function setIdleTarget() {
         <template v-if="preview">
           <div class="panel-title" style="margin-top: 12px">
             <span>战斗预览</span>
-            <span class="tag" :class="preview.win ? 'tag-sr' : ''">{{ preview.win ? '胜利' : '失败' }}</span>
+            <span v-if="previewFinished" class="tag" :class="preview.win ? 'tag-sr' : ''">{{ preview.win ? '胜利' : '失败' }}</span>
           </div>
           <BattleCanvas
             :battle="preview"
             :speed="store.battleSpeed"
             :chapter="stage.chapter"
+            :stage-id="stage.id"
+            :closeup="store.save.settings.closeup"
+            :sfx="store.save.settings.sfx"
+            @close="preview = null"
+            @restarted="previewFinished = false"
             :skip-anim="store.save.settings.skipAnim"
             @finished="onPreviewFinished"
             @speed-change="onSpeedChange"

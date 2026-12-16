@@ -50,6 +50,10 @@ const replay = computed(() => store.challengeReplay)
 
 /** 演出是否播完（播完才出战后结算） */
 const finished = ref(false)
+function finishBattle() {
+  finished.value = true
+  store.revealChallenge()
+}
 
 /** 关卡名（core 配置表的唯一出处） */
 const title = computed(() => {
@@ -207,8 +211,8 @@ async function retry() {
     <div class="overlay-head">
       <div class="row" style="gap: 6px; min-width: 0">
         <b class="tiny">{{ title }}</b>
-        <span class="tag" :class="replay.win ? 'tag-sr' : ''">{{ replay.win ? '胜利' : '失败' }}</span>
-        <span v-if="replay.firstClear" class="tag tag-sr">首通</span>
+        <span v-if="battleDone" class="tag" :class="replay.win ? 'tag-sr' : ''">{{ replay.win ? '胜利' : '失败' }}</span>
+        <span v-if="battleDone && replay.firstClear" class="tag tag-sr">首通</span>
       </div>
       <button class="btn btn-sm btn-ghost" data-testid="challenge-replay-close" @click="close">收起</button>
     </div>
@@ -222,7 +226,12 @@ async function retry() {
         :speed="store.battleSpeed"
         :chapter="chapter"
         :skip-anim="store.save.settings.skipAnim"
-        @finished="finished = true"
+        :stage-id="campaignStageId ?? undefined"
+        :closeup="store.save.settings.closeup"
+        :sfx="store.save.settings.sfx"
+        @finished="finishBattle"
+        @restarted="finished = false"
+        @close="close"
         @speed-change="onSpeedChange"
       />
 
@@ -238,7 +247,7 @@ async function retry() {
       </p>
 
       <!-- 实发奖励（服务端回包里的那一份，不是掉落表预览） -->
-      <div class="rewards">
+      <div v-if="battleDone" class="rewards">
         <div class="tiny muted" style="margin-bottom: 4px">本次获得</div>
         <div v-if="rewardRows.length === 0" class="tiny muted">无产出</div>
         <div v-for="row in rewardRows" :key="row.key" class="row-between tiny">
@@ -272,7 +281,7 @@ async function retry() {
         {{ backLabel }}
       </button>
       <button
-        v-if="canChallengeNext"
+        v-if="battleDone && canChallengeNext"
         class="btn btn-primary"
         style="flex: 1"
         data-testid="challenge-next-stage"
@@ -281,7 +290,7 @@ async function retry() {
         挑战下一关
       </button>
       <button
-        v-else-if="canRetry"
+        v-else-if="battleDone && canRetry"
         class="btn btn-primary"
         style="flex: 1"
         data-testid="challenge-retry"

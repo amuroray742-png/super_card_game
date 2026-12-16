@@ -1,0 +1,102 @@
+import type { BattleTimeline } from './battle-timeline.ts'
+import type { Element } from '../../core/model/types.ts'
+
+let context: AudioContext | undefined
+
+/** 移动端只在点击挑战、试映或播放按钮的同步调用栈中解锁。 */
+export function unlockBattleSound(enabled: boolean) {
+  if (!enabled || typeof AudioContext === 'undefined') return
+  try {
+    context ??= new AudioContext()
+    if (context.state === 'suspended') void context.resume().catch(() => {})
+  } catch {
+    /* 静音降级 */
+  }
+}
+
+const note: Record<Element, number> = { 金: 740, 木: 523, 水: 392, 火: 294, 土: 147 }
+
+/** 音效仅消费实际连续播放经过的区间。暂停、跳转、跳过均丢弃余音。 */
+export class GateAudio {
+  private output?: GainNode
+  private breeze?: AudioBufferSourceNode
+
+  stop() {
+    this.breeze?.stop()
+    this.breeze = undefined
+    this.output?.disconnect()
+    this.output = undefined
+  }
+
+  play(tl: BattleTimeline, from: number, to: number, speed: number, win: boolean) {
+    const ctx = context
+    if (!ctx || ctx.state !== 'running' || to <= from) return
+    if (!this.output) {
+      this.output = ctx.createGain()
+      this.output.gain.value = 0.25
+      this.output.connect(ctx.destination)
+      const air = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+      const samples = air.getChannelData(0)
+      for (let i = 0; i < samples.length; i++) {
+        samples[i] = Math.sin(i * i * 0.013) * (0.08 + 0.035 * Math.sin((2 * Math.PI * i) / samples.length))
+      }
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.value = 480
+      const src = ctx.createBufferSource()
+      src.buffer = air
+      src.loop = true
+      src.connect(filter).connect(this.output)
+      src.start()
+      this.breeze = src
+    }
+    const bus = this.output
+    function tone(start: number, end: number, seconds: number, volume: number, pan = 0, delay = 0) {
+      if (!ctx) return
+      const when = ctx.currentTime + delay
+      const osc = ctx.createOscillator(),
+        gain = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(start, when)
+      osc.frequency.exponentialRampToValueAtTime(end, when + seconds)
+      gain.gain.setValueAtTime(0, when)
+      gain.gain.linearRampToValueAtTime(volume, when + 0.007)
+      gain.gain.exponentialRampToValueAtTime(0.001, when + seconds)
+      osc.connect(gain)
+      if (ctx.createStereoPanner) {
+        const p = ctx.createStereoPanner()
+        p.pan.value = pan
+        gain.connect(p).connect(bus)
+      } else gain.connect(bus)
+      osc.start(when)
+      osc.stop(when + seconds)
+    }
+    if (!from && tl.roster.some((u) => u.mechanic)) tone(123, 38, 1.1, 0.7)
+    const first = tl.events.findIndex((ev) => ev.at >= from)
+    if (first >= 0)
+      for (let i = first; i < tl.events.length && tl.events[i].at < to; i++) {
+        const e = tl.events[i].entry
+        const actor = tl.roster.find((u) => u.id === e.actorId)
+        const pan = actor ? ((actor.slot % 3) - 1) * 0.46 : 0
+        if (e.kind === 'skill' && actor) {
+          const n = note[actor.element]
+          if (e.charge?.spent) {
+            tone(n / 2, n, 0.32, 0.33, pan)
+            tone(n * 1.5, n * 2, 0.25, 0.17, pan, 0.06)
+          } else if (speed < 4) tone(140, 74, 0.11, 0.24, pan)
+        } else if (e.shieldState?.broken || e.kind === 'interrupt') tone(1080, 90, 0.21, 0.36, pan)
+        else if (e.kind === 'telegraph') tone(118, 310, 0.44, 0.4)
+        else if (speed < 4 && e.amount > 0) {
+          if (e.kind === 'heal') tone(560, 860, 0.21, 0.18, pan)
+          if (e.kind === 'damage')
+            e.absorbed ? tone(470, 210, 0.15, 0.24, pan) : tone(e.crit ? 240 : 165, 39, 0.15, 0.52, pan)
+        }
+      }
+    if (to >= tl.duration) {
+      this.breeze?.stop()
+      this.breeze = undefined
+      const chord = win ? [330, 415, 494, 660] : [294, 220, 147]
+      chord.forEach((hz, i) => tone(hz, hz, 0.66, 0.3, 0, i * 0.105))
+    }
+  }
+}

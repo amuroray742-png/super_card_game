@@ -65,6 +65,12 @@ export interface StatMod {
 
 export type SkillKind = 'normal' | 'battle' | 'ultimate'
 
+export const CLOSEUP_MODES = ['first', 'all', 'off'] as const
+export type CloseupMode = typeof CLOSEUP_MODES[number]
+export function isCloseupMode(value: unknown): value is CloseupMode {
+  return CLOSEUP_MODES.some(mode => mode === value)
+}
+
 export type SkillTarget =
   | 'enemy'
   | 'allEnemies'
@@ -694,6 +700,10 @@ export interface BattleLogEntry {
   /** **预告的作用范围与执行时点**（`kind === 'telegraph'` 时给出） */
   hits?: NonNullable<BattleLogEntry['impact']>[]
   actionId?: number
+  /** 演出标识随施法记录下发，不从战报文字反解。 */
+  skill?: Pick<SkillDef, 'id' | 'kind' | 'name'>
+  /** 这一击/支援结算后的真实盾量，含溢出伤害时的吸收。 */
+  shieldState?: { remaining: number; absorbed?: number; raised?: boolean; broken?: boolean }
   bond?: { name: string; initiator: string; partner: string }
   impact?: { scope: SkillTarget; intended: string[]; actual: string[]; slots: number[] }
   telegraph?: { scope: SkillTarget; executeAtRound: number; column?: number }
@@ -1221,7 +1231,7 @@ export interface SaveData {
     cleared: Record<string, true>
   }
   codes: string[]
-  settings: { speed: number; sfx: boolean; skipAnim: boolean }
+  settings: { speed: number; sfx: boolean; skipAnim: boolean; closeup?: CloseupMode }
   stats: { firstStartAt: number; totalPulls: number; totalPower: number }
   /** 竞技场（Phase 11；首发仅为 PVE 天梯段位数据） */
   arena: {

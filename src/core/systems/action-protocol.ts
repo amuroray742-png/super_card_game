@@ -1,3 +1,5 @@
+import { isCloseupMode } from '../model/types.ts'
+
 /**
  * 动作协议（客户端 ↔ 服务端，**单一数据源**）。
  *
@@ -314,8 +316,11 @@ export function parseGameAction(raw: unknown): GameAction | null {
         if (typeof raw.skipAnim !== 'boolean') return null
         out.skipAnim = raw.skipAnim
       }
-      // 一个字段都没给 = 空操作，直接判非法
-      if (out.speed === undefined && out.sfx === undefined && out.skipAnim === undefined) return null
+      if (raw.closeup !== undefined) {
+        if (!isCloseupMode(raw.closeup)) return null
+        out.closeup = raw.closeup
+      }
+      if (Object.keys(out).length === 1) return null
       return out
     }
     case 'hero.feedExp': {

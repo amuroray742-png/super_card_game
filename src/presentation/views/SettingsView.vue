@@ -11,6 +11,12 @@ import { useAccountStore } from '../stores/account'
 import { storage } from '../../platform/storage.ts'
 import { GAME_TITLE } from '../../core/config/game-terms.ts'
 import { BATTLE } from '../../core/config/economy.ts'
+import { GATE_STAGES } from '../../core/config/art.ts'
+import { CLOSEUP_MODES, type CloseupMode, type BattleResult } from '../../core/model/types.ts'
+import { previewGate } from '../../core/systems/gate-preview.ts'
+import { unlockBattleSound } from '../utils/gate-audio'
+import BattleCanvas from '../components/BattleCanvas.vue'
+import BattleResultPanel from '../components/BattleResultPanel.vue'
 import pkg from '../../../package.json'
 
 const store = useGameStore()
@@ -20,6 +26,14 @@ const router = useRouter()
 const VERSION = pkg.version
 
 const settings = computed(() => store.save.settings)
+const modeNames: Record<CloseupMode,string> = { first: '每人首次', all: '每次', off: '关闭' }
+const sample = ref<{ stage: number; battle: BattleResult }>()
+const sampleDone = ref(false)
+function playSample(stage: number) {
+  unlockBattleSound(settings.value.sfx)
+  sampleDone.value = false
+  sample.value = { stage, battle: previewGate(stage,store.nextBattleSeed()) }
+}
 
 /** 战斗速度：写入存档并同步回放倍速 */
 function setSpeed(v: number) {
@@ -183,6 +197,28 @@ async function doReset() {
       <div class="tiny muted" style="margin-top: -4px">
         开启后观战与战斗预览直接出战后结算，不播放战斗演出。
       </div>
+      <div class="row-between setting-row">
+        <span>终结技特写</span>
+        <div class="chips">
+          <button v-for="mode in CLOSEUP_MODES" :key="mode" class="chip"
+            :class="{ on: (settings.closeup ?? 'first') === mode }"
+            @click="store.updateSettings({ closeup: mode })">{{ modeNames[mode] }}</button>
+        </div>
+      </div>
+      <div class="panel-title"><span>荒原之息 · 战斗试映</span></div>
+      <p class="tiny muted">使用六人样板队伍，主动试映会播放动画。不会消耗资源、发放奖励或推进关卡。</p>
+      <div class="row" style="gap:8px">
+        <button v-for="(stage, index) in GATE_STAGES" :key="stage" class="btn" style="flex:1"
+          :data-testid="'gate-demo-'+stage" @click="playSample(stage)">
+          {{ index === 0 ? '流沙贯阵' : '荒原巨影' }} · 试映
+        </button>
+      </div>
+      <template v-if="sample">
+        <BattleCanvas :battle="sample.battle" :stage-id="sample.stage" :speed="store.battleSpeed"
+          :closeup="settings.closeup" :sfx="settings.sfx" @close="sample = undefined"
+          @finished="sampleDone = true" @restarted="sampleDone = false" @speed-change="setSpeed" />
+        <BattleResultPanel v-if="sampleDone" :battle="sample.battle" />
+      </template>
     </section>
 
     <!-- 存档 -->

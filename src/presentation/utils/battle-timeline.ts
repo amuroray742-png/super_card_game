@@ -102,6 +102,9 @@ export interface UnitState {
    *   ⇒ 表现层不许自己填一个（那会变成第二份口径）。
    */
   chargeMax: number
+  shield?: number
+  warning?: BattleLogEntry
+  deathAt?: number
 }
 
 /** 某一时刻的战场状态 */
@@ -217,6 +220,9 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
     //
     // ⚠ 必须放在 `targetId` 查找**之前**：增益类技能可能没有目标
     //   （`targetId` 为空）⇒ 放后面会被 `continue` 跳过，蓄力就不动了。
+    const source = units[e.actorId]
+    if (source && e.kind === 'telegraph') source.warning = e
+    if (source && e.kind === 'skill') source.warning = undefined
     if (e.kind === 'skill' && e.charge) {
       const actor = units[e.actorId]
       if (actor) {
@@ -226,6 +232,8 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
     }
     const target = units[e.targetId]
     if (!target) continue
+    if (e.shieldState) target.shield = e.shieldState.remaining
+    if (e.kind === 'interrupt' || e.kind === 'death') target.warning = undefined
     switch (e.kind) {
       case 'damage':
       case 'dot': {
@@ -239,6 +247,7 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
         break
       }
       case 'death': {
+        target.deathAt = ev.at
         setHp(target, 0, ev.at)
         target.alive = false
         break
@@ -292,9 +301,22 @@ export function collectEffects(timeline: BattleTimeline, t: number): BattleEffec
     switch (e.kind) {
       case 'damage':
       case 'dot': {
-        // 同目标 300ms 内的伤害数字合并累加，避免刷屏
+        if (e.amount <= 0) break
+        // 全额吸收的 amount 就是吸收量。破盾后有溢出时 amount 仅代表伤害。
+        if (!e.absorbed && e.shieldState?.absorbed) {
+          out.push({
+            kind: 'float-absorb', targetId: e.targetId, actorId: e.actorId,
+            value: e.shieldState.absorbed, at: ev.at, duration: FLOAT_MS, progress: 0,
+          })
+        }
+        if (e.kind === 'damage') out.push({
+          kind: 'hit', targetId: e.targetId, actorId: e.actorId, value: e.amount,
+          at: ev.at, duration: HIT_FLASH_MS, progress: 0,
+        })
+        // 护盾吸收和生命损失必须分开，避免同窗支援/伤害被合并。
         const merged = floats.find(
-          (f) => f.targetId === e.targetId && ev.at - f.at <= FLOAT_MERGE_MS,
+          (f) => f.targetId === e.targetId && (f.kind === 'float-absorb') === !!e.absorbed &&
+            ev.at - f.at <= FLOAT_MERGE_MS,
         )
         if (merged) {
           merged.value += e.amount
@@ -316,6 +338,7 @@ export function collectEffects(timeline: BattleTimeline, t: number): BattleEffec
         break
       }
       case 'heal': {
+        if (e.amount <= 0) break
         const effect: BattleEffect = {
           kind: 'float-heal',
           targetId: e.targetId,

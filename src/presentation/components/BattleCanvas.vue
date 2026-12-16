@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 战斗回放渲染器（Canvas 2D · §6.3「数值型轻演出」）。
+ * 战斗回放共用播放器。闸口样板使用立体地形和像素角色，其余场次沿用头像演出。
  *
  * 只负责「把 core 产出的事件流画出来」，不做任何规则计算——
  * 战斗结果完全由 core/systems/battle.ts 决定，渲染层不参与判定。
@@ -12,8 +12,13 @@
  * ⚠ 站位 / 出场回合 / 职业 / 五行 / 是否 BOSS 全部来自 core 的名册，
  *   表现层不得自行推导（AGENTS.md 铁律 #8 / #16）。
  */
-import { ref, watch, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import type { BattleResult, BattleUnitRosterEntry } from '../../core/model/types.ts'
+import { ref, watch, computed, onMounted, onBeforeUnmount, nextTick, shallowRef } from 'vue'
+import type { BattleResult, BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
+import { BATTLE } from '../../core/config/economy.ts'
+import { canShowGate } from '../utils/gate-director'
+import { GateAudio, unlockBattleSound } from '../utils/gate-audio'
+import { prepareGate } from '../utils/gate-scene'
+import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock'
 import { portraitPath, enemyArtPath, AVATAR_CROP } from '../../core/config/art.ts'
 import {
   buildTimeline,
@@ -40,11 +45,16 @@ const props = defineProps<{
   chapter?: number
   /** 「跳过演出」：开启时直接出结算 */
   skipAnim?: boolean
+  stageId?: number
+  closeup?: CloseupMode
+  sfx?: boolean
 }>()
 
 const emit = defineEmits<{
   /** 演出播完（或被跳过） */
   (e: 'finished'): void
+  (e: 'restarted'): void
+  (e: 'close'): void
   /** 玩家改了倍速（由页面写回存档 settings.speed） */
   (e: 'speed-change', value: number): void
 }>()
@@ -53,12 +63,40 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const ctx = ref<CanvasRenderingContext2D | null>(null)
 const playing = ref(false)
 const timeMs = ref(0)
-const timeline = ref<BattleTimeline | null>(null)
+const timeline = shallowRef<BattleTimeline | null>(null)
+const terrain = ref<HTMLCanvasElement | null>(null)
+const audio = new GateAudio()
+const failed = ref(false)
+const loading = ref(false)
+const logOpen = ref(false)
+const quality = ref('loading')
+const gate = computed(() => !failed.value && canShowGate(props.stageId, props.battle?.roster ?? []))
+const immersive = computed(() => gate.value && !!timeline.value && timeMs.value < timeline.value.duration)
+let scene: Awaited<ReturnType<typeof prepareGate>> | undefined
+let mounted = false
+
+async function prepare(tl: BattleTimeline) {
+  await nextTick()
+  if (!mounted || tl !== timeline.value || !terrain.value || !gate.value) return
+  try {
+    const ready = await prepareGate(tl, terrain.value, draw)
+    if (!mounted || tl !== timeline.value) return ready.dispose()
+    scene = ready
+  } catch {
+    // 资源加载失败时整场回落，仍能正常看战斗和结算。
+    if (!mounted || tl !== timeline.value) return
+    failed.value = true
+  }
+  loading.value = false
+  lastTs = 0
+  await nextTick()
+  handleResize()
+}
 /** 最近一次绘制时的战场状态（供 DOM 侧断言用，避免测试里重算一遍） */
-const lastState = ref<BattleState | null>(null)
+const lastState = shallowRef<BattleState | null>(null)
 
 /** 倍速档位（与 BATTLE.SPEED_OPTIONS 一致） */
-const SPEEDS = [1, 2, 4, 8] as const
+const SPEEDS = BATTLE.SPEED_OPTIONS
 
 const speed = computed(() => props.speed ?? 1)
 
@@ -152,6 +190,7 @@ function resize() {
   ctx.value = c
   const dpr = Math.min(2, window.devicePixelRatio || 1)
   const rect = el.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
   el.width = Math.max(1, Math.floor(rect.width * dpr))
   el.height = Math.max(1, Math.floor(rect.height * dpr))
   // 尺寸赋值会重置变换，必须重新设置
@@ -187,6 +226,14 @@ function draw() {
   const t = timeMs.value
 
   c.clearRect(0, 0, w, h)
+  const state = projectState(tl, t)
+  lastState.value = state
+  if (gate.value) {
+    if (scene && w && h) {
+      quality.value = scene.draw(c,w,h,t,state,collectEffects(tl,t),props.closeup ?? 'first',speed.value,!!props.battle?.win)
+    }
+    return
+  }
 
   // 背景：章节氛围渐变 + 地面分割 + 中央界线
   const bg = CHAPTER_BG[Math.min(CHAPTER_BG.length, Math.max(1, props.chapter ?? 1)) - 1]
@@ -203,10 +250,8 @@ function draw() {
   c.lineTo(w / 2, h)
   c.stroke()
 
-  const state = projectState(tl, t)
   const effects = collectEffects(tl, t)
   const impact = tl.events[state.eventIndex - 1]?.entry.impact
-  lastState.value = state
 
   // 单位
   for (const unit of tl.roster) {
@@ -441,12 +486,14 @@ let lastTs = 0
 
 function step(ts: number) {
   raf = requestAnimationFrame(step)
-  if (!playing.value || !timeline.value) return
+  if (!playing.value || !timeline.value || loading.value) return
   if (!lastTs) lastTs = ts
   const dt = ts - lastTs
   lastTs = ts
   const total = timeline.value.duration
+  const from = timeMs.value
   timeMs.value = Math.min(total, timeMs.value + dt * speed.value)
+  if (gate.value && props.sfx) audio.play(timeline.value,from,timeMs.value,speed.value,!!props.battle?.win)
   if (timeMs.value >= total) {
     playing.value = false
     emit('finished')
@@ -461,11 +508,21 @@ function step(ts: number) {
  * 此时**同步 emit 会让父组件在渲染中被改状态**——推迟到下一个 tick 再报。
  */
 function emitFinished() {
-  nextTick(() => emit('finished'))
+  const current = timeline.value
+  nextTick(() => {
+    if (current === timeline.value && !playing.value) emit('finished')
+  })
 }
 
 /** 重建时间轴并回到开头 */
 function loadBattle() {
+  scene?.dispose()
+  scene = undefined
+  audio.stop()
+  logOpen.value = false
+  failed.value = false
+  loading.value = false
+  quality.value = 'loading'
   const b = props.battle
   if (!b) {
     timeline.value = null
@@ -486,53 +543,62 @@ function loadBattle() {
   // 新战斗**自动开演**——观战与战斗预览都靠这一句起播，
   // 否则页面还得手动调 replay()，而关卡详情页根本没人调（预览会卡在第 0 帧不动）。
   playing.value = true
+  if (gate.value) {
+    loading.value = true
+    void prepare(timeline.value)
+  }
   draw()
 }
 
 function replay() {
   if (!timeline.value) return
-  // 「跳过演出」开启时不重播，直接给结果
-  if (props.skipAnim) {
-    timeMs.value = timeline.value.duration
-    playing.value = false
-    draw()
-    emitFinished()
-    return
+  audio.stop()
+  if (gate.value) unlockBattleSound(!!props.sfx)
+  // 自动跳过时不下载图集，玩家主动重播再按需加载。
+  if (gate.value && !scene && !loading.value) {
+    loading.value = true
+    void prepare(timeline.value)
   }
   timeMs.value = 0
   playing.value = true
+  logOpen.value = false
+  emit('restarted')
   lastTs = 0
-  draw()
+  nextTick(handleResize)
 }
 
 function pause() {
+  audio.stop()
   playing.value = false
   draw()
 }
 
+function togglePlay() {
+  if (playing.value) return pause()
+  if (!timeline.value || timeMs.value >= timeline.value.duration) return replay()
+  if (gate.value) unlockBattleSound(!!props.sfx)
+  lastTs = 0
+  playing.value = true
+}
+
 function skipToEnd() {
   if (!timeline.value) return
+  audio.stop()
   timeMs.value = timeline.value.duration
   playing.value = false
   draw()
   emitFinished()
 }
 
-/** 跳到指定回合的起点 */
-function seekToRound(round: number) {
-  const tl = timeline.value
-  if (!tl) return
-  const anchor = tl.rounds.find((r) => r.round === round)
-  if (!anchor) return
-  timeMs.value = anchor.at
-  draw()
-}
-
-/** 点击进度条：吸附到最近的回合起点 */
+/** 点击进度条：吸附到对应回合的起点，暂停时也可定位。 */
 function onTrackClick(ev: MouseEvent) {
   const tl = timeline.value
-  const el = canvas.value?.parentElement?.querySelector('.track') as HTMLElement | null
+  const el = ev.currentTarget as HTMLElement
   if (!tl || !el || tl.duration <= 0) return
+  if (props.skipAnim && timeMs.value >= tl.duration) return
+  audio.stop()
+  emit('restarted')
+  lastTs = 0
   const rect = el.getBoundingClientRect()
   const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width))
   const target = ratio * tl.duration
@@ -541,7 +607,7 @@ function onTrackClick(ev: MouseEvent) {
     if (Math.abs(r.at - target) < Math.abs(best.at - target)) best = r
   }
   timeMs.value = best?.at ?? 0
-  draw()
+  nextTick(handleResize)
 }
 
 function setSpeed(v: number) {
@@ -613,16 +679,12 @@ watch(
 watch(
   () => props.skipAnim,
   (v) => {
-    if (v && timeline.value) {
-      timeMs.value = timeline.value.duration
-      playing.value = false
-      draw()
-      emitFinished()
-    }
+    if (v) skipToEnd()
   },
 )
 
 onMounted(() => {
+  mounted = true
   // ⚠ 顺序：先拿 ctx，再 resize（resize 会按 DPR 设置变换矩阵），最后重绘
   ctx.value = canvas.value?.getContext('2d') ?? null
   resize()
@@ -631,6 +693,18 @@ onMounted(() => {
   window.addEventListener('resize', handleResize)
 })
 
+watch(() => props.sfx, enabled => { if (!enabled) audio.stop() })
+watch(immersive, async (active, _, onCleanup) => {
+  if (active) {
+    lockBodyScroll()
+    onCleanup(unlockBodyScroll)
+  }
+  await nextTick()
+  if (!mounted) return
+  handleResize()
+  if (gate.value && !active) canvas.value?.closest('.battle-box')?.scrollIntoView({ block:'start' })
+}, { immediate: true })
+
 /** 窗口尺寸变化：改画布尺寸会清空画布，必须重绘 */
 function handleResize() {
   resize()
@@ -638,16 +712,24 @@ function handleResize() {
 }
 
 onBeforeUnmount(() => {
+  mounted = false
+  scene?.dispose()
+  audio.stop()
   cancelAnimationFrame(raf)
   window.removeEventListener('resize', handleResize)
 })
 </script>
 
 <template>
-  <div class="battle-box">
+  <Teleport to="body" :disabled="!immersive">
+  <div v-if="immersive" class="gate-backdrop" aria-hidden="true"></div>
+  <div class="battle-box" :class="{ 'gate-stage': immersive, 'gate-ended': gate && !immersive }">
+    <div class="screen">
+    <canvas v-if="gate" class="terrain" ref="terrain" aria-hidden="true"></canvas>
     <canvas
       ref="canvas"
       class="battle-canvas"
+      :data-renderer="gate ? quality : 'portraits'"
       :data-round="currentRound"
       :data-total-rounds="totalRounds"
       :data-progress="progressRatio.toFixed(4)"
@@ -656,6 +738,12 @@ onBeforeUnmount(() => {
       :data-charges="chargeSummary"
       :data-speed="speed"
     ></canvas>
+    <div v-if="immersive" class="gate-head">
+      <span>第 {{ currentRound }} 回合</span>
+      <button @click="emit('close')" data-testid="gate-close">收起</button>
+    </div>
+    <div v-if="loading && immersive" class="gate-loading">荒原之息 · 进入闸口</div>
+    </div>
 
     <!-- 回合进度条：按回合分段，可点击跳到该回合起点 -->
     <div v-if="battle" class="track" @click="onTrackClick">
@@ -669,7 +757,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="battle-ctrl">
-      <button class="btn btn-sm" :disabled="!battle" data-testid="battle-play" @click="playing ? pause() : replay()">
+      <button class="btn btn-sm" :disabled="!battle" data-testid="battle-play" @click="togglePlay">
         {{ playing ? '暂停' : '播放' }}
       </button>
       <button class="btn btn-sm" :disabled="!battle" data-testid="battle-replay" @click="replay">重播</button>
@@ -685,7 +773,8 @@ onBeforeUnmount(() => {
           ×{{ v }}
         </button>
       </div>
-      <span v-if="battle" class="tiny muted">
+      <button v-if="immersive" class="btn btn-sm open-log" :aria-expanded="logOpen" @click="logOpen = !logOpen">{{ logOpen ? '关闭' : '战报' }}</button>
+      <span v-else-if="battle" class="tiny muted">
         第 {{ currentRound }} / {{ totalRounds }} 回合
       </span>
     </div>
@@ -693,12 +782,13 @@ onBeforeUnmount(() => {
     <!-- 文字战报：可滚动列表，整体回顾这场战斗 -->
     <!-- ⚠ 名册一并传入：战报里的受益者明细给的是单位 id，名字只能从 core 名册查 -->
     <BattleLogPanel
-      v-if="battle"
+      v-if="battle && (!immersive || logOpen)"
       :log="battle.log"
       :visible-count="visibleLogCount"
       :roster="battle.roster"
     />
   </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -764,5 +854,61 @@ onBeforeUnmount(() => {
 .chip.tiny {
   padding: 2px 7px;
   font-size: 11px;
+}
+
+.gate-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 179;
+  background: #100f13;
+  touch-action: none;
+}
+.gate-stage {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(100vw, 58vh, 560px);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+  overscroll-behavior: contain;
+  z-index: 180;
+  background: #181519;
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-top: env(safe-area-inset-top);
+}
+.gate-stage .screen { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.gate-stage .battle-canvas, .terrain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.gate-ended .screen { display: none; }
+.gate-loading { position: absolute; top: 46%; width: 100%; text-align: center; color: #ecd4a0; letter-spacing: .18em; }
+.gate-head { position: absolute; inset: 8px 8px auto; display: flex; justify-content: space-between; align-items: start; }
+.gate-head span, .gate-head button {
+  background: #1c171ddb;
+  border: 1px solid #c29d66;
+  color: #ffebbe;
+  border-radius: 4px;
+  font: bold 12px/1.5 serif;
+  padding: 5px 9px;
+}
+.gate-stage .track { height: 10px; border-block: 2px solid #1b1414; background: #48392d; }
+.gate-stage .battle-ctrl { padding: 9px 6px; gap: 4px; background: linear-gradient(#2a211e, #171316); flex-wrap: nowrap; justify-content: space-evenly; }
+.gate-stage .btn, .gate-stage .chip { padding: 0 4px; min-height: 36px; font-size: 12px; border: 0; color: #f9e4b7; background: transparent; }
+.gate-stage .chip.on { background: #cda353; color: #251b17; }
+.gate-stage .speeds { gap: 0; background: #100d0e8c; border: 1px solid #856644; border-radius: 7px; }
+.gate-stage .chip { min-width: 29px; border-radius: 6px; }
+.gate-stage .speeds { order: 1; }
+.gate-stage .open-log { order: 2; }
+.gate-stage [data-testid="battle-skip"] { order: 3; }
+.gate-stage :deep(.log-panel) { position: absolute; inset: auto 6px calc(72px + env(safe-area-inset-bottom)); background: #18151afb; border: 1px solid #a98651; border-radius: 8px; }
+@media (orientation: landscape) {
+  .gate-stage { width: min(100%, 420px); overflow-y: auto; }
+  .gate-stage .screen { min-height: 490px; }
 }
 </style>

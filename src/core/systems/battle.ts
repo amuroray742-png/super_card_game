@@ -922,6 +922,7 @@ function performSkill(
   const entry: BattleLogEntry = {
     round: hooks.round,
     kind: 'skill',
+    skill: { id: skill.id, kind: skill.kind, name: skill.name },
     actorId: source.id,
     targetId: '',
     amount: 0,
@@ -1142,6 +1143,7 @@ function applyEffect(
           actorId: source.id,
           targetId: target.id,
           amount: scaled,
+          shieldState: { remaining: target.shield, raised: true },
           text: `${target.name} 获得 ${scaled} 点护盾`,
         })
         break
@@ -1455,10 +1457,13 @@ export function dealDamage(
   // ⚠ 只在首次受击时挂盾：原实现「盾空 + 血量高于阈值」就补盾，
   //   盾被打掉后下一发伤害又补一面 → 血量永远打不下去 → BOSS 实际无敌。
   let shieldRemaining = target.shield
+  let shieldState: BattleLogEntry['shieldState']
+  let raised = false
   const shieldMech = target.bossMechanic?.type === 'shieldPhase' ? target.bossMechanic : null
   if (shieldMech && !target.shieldPhaseUsed && target.hp > target.maxHp * shieldMech.threshold) {
     target.shield = target.maxHp * shieldMech.threshold
     target.shieldPhaseUsed = true
+    raised = true
     shieldRemaining = target.shield
   }
 
@@ -1492,6 +1497,7 @@ export function dealDamage(
     target.shield -= absorbed
     amount -= absorbed - bonus
     if (target.shield <= 0) outcome.shieldBroken = true
+    shieldState = { remaining: target.shield, absorbed, raised, broken: outcome.shieldBroken }
     if (amount <= 0) {
       hooks.push({
         round: hooks.round,
@@ -1500,6 +1506,7 @@ export function dealDamage(
         targetId: target.id,
         amount: absorbed,
         absorbed: true,
+        shieldState,
         text: `${target.name} 的护盾吸收了 ${absorbed} 点伤害`,
       })
       return outcome
@@ -1515,6 +1522,7 @@ export function dealDamage(
     targetId: target.id,
     amount,
     crit,
+    ...(shieldState ? { shieldState } : {}),
     text: `${target.name} 受到 ${amount} 点伤害${crit ? '（暴击）' : ''}`,
   })
 

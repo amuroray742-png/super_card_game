@@ -87,6 +87,8 @@ import {
   type GameActionType,
 } from '../../core/systems/actions.ts'
 import { chapterEndToast } from '../../core/systems/chapter-nodes.ts'
+import { unlockBattleSound } from '../utils/gate-audio.ts'
+import { hasGateScene } from '../../core/config/art.ts'
 import type { ActionResponse, SaveSnapshot } from '../../core/systems/action-protocol.ts'
 import type { RelicPage, RelicStats } from '../../platform/account.ts'
 import {
@@ -159,9 +161,22 @@ export const useGameStore = defineStore('game', () => {
    *   客户端按「已结算」处理——只出结算，不重播演出（结果与奖励仍一致）。
    */
   const challengeReplay = shallowRef<ChallengeReplay | null>(null)
+  // 结算只通知一次。重播不重复提示，提前收起也不丢失首通信息。
+  let pendingNotice: (() => void) | undefined
+  function revealChallenge() {
+    const notice = pendingNotice
+    pendingNotice = undefined
+    notice?.()
+  }
+
+  function queueChallengeNotice(notice: () => void) {
+    pendingNotice = notice
+    if (!challengeReplay.value?.battle || save.value.settings.skipAnim) revealChallenge()
+  }
 
   /** 关掉挑战回放面板（玩家点「收起」） */
   function clearChallengeReplay() {
+    revealChallenge()
     challengeReplay.value = null
   }
   /** 离线结算结果（分通道明细） */
@@ -224,7 +239,7 @@ export const useGameStore = defineStore('game', () => {
    */
   function notifyChallengeOutcome(res: CampaignChallengeResult) {
     const stage = getStage(res.stageId)
-    if (res.win && res.firstClear) {
+    if (stage.isBoss && res.win && res.firstClear) {
       const toast = chapterEndToast(stage.chapter)
       if (toast) {
         notify(toast, 'ok')
@@ -648,6 +663,7 @@ export const useGameStore = defineStore('game', () => {
     // 同理：上一个账号的挂机待结算次数不能带到新账号上（会显示成「有 N 次可领」）
     idlePending.value = { main: 0, skill: 0, enhance: 0, relic: 0 }
     // 同理：上一场战斗的回放不能带到新账号
+    pendingNotice = undefined
     challengeReplay.value = null
   }
 
@@ -791,6 +807,7 @@ export const useGameStore = defineStore('game', () => {
    *   表现层各页面不再各发一遍 —— 否则章末首胜的提示句会被后发的那条覆盖掉。
    */
   async function challengeStage(stageId?: number) {
+    if (hasGateScene(stageId ?? nextChallengeStage.value.id)) unlockBattleSound(save.value.settings.sfx)
     const res = await runAction({ type: 'campaign.challenge', ...(stageId !== undefined ? { stageId } : {}) })
     if (!res) return null
     challengeReplay.value = {
@@ -801,7 +818,7 @@ export const useGameStore = defineStore('game', () => {
       rewards: res.rewards,
       battle: res.battle ?? null,
     }
-    notifyChallengeOutcome(res)
+    queueChallengeNotice(() => notifyChallengeOutcome(res))
     return res
   }
 
@@ -1229,11 +1246,7 @@ export const useGameStore = defineStore('game', () => {
    * 设置存在存档里 → 服务端权威后必须由服务端落库，
    * 否则下一次响应会把本地改动覆盖掉。
    */
-  async function updateSettings(patch: {
-    speed?: number
-    sfx?: boolean
-    skipAnim?: boolean
-  }): Promise<void> {
+  async function updateSettings(patch: Partial<SaveData['settings']>): Promise<void> {
     await runAction({ type: 'settings.update', ...patch })
     if (patch.speed !== undefined) battleSpeed.value = patch.speed
   }
@@ -1540,6 +1553,8 @@ export const useGameStore = defineStore('game', () => {
     challengeStage,
     challengeDungeon,
     clearChallengeReplay,
+    revealChallenge,
+    queueChallengeNotice,
     openPack,
     nextBattleSeed,
     feedBooks,

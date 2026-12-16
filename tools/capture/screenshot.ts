@@ -121,6 +121,7 @@
 import { chromium, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 import { assertSafeOrigin, ISOLATED_PREVIEW_URL } from './origin-guard.ts'
 import { buildRelicFixture, buildBackpackFixture, importRelicFixture } from './relic-fixture.ts'
 import { buildTempleFixture, importTempleFixture } from './temple-fixture.ts'
@@ -182,6 +183,10 @@ interface Options {
    *   → 拍**画布特写**（蓄力点是 4px 的小点，不特写根本看不清）。
    */
   battleCharge: boolean
+  /** 闸口战斗试映，用 --stage 指定样板关卡。 */
+  gate: boolean
+  /** 连同截图保存隔离浏览器的无声 WebM。 */
+  recordGate: boolean
   /**
    * **新手引导场景**（P3 截图验收）：导入前置 → 开场三步 + 两条模块教学，
    * **量**说明卡有没有盖住目标 / 有没有溢出视口（细化稿 §11.3）。
@@ -244,7 +249,9 @@ function parseArgs(argv: string[]): Options {
     templeOneScreen: argv.includes('--temple-one-screen'),
     formationOneScreen: argv.includes('--formation-one-screen'),
     relicCleanup: argv.includes('--relic-cleanup'),
-    battleCharge: argv.includes('--battle-charge'),
+    battleCharge: argv.includes('--battle-charge') || argv.includes('--gate'),
+    gate: argv.includes('--gate'),
+    recordGate: argv.includes('--gate') && argv.includes('--record'),
     tutorial: argv.includes('--tutorial'),
     stagesOneScreen: argv.includes('--stages-one-screen'),
     chapterRoute: argv.includes('--chapter-route'),
@@ -718,12 +725,30 @@ async function runBattleChargeScenario(
   outPath: string,
 ): Promise<string> {
   const session = await registerSession(opts.api)
-  await importFormationFixture(opts.api, session.accessToken, buildFormationFixture())
+  const save = buildFormationFixture()
+  if (opts.gate) save.campaign.clearedStage = 1
+  await importFormationFixture(opts.api, session.accessToken, save)
   await injectSession(context, opts, session)
   const base = opts.url.replace(/\/$/, '')
 
   // 关卡详情弹窗 → 「战斗预览」（客户端本地预览，不发奖；时序可控）
   const stage = opts.stage || '31'
+  if (opts.gate) {
+    page.on('pageerror', err => console.error(err.message))
+    await page.goto(base + '/#/settings')
+    await page.getByTestId('gate-demo-' + stage).click()
+    const screen = page.locator('.gate-stage')
+    const canvas = screen.locator('canvas.battle-canvas')
+    await screen.locator('[data-renderer="layers"],[data-renderer="webgl"]').waitFor({ state: 'visible' })
+    await page.waitForFunction((ms) => {
+      const data = document.querySelector<HTMLCanvasElement>('.gate-stage .battle-canvas')?.dataset
+      return data && Number(data.progress) * Number(data.duration) >= ms
+    }, opts.waitMs, { timeout: opts.waitMs + 15_000 })
+    await screen.getByTestId('battle-play').click()
+    console.log('闸口试映', await canvas.getAttribute('data-renderer'), await canvas.getAttribute('data-progress'))
+    await page.screenshot({ path: outPath })
+    return ''
+  }
   await page.goto(`${base}/#/stages`, { waitUntil: 'networkidle' })
   await page.locator(`[data-testid="stage-cell-${stage}"]`).first().click()
   await page.locator('[data-testid="stage-detail-modal"]').waitFor({ state: 'visible' })
@@ -3029,6 +3054,7 @@ async function main(): Promise<void> {
     browser = await chromium.launch()
     // 全新 context：localStorage 为空，与玩家存档完全隔离
     const context = await browser.newContext({
+      recordVideo: opts.recordGate ? { dir: tmpdir(), size: parseViewport(opts.viewport) } : undefined,
       viewport: parseViewport(opts.viewport),
       deviceScaleFactor: 2,
       isMobile: true,
@@ -3111,6 +3137,14 @@ async function main(): Promise<void> {
     const unexpected = keys.filter((k) => !/^sgw\.(save\.|session$|apiBase$|legacyMigrated$)/.test(k))
     if (unexpected.length > 0) {
       console.warn(`警告：隔离上下文内出现了预期之外的存储键：${unexpected.join(', ')}`)
+    }
+    const video = page.video()
+    if (video) {
+      const videoPath = outPath.replace(/\.(png|jpe?g)$/i, '') + '.webm'
+      await context.close()
+      await video.saveAs(videoPath)
+      await video.delete()
+      console.log(`试映录像已保存：${videoPath}`)
     }
   } finally {
     await browser?.close()

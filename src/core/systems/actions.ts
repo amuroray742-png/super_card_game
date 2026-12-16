@@ -186,7 +186,7 @@ export type GameAction =
     }
   | { type: 'campaign.challenge'; stageId?: number }
   | { type: 'dungeon.challenge'; stageId: string }
-  | { type: 'settings.update'; speed?: number; sfx?: boolean; skipAnim?: boolean }
+  | ({ type: 'settings.update' } & Partial<SaveData['settings']>)
   | { type: 'hero.feedExp'; heroId: string; amount: number }
   | { type: 'hero.feedBooks'; heroId: string; bookId: ItemId; count: number }
   | { type: 'hero.breakRealm'; heroId: string }
@@ -1058,6 +1058,7 @@ function actionSettingsUpdate(
   }
   if (payload.sfx !== undefined) s.sfx = payload.sfx
   if (payload.skipAnim !== undefined) s.skipAnim = payload.skipAnim
+  if (payload.closeup !== undefined) s.closeup = payload.closeup
   return ok<true>(true)
 }
 
