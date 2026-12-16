@@ -19,6 +19,28 @@ export function chapterWeather(
 ) {
   const dunes = setting === 'dunes'
   c.save()
+  if (setting === 'foundry' || setting === 'snowfield') {
+    const hot = setting === 'foundry'
+    for (let i = 0; i < (fast ? 18 : 58); i++) {
+      const layer = i % 3
+      const v = (i * 0.387 + t * (0.000095 + layer * 0.000042)) % 1
+      const wind = hot ? Math.sin(i + v * 9) * 0.05 : v * 0.48 + Math.sin(t * 0.0018 + layer) * 0.032
+      const x = Math.round(((1 + i * 0.618 + wind) % 1) * w)
+      const y = Math.round(h * (hot ? (0.5 + (i % 5) * 0.12) * (1 - v) : v))
+      c.globalAlpha = Math.sin(v * Math.PI) * (0.37 + layer * 0.2)
+      if (hot) {
+        if (!fast && layer === 2) glow(c, x, y, 6, '#ff4809', 0.8)
+        c.fillStyle = layer === 1 ? '#ff672c' : '#ffda72'
+        c.fillRect(x, y, 1 + layer, 3 + layer)
+      } else {
+        c.fillStyle = '#f0ffff'
+        c.fillRect(x, y, layer + 1, layer + 1)
+        if (layer === 2) ray(c, x, y, x - 5, y - 7, 0.9, '#d3ecff')
+      }
+    }
+    c.restore()
+    return
+  }
   if (setting === 'ravine' || setting === 'grove') {
     const storm = setting === 'ravine'
     for (let i = 0; i < (fast ? 18 : 43); i++) {
@@ -77,6 +99,36 @@ export function chapterAttack(
   const stone = style === 'quake'
   const jelly = style === 'ink'
   const tint = dunes ? sand : jelly ? '#e7a1ff' : foam
+  if (setting === 'foundry' || setting === 'snowfield') {
+    const hot = setting === 'foundry'
+    const dx = to.x - from.x
+    const dy = to.y - from.y
+    const lift = hot ? (stone ? 52 : 29) : 0
+    const r = stone ? 13 : 10
+    const color = hot ? '#ff631b' : jelly ? '#b894ff' : '#5ddfff'
+    c.save()
+    c.translate(from.x + dx * p, from.y + dy * p - 4 * lift * p * (1 - p))
+    c.rotate(Math.atan2(dy - 4 * lift * (1 - 2 * p), dx))
+    glow(c, 0, 0, r * 2.7, color, 0.82)
+    for (let i = -1; i <= 1; i++) {
+      const tail = Math.min(1, p * 5) * (3.8 - Math.abs(i) + 0.4 * Math.sin(i + p * 19))
+      ray(c, 0, 0, -r * tail, i * r, r * 0.43, color)
+    }
+    if (hot) {
+      c.rotate(p * 7)
+      for (let i = 0; i < 6; i++) {
+        c.rotate(TAU / 6)
+        ray(c, 0, 0, r, 0, r * 0.56, i % 2 ? '#ffb018' : '#7f271e')
+      }
+      glow(c, 0, 0, r, '#fff9ae', 0.96)
+    } else {
+      ray(c, -r * 1.28, 0, r * 1.82, 0, r * 0.73, '#2b79c7')
+      ray(c, -r * 1.28, 0, r * 1.82, 0, r * 0.5, '#e3ffff')
+      ray(c, -r * 1.28, 0, r * 1.58, 0, r * 0.25, color)
+    }
+    c.restore()
+    return
+  }
   if (setting === 'ravine') {
     const head = { x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p }
     c.save()
@@ -267,7 +319,7 @@ export function drawRegen(c: Pen, x: number, y: number, size: number, p: number,
 /** 沙海从下往上风化，潮汐向下沉到脚下的水面。粒子轨迹只取决于退场进度。 */
 export function chapterFall(
   c: Pen,
-  setting: 'dunes' | 'harbor' | 'grove',
+  setting: 'dunes' | 'harbor' | 'grove' | 'foundry' | 'snowfield',
   image: CanvasImageSource,
   src: { x: number; y: number; w: number; h: number },
   x: number,
@@ -280,7 +332,65 @@ export function chapterFall(
   c.save()
   c.translate(x, y)
   c.globalAlpha *= 1 - u ** 3
-  if (setting === 'grove') {
+  if (setting === 'foundry' || setting === 'snowfield') {
+    const hot = setting === 'foundry'
+    // 熔岩自下而上吞没巨像。冰翼从胸口向两侧碎裂，碎片先散开再受重力下坠。
+    const cols = hot ? 32 : 16
+    const rows = hot ? 1 : 8
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const dx = (i + 0.5) / cols - 0.5
+        const dy = (j + 0.5) / rows - 0.5
+        const lag = (i * 0.619 + j * 0.367) % 1
+        const v = clamp((u - (hot ? lag * 0.17 : Math.hypot(dx, dy) * 0.42 + lag * 0.13)) / 0.62)
+        if (v === 1) continue
+        const left = Math.round(w * (i / cols - 0.5))
+        const top = Math.round(h * (j / rows - 1))
+        const dw = Math.round(w * ((i + 1) / cols - 0.5)) - left
+        const dh = Math.round(h * ((j + 1) / rows - 1)) - top
+        const remaining = hot ? 1 - v ** 2 : 1
+        c.save()
+        if (hot) {
+          c.translate(left, top * remaining)
+        } else {
+          c.globalAlpha *= 1 - v
+          c.translate(left + w * dx * v * 0.95, top + h * v * (dy * 0.66 - lag * 0.45 + v * 0.8))
+          c.rotate(dx * v * (3 + lag * 6))
+        }
+        c.drawImage(
+          image,
+          src.x + (i * src.w) / cols,
+          src.y + (j * src.h) / rows,
+          src.w / cols,
+          (src.h / rows) * remaining,
+          0,
+          0,
+          dw,
+          dh * remaining,
+        )
+        c.restore()
+      }
+    }
+    c.globalAlpha *= Math.sin(u * Math.PI)
+    if (hot) {
+      ring(c, 0, -3, w * 0.43, h * 0.059, '#ff6517', 6)
+      ring(c, 0, -3, w * 0.43, h * 0.059, '#fff180', 2)
+    }
+    for (let i = 0; i < 46; i++) {
+      const a = i * 2.4
+      const v = clamp(u * 1.6 - (i % 6) * 0.1)
+      const px = w * Math.cos(a) * (hot ? 0.28 + v * 0.2 : v * 0.52)
+      const py =
+        h * (hot ? -4 * v * (1 - v) * (0.18 + (i % 9) * 0.074) : -0.48 + v * (Math.sin(a) * 0.49 + v * 0.58))
+      if (hot) {
+        glow(c, px, py, 8, '#ff4900', 0.94)
+        c.fillStyle = '#ffe965'
+        c.fillRect(px, py, 3, 4)
+      } else {
+        ray(c, px, py, px + 13 * Math.cos(a), py + 18 * Math.sin(a), 3.6, i % 2 ? '#92ebff' : '#f0ffff')
+      }
+    }
+  } else if (setting === 'grove') {
     // 树冠先枯落，根部最后化成飞叶。
     const cols = 18,
       rows = 12

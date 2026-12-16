@@ -26,9 +26,9 @@ function prolonged(stageId: number) {
   })
 }
 
-describe('沙海与潮汐', () => {
-  it('按关卡选景，四种小怪和两个首领的 28 帧都有独立透明轮廓', async () => {
-    expect([31, 32, 62, 63, 93, 94, 124, 125, 155, 156].map(gateLandscape)).toEqual([
+describe('沙海、潮汐与冰火战场', () => {
+  it('按关卡选景，八种小怪和四个首领的 56 帧都有独立透明轮廓', async () => {
+    expect([31, 32, 62, 63, 93, 94, 124, 125, 155, 156, 186, 187, 217, 218].map(gateLandscape)).toEqual([
       'gate',
       'dunes',
       'dunes',
@@ -38,10 +38,14 @@ describe('沙海与潮汐', () => {
       'ravine',
       'grove',
       'grove',
+      'foundry',
+      'foundry',
+      'snowfield',
+      'snowfield',
       undefined,
     ])
     const frames = new Set<string>()
-    for (const stage of [61, 62, 92, 93]) {
+    for (const stage of [61, 62, 92, 93, 185, 186, 216, 217]) {
       const { roster } = previewGate(stage, 1001, 'boss')
       for (const u of roster.filter((u) => u.side === 'enemy' && u.appearRound === 1)) {
         const sprite = gateSprite(u)!
@@ -59,7 +63,7 @@ describe('沙海与潮汐', () => {
         }
       }
     }
-    expect(frames.size).toBe(28)
+    expect(frames.size).toBe(56)
   })
 
   it('援军逐条入场，主将被击破后幸存者仍在场，回跳第三回合前可收回两翼', () => {

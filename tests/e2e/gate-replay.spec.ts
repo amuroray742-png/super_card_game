@@ -325,6 +325,8 @@ for (const { stage, scene, atlas, phase, text } of [
   { stage: 62, scene: GATE_ART.dunes, atlas: GATE_ART.mirage, phase: 'summon', text: '蜃楼幻身' },
   { stage: 93, scene: GATE_ART.harbor, atlas: GATE_ART.sovereign, phase: 'regen', text: '再生' },
   { stage: 155, scene: GATE_ART.grove, atlas: GATE_ART.guardian, phase: 'thorns', text: '反伤' },
+  { stage: 186, scene: GATE_ART.foundry, atlas: GATE_ART.molten, phase: 'immunity', text: '免疫火属性攻击' },
+  { stage: 217, scene: GATE_ART.snowfield, atlas: GATE_ART.rime, phase: 'immunity', text: '免疫水属性攻击' },
 ]) {
   test('第 ' + stage + ' 关试映按战报播放首领机制，跳回合能还原', async ({ page }) => {
     const resources = new Set<string>()
@@ -346,6 +348,10 @@ for (const { stage, scene, atlas, phase, text } of [
     if (phase === 'summon') await screen.locator('.track-tick').nth(2).click({ force: true })
     await expect(canvas).toHaveAttribute('data-boss-phase', phase, { timeout: 14000 })
     if (phase === 'thorns') await expect(canvas).toHaveAttribute('data-impact', 'thorns')
+    if (phase === 'immunity') {
+      expect(resources.has(GATE_ART.frontier)).toBe(false)
+      await expect(canvas).not.toHaveAttribute('data-impact', /.+/)
+    }
     await screen.getByTestId('battle-play').click()
     if (phase === 'summon') {
       await screen.locator('.track-tick').nth(3).click({ force: true })
@@ -357,7 +363,7 @@ for (const { stage, scene, atlas, phase, text } of [
     await screen.locator('.track-tick').nth(1).click({ force: true })
     await expect(canvas).toHaveAttribute('data-visible-units', '7')
     await expect(canvas).toHaveAttribute('data-boss-phase', 'idle')
-    if (phase === 'thorns') {
+    if (phase === 'thorns' || phase === 'immunity') {
       await screen.locator('.track-tick').last().click({ force: true })
       await screen.getByTestId('battle-play').click()
       await expect(canvas).toHaveAttribute('data-boss-phase', 'fall', { timeout: 14000 })
@@ -372,6 +378,8 @@ for (const { stage, scene, atlas, foes } of [
   { stage: 93, scene: GATE_ART.harbor, atlas: GATE_ART.sovereign, foes: GATE_ART.echoes },
   { stage: 124, scene: GATE_ART.ravine, atlas: GATE_ART.thunder, foes: GATE_ART.wilds },
   { stage: 155, scene: GATE_ART.grove, atlas: GATE_ART.guardian, foes: GATE_ART.wilds },
+  { stage: 186, scene: GATE_ART.foundry, atlas: GATE_ART.molten, foes: GATE_ART.frontier },
+  { stage: 217, scene: GATE_ART.snowfield, atlas: GATE_ART.rime, foes: GATE_ART.frontier },
 ]) {
   test('第 ' + (stage - 1) + ' 关玩家编队预览和手动挑战均使用本章像素战场', async ({ page }) => {
     const resources = new Set<string>()
@@ -398,13 +406,15 @@ for (const { stage, scene, atlas, foes } of [
   })
 }
 
-for (const [stage, mechanic] of [
+for (const [stage, mechanic, immunity] of [
   [124, 'enrage'],
   [155, 'thorns'],
+  [186, 'elementImmunity', '火'],
+  [217, 'elementImmunity', '水'],
 ] as const) {
   test('第 ' + stage + ' 关用玩家编队进入首领战场，关卡预览和手动挑战都能结算', async ({ page }) => {
     await importFixture(page, 'bosslive' + stage, (save) => {
-      giveTeam(save, ['libai', 'zhaoyun', 'zhangfei'], 150)
+      giveTeam(save, ['libai', immunity ? 'zhangliang' : 'zhaoyun', 'zhangfei'], 150)
       save.campaign.clearedStage = stage - 1
     })
     await page.goto('/#/stage/' + stage)
@@ -418,6 +428,7 @@ for (const [stage, mechanic] of [
     })
     expect(replay?.roster.some((u) => u.mechanic === mechanic)).toBe(true)
     if (mechanic === 'thorns') expect(replay?.log.some((e) => e.bossCue === 'thorns')).toBe(true)
+    if (immunity) expect(replay?.log.some((e) => e.immuneElement === immunity && e.amount === 0)).toBe(true)
     await expect(canvas).toHaveAttribute('data-visible-units', '4')
     await page.getByTestId('battle-skip').click()
     await expect(page.getByTestId('challenge-replay').locator('.result-panel')).toBeVisible()

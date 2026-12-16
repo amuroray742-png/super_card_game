@@ -704,6 +704,8 @@ export interface BattleLogEntry {
   skill?: Pick<SkillDef, 'id' | 'kind' | 'name'>
   /** 只标记实际触发的首领机制。回放不按血条、技能名或预告反推。 */
   bossCue?: 'enrage' | 'release' | 'regen' | 'thorns'
+  /** 仅属性免疫生效时记录被抵消的五行。与首领自身五行相互独立。 */
+  immuneElement?: Element
   /** 这一击/支援结算后的真实盾量，含溢出伤害时的吸收。 */
   shieldState?: { remaining: number; absorbed?: number; raised?: boolean; broken?: boolean }
   bond?: { name: string; initiator: string; partner: string }

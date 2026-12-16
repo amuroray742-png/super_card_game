@@ -1451,7 +1451,8 @@ export function dealDamage(
       actorId: source.id,
       targetId: target.id,
       amount: 0,
-      text: `${target.name} 免疫该属性攻击`,
+      immuneElement: target.bossMechanic.element,
+      text: `${target.name} 免疫${target.bossMechanic.element}属性攻击`,
     })
     return outcome
   }

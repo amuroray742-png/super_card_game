@@ -443,7 +443,13 @@ export async function prepareGate(
         }
         drawPose(pose, x, y, 1)
       } else if (moment?.phase === 'fall' && !fast && moment.p > 0.2) {
-        if (setting === 'dunes' || setting === 'harbor' || setting === 'grove')
+        if (
+          setting === 'dunes' ||
+          setting === 'harbor' ||
+          setting === 'grove' ||
+          setting === 'foundry' ||
+          setting === 'snowfield'
+        )
           chapterFall(c, setting, sheet, src, x, y, size, height, moment.p)
         else collapse(c, sheet, src, x, y, size, height, moment.p)
       } else
@@ -534,6 +540,7 @@ export async function prepareGate(
       if (action.at > t) break
       if (action.end + 520 < t) continue
       for (const hit of action.targets) {
+        if (hit.entry.immuneElement) continue
         const point = positions.get(hit.entry.targetId)
         if (!point) continue
         const radius = hit.entry.kind === 'damage' ? Math.min(w * 0.207, point.height * 0.54) : w * 0.112
@@ -585,7 +592,7 @@ export async function prepareGate(
         }
       }
     }
-    if (jump && leap && target && active && !cast?.ultimate?.technique) {
+    if (jump && leap && target && active && !cast?.ultimate?.technique && !leap.hit.entry.immuneElement) {
       const contact = { x: cameraX(target.x), y: target.y - target.height * 0.53 + dy * h }
       meleeStrike(c, leap.style, contact, jump.facing, active.size, t - leap.hit.at, leap.heavy)
     }
@@ -692,6 +699,7 @@ export async function prepareGate(
       (chief?.phase === 'summon' ||
       chief?.phase === 'regen' ||
       chief?.phase === 'thorns' ||
+      chief?.phase === 'immunity' ||
       chief?.phase === 'fall'
         ? chief.cue?.event.entry.text
         : undefined) ??

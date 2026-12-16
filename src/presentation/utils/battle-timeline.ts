@@ -237,7 +237,7 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
     switch (e.kind) {
       case 'damage':
       case 'dot': {
-        if (e.absorbed) break
+        if (e.absorbed || e.amount <= 0) break
         setHp(target, Math.max(0, target.hp - e.amount), ev.at)
         if (target.hp <= 0) target.alive = false
         break
@@ -301,6 +301,16 @@ export function collectEffects(timeline: BattleTimeline, t: number): BattleEffec
     switch (e.kind) {
       case 'damage':
       case 'dot': {
+        if (e.immuneElement) {
+          // 免疫时收起这个目标上一击的伤害数字，避免玩家把它误读为免疫仍扣血。
+          for (let i = floats.length - 1; i >= 0; i--) {
+            const f = floats[i]
+            if (f.targetId !== e.targetId) continue
+            f.duration = Math.min(f.duration, ev.at - f.at)
+            floats.splice(i, 1)
+          }
+          break
+        }
         if (e.amount <= 0) break
         // 全额吸收的 amount 就是吸收量。破盾后有溢出时 amount 仅代表伤害。
         if (!e.absorbed && e.shieldState?.absorbed) {

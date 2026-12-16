@@ -17,6 +17,7 @@ type CueKind =
   | 'summon'
   | 'regen'
   | 'thorns'
+  | 'immunity'
   | 'fall'
 interface Cue {
   kind: CueKind
@@ -35,6 +36,7 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
   let firstArrival: number | undefined
   let rearAt: number | undefined
   let firstThorns = true
+  let firstImmunity = true
   const add = (kind: CueKind, event: TimelineEvent, ms: number) => {
     const duration = EVENT_DURATION[event.entry.kind]
     cues.push({ kind, at: event.at, end: event.at + duration, factor: ms / duration, event })
@@ -68,6 +70,10 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
       }
     }
     if (e.targetId !== actor.id) continue
+    if (e.kind === 'damage' && e.immuneElement && e.amount === 0 && !e.absorbed) {
+      add('immunity', ev, firstImmunity ? 780 : 310)
+      firstImmunity = false
+    }
     if (e.shieldState?.broken) add('break', ev, 690)
     else if (e.shieldState?.raised) add('guard', ev, 420)
     if (e.kind === 'interrupt') add('interrupt', ev, 460)
@@ -125,12 +131,14 @@ export function bossMoment(plan: BossPlan | undefined, state: BattleState, t: nu
 /** 双形态图集第二组四帧为狂暴。巨影的补帧可独立降级。 */
 export function bossPose(moment: BossMoment, base: number, fracture: boolean) {
   const { phase, p, cue, enraged } = moment
-  if (phase === 'summon' || phase === 'regen' || phase === 'thorns') return { extra: false, frame: 4 }
+  if (phase === 'summon' || phase === 'regen' || phase === 'thorns' || phase === 'immunity')
+    return { extra: false, frame: 4 }
   if (
     phase === 'fall' &&
     (moment.actor.mechanic === 'regen' ||
       moment.actor.mechanic === 'summon' ||
-      moment.actor.mechanic === 'thorns')
+      moment.actor.mechanic === 'thorns' ||
+      moment.actor.mechanic === 'elementImmunity')
   )
     return { extra: false, frame: 5 }
   if (fracture && moment.actor.mechanic === 'shieldPhase') {

@@ -11,6 +11,7 @@ function hue(b: BossMoment) {
   if (b.actor.mechanic === 'summon') return '#ffc65c'
   if (b.actor.mechanic === 'regen') return '#5af5d7'
   if (b.actor.mechanic === 'thorns') return '#ffc95f'
+  if (b.actor.mechanic === 'elementImmunity' && b.actor.element === '火') return fire
   return b.actor.mechanic === 'shieldPhase' ? gold : b.enraged ? fire : ice
 }
 
@@ -149,6 +150,50 @@ function ward(c: Pen, b: BossMoment, size: number, t: number) {
   }
 }
 
+/** 火环向炉心收束，冰翼展开六棱晶面。两者均不改变护盾值。 */
+function immunity(c: Pen, b: BossMoment, size: number, fast: boolean) {
+  const hot = b.cue?.event.entry.immuneElement === '火'
+  const p = b.p
+  const pulse = Math.sin(p * Math.PI)
+  const r = size * (hot ? 0.126 : 0.187)
+  c.save()
+  c.translate(0, size * (hot ? 0.115 : 0.088))
+  c.globalAlpha *= clamp((1 - p) * 4)
+  glow(c, 0, 0, r * 1.84, hot ? fire : ice, 0.28 + pulse * 0.35)
+  if (hot) {
+    c.rotate(fast ? 0 : 1.6 * p)
+    const radius = r * (1.28 - p * 0.48)
+    ring(c, 0, 0, radius, radius, '#ff7026', 5)
+    ring(c, 0, 0, radius, radius, '#fff9ae', 1.6)
+    for (let i = 0; i < 8; i++) {
+      c.rotate(TAU / 8)
+      const a = radius * 1.12
+      ray(c, a, 0, a * 1.19, a * 0.66, 4, '#ff6014')
+      ray(c, a, 0, a * 1.17, a * 0.54, 1.7, '#ffe690')
+      if (!fast) {
+        const d = radius * (1 + ((1 - p + i * 0.37) % 1) * 1.6)
+        ray(c, d, 0, d * 1.07, -d * 0.29, 1.6, '#ffdb6e')
+      }
+    }
+    glow(c, 0, 0, r * 0.88, '#fff8b4', 0.48 + pulse * 0.5)
+  } else {
+    const edge = r * (0.72 + 0.34 * Math.sin(Math.PI * Math.min(p * 1.8, 0.5)))
+    c.rotate(Math.PI / 6)
+    hex(c, 0, 0, edge, '#1968e644', ice)
+    hex(c, 0, 0, edge * 0.86, '#9cfbff23', '#e3ffff')
+    for (let i = 0; i < 6; i++) {
+      c.rotate(TAU / 6)
+      ray(c, 0, 0, edge * 1.17, 0, 2.3, '#f6ffff')
+      for (const sign of [-1, 1]) ray(c, edge * 0.53, 0, edge * 0.77, edge * sign * 0.22, 1.6, ice)
+      if (!fast) {
+        const d = edge * (1.11 + p * 0.44)
+        ray(c, d, 0, d + r * 0.38, 0, 2.6, '#d7ffff')
+      }
+    }
+  }
+  c.restore()
+}
+
 export function bossFront(
   c: Pen,
   b: BossMoment,
@@ -163,6 +208,7 @@ export function bossFront(
   c.save()
   c.translate(x, y - size * 0.325)
   if (phase === 'break' || phase === 'guard') ward(c, b, size, t)
+  if (phase === 'immunity') immunity(c, b, size, fast)
   if (phase === 'thorns') {
     glow(c, 0, size * 0.09, size * 0.19, '#ff9d23', 1 - p * 0.7)
     if (!fast) {

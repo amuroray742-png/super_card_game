@@ -41,10 +41,15 @@ export const GATE_ART = {
   grove: '/battle/grove.webp',
   guardian: '/battle/guardian.webp',
   wilds: '/battle/wilds.webp',
+  foundry: '/battle/foundry.webp',
+  snowfield: '/battle/snowfield.webp',
+  frontier: '/battle/frontier.webp',
+  molten: '/battle/molten.webp',
+  rime: '/battle/rime.webp',
 } as const
 
 // 场景按关卡选择，独立于敌人的出场顺序和召唤数量。
-const battlefields = ['gate', 'dunes', 'harbor', 'ravine', 'grove'] as const
+const battlefields = ['gate', 'dunes', 'harbor', 'ravine', 'grove', 'foundry', 'snowfield'] as const
 export type GateLandscape = typeof battlefields[number]
 export const GATE_SHOWCASE_STAGE = STAGE.STAGES_PER_CHAPTER + 1
 export const GATE_FIELD_DEMOS = BATTLE.GATE_FIELD_DEMOS.map((demo) => ({
@@ -108,6 +113,12 @@ const gateEnemies: Record<string, GateSprite> = {
   boss_wasteland: { atlas: 'colossus', row: 0, style: 'quake' },
   boss_storm: { atlas: 'thunder', row: 0, style: 'coil' },
   boss_grove: { atlas: 'guardian', row: 0, style: 'leaf' },
+  boss_magma: { atlas: 'molten', row: 0, style: 'quake' },
+  boss_frost: { atlas: 'rime', row: 0, style: 'coil' },
+  magma_hound: { atlas: 'frontier', row: 0, style: 'quake' },
+  forge_sprite: { atlas: 'frontier', row: 1, style: 'coil' },
+  frost_wraith: { atlas: 'frontier', row: 2, style: 'ink' },
+  ice_guard: { atlas: 'frontier', row: 3, style: 'quake' },
   spark_wisp: { atlas: 'wilds', row: 0, style: 'coil' },
   storm_golem: { atlas: 'wilds', row: 1, style: 'quake' },
   thorn_beast: { atlas: 'wilds', row: 2, style: 'leaf' },
@@ -225,9 +236,9 @@ export function gateTechniqueFrame(key: GateTechnique, frame: number) {
   return { x: frame * 128, y: techniqueRows[key] * 128, w: 128, h: 128 }
 }
 export function gateFrame(sprite: GateSprite, frame: number) {
-  const [w, h, columns] = ['colossus', 'thunder', 'mirage', 'sovereign', 'guardian'].includes(sprite.atlas) ? [288, 192, 2]
+  const [w, h, columns] = ['colossus', 'thunder', 'mirage', 'sovereign', 'guardian', 'molten', 'rime'].includes(sprite.atlas) ? [288, 192, 2]
     // 64 × 64 逻辑画布使用 2× 源图，窄屏与特写共用同一套帧。
-    : ['foes', 'echoes', 'wilds'].includes(sprite.atlas) ? [160, 160, 4] : [128, 128, 4]
+    : ['foes', 'echoes', 'wilds', 'frontier'].includes(sprite.atlas) ? [160, 160, 4] : [128, 128, 4]
   return { x: frame % columns * w, y: (sprite.row + Math.floor(frame / columns)) * h, w, h }
 }
 

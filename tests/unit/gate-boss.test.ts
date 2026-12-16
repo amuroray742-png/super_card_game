@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import sharp from 'sharp'
 import { GATE_ART, GATE_BOSS_DEMOS, gateSprite, gateFrame } from '../../src/core/config/art.ts'
 import { previewGate } from '../../src/core/systems/gate-preview.ts'
-import { buildTimeline, projectState } from '../../src/presentation/utils/battle-timeline.ts'
+import { buildTimeline, collectEffects, projectState } from '../../src/presentation/utils/battle-timeline.ts'
 import { directGate, advanceGateTime, canShowGate } from '../../src/presentation/utils/gate-director.ts'
 import { bossMoment, bossPose } from '../../src/presentation/utils/gate-boss.ts'
 
@@ -10,9 +10,9 @@ function preview(stage: number, seed = 1001) {
   const battle = previewGate(stage, seed, 'boss')
   return directGate(buildTimeline(battle.log, battle.roster))
 }
-const [giant, mirage, tide, storm, grove] = GATE_BOSS_DEMOS
+const [giant, mirage, tide, storm, grove, magma, frost] = GATE_BOSS_DEMOS
 describe('首领演出', () => {
-  it('五场试映都用真实关卡和核心事件，每个首领都有完整的机制与死亡', () => {
+  it('七场试映都用真实关卡和核心事件，每个首领都有完整的机制与死亡', () => {
     for (let seed = 1001; seed <= 1032; seed++) {
       for (const trial of GATE_BOSS_DEMOS) {
         const plan = preview(trial.stage, seed)
@@ -24,6 +24,7 @@ describe('首领演出', () => {
         if (trial === tide) expect(kinds.join(' ')).toMatch(/^arrival (regen ){2,3}fall$/)
         if (trial === storm) expect(kinds).toEqual(['arrival', 'charge', 'enrage', 'release', 'fall'])
         if (trial === grove) expect(kinds.join(' ')).toMatch(/^arrival (thorns )+fall$/)
+        if (trial === magma || trial === frost) expect(kinds.join(' ')).toMatch(/^arrival (immunity )+fall$/)
         expect(boss.impacts.length).toBe(trial === storm ? 1 : 0)
         for (const cue of boss.cues) {
           const t = (cue.at + cue.end) / 2
@@ -35,6 +36,57 @@ describe('首领演出', () => {
         expect(bossMoment(boss, projectState(plan.tl, end), end)).toBeUndefined()
       }
     }
+  })
+  it.each([
+    [magma.stage, '火'],
+    [frost.stage, '水'],
+  ] as const)('第 %i 关保留真实施法，免疫%s时无伤害、震动或飘字', (stage, element) => {
+    const { boss, casts, contacts, tl } = preview(stage)
+    const blocked = tl.events.filter((e) => e.entry.immuneElement)
+    const cues = boss!.cues.filter((c) => c.kind === 'immunity')
+    expect(cues.map((c) => c.event)).toEqual(blocked)
+    expect(blocked.length).toBeGreaterThan(1)
+    expect(casts.some((c) => c.ultimate && c.targets.some((e) => blocked.includes(e)))).toBe(true)
+    if (stage === magma.stage) expect(casts.some((c) => c.leap && blocked.includes(c.leap.hit))).toBe(true)
+    for (const [i, cue] of cues.entries()) {
+      const { entry, at } = cue.event
+      expect(entry).toMatchObject({
+        kind: 'damage',
+        amount: 0,
+        immuneElement: element,
+        targetId: boss!.actor.id,
+      })
+      expect(casts.some((c) => c.entry.actorId === entry.actorId && c.targets.includes(cue.event))).toBe(true)
+      expect(contacts.has(at)).toBe(false)
+      expect(
+        collectEffects(tl, at).some(
+          (fx) =>
+            fx.targetId === entry.targetId &&
+            (fx.kind === 'float-crit' || fx.kind === 'float-damage' || fx.kind === 'hit'),
+        ),
+      ).toBe(false)
+      expect(projectState(tl, at).units[entry.targetId].hp).toBe(
+        projectState(tl, at - 1).units[entry.targetId].hp,
+      )
+      expect((cue.end - at) * cue.factor).toBeCloseTo(i ? 310 : 780)
+      const moment = bossMoment(boss, projectState(tl, at), at)!
+      expect(bossPose(moment, 0, false).frame).toBe(4)
+    }
+    const fall = boss!.cues.at(-1)!.at
+    expect(bossPose(bossMoment(boss, projectState(tl, fall), fall)!, 0, false).frame).toBe(5)
+    const before = blocked[0].at - 1
+    expect(bossMoment(boss, projectState(tl, before), before)!.phase).toBe('idle')
+    // 旧战报只有 0 点伤害，不得从文案、五行或首领类型反推免疫。
+    const legacy = directGate(
+      buildTimeline(
+        tl.events.map(({ entry }) => ({ ...entry, immuneElement: undefined })),
+        tl.roster,
+      ),
+    )
+    expect(legacy.boss!.cues.some((c) => c.kind === 'immunity')).toBe(false)
+    expect(
+      legacy.casts.flatMap((c) => c.targets).some((e) => e.entry.kind === 'damage' && !e.entry.amount),
+    ).toBe(false)
   })
   it('跳回狂暴前恢复蓝晶形态，退场只听 death，落雷跟随记录的实际受击者', () => {
     const { boss, tl } = preview(storm.stage)

@@ -97,6 +97,14 @@ export class GateAudio {
         } else if (cue.kind === 'regen') {
           for (const [i, n] of [294, 440, 587, 880].entries())
             tone(n * 0.85, n, 0.46 / speed, 0.2, 0, (i * 0.085) / speed)
+        } else if (cue.kind === 'immunity') {
+          if (cue.event.entry.immuneElement === '火') {
+            tone(226, 68, 0.29 / speed, 0.28)
+            tone(83, 177, 0.21 / speed, 0.21, 0, 0.05 / speed)
+          } else {
+            for (const [i, hz] of [1175, 1760, 2349].entries())
+              tone(hz, hz * 0.98, 0.27 / speed, 0.12, 0, (i * 0.043) / speed)
+          }
         } else if (cue.kind === 'thorns') {
           const slot = plan.contacts.get(cue.at)?.target.slot
           const pan = slot === undefined ? 0 : ((slot % 3) - 1) * 0.52
@@ -136,7 +144,7 @@ export class GateAudio {
         const leap = cast.leap
         const technique = cast.ultimate?.technique
         const contact = leap?.hit.at ?? cast.contact
-        if (technique && contact >= from && contact < to) {
+        if (technique && contact >= from && contact < to && !cast.targets[0]?.entry.immuneElement) {
           phrases[technique].forEach((hz, i) =>
             tone(hz, hz * 0.994, 0.24 / speed, 0.16, 0, (i * 0.059) / speed),
           )
@@ -150,7 +158,7 @@ export class GateAudio {
           const pitch = leap.style === 'cleave' ? 180 : leap.style === 'thrust' ? 325 : 465
           tone(pitch, pitch * 2.6, (hit - launch) / (1000 * speed), 0.14, pan)
         }
-        if (hit >= from && hit < to && !leap.hit.entry.absorbed) {
+        if (hit >= from && hit < to && !leap.hit.entry.absorbed && !leap.hit.entry.immuneElement) {
           if (leap.style === 'cleave') tone(108, 36, 0.21, 0.46, pan)
           else tone(leap.style === 'thrust' ? 970 : 1350, 234, 0.12, 0.22, pan)
         }

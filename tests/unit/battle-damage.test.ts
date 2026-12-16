@@ -84,6 +84,21 @@ function expectAround(actual: number, nominal: number, label: string): void {
   expect(actual, `${label}：实测 ${actual}，标称 ${nominal.toFixed(2)}`).toBeLessThanOrEqual(hi)
 }
 
+it('属性免疫以机制配置为准，仅被抵消的一击带五行标记', () => {
+  const h = hooks()
+  const tgt = defender(0, '木')
+  tgt.bossMechanic = { type: 'elementImmunity', element: '火' }
+  const ctx = { mode: 'pve', seed: 9 } as const
+  const rng = new Rng(9)
+  const result = dealDamage(attacker(1000, '火'), tgt, 1, ctx, rng, h.value)
+  expect(result.hit).toBeFalsy()
+  expect(tgt.hp).toBe(tgt.maxHp)
+  expect(h.log[0]).toMatchObject({ kind: 'damage', immuneElement: '火', amount: 0 })
+  dealDamage(attacker(1000, '木'), tgt, 1, ctx, rng, h.value)
+  expect(tgt.hp).toBeLessThan(tgt.maxHp)
+  expect(h.log[1].immuneElement).toBeUndefined()
+})
+
 describe('荆棘反伤结算', () => {
   it.each([false, true])('反伤判死只归因给守方，原目标同时死亡为 %s', (mutual) => {
     const h = hooks()

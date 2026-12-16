@@ -83,7 +83,9 @@ export function directGate(tl: BattleTimeline) {
         cast.end = Math.min(tl.duration, Math.max(cast.end, ev.at + 150))
         continue
       }
-      if (!['damage', 'shield', 'heal'].includes(e.kind) || e.amount <= 0) continue
+      // 免疫保留真实施法与接敌。命中反馈仍只取正伤害。
+      if (!['damage', 'shield', 'heal'].includes(e.kind)) continue
+      if (e.amount <= 0 && !(e.kind === 'damage' && e.immuneElement)) continue
       cast.targets.push(ev)
       // 群攻按实际受击者依次落点。最后一击也要留在同一次施法内。
       cast.end = Math.min(tl.duration, Math.max(cast.end, ev.at + 150))
