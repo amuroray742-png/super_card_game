@@ -94,7 +94,7 @@ describe('主线混编回放', () => {
         const sprite = gateSprite(actor)!
         expect(art).toEqual(gateUltimateArt(actor.defId))
         const damage = c.targets.find((ev) => ev.entry.kind === 'damage')
-        expect(c.leap?.hit).toBe(sprite.melee ? damage : undefined)
+        expect(c.leap?.hit).toBe(sprite.melee && !sprite.rangedUltimate ? damage : undefined)
         for (const { entry } of c.targets) {
           expect(entry.actionId).toBe(c.entry.actionId)
           expect(entry.actorId).toBe(actor.id)

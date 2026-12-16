@@ -1,4 +1,5 @@
-import type { GateTechnique } from '../../core/config/art.ts'
+import { isSignature, type GateStyle, type GateTechnique } from '../../core/config/art.ts'
+import { signatureFlight, signatureImpact } from './gate-signatures.ts'
 import type { BattleLogKind } from '../../core/model/types.ts'
 import { TAU, clamp, glow, ring } from './gate-effects.ts'
 import { accents, petal, ray, sigil } from './gate-ultimate.ts'
@@ -8,7 +9,13 @@ type Point = { x: number; y: number }
 
 // 出手帧与飞行起点一致。近战由 leapPose 按腾空和接敌时刻选帧。
 const RELEASE_MS = 138
-export function techniquePose(key: GateTechnique, t: number, at: number, contact: number, end: number) {
+export function techniquePose(
+  key: GateTechnique | GateStyle,
+  t: number,
+  at: number,
+  contact: number,
+  end: number,
+) {
   if (t < at + (contact - at) * 0.26) return 0
   // 木鸟仍在掌上的帧只用于亮相。离手后切到空手，飞行轨迹接管同一只木鸟。
   if (key === 'woodbird') {
@@ -54,9 +61,17 @@ function wings(c: Pen, mechanical: boolean, span: number, flap: number, light: s
 }
 
 /** 只在本次日志落点前绘制飞行物。弧线位置和转向均由同一条抛物线求得。 */
-export function techniqueFlight(c: Pen, key: GateTechnique, from: Point, to: Point, remaining: number) {
+export function techniqueFlight(
+  c: Pen,
+  key: GateTechnique,
+  from: Point,
+  to: Point,
+  remaining: number,
+  kind: BattleLogKind,
+) {
   if (remaining <= 0 || remaining > RELEASE_MS || key === 'dragon' || key === 'roar') return
   const p = 1 - remaining / RELEASE_MS
+  if (isSignature(key)) return signatureFlight(c, key, from, to, p, kind)
   const [light] = accents[key]
   const dx = to.x - from.x,
     dy = to.y - from.y
@@ -152,6 +167,8 @@ export function techniqueImpact(
   glow(c, 0, 0, r * 1.5, light, 0.5 * (1 - p))
   if (fast) {
     ring(c, 0, 0, r, r * 0.66, light, 2)
+  } else if (isSignature(key)) {
+    signatureImpact(c, key, kind, r, p)
   } else if (key === 'dragon') {
     if (kind === 'shield') {
       for (let i = 0; i < 3; i++) {

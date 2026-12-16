@@ -3,6 +3,7 @@ import {
   gateSprite,
   gateTechnique,
   gateUltimateArt,
+  isSignature,
   hasGateScene,
   type GateStyle,
   type GateTechnique,
@@ -28,10 +29,13 @@ export interface Cast {
   entry: BattleLogEntry
   first: boolean
   targets: TimelineEvent[]
+  responses?: TimelineEvent[]
   leap?: Leap
   ultimate?: {
     style: GateStyle
     technique?: GateTechnique
+    motion?: GateTechnique | GateStyle
+    effects: TimelineEvent[]
     actor: BattleUnitRosterEntry
     name: string
     wide: boolean
@@ -44,20 +48,17 @@ export type GatePlan = ReturnType<typeof directGate>
 export function directGate(tl: BattleTimeline) {
   const casts: Cast[] = []
   const spent = new Set<string>()
-  let statuses: TimelineEvent[] = []
+  const statuses = new Map<Cast, TimelineEvent[]>()
+  let response: BattleLogEntry | undefined
   let cast: Cast | undefined
   for (const ev of tl.events) {
     const e = ev.entry
     if (e.kind === 'skill' || e.kind === 'round' || e.kind === 'end') {
       if (cast) {
         cast.end = Math.min(cast.end, ev.at)
-        if (!cast.targets.length && statuses.length) {
-          cast.targets = statuses
-          cast.contact = statuses[0].at
-        }
       }
       cast = undefined
-      statuses = []
+      response = undefined
     }
     if (e.kind === 'skill') {
       const ultimate = !!e.charge?.spent
@@ -71,13 +72,26 @@ export function directGate(tl: BattleTimeline) {
       }
       casts.push(cast)
       if (ultimate) spent.add(e.actorId)
-    } else if (
-      cast &&
-      e.actionId !== undefined &&
-      e.actionId === cast.entry.actionId &&
-      e.actorId === cast.entry.actorId &&
-      e.targetId
-    ) {
+    } else if (cast && e.actionId !== undefined && e.actionId === cast.entry.actionId && e.targetId) {
+      // 仅终结技的齐射与追击走独立特效。普攻的破盾追击、转击仍归入原出手者的 targets。
+      if (e.kind === 'followup' && cast.entry.charge?.spent) {
+        response = e
+        continue
+      }
+      if (
+        response &&
+        e.kind === 'damage' &&
+        e.actorId === response.actorId &&
+        e.targetId === response.targetId
+      ) {
+        if (e.amount > 0 || e.immuneElement) {
+          ;(cast.responses ??= []).push(ev)
+          cast.end = Math.min(tl.duration, Math.max(cast.end, ev.at + 150))
+        }
+        if (!e.absorbed) response = undefined
+        continue
+      }
+      if (e.actorId !== cast.entry.actorId) continue
       // 对纯增减益、控制和持续效果，零伤害也有真实落点。回合末的持续扣血不属于出手。
       if (
         e.kind === 'buff' ||
@@ -85,7 +99,8 @@ export function directGate(tl: BattleTimeline) {
         e.kind === 'control' ||
         (e.kind === 'dot' && !e.amount)
       ) {
-        statuses.push(ev)
+        if (!statuses.has(cast)) statuses.set(cast, [])
+        statuses.get(cast)!.push(ev)
         cast.end = Math.min(tl.duration, Math.max(cast.end, ev.at + 150))
         continue
       }
@@ -105,11 +120,22 @@ export function directGate(tl: BattleTimeline) {
     const sprite = gateSprite(actor)
     if (!sprite) continue
     const { skill, charge } = action.entry
+    const marks = statuses.get(action)
+    if (!action.targets.length && marks) {
+      action.targets = marks
+      action.contact = marks[0].at
+    }
     if (actor.side === 'ally' && charge?.spent && skill?.kind === 'ultimate' && action.targets.length) {
       const wide = Object.values(projectState(tl, action.at).units).some((unit) => unit.warning)
+      const technique = gateTechnique(sprite)
+      const effects = [...action.targets, ...(action.responses ?? [])]
+      if (technique && isSignature(technique) && marks && marks !== action.targets) effects.push(...marks)
+      effects.sort((a, b) => a.at - b.at)
       action.ultimate = {
         style: sprite.style,
-        technique: gateTechnique(sprite),
+        technique,
+        motion: sprite.splash,
+        effects,
         actor,
         name: skill.name,
         wide,
@@ -117,7 +143,7 @@ export function directGate(tl: BattleTimeline) {
       }
     }
     const style = sprite.melee
-    if (!style) continue
+    if (!style || (action.ultimate && sprite.rangedUltimate)) continue
     const hit = action.targets.find((ev) => {
       const target = roster.get(ev.entry.targetId)
       return ev.entry.kind === 'damage' && target && target.side !== actor.side
@@ -137,10 +163,14 @@ function planContacts(tl: BattleTimeline, casts: Cast[]) {
   const damaging = ({ entry: e }: TimelineEvent) => e.kind === 'damage' && !e.absorbed && e.amount > 0
   for (const cast of casts) {
     if (!cast.entry.charge?.spent && cast.entry.bossCue !== 'release') continue
-    const hit = cast.targets.find(damaging)
+    const hit = (cast.ultimate?.effects ?? cast.targets).find(damaging)
     if (hit) heavy.add(hit)
   }
   const hits = new Map<number, Contact>()
+  // 连击只认同一回合、同一行动对同一目标的实伤。群攻、回合末扣血和反伤不累计。
+  const counts = new Map<string, number>()
+  let action: number | undefined
+  let round: number | undefined
   for (const ev of tl.events) {
     if (!damaging(ev)) continue
     const e = ev.entry
@@ -148,7 +178,22 @@ function planContacts(tl: BattleTimeline, casts: Cast[]) {
     const target = roster.get(e.targetId)
     if (!actor || !target) continue
     const kind = e.bossCue === 'thorns' ? 'thorns' : e.crit ? 'crit' : heavy.has(ev) ? 'heavy' : 'normal'
-    hits.set(ev.at, { at: ev.at, actor, target, kind })
+    let combo = 1
+    if (actor.side === 'ally' && target.side === 'enemy' && kind !== 'thorns' && e.actionId !== undefined) {
+      if (round !== e.round || action !== e.actionId) counts.clear()
+      action = e.actionId
+      round = e.round
+      combo += counts.get(target.id) ?? 0
+      counts.set(target.id, combo)
+    }
+    hits.set(ev.at, {
+      at: ev.at,
+      actor,
+      target,
+      kind,
+      combo,
+      finisher: actor.side === 'ally' && heavy.has(ev),
+    })
   }
   return hits
 }
@@ -158,6 +203,8 @@ export interface Contact {
   actor: BattleUnitRosterEntry
   target: BattleUnitRosterEntry
   kind: 'normal' | 'heavy' | 'crit' | 'thorns'
+  combo: number
+  finisher: boolean
 }
 
 // 在起跳前的 40ms 里展开立绘，战报仍只有一个时钟。命中窗口略微放慢，留出余光。
@@ -170,10 +217,12 @@ export function fullCut(c: Cast | undefined, mode: CloseupMode, speed: number) {
 /** 首领窗口与终结技命中重叠时取较慢者，预先切片避免按帧重复减速。 */
 function planPace(ultimates: Cast[], contacts: Map<number, Contact>, boss?: BossPlan) {
   const shots = ultimates.flatMap((cast) => {
-    const strike = cast.leap?.hit.at ?? cast.contact
+    const strike = cast.ultimate?.effects.find((ev) => contacts.get(ev.at)?.finisher)?.at
+    const focus = strike ?? cast.contact
     return [
       { at: cast.at, end: cast.at + INTRO_MS, factor: INTRO_AT_1X / INTRO_MS, cast },
-      { at: strike - 140, end: Math.min(cast.end, strike + 150), factor: 1.8, cast },
+      ...(strike === undefined ? [] : [{ at: strike, end: strike + 12, factor: 5, cast }]),
+      { at: focus - 140, end: Math.min(cast.end, focus + 150), factor: 1.8, cast },
     ]
   })
   // 将暴击后的 12ms 展开成 84ms。与首领阶段互斥的伤害事件共享同一条时间轴。
@@ -254,7 +303,18 @@ export function gateMoment(plan: GatePlan, state: BattleState, t: number, mode: 
     recent.push(ev)
   }
   const contact = recent.length && t - recent[0].at < 185 ? plan.contacts.get(recent[0].at) : undefined
-  return { cast, warning, cinematic, intro, focus, zoom, recent, contact }
+  const combo = recent.find((ev) => t - ev.at < 600 && (plan.contacts.get(ev.at)?.combo ?? 0) > 1)
+  return {
+    cast,
+    warning,
+    cinematic,
+    intro,
+    focus,
+    zoom,
+    recent,
+    contact,
+    combo: combo && plan.contacts.get(combo.at),
+  }
 }
 export type GateMoment = ReturnType<typeof gateMoment>
 

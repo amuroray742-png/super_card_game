@@ -248,6 +248,8 @@ function draw() {
       else delete el.dataset.intro
       if (frame.impact) el.dataset.impact = frame.impact.kind
       else delete el.dataset.impact
+      if (frame.combo) el.dataset.combo = String(frame.combo)
+      else delete el.dataset.combo
       if (frame.boss) {
         el.dataset.bossPhase = frame.boss.phase
         el.dataset.bossProgress = String(frame.boss.p)

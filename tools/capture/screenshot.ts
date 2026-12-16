@@ -128,6 +128,7 @@ import { buildTempleFixture, importTempleFixture } from './temple-fixture.ts'
 import { buildFormationFixture, importFormationFixture } from './formation-fixture.ts'
 import { GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE, hasGateScene } from '../../src/core/config/art.ts'
 import { measureGate } from './gate-performance.ts'
+import { captureGateSound } from './gate-recording.ts'
 import { BATTLE } from '../../src/core/config/economy.ts'
 import { createHeroState } from '../../src/core/systems/growth.ts'
 import { buildDungeonFixture, importDungeonFixture } from './dungeon-fixture.ts'
@@ -193,6 +194,10 @@ interface Options {
   recordGate: boolean
   /** 从首轮大招开始录制第 31 关。 */
   ultimates: boolean
+  /** 追加的连放试映队伍，取 BATTLE.GATE_ENSEMBLES 的 key。 */
+  ensemble?: string
+  soundtrack: boolean
+  moment?: string
   /** 使用第二队，搭配 --ultimates 走设置页连放，否则走关卡详情。 */
   chapterTeam: boolean
   /** --boss 指定首领演出阶段，直接按画布的阶段进度取帧。 */
@@ -262,7 +267,10 @@ function parseArgs(argv: string[]): Options {
     battleCharge: argv.includes('--battle-charge') || argv.includes('--gate'),
     gate: argv.includes('--gate'),
     recordGate: argv.includes('--gate') && argv.includes('--record'),
-    ultimates: argv.includes('--ultimates'),
+    ultimates: argv.includes('--ultimates') || argv.includes('--ensemble'),
+    ensemble: get('--ensemble'),
+    soundtrack: argv.includes('--soundtrack'),
+    moment: get('--moment'),
     chapterTeam: argv.includes('--chapter-team'),
     bossPhase: get('--boss'),
     tutorial: argv.includes('--tutorial'),
@@ -756,6 +764,7 @@ async function runBattleChargeScenario(
   // 关卡详情弹窗 → 「战斗预览」（客户端本地预览，不发奖；时序可控）
   if (opts.gate) {
     page.on('pageerror', err => console.error(err.message))
+    const recording = opts.soundtrack ? await captureGateSound(page, outPath) : undefined
     if (opts.bossPhase === 'perf' || opts.bossPhase === 'perf-low') {
       await measureGate(page, base, outPath, opts.bossPhase === 'perf-low')
       return ''
@@ -768,7 +777,7 @@ async function runBattleChargeScenario(
       await page.getByRole('button', { name: '战斗预览', exact: true }).click()
     } else {
       await page.goto(base + '/#/settings')
-      const demo = opts.ultimates ? (opts.chapterTeam ? 'techniques' : 'ultimates') : stage
+      const demo = opts.ensemble ?? (opts.ultimates ? (opts.chapterTeam ? 'techniques' : 'ultimates') : stage)
       await page.getByTestId('gate-demo-' + demo).click()
     }
     const screen = page.locator('.gate-stage')
@@ -795,11 +804,20 @@ async function runBattleChargeScenario(
         const at = ['fall', 'enrage', 'summon'].includes(phase) ? 0.68 : 0.48
         return data?.bossPhase === phase && Number(data.bossProgress) >= at
       }, opts.bossPhase, { timeout: bossTimeout })
+    } else if (opts.moment) {
+      await page.waitForFunction((moment) => {
+        const data = document.querySelector<HTMLCanvasElement>('.gate-stage .battle-canvas')?.dataset
+        return moment === 'crit' ? data?.impact === 'crit'
+          : moment.startsWith('combo-') ? data?.combo === moment.slice(6)
+          : data?.intro === moment
+      }, opts.moment, { timeout: bossTimeout })
+      await page.waitForTimeout(opts.moment.startsWith('combo-') || opts.moment === 'crit' ? 48 : 460)
     } else await page.waitForFunction((ms) => {
       const data = document.querySelector<HTMLCanvasElement>('.gate-stage .battle-canvas')?.dataset
       return data && Number(data.progress) * Number(data.duration) >= ms
     }, opts.waitMs, { timeout: opts.waitMs + 15_000 })
     await screen.getByTestId('battle-play').click()
+    await recording?.()
     console.log('闸口试映', await canvas.getAttribute('data-renderer'), await canvas.getAttribute('data-progress'))
     await page.screenshot({ path: outPath })
     return ''

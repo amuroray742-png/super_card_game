@@ -4,17 +4,24 @@ import {
   gateLandscape,
   gateFrame,
   gateLeapFrame,
+  gateMotionPath,
   gateSprite,
   gateTechniqueFrame,
   type GateSprite,
 } from '../../core/config/art.ts'
-import { tweenedHp, type BattleState, type BattleEffect, type BattleTimeline } from './battle-timeline.ts'
+import {
+  startedCount,
+  tweenedHp,
+  type BattleState,
+  type BattleEffect,
+  type BattleTimeline,
+} from './battle-timeline.ts'
 import { directGate, gatePosition, gateMoment } from './gate-director.ts'
 import { leapPose } from './gate-melee.ts'
 import { bossMoment, bossPose, summonRanks } from './gate-boss.ts'
 import { briar, chapterWeather, chapterAttack, chapterFall, drawSummon, drawRegen } from './gate-chapters.ts'
 import { gazeField, gazeHit, weaveSummon } from './gate-dream-abyss.ts'
-import { kick, strike } from './gate-impact.ts'
+import { comboLabel, kick, strike } from './gate-impact.ts'
 import { bossBackdrop, bossFront, bossTitle, collapse, thunderHit } from './gate-boss-effects.ts'
 import { drawCutin } from './gate-cutin.ts'
 import { ultimateChannel, ultimateImpact } from './gate-ultimate.ts'
@@ -75,6 +82,10 @@ export async function prepareGate(
   const plan = directGate(tl)
   const atlases = new Map<string, HTMLImageElement>()
   const splashes = new Map<string, HTMLImageElement>()
+  const motions = new Map<string, HTMLImageElement>()
+  const strips = new Set(
+    plan.ultimates.flatMap(({ ultimate }) => (ultimate.motion ? [gateMotionPath(ultimate.motion)] : [])),
+  )
   const sheets = new Set(
     plan.ultimates
       .filter((c) => !c.ultimate.wide && (mode === 'all' || (mode === 'first' && c.first)))
@@ -90,11 +101,14 @@ export async function prepareGate(
       ? import('./gate-world.ts').catch(() => null)
       : null
   // 补帧图集缺失也可以用基础出手帧完成跳斩。
-  const [landscape, leapSheet, techniques, fracture] = await Promise.all([
+  const [landscape, leapSheet, fracture] = await Promise.all([
     load(GATE_ART[setting]),
     tl.roster.some((u) => gateSprite(u)?.leapSheet) ? load(GATE_ART.leap).catch(() => null) : null,
-    plan.ultimates.some((c) => c.ultimate.technique) ? load(GATE_ART.techniques).catch(() => null) : null,
     keys.has('colossus') ? load(GATE_ART.fracture).catch(() => null) : null,
+    ...[...strips].map(async (path) => {
+      const strip = await load(path).catch(() => null)
+      if (strip) motions.set(path, strip)
+    }),
     ...[...keys].map(async (key) => {
       atlases.set(key, await load(GATE_ART[key]))
     }),
@@ -161,6 +175,7 @@ export async function prepareGate(
       cinematic,
       recent,
       contact: impact,
+      combo,
       intro,
     } = gateMoment(plan, state, t, mode, speed)
     const chief = bossMoment(plan.boss, state, t)
@@ -343,12 +358,14 @@ export async function prepareGate(
       const frame =
         hurt || death ? 3 : attacking || winPose ? 2 : (isActor && windup < 0.67) || st.warning ? 1 : 0
       const special = isActor ? cast.ultimate?.technique : undefined
-      const dedicated = special && techniques && !hurt && !death && (!leap || t < leap.start)
+      const motion = isActor ? cast.ultimate?.motion : undefined
+      const techniques = motion && motions.get(gateMotionPath(motion))
+      const dedicated = motion && techniques && !hurt && !death && (!leap || t < leap.start)
       const stance = moment && bossPose(moment, frame, !!fracture)
       const sheet = stance?.extra && fracture ? fracture : dedicated ? techniques : image
       const src =
         dedicated && cast
-          ? gateTechniqueFrame(special, leap ? 0 : techniquePose(special, t, cast.at, contact, cast.end))
+          ? gateTechniqueFrame(motion, leap ? 0 : techniquePose(motion, t, cast.at, contact, cast.end))
           : gateFrame(sprite, stance?.frame ?? frame)
       const breath = Math.sin(t * (boss ? 0.0031 : 0.0047) + u.slot * 2.3)
       const scale =
@@ -430,8 +447,8 @@ export async function prepareGate(
         const drawPose = (p: typeof pose, px: number, py: number, opacity: number) => {
           const extra = sprite.leapSheet && leapSheet
           const rect =
-            special && techniques
-              ? gateTechniqueFrame(special, p.frame)
+            motion && techniques
+              ? gateTechniqueFrame(motion, p.frame)
               : extra
                 ? gateLeapFrame(leap.style, p.frame)
                 : gateFrame(sprite, p.frame === 0 || p.frame === 3 ? 1 : 2)
@@ -440,7 +457,7 @@ export async function prepareGate(
           c.translate(Math.round(px), Math.round(py))
           c.scale(p.facing, 1)
           c.drawImage(
-            (special && techniques) || extra || image,
+            techniques || extra || image,
             rect.x,
             rect.y,
             rect.w,
@@ -488,7 +505,7 @@ export async function prepareGate(
     if (owner && cast && active) {
       const origin = byId(owner.id)!
       const heavy = !!cast.entry.charge?.spent
-      for (const hit of cast.targets) {
+      for (const hit of cast.ultimate?.effects ?? cast.targets) {
         if (leap?.hit === hit || cast.entry.bossCue === 'release') continue
         const target = byId(hit.entry.targetId)
         if (!target) continue
@@ -501,9 +518,12 @@ export async function prepareGate(
               techniqueFlight(
                 c,
                 cast.ultimate.technique,
-                releasePoint,
+                hit.entry.actorId === owner.id
+                  ? releasePoint
+                  : (centers.get(hit.entry.actorId) ?? releasePoint),
                 { x: cameraX(target.x), y: target.y + dy * h },
                 hit.at - t,
+                hit.entry.kind,
               )
           } else if (owner.side === 'enemy' && hit.entry.kind === 'damage' && setting && setting !== 'gate') {
             chapterAttack(
@@ -541,11 +561,12 @@ export async function prepareGate(
       }
     }
     // 余光可以跨越行动边界，每个受击者或受益者均使用自己的事件时刻。
-    for (const action of plan.ultimates) {
-      if (action.at > t) break
-      if (action.end + 520 < t) continue
-      for (const hit of action.targets) {
-        if (hit.entry.immuneElement) continue
+    for (let i = startedCount(plan.ultimates, t) - 1; i >= 0; i--) {
+      const action = plan.ultimates[i]
+      if (action.end + 520 < t) break
+      for (const hit of action.ultimate.effects) {
+        if (hit.at > t) break
+        if (hit.entry.immuneElement || hit.entry.absorbed) continue
         const point = positions.get(hit.entry.targetId)
         if (!point) continue
         const radius = hit.entry.kind === 'damage' ? Math.min(w * 0.207, point.height * 0.54) : w * 0.112
@@ -699,6 +720,7 @@ export async function prepareGate(
       label(c, text, Math.max(margin, Math.min(w - margin, floatX)), py, tint, size)
       c.restore()
     }
+    if (combo && intro === undefined && chief?.phase !== 'fall') comboLabel(c, combo, t, w, h, fast)
     const bond = recent.find((ev) => ev.entry.bond && (!cast || ev.at >= cast.at))?.entry.bond
     const line =
       (chief?.phase === 'summon' ||
@@ -736,7 +758,13 @@ export async function prepareGate(
       drawCutin(c, w, h, splash, intro, splashes.get(splash.art.path))
     }
     c.restore()
-    return { renderer: world ? 'webgl' : 'layers', intro: splash?.actor.id, boss: chief, impact }
+    return {
+      renderer: world ? 'webgl' : 'layers',
+      intro: splash?.actor.id,
+      boss: chief,
+      impact,
+      combo: combo?.combo,
+    }
   }
   return { draw, dispose, plan }
 }

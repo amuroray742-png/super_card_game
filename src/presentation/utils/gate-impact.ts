@@ -1,5 +1,5 @@
 import type { Contact } from './gate-director.ts'
-import { PALETTE, TAU, clamp, glow, ring } from './gate-effects.ts'
+import { PALETTE, TAU, clamp, glow, label, ring } from './gate-effects.ts'
 import { petal, ray } from './gate-ultimate.ts'
 
 type Pen = CanvasRenderingContext2D
@@ -9,7 +9,8 @@ type Point = { x: number; y: number }
 export function kick(hit: Contact | undefined, t: number, speed: number) {
   if (!hit || speed > 2 || hit.kind === 'thorns') return { x: 0, y: 0, push: 0 }
   const u = clamp((t - hit.at) / 155)
-  const power = hit.kind === 'crit' ? 5 : hit.kind === 'heavy' ? 3.4 : 0.65
+  const power =
+    hit.kind === 'crit' ? 5 : hit.finisher ? 4.2 : hit.kind === 'heavy' ? 3.4 : hit.combo > 1 ? 2 : 0.65
   const impulse = power * (1 - u) ** 2
   const direction = hit.target.side === 'enemy' ? -1 : 1
   return {
@@ -27,11 +28,24 @@ export function strike(c: Pen, hit: Contact, point: Point, t: number, fast: bool
   const strong = critical || hit.kind === 'heavy'
   const element = hit.actor.element
   const tint = hit.kind === 'thorns' ? '#ff4857' : PALETTE[element]
-  const size = critical ? 72 : strong ? 55 : 32
+  const size = critical ? 72 : strong ? 55 : hit.combo > 1 ? 44 : 32
   const k = 1 - (1 - p) ** 3
   c.save()
   c.translate(point.x, point.y)
   c.globalAlpha *= 1 - p * p
+  if (!fast && (hit.finisher || critical)) {
+    c.save()
+    c.rotate(critical ? -0.55 : 0.12)
+    c.globalAlpha *= (1 - p) ** 3
+    for (let i = 0; i < 12; i++) {
+      c.rotate(TAU / 12)
+      const d = size * (0.5 + k * 0.72)
+      const length = size * (i % 3 ? 0.57 : 1.12)
+      ray(c, d * 0.5, 0, d + length, 0, 5, critical ? '#ff8135' : tint)
+      ray(c, d * 0.55, 0, d + length, 0, 1.7, '#fff7bd')
+    }
+    c.restore()
+  }
   glow(c, 0, 0, size * (0.62 + k * 0.45), tint, 0.86 * (1 - p))
   if (strong) {
     const r = size * (0.23 + 0.85 * k)
@@ -81,5 +95,21 @@ export function strike(c: Pen, hit: Contact, point: Point, t: number, fast: bool
     }
     c.restore()
   }
+  c.restore()
+}
+
+/** 计数固定在敌我阵线之间，避开血条、飘字和技能预告。 */
+export function comboLabel(c: Pen, hit: Contact, t: number, w: number, h: number, fast: boolean) {
+  const p = clamp((t - hit.at) / 600)
+  c.save()
+  c.translate(w - 56, h * 0.529)
+  c.globalAlpha *= 1 - p ** 3
+  const bump = fast ? 1 : 1 + 0.17 * (1 - clamp(p * 5)) ** 2
+  c.scale(bump, bump)
+  c.rotate(-0.07)
+  ray(c, 46, 0, -62, 0, 18, '#451022e6')
+  ray(c, 42, 12, -52, 12, 1.6, '#ffb545')
+  label(c, String(hit.combo), -14, -2, '#ffda64', 29)
+  label(c, '连击', 15, 1, '#fff5c9', 14)
   c.restore()
 }

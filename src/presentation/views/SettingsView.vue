@@ -14,6 +14,7 @@ import { BATTLE } from '../../core/config/economy.ts'
 import { GATE_BOSS_DEMOS, GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE } from '../../core/config/art.ts'
 import { getChapter, getStage } from '../../core/config/stages.ts'
 import { getEnemy } from '../../core/config/enemies.ts'
+import { getHero } from '../../core/config/heroes/index.ts'
 import { CLOSEUP_MODES, type CloseupMode, type BattleResult } from '../../core/model/types.ts'
 import { previewGate, type GateDemoTeam } from '../../core/systems/gate-preview.ts'
 import { unlockBattleSound } from '../utils/gate-audio'
@@ -31,6 +32,17 @@ const settings = computed(() => store.save.settings)
 const modeNames: Record<CloseupMode,string> = { first: '每人首次', all: '每次', off: '关闭' }
 const bossTrials = GATE_BOSS_DEMOS.map(({ stage, chapter }) => ({
   stage, chapter, name: getEnemy(getStage(stage).enemyIds[0]).name,
+}))
+const showcases = [
+  { key: 'original', test: 'ultimates', ids: BATTLE.GATE_DEMO.map(hero => hero.id), featured: 0 },
+  { key: 'second', test: 'techniques', ids: BATTLE.GATE_TECHNIQUE_DEMO.ids, featured: 4 },
+  ...BATTLE.GATE_ENSEMBLES.map(team => ({ ...team, test: team.key, featured: 0 })),
+] as const
+const showcaseTeams = showcases.map(({ key, test, ids, featured }, i) => ({
+  key, test,
+  title: '第' + (i + 1).toLocaleString('zh-CN-u-nu-hanidec') + '队 · ' +
+    getHero(ids[featured]).skills.find(skill => skill.kind === 'ultimate')!.name,
+  members: ids.map(id => getHero(id).name),
 }))
 const sample = ref<{ stage: number; battle: BattleResult; showcase?: GateDemoTeam }>()
 const showcaseSpeed = ref(1)
@@ -228,13 +240,15 @@ async function doReset() {
       </div>
       <p class="tiny muted">从首领登场开始，临时使用 1 倍速并收起队员特写。可点进度条上的回合刻度跳转。</p>
       <b class="tiny">六人终结技 · 连放试映</b>
-      <div class="row" style="gap:8px">
-        <button class="btn" style="flex:1" data-testid="gate-demo-ultimates"
-          @click="playSample(GATE_SHOWCASE_STAGE, 'original')">第一队 · 力拔千钧</button>
-        <button class="btn btn-primary" style="flex:1" data-testid="gate-demo-techniques"
-          @click="playSample(GATE_SHOWCASE_STAGE, 'second')">第二队 · 八阵图</button>
+      <div class="trial-grid">
+        <button v-for="team in showcaseTeams" :key="team.key"
+          class="btn showcase-team" :data-testid="'gate-demo-' + team.test"
+          @click="playSample(GATE_SHOWCASE_STAGE, team.key)">
+          <b>{{ team.title }}</b>
+          <span><span v-for="name in team.members" :key="name">{{ name }}</span></span>
+        </button>
       </div>
-      <p class="tiny muted">两队都从首轮大招前开始，临时使用 1 倍速和每次特写。4 倍速及以上只看战场动作和特效。</p>
+      <p class="tiny muted">从首轮大招前开始，临时使用 1 倍速和每次特写。4 倍速及以上只看战场动作和特效。</p>
       <b class="tiny">完整战斗 · 使用当前播放设置</b>
       <div class="trial-grid">
         <button v-for="stage in GATE_DEMO_STAGES" :key="stage" class="btn"
@@ -453,4 +467,14 @@ async function doReset() {
   grid-column: 1 / -1;
 }
 .trial-grid .btn { padding-inline: 4px; font-size: 13px; }
+.showcase-team { flex-direction: column; height: auto; white-space: normal; gap: 4px; }
+.showcase-team > span {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1px 8px;
+  color: var(--c-text-dim);
+  font-size: 11px;
+  font-weight: normal;
+}
 </style>

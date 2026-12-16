@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { BATTLE } from '../../src/core/config/economy.ts'
-import { GATE_ART, GATE_ULTIMATE_ART, portraitPath } from '../../src/core/config/art.ts'
+import { GATE_ART, GATE_ULTIMATE_ART, gateMotionPath } from '../../src/core/config/art.ts'
 import { cachedSaveOf, giveTeam, importFixture, waitForAction } from './helpers'
 
 test('设置试映不推进主线，特写偏好通过服务端保存，暂停、跳转与重播同一场', async ({ page }) => {
@@ -93,7 +93,7 @@ test('真实预览与手动挑战共享闸口战场，缺少 WebGL 时能看完�
   await expect(result.getByTestId('challenge-next-stage')).toBeVisible()
 })
 
-test('第一章实战混编只加载参战图集，第四回合使用自己的卡面演出', async ({ page }) => {
+test('第一章实战混编只加载参战图集，第四回合周瑜使用独立立绘与动作', async ({ page }) => {
   const resources = new Set<string>()
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -116,7 +116,8 @@ test('第一章实战混编只加载参战图集，第四回合使用自己的�
     GATE_ULTIMATE_ART.dragon.path,
     GATE_ULTIMATE_ART.falcon.path,
     GATE_ULTIMATE_ART.lute.path,
-    portraitPath('zhouyu'),
+    GATE_ULTIMATE_ART.fire.path,
+    gateMotionPath('fire'),
   ]) {
     expect(resources.has(path), path).toBe(true)
   }
@@ -124,6 +125,8 @@ test('第一章实战混编只加载参战图集，第四回合使用自己的�
     GATE_ART.leap,
     GATE_ART.party,
     GATE_ART.voyagers,
+    gateMotionPath('orbit'),
+    GATE_ULTIMATE_ART.orbit.path,
     GATE_ULTIMATE_ART.quake.path,
     GATE_ULTIMATE_ART.ink.path,
     GATE_ULTIMATE_ART.scroll.path,
@@ -223,6 +226,32 @@ test('第二队从八阵图开始连放六人特写，结束后保留原编队',
   await page.getByTestId('battle-skip').click()
   await expect(page.locator('.result-panel')).toBeVisible()
   expect((await cachedSaveOf(page, accountId))?.team).toEqual(before?.team)
+  expect(errors).toEqual([])
+})
+
+test('齐射按队友的实伤显示三连击，缺少个别动作仍可播放和回跳', async ({ page }) => {
+  const errors: string[] = []
+  const requests = new Set<string>()
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('request', (r) => requests.add(new URL(r.url()).pathname))
+  await page.route('**' + gateMotionPath('route'), (route) => route.abort())
+  await importFixture(page, 'gatevolley', (save) => giveTeam(save, ['libai'], 1))
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto('/#/settings')
+  const button = page.getByTestId('gate-demo-voyage')
+  await expect(button).toContainText('伊丽莎白一世')
+  await button.click()
+  const canvas = page.locator('.gate-stage .battle-canvas')
+  await expect(canvas).toHaveAttribute('data-intro', 'zhangqian')
+  expect(requests.has(gateMotionPath('route'))).toBe(true)
+  expect(requests.has(gateMotionPath('fleet'))).toBe(true)
+  expect(requests.has(gateMotionPath('salvo'))).toBe(false)
+  expect(requests.has(GATE_ULTIMATE_ART.salvo.path)).toBe(false)
+  await page.waitForSelector('.gate-stage .battle-canvas[data-combo="3"]', { timeout: 15000 })
+  await page.getByTestId('battle-replay').click()
+  await expect(canvas).not.toHaveAttribute('data-combo', /.+/)
+  await page.getByTestId('battle-skip').click()
+  await expect(page.locator('.result-panel')).toBeVisible()
   expect(errors).toEqual([])
 })
 

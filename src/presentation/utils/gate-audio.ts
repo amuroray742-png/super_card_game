@@ -1,7 +1,7 @@
 import { fullCut, type GatePlan } from './gate-director.ts'
 import { startedCount } from './battle-timeline.ts'
 import type { CloseupMode, Element } from '../../core/model/types.ts'
-import type { GateTechnique } from '../../core/config/art.ts'
+import type { GateStyle, GateTechnique } from '../../core/config/art.ts'
 
 let context: AudioContext | undefined
 
@@ -17,7 +17,40 @@ export function unlockBattleSound(enabled: boolean) {
 }
 
 const note: Record<Element, number> = { 金: 740, 木: 523, 水: 392, 火: 294, 土: 147 }
-const phrases: Record<GateTechnique, number[]> = {
+const phrases: Record<GateStyle | GateTechnique, number[]> = {
+  orbit: [392, 587, 784, 1175],
+  manual: [220, 330, 294, 440],
+  solar: [330, 494, 659, 988],
+  salvo: [165, 110, 73, 55],
+  laurel: [392, 494, 587, 784],
+  pincer: [196, 294, 147, 98],
+  fulcrum: [294, 440, 220, 587],
+  banner: [440, 554, 659, 880],
+  lamp: [659, 988, 831, 1319],
+  cipher: [880, 440, 880, 220],
+  volley: [1175, 988, 784, 392],
+  flood: [247, 370, 494, 740],
+  route: [330, 440, 494, 659],
+  fleet: [392, 587, 740, 988],
+  scope: [1175, 1760, 880],
+  glider: [294, 370, 494, 587],
+  guard: [196, 247, 294, 392],
+  fire: [147, 220, 330, 587],
+  gravity: [659, 330, 165, 82],
+  radium: [740, 1047, 988, 1480],
+  decoy: [587, 440, 294, 147],
+  rush: [493, 740, 987, 1480],
+  senate: [262, 330, 392, 523],
+  logic: [370, 554, 740, 1109],
+  pulse: [523, 784, 659, 1047],
+  rampart: [147, 196, 294, 392],
+  dialogue: [440, 659, 494, 740],
+  quake: [147, 110, 73, 37],
+  standard: [220, 330, 440, 660],
+  ink: [880, 1175, 659, 440],
+  coil: [494, 988, 740, 1480],
+  leaf: [523, 659, 784, 1047],
+  scroll: [294, 440, 587, 880],
   dragon: [440, 660, 1320],
   roar: [130, 98, 65, 49],
   falcon: [1568, 1175, 784],
@@ -177,9 +210,14 @@ export class GateAudio {
           tone(pitch * 1.5, pitch * 0.5, 0.19 / speed, 0.15, 0, 0.81 / speed)
         }
         const leap = cast.leap
-        const technique = cast.ultimate?.technique
+        const technique = cast.ultimate?.motion
         const contact = leap?.hit.at ?? cast.contact
-        if (technique && contact >= from && contact < to && !cast.targets[0]?.entry.immuneElement) {
+        if (
+          technique &&
+          contact >= from &&
+          contact < to &&
+          !(leap?.hit ?? cast.targets[0])?.entry.immuneElement
+        ) {
           phrases[technique].forEach((hz, i) =>
             tone(hz, hz * 0.994, 0.24 / speed, 0.16, 0, (i * 0.059) / speed),
           )
@@ -217,6 +255,16 @@ export class GateAudio {
         if (e.kind === 'heal') tone(560, 860, 0.21, 0.18, pan)
         if (e.kind === 'damage' && e.bossCue !== 'thorns') {
           const contact = plan.contacts.get(tl.events[i].at)
+          if (contact?.kind === 'crit') {
+            tone(2190, 1640, 0.13 / speed, 0.17, pan)
+            tone(1568, 1510, 0.24 / speed, 0.13, -pan, 0.036 / speed)
+          }
+          if (contact && contact.combo > 1) {
+            const pitch = 440 * 2 ** (Math.min(contact.combo - 1, 6) / 3)
+            tone(pitch * 0.8, pitch, 0.17 / speed, 0.31, pan)
+            tone(pitch * 1.5, pitch * 1.5, 0.19 / speed, 0.14, pan, 0.048 / speed)
+          }
+          if (contact?.finisher) tone(110, 41, 0.41 / speed, 0.36, 0, 0.057 / speed)
           if (e.absorbed) tone(470, 210, 0.15, 0.24, pan)
           else if (contact?.kind === 'crit' || contact?.kind === 'heavy') {
             tone(contact.kind === 'crit' ? 1450 : 720, 135, 0.095, 0.27, pan)

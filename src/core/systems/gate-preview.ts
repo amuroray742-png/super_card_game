@@ -9,17 +9,20 @@ import { RELIC_SLOT_COUNT } from './loadout.ts'
 import { generateRelic, makeRelicUid } from './relic.ts'
 import { runBattle } from './battle.ts'
 
-export type GateDemoTeam = 'original' | 'second' | 'boss'
+export type GateDemoTeam = 'original' | 'second' | 'boss' | typeof BATTLE.GATE_ENSEMBLES[number]['key']
 /** 独立试映。仅产生 BattleResult，既不读取玩家养成也不调用挑战动作。 */
 export function previewGate(stageId: number, seed: number, team: GateDemoTeam = 'original') {
   if (!hasGateScene(stageId)) throw new Error('此关无闸口试映')
   const stage = getStage(stageId)
-  const { ids, level, star } = BATTLE.GATE_TECHNIQUE_DEMO
+  const { star } = BATTLE.GATE_TECHNIQUE_DEMO
+  const level = team === 'second' ? BATTLE.GATE_TECHNIQUE_DEMO.level : BATTLE.GATE_ENSEMBLE_LEVEL
+  const ids = team === 'second' ? BATTLE.GATE_TECHNIQUE_DEMO.ids
+    : BATTLE.GATE_ENSEMBLES.find((item) => item.key === team)?.ids
   const trials = team === 'boss' ? GATE_BOSS_DEMOS : GATE_FIELD_DEMOS
-  const trial = team !== 'second' && trials.find((item) => item.stage === stageId)
+  const trial = !ids && trials.find((item) => item.stage === stageId)
   const squad = trial
     ? BATTLE.GATE_DEMO.map(({ id }) => ({ id, level: trial.level, star: trial.star }))
-    : team === 'second'
+    : ids
       ? ids.map((id) => ({ id, level, star }))
       : BATTLE.GATE_DEMO
   const gear = trial && 'gear' in trial ? trial.gear : undefined

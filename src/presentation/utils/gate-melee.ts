@@ -13,6 +13,11 @@ const motion = {
   crescent: { height: 0.55, crouch: 0.16, sideStep: 0.24, hold: 0.26 },
 } satisfies Record<MeleeStyle, object>
 const finishers = {
+  solar: { height: 0.32, crouch: 0.32, sideStep: 0.08, hold: 0.34 },
+  laurel: { height: 0.63, crouch: 0.18, sideStep: 0.34, hold: 0.28 },
+  pincer: { height: 0.2, crouch: 0.23, sideStep: 0.57, hold: 0.25 },
+  rush: { height: 0.36, crouch: 0.14, sideStep: 0.15, hold: 0.18 },
+  rampart: { height: 0.8, crouch: 0.29, sideStep: 0.05, hold: 0.37 },
   dragon: { height: 0.43, crouch: 0.16, sideStep: 0.25, hold: 0.26 },
   roar: { height: 0.97, crouch: 0.22, sideStep: 0, hold: 0.38 },
 }
@@ -29,7 +34,8 @@ export function planLeap(cast: Cast, hit: TimelineEvent, style: MeleeStyle) {
   const heavy = !!cast.entry.charge?.spent
   const end = Math.min(cast.end, hit.at + (heavy ? 320 : 250))
   const key = cast.ultimate?.technique
-  const profile = key === 'dragon' || key === 'roar' ? finishers[key] : motion[style]
+  const profile =
+    key && Object.hasOwn(finishers, key) ? finishers[key as keyof typeof finishers] : motion[style]
   const takeoff = mix(start, hit.at, profile.crouch)
   const recoil = hit.at + Math.min(78, (end - hit.at) * profile.hold)
   return { style, hit, start, takeoff, recoil, end, heavy, profile }

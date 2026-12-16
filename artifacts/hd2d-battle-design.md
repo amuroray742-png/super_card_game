@@ -6,6 +6,32 @@
 
 ## 浏览器实拍
 
+**第十二阶段 · 终结技**　[第四队有声连放 · 16.8 秒](art-preview/gate-thunder-sound.webm) · [霍去病二连击](art-preview/gate-thunder.png) · [海权之眼三连击与暴击](art-preview/gate-combo.png) · [新立绘、动作与生成提示词](art-preview/gate-signatures.md)
+
+<img src="art-preview/gate-solar.png" width="285" alt="亚历山大大帝发动冲阵"> <img src="art-preview/gate-fire.png" width="278" alt="周瑜发动赤壁借火">
+
+「设置 → 战斗试映 → 六人终结技」提供七队连放。12 名 SSR 和 24 名 SR 都有独立立绘、四帧出招、专属特效和合成音。第一队新增专属施法动作，第二队保留已有图集。其余五队只在试映中临时使用 65 级、1 星，确保第四回合能看到实伤和齐射。正式预览和挑战继续使用玩家编队。
+
+| 试映 | 画面与声音 | 命令参数 |
+| --- | --- | --- |
+| 第三队 | 祖冲之的圆环锁定目标，汉尼拔从侧面突进，圣旗照亮受治疗的队友 | `--ensemble dawn` |
+| 第四队 | 炮阵先强化友军，再落下火光。霍去病第二次命中时出现二连击和上行音 | `--ensemble thunder` |
+| 第五队 | 海权之眼的三次齐射从实际响应的队友出发，逐次点亮罗盘 | `--ensemble voyage` |
+| 第六队 | 扁鹊的脉搏线、镭的微光、赤壁的火焰，持续掉血和直击分别表现 | `--ensemble flame` |
+| 第七队 | 万有引力的星轨收缩，望远镜聚焦，飞行之翼展开 | `--ensemble stars` |
+
+连击统计同回合、同一行动中我方对同一个敌人的有效直伤。护盾吸收、反伤、免疫、持续伤害和群攻击中不同目标均不叠加。开启完整特写时，首个有效命中的 12 毫秒在 1 倍速下展开为 60 毫秒，暴击则为 84 毫秒，取较长的一段。终结技的低音、暴击的双泛音和连击的上行音阶可以同时触发。4 倍速及以上收起特写、震动和额外音层，保留命中与计数。
+
+用隔离截图工具加 `--soundtrack` 可录制二维分层画布和游戏 WebAudio 总线。输出文件名带 `-sound.webm`，不采集麦克风。普通截图仍按浏览器能力选择 WebGL 或分层模式。
+
+```sh
+npm run art:capture -- --gate --ensemble thunder --soundtrack --wait 24100 --viewport 360x800 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-thunder.png
+npm run art:capture -- --gate --ensemble thunder --moment combo-2 --viewport 430x932 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-thunder.png
+npm run art:capture -- --gate --ensemble voyage --moment combo-3 --viewport 360x800 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-combo.png
+npm run art:capture -- --gate --ensemble dawn --moment alexander --viewport 430x932 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-solar.png
+npm run art:capture -- --gate --ensemble flame --moment zhouyu --viewport 360x800 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-fire.png
+```
+
 **第二章**　[第 61 关 · 沙海](art-preview/gate-dunes.png) · [沙海之蜃完整录像](art-preview/boss-mirage.webm) · [幻身入场](art-preview/boss-mirage.png)
 
 **第三章**　[第 92 关 · 潮汐](art-preview/gate-harbor.png) · [潮汐主宰完整录像](art-preview/boss-tide.webm) · [回潮再生](art-preview/boss-tide.png) · [两章素材与提示词](art-preview/hd2d-sprite-prompts.md#第二三章战场与首领)
@@ -80,7 +106,7 @@
 
 第 3 关的两个敌人在同一列，前后排之间给名牌和血条留出间距。黄沙之影预告「飞沙越阵」时，用虚线框出后排范围，等战报给出实际受击者再展示命中。赵云和张飞贴近目标，李广发出流光，鲁班送出旋转齿轮，诸葛亮的削弱和王昭君的护盾按各自技能生效。
 
-上面的混编录像保留了第二队升级前的卡面特写。当前两队共 12 人使用独立出招立绘，其余 60 人沿用各自的高清卡面，配合斜切金边、技能题字与光效。混编基础图集共四张，含 24 套四帧造型。相近装束共用动作，按配置变换服饰配色。不支持 Canvas 滤镜的浏览器保留图集原色。纯增益、削弱、控制与持续效果也能按日志展示特写。仅有零治疗或无目标的施法不补命中。
+上面的混编录像保留了第二队升级前的卡面特写。当前共 39 人使用独立出招立绘，其余 33 人沿用各自的高清卡面，配合斜切金边、技能题字与光效。混编基础图集共四张，含 24 套四帧造型。相近装束共用基础动作，按配置变换服饰配色。不支持 Canvas 滤镜的浏览器保留图集原色。纯增益、削弱、控制与持续效果也能按日志展示特写。仅有零治疗或无目标的施法不补命中。
 
 **第一队终结技**　[连放录像 · 16 秒，无声](art-preview/gate-ultimates.webm) · [张良「运筹帷幄」](art-preview/gate-ultimates.png) · [六人出招立绘与提示词](art-preview/hd2d-sprite-prompts.md#六人终结技立绘)
 

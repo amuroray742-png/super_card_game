@@ -370,6 +370,15 @@ export const BATTLE = {
     ids: ['zhaoyun', 'zhangfei', 'liguang', 'luban', 'zhugeliang', 'wangzhaojun'],
     level: 45, star: 1,
   },
+  /** 新试映队伍在第四回合前已击穿首领的护盾，可展示齐射和二段命中。 */
+  GATE_ENSEMBLE_LEVEL: 65,
+  GATE_ENSEMBLES: [
+    { key: 'dawn', ids: ['alexander', 'hannibal', 'caesar', 'zuchongzhi', 'sunwu', 'jeannedarc'] },
+    { key: 'thunder', ids: ['napoleon', 'huoqingbing', 'yuefei', 'archimedes', 'turing', 'nangdengel'] },
+    { key: 'voyage', ids: ['qijiguang', 'libing', 'octave', 'chengjisihan', 'elizabeth', 'zhangqian'] },
+    { key: 'flame', ids: ['xiangyu', 'sunbin', 'aristotle', 'zhouyu', 'curie', 'bianque'] },
+    { key: 'stars', ids: ['hanxin', 'davinci', 'sugeliadi', 'galileo', 'newton', 'huatuo'] },
+  ],
   /** 首领试映沿用第一队名单，独立设置能看全机制与退场的试映练度。 */
   GATE_BOSS_DEMOS: [
     { chapter: 1, level: 73, star: 3 },

@@ -16,6 +16,33 @@ export const accents: Record<GateStyle | GateTechnique, [string, string]> = {
   woodbird: ['#ffb252', '#63321f'],
   trigram: ['#86ffe1', '#0d3a59'],
   lute: ['#ffa6c6', '#721e50'],
+  orbit: ['#84f5ff', '#11296e'],
+  manual: ['#ffe08b', '#4e311c'],
+  solar: ['#ffb142', '#5f1639'],
+  salvo: ['#ff7452', '#501c34'],
+  laurel: ['#ffd955', '#762a09'],
+  pincer: ['#ff8b64', '#70172b'],
+  fulcrum: ['#99e5ff', '#25366a'],
+  banner: ['#fffbb1', '#7a4523'],
+  lamp: ['#ffdf84', '#095952'],
+  cipher: ['#59ffcb', '#142454'],
+  volley: ['#ffbe57', '#82332c'],
+  flood: ['#6ff6ff', '#0c4066'],
+  route: ['#8fffd0', '#365225'],
+  fleet: ['#83ddff', '#192778'],
+  scope: ['#b2a8ff', '#211965'],
+  glider: ['#f4c578', '#602538'],
+  guard: ['#ffd374', '#601d21'],
+  fire: ['#ff6838', '#780720'],
+  gravity: ['#b89cff', '#29215d'],
+  radium: ['#69ffbe', '#064953'],
+  decoy: ['#ffa453', '#4c1659'],
+  rush: ['#82efff', '#062e76'],
+  senate: ['#ffcb87', '#651d44'],
+  logic: ['#88ceff', '#351c70'],
+  pulse: ['#81ffae', '#155248'],
+  rampart: ['#ffc769', '#29355e'],
+  dialogue: ['#9beaff', '#173d71'],
 }
 
 export function ray(c: Pen, x: number, y: number, ex: number, ey: number, width: number, color: string) {
@@ -35,7 +62,7 @@ export function ray(c: Pen, x: number, y: number, ex: number, ey: number, width:
   c.restore()
 }
 
-export function petal(c: Pen, length: number, width: number, fill: string) {
+export function petal(c: Pen, length: number, width: number, fill: string, outline = 0.85) {
   c.beginPath()
   c.moveTo(0, 0)
   c.bezierCurveTo(length * 0.38, -width, length * 0.74, -width, length, 0)
@@ -43,7 +70,7 @@ export function petal(c: Pen, length: number, width: number, fill: string) {
   c.fillStyle = fill
   c.fill()
   c.strokeStyle = '#fff3c4'
-  c.lineWidth = 0.85
+  c.lineWidth = outline
   c.stroke()
 }
 
