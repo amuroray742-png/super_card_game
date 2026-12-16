@@ -89,6 +89,14 @@ export class GateAudio {
         if (cue.kind === 'arrival') {
           tone(61, 34, 0.65 / speed, 0.48, 0, 0.54 / speed)
           tone(132, 47, 0.42 / speed, 0.25, 0, 0.56 / speed)
+        } else if (cue.kind === 'summon') {
+          const slot = tl.roster.find((u) => u.id === cue.event.entry.targetId)?.slot
+          const pan = slot === undefined ? 0 : ((slot % 3) - 1) * 0.6
+          tone(112, 396, 0.4 / speed, 0.28, pan)
+          tone(784, 587, 0.29 / speed, 0.18, pan, 0.23 / speed)
+        } else if (cue.kind === 'regen') {
+          for (const [i, n] of [294, 440, 587, 880].entries())
+            tone(n * 0.85, n, 0.46 / speed, 0.2, 0, (i * 0.085) / speed)
         } else if (cue.kind === 'enrage') {
           tone(66, 176, 0.43 / speed, 0.44)
           tone(157, 38, 0.73 / speed, 0.48, 0, 0.39 / speed)

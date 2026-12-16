@@ -373,7 +373,14 @@ export const BATTLE = {
   /** 首领试映沿用第一队名单，独立设置能看全机制与退场的试映练度。 */
   GATE_BOSS_DEMOS: [
     { chapter: 1, level: 73, star: 3 },
+    { chapter: 2, level: 96, star: 3 },
+    { chapter: 3, level: 130, star: 3 },
     { chapter: 4, level: 162, star: 2 },
+  ],
+  /** 章末普通关试映等级，沿用第一队名单。 */
+  GATE_FIELD_DEMOS: [
+    { chapter: 2, level: 62, star: 1 },
+    { chapter: 3, level: 93, star: 1 },
   ],
   MAX_ROUNDS: 30,
   /**

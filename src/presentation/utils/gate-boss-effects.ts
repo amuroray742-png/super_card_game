@@ -8,6 +8,8 @@ const gold = '#ffcc62'
 const ice = '#62eaff'
 const fire = '#ff5830'
 function hue(b: BossMoment) {
+  if (b.actor.mechanic === 'summon') return '#ffc65c'
+  if (b.actor.mechanic === 'regen') return '#5af5d7'
   return b.actor.mechanic === 'shieldPhase' ? gold : b.enraged ? fire : ice
 }
 
@@ -295,10 +297,12 @@ export function bossTitle(c: Pen, b: BossMoment, w: number, h: number, fast: boo
   const color = hue(b)
   const a = phase === 'fall' ? clamp((p - 0.42) * 6) : clamp(p * 6)
   const k = a * clamp((1 - p) * 6)
+  const compact = b.actor.mechanic === 'summon' && phase === 'fall'
   const y = h * 0.51
   c.save()
   c.globalAlpha *= k
   c.translate(w * 0.5, y + 7 * (1 - a))
+  if (compact) c.scale(0.48, 0.73)
   const r = w * 0.49
   const g = c.createLinearGradient(-r, 0, r, 0)
   g.addColorStop(0, '#10091900')

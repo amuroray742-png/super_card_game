@@ -12,7 +12,7 @@ import { storage } from '../../platform/storage.ts'
 import { GAME_TITLE } from '../../core/config/game-terms.ts'
 import { BATTLE } from '../../core/config/economy.ts'
 import { GATE_BOSS_DEMOS, GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE } from '../../core/config/art.ts'
-import { getStage } from '../../core/config/stages.ts'
+import { getChapter, getStage } from '../../core/config/stages.ts'
 import { getEnemy } from '../../core/config/enemies.ts'
 import { CLOSEUP_MODES, type CloseupMode, type BattleResult } from '../../core/model/types.ts'
 import { previewGate, type GateDemoTeam } from '../../core/systems/gate-preview.ts'
@@ -29,8 +29,8 @@ const VERSION = pkg.version
 
 const settings = computed(() => store.save.settings)
 const modeNames: Record<CloseupMode,string> = { first: '每人首次', all: '每次', off: '关闭' }
-const bossTrials = GATE_BOSS_DEMOS.map(({ stage }) => ({
-  stage, name: getEnemy(getStage(stage).enemyIds[0]).name,
+const bossTrials = GATE_BOSS_DEMOS.map(({ stage, chapter }) => ({
+  stage, chapter, name: getEnemy(getStage(stage).enemyIds[0]).name,
 }))
 const sample = ref<{ stage: number; battle: BattleResult; showcase?: GateDemoTeam }>()
 const showcaseSpeed = ref(1)
@@ -220,10 +220,10 @@ async function doReset() {
       <div class="panel-title"><span>战斗试映</span></div>
       <p class="tiny muted">试映使用独立队伍，不消耗资源、不发放奖励、不推进关卡。</p>
       <b class="tiny">首领演出</b>
-      <div class="row" style="gap:8px">
-        <button v-for="trial in bossTrials" :key="trial.stage" class="btn btn-primary" style="flex:1"
+      <div class="trial-grid">
+        <button v-for="trial in bossTrials" :key="trial.stage" class="btn btn-primary"
           :data-testid="'gate-boss-'+trial.stage" @click="playSample(trial.stage, 'boss')">
-          {{ trial.name }}
+          第{{ trial.chapter }}章 · {{ trial.name }}
         </button>
       </div>
       <p class="tiny muted">从首领登场开始，临时使用 1 倍速并收起队员特写。可点进度条上的回合刻度跳转。</p>
@@ -235,10 +235,11 @@ async function doReset() {
           @click="playSample(GATE_SHOWCASE_STAGE, 'second')">第二队 · 八阵图</button>
       </div>
       <p class="tiny muted">两队都从首轮大招前开始，临时使用 1 倍速和每次特写。4 倍速及以上只看战场动作和特效。</p>
-      <div class="row" style="gap:8px">
-        <button v-for="(stage, index) in GATE_DEMO_STAGES" :key="stage" class="btn" style="flex:1"
+      <b class="tiny">完整战斗 · 使用当前播放设置</b>
+      <div class="trial-grid">
+        <button v-for="stage in GATE_DEMO_STAGES" :key="stage" class="btn"
           :data-testid="'gate-demo-'+stage" @click="playSample(stage)">
-          {{ index === 0 ? '流沙贯阵' : '荒原巨影' }} · 试映
+          {{ stage }} · {{ stage === GATE_SHOWCASE_STAGE ? getEnemy(getStage(stage).enemyIds[0]).name : getChapter(getStage(stage).chapter).name }}
         </button>
       </div>
       <template v-if="sample">
@@ -443,4 +444,10 @@ async function doReset() {
 .addr-input:focus {
   border-color: var(--c-line-2);
 }
+.trial-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.trial-grid .btn { padding-inline: 4px; font-size: 13px; }
 </style>

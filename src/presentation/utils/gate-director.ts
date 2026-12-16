@@ -9,7 +9,7 @@ import {
 } from '../../core/config/art.ts'
 import { projectState, type BattleState, type BattleTimeline, type TimelineEvent } from './battle-timeline.ts'
 import { planLeap, type Leap } from './gate-melee.ts'
-import { planBoss, type BossPlan } from './gate-boss.ts'
+import { planBoss, type BossPlan, type summonRanks } from './gate-boss.ts'
 
 export function canShowGate(stage: number | undefined, roster: BattleUnitRosterEntry[]) {
   return hasGateScene(stage) && roster.length > 0 && roster.every((unit) => !!gateSprite(unit))
@@ -176,7 +176,14 @@ export function advanceGateTime(
 }
 
 export function gateMoment(plan: GatePlan, state: BattleState, t: number, mode: CloseupMode, speed: number) {
-  const index = plan.casts.findIndex((c) => c.at <= t && t < c.end)
+  // 全部敌人退场后，本回合仍可能有无目标施法。战报保留，画面只演仍有受益者的行动。
+  const index = plan.casts.findIndex((c) => {
+    if (c.at > t || c.end <= t) return false
+    if (c.targets.length || !plan.boss || state.units[plan.boss.actor.id].deathAt === undefined) return true
+    return plan.tl.roster.some(
+      (u) => u.side === 'enemy' && state.units[u.id].visible && state.units[u.id].deathAt === undefined,
+    )
+  })
   const cast = plan.casts[index]
   const warning = Object.values(state.units).find((u) => u.warning)?.warning
   const eligible = (c?: Cast) => !warning && fullCut(c, mode, speed)
@@ -200,13 +207,34 @@ export function gateMoment(plan: GatePlan, state: BattleState, t: number, mode: 
 export type GateMoment = ReturnType<typeof gateMoment>
 
 /** 所有坐标为逻辑像素。队员下方预留血条、蓄力点、名牌，移动时名牌仍留在阵位。 */
-export function gatePosition(u: BattleUnitRosterEntry, w: number, h: number, enemyRear = false) {
+export function gatePosition(
+  u: BattleUnitRosterEntry,
+  w: number,
+  h: number,
+  enemyRear = false,
+  ranks?: ReturnType<typeof summonRanks>,
+) {
   const ally = u.side === 'ally'
   const boss = !!u.mechanic
   const rank = Math.floor(u.slot / 3)
   const col = u.slot % 3
   const spacing = Math.min(h * 0.222, w * 0.44)
   const feet = h - 47
+  if (!ally && ranks) {
+    // 前排居两翼，后排仍按真实列号排列。名牌和血条在单位脚底以下 38px。
+    const top = 94
+    const label = 38
+    const size = Math.max(1, Math.min(w * 0.205, (h * 0.5 - top - label * 2) / 2))
+    if (!boss) {
+      const x = w * (0.5 + (col - 1) * 0.358)
+      const y = rank === 0 ? h * 0.5 - label : top + size
+      return { x, y, size, height: size, minTop: y - size - 1 }
+    }
+    const y = h * (0.46 - 0.046 * ranks.flanks + 0.062 * ranks.rear)
+    const available = y - top - (size + label) * ranks.rear
+    const width = Math.max(1, Math.min(w * (0.97 - 0.495 * ranks.flanks), available * 1.5))
+    return { x: w / 2, y, size: width, height: (width * 2) / 3, minTop: 0 }
+  }
   if (enemyRear && !ally && !boss) {
     // 第三关的两只怪同列。给后排名牌留出 42px，蓄力时也不遮住前排。
     const size = Math.max(1, Math.min(w * 0.29, (h * 0.44 - 88 - 42) / 2))

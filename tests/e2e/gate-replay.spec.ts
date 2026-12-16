@@ -321,6 +321,69 @@ test('荒原巨影缺少补帧时仍能架盾、破盾和结算', async ({ page 
   expect(errors).toEqual([])
 })
 
+for (const { stage, scene, atlas, phase } of [
+  { stage: 62, scene: GATE_ART.dunes, atlas: GATE_ART.mirage, phase: 'summon' },
+  { stage: 93, scene: GATE_ART.harbor, atlas: GATE_ART.sovereign, phase: 'regen' },
+]) {
+  test('第 ' + stage + ' 关试映按战报播放首领机制，跳回合能还原', async ({ page }) => {
+    const resources = new Set<string>()
+    const errors: string[] = []
+    page.on('request', (r) => resources.add(new URL(r.url()).pathname))
+    page.on('pageerror', (e) => errors.push(e.message))
+    await importFixture(page, 'trial' + stage, (save) => giveTeam(save, ['libai'], 1))
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.goto('/#/settings')
+    await page.getByTestId('gate-boss-' + stage).click()
+    const screen = page.locator('.gate-stage')
+    const canvas = screen.locator('.battle-canvas')
+    await expect(canvas).toHaveAttribute('data-boss-phase', 'arrival')
+    expect(resources.has(scene)).toBe(true)
+    expect(resources.has(atlas)).toBe(true)
+    expect(resources.has(GATE_ART.echoes)).toBe(phase === 'summon')
+    await expect(canvas).toHaveAttribute('data-visible-units', '7')
+    if (phase === 'summon') await screen.locator('.track-tick').nth(2).click({ force: true })
+    await expect(canvas).toHaveAttribute('data-boss-phase', phase, { timeout: 14000 })
+    await screen.getByTestId('battle-play').click()
+    if (phase === 'summon') {
+      await screen.locator('.track-tick').nth(3).click({ force: true })
+      await expect(canvas).toHaveAttribute('data-visible-units', '9')
+    }
+    await screen.getByText('战报', { exact: true }).click()
+    await expect(page.getByTestId('battle-log-list')).toContainText(phase === 'summon' ? '蜃楼幻身' : '再生')
+    await screen.getByText('关闭', { exact: true }).click()
+    await screen.locator('.track-tick').nth(1).click({ force: true })
+    await expect(canvas).toHaveAttribute('data-visible-units', '7')
+    await expect(canvas).toHaveAttribute('data-boss-phase', 'idle')
+    await screen.getByTestId('battle-skip').click()
+    await expect(page.locator('.result-panel')).toBeVisible()
+    expect(errors).toEqual([])
+  })
+
+  test('第 ' + (stage - 1) + ' 关玩家编队预览和手动挑战均使用本章像素战场', async ({ page }) => {
+    const resources = new Set<string>()
+    page.on('request', (r) => resources.add(new URL(r.url()).pathname))
+    await importFixture(page, 'field' + stage, (save) => {
+      giveTeam(save, ['libai', 'zhaoyun', 'zhangfei'], 120)
+      save.campaign.clearedStage = stage - 2
+    })
+    await page.goto('/#/stage/' + (stage - 1))
+    await page.getByRole('button', { name: '战斗预览', exact: true }).click()
+    const canvas = page.locator('.gate-stage .battle-canvas')
+    await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
+    expect(resources.has(scene)).toBe(true)
+    expect(resources.has(GATE_ART.echoes)).toBe(true)
+    expect(resources.has(atlas)).toBe(false)
+    await page.getByTestId('gate-close').click()
+    await expect(canvas).toHaveCount(0)
+    const { replay } = await waitForAction(page, 'campaign.challenge', {
+      trigger: () => page.getByTestId('stage-challenge').click(),
+    })
+    await expect(canvas).toHaveAttribute('data-visible-units', String(replay?.roster.length))
+    await page.getByTestId('battle-skip').click()
+    await expect(page.getByTestId('challenge-replay').locator('.result-panel')).toBeVisible()
+  })
+}
+
 test('第 124 关用玩家编队进入雷壑战场，关卡预览和手动挑战都能结算', async ({ page }) => {
   await importFixture(page, 'bosslive', (save) => {
     giveTeam(save, ['libai', 'zhaoyun', 'zhangfei'], 150)

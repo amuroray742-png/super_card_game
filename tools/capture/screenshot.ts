@@ -741,7 +741,7 @@ async function runBattleChargeScenario(
   const stage = opts.stage || String(GATE_SHOWCASE_STAGE)
   const mixed = opts.gate && !opts.bossPhase && !opts.ultimates && (opts.chapterTeam || !GATE_DEMO_STAGES.some(id => id === Number(stage)))
   if (mixed) {
-    if (!hasGateScene(Number(stage))) throw new Error('混编试映需要指定第一章关卡')
+    if (!hasGateScene(Number(stage))) throw new Error('混编试映需要指定已开放像素战场的关卡')
     save.team.slots = [...BATTLE.GATE_TECHNIQUE_DEMO.ids]
     for (const id of save.team.slots) {
       if (id) save.heroes[id] = { ...createHeroState(id, Date.now()), level: Number(stage) }
@@ -769,11 +769,20 @@ async function runBattleChargeScenario(
     const screen = page.locator('.gate-stage')
     const canvas = screen.locator('canvas.battle-canvas')
     await screen.locator('[data-renderer="layers"],[data-renderer="webgl"]').waitFor({ state: 'visible' })
+    if (opts.bossPhase === 'result') {
+      await page.locator('.result-panel').waitFor({ state: 'visible', timeout: 50_000 })
+      await page.screenshot({ path: outPath })
+      // 结算出现后给录像留出读秒，避免编码时丢失最后一帧。
+      if (opts.recordGate) await page.waitForTimeout(1600)
+      return ''
+    }
     if (opts.bossPhase) {
       await page.waitForFunction((phase) => {
         const data = document.querySelector<HTMLCanvasElement>('.gate-stage .battle-canvas')?.dataset
         // 狂暴等正中闪光淡去，保留变身后的轮廓和题字。
-        const at = phase === 'fall' || phase === 'enrage' ? 0.68 : 0.48
+        // 满编试映等第二名援军入场，左右两翼同时入镜。
+        if (phase === 'summon' && Number(data?.visibleUnits) < 9) return false
+        const at = ['fall', 'enrage', 'summon'].includes(phase) ? 0.68 : 0.48
         return data?.bossPhase === phase && Number(data.bossProgress) >= at
       }, opts.bossPhase, { timeout: 50_000 })
     } else await page.waitForFunction((ms) => {

@@ -1623,7 +1623,19 @@ function applyRegen(unit: BattleUnit, ctx: BattleContext, hooks: EffectHooks) {
   const amount = Math.max(1, Math.round(unit.maxHp * mech.ratio))
   const before = unit.hp
   unit.hp = Math.min(unit.maxHp, unit.hp + amount)
-  hooks.healById[unit.id] = (hooks.healById[unit.id] ?? 0) + (unit.hp - before)
+  const restored = unit.hp - before
+  hooks.healById[unit.id] = (hooks.healById[unit.id] ?? 0) + restored
+  if (restored > 0) {
+    hooks.push({
+      round: hooks.round,
+      kind: 'heal',
+      bossCue: 'regen',
+      actorId: unit.id,
+      targetId: unit.id,
+      amount: restored,
+      text: `${unit.name} 再生，恢复 ${Math.round(restored)} 点生命`,
+    })
+  }
 }
 
 /**

@@ -21,7 +21,7 @@ describe('闸口演出', () => {
     const tl = timeline(31)
     expect(canShowGate(31, tl.roster)).toBe(true)
     expect(canShowGate(1, tl.roster)).toBe(true)
-    expect(canShowGate(32, tl.roster)).toBe(false)
+    expect(canShowGate(94, tl.roster)).toBe(false)
     expect(canShowGate(31, [{ ...tl.roster[0], defId: 'missing' }])).toBe(false)
     for (const file of Object.values(GATE_ART)) expect(existsSync('public' + file)).toBe(true)
     const boss = gateSprite(tl.roster.find((u) => u.mechanic)!)!

@@ -88,7 +88,7 @@ async function prepare(tl: BattleTimeline) {
   await nextTick()
   if (!mounted || tl !== timeline.value || !terrain.value || !gate.value) return
   try {
-    const ready = await prepareGate(tl, terrain.value, draw, props.closeup ?? 'first')
+    const ready = await prepareGate(tl, terrain.value, draw, props.closeup ?? 'first', props.stageId)
     if (!mounted || tl !== timeline.value) return ready.dispose()
     scene = ready
   } catch {

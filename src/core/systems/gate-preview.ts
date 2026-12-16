@@ -1,7 +1,7 @@
 import { getHero } from '../config/heroes/index.ts'
 import { BATTLE } from '../config/economy.ts'
 import { getStage, stageEncounter } from '../config/stages.ts'
-import { GATE_BOSS_DEMOS, hasGateScene } from '../config/art.ts'
+import { GATE_BOSS_DEMOS, GATE_FIELD_DEMOS, hasGateScene } from '../config/art.ts'
 import { createHeroState } from './growth.ts'
 import { runBattle } from './battle.ts'
 
@@ -11,7 +11,8 @@ export function previewGate(stageId: number, seed: number, team: GateDemoTeam = 
   if (!hasGateScene(stageId)) throw new Error('此关无闸口试映')
   const stage = getStage(stageId)
   const { ids, level, star } = BATTLE.GATE_TECHNIQUE_DEMO
-  const trial = team === 'boss' && GATE_BOSS_DEMOS.find((item) => item.stage === stageId)
+  const trials = team === 'boss' ? GATE_BOSS_DEMOS : GATE_FIELD_DEMOS
+  const trial = team !== 'second' && trials.find((item) => item.stage === stageId)
   const squad = trial
     ? BATTLE.GATE_DEMO.map(({ id }) => ({ id, level: trial.level, star: trial.star }))
     : team === 'second'

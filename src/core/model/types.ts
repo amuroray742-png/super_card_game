@@ -702,8 +702,8 @@ export interface BattleLogEntry {
   actionId?: number
   /** 演出标识随施法记录下发，不从战报文字反解。 */
   skill?: Pick<SkillDef, 'id' | 'kind' | 'name'>
-  /** 实际进入狂暴或蓄力完成后施法，回放不按血条、技能名或预告反推。 */
-  bossCue?: 'enrage' | 'release'
+  /** 实际狂暴、蓄力完成或机制再生，回放不按血条、技能名或预告反推。 */
+  bossCue?: 'enrage' | 'release' | 'regen'
   /** 这一击/支援结算后的真实盾量，含溢出伤害时的吸收。 */
   shieldState?: { remaining: number; absorbed?: number; raised?: boolean; broken?: boolean }
   bond?: { name: string; initiator: string; partner: string }

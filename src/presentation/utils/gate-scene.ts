@@ -1,6 +1,7 @@
 import type { CloseupMode } from '../../core/model/types.ts'
 import {
   GATE_ART,
+  gateLandscape,
   gateFrame,
   gateLeapFrame,
   gateSprite,
@@ -10,7 +11,8 @@ import {
 import { tweenedHp, type BattleState, type BattleEffect, type BattleTimeline } from './battle-timeline.ts'
 import { directGate, gatePosition, gateMoment } from './gate-director.ts'
 import { leapPose } from './gate-melee.ts'
-import { bossMoment, bossPose } from './gate-boss.ts'
+import { bossMoment, bossPose, summonRanks } from './gate-boss.ts'
+import { chapterWeather, chapterAttack, chapterFall, drawSummon, drawRegen } from './gate-chapters.ts'
 import { bossBackdrop, bossFront, bossTitle, collapse, thunderHit } from './gate-boss-effects.ts'
 import { drawCutin } from './gate-cutin.ts'
 import { ultimateChannel, ultimateImpact } from './gate-ultimate.ts'
@@ -62,6 +64,7 @@ export async function prepareGate(
   terrain: HTMLCanvasElement,
   redraw: () => void,
   mode: CloseupMode,
+  stageId: number | undefined,
 ) {
   const plan = directGate(tl)
   const atlases = new Map<string, HTMLImageElement>()
@@ -69,11 +72,12 @@ export async function prepareGate(
   const sheets = new Set(plan.ultimates.filter((c) => !c.ultimate.wide).map((c) => c.ultimate.art.path))
   const keys = new Set(tl.roster.map((u) => gateSprite(u)!.atlas))
   const hasBoss = !!plan.boss
-  const setting = plan.boss && gateSprite(plan.boss.actor)?.landscape
+  const setting = gateLandscape(stageId)
+  if (!setting) throw new Error('未登记战场')
   const enemyRear = tl.roster.some((u) => u.side === 'enemy' && u.slot >= 3)
   // 补帧图集缺失也可以用基础出手帧完成跳斩。
   const [landscape, leapSheet, techniques, fracture] = await Promise.all([
-    load(GATE_ART[setting ?? 'gate']),
+    load(GATE_ART[setting]),
     tl.roster.some((u) => gateSprite(u)?.leapSheet) ? load(GATE_ART.leap).catch(() => null) : null,
     plan.ultimates.some((c) => c.ultimate.technique) ? load(GATE_ART.techniques).catch(() => null) : null,
     keys.has('colossus') ? load(GATE_ART.fracture).catch(() => null) : null,
@@ -148,7 +152,8 @@ export async function prepareGate(
       chief && !fast && ['arrival', 'enrage', 'break', 'fall'].includes(chief.phase)
         ? Math.sin(chief.p * Math.PI)
         : 0
-    const positions = new Map(tl.roster.map((u) => [u.id, gatePosition(u, w, h, enemyRear)]))
+    const ranks = summonRanks(plan.boss, t)
+    const positions = new Map(tl.roster.map((u) => [u.id, gatePosition(u, w, h, enemyRear, ranks)]))
     const owner = tl.roster.find((u) => u.id === cast?.entry.actorId)
     const active = owner && positions.get(owner.id)
     const leap = cast?.leap
@@ -229,12 +234,14 @@ export async function prepareGate(
       c.fillStyle = 'rgba(9,8,25,' + focus * 0.26 + ')'
       c.fillRect(0, 0, w, h)
     }
-    for (let i = 0; i < 46; i++) {
-      const x = ((i * 0.618 + t * 0.000013) % 1) * w
-      const y = (1 - ((i * 0.397 + t * 0.00004) % 1)) * h
-      c.fillStyle = i % 4 === 0 ? '#fff1b9bc' : '#ffdf8d92'
-      c.fillRect(x, y, (i % 3) + 0.5, 1.5)
-    }
+    if (setting === 'dunes' || setting === 'harbor') chapterWeather(c, setting, w, h, t, fast)
+    else
+      for (let i = 0; i < 46; i++) {
+        const x = ((i * 0.618 + t * 0.000013) % 1) * w
+        const y = (1 - ((i * 0.397 + t * 0.00004) % 1)) * h
+        c.fillStyle = i % 4 === 0 ? '#fff1b9bc' : '#ffdf8d92'
+        c.fillRect(x, y, (i % 3) + 0.5, 1.5)
+      }
     const lane = warning?.telegraph?.column
     if (lane !== undefined) {
       const x = w * (0.5 + (lane - 1) * 0.306)
@@ -327,7 +334,9 @@ export async function prepareGate(
       const ground =
         (pose?.ground ?? pos.y + (ally ? 1 : -1) * (offset - launch * pos.height * advance + entry * 22)) +
         h * dy
-      const feet = pos.minTop && !pose ? Math.max(ground, pos.minTop + height + 1) : ground
+      // 援军落脚不能冲到自己的血条下方。攻击姿势和飞行轨迹仍按行动时刻绘制。
+      const groundLimit = ranks && !ally && !boss ? Math.min(pos.y, ground) : ground
+      const feet = pos.minTop && !pose ? Math.max(groundLimit, pos.minTop + height + 1) : groundLimit
       const arrival = moment?.phase === 'arrival' && !fast ? moment.p : 1
       const drop =
         height *
@@ -350,6 +359,25 @@ export async function prepareGate(
       c.fill()
       c.restore()
       if (moment) bossBackdrop(c, moment, x, y, size, t, fast)
+      const summoned = chief?.phase === 'summon' && chief.cue?.event.entry.targetId === u.id
+      if (summoned) {
+        const source = positions.get(chief.actor.id)!
+        const side = pos.x < source.x ? -1 : 1
+        drawSummon(
+          c,
+          { x: cameraX(source.x + side * source.size * 0.32), y: source.y + h * dy - source.height * 0.51 },
+          { x, y: feet },
+          size,
+          chief.p,
+          fast,
+        )
+        c.save()
+        c.globalAlpha *= clamp((chief.p - 0.08) * 2)
+        c.beginPath()
+        c.rect(x - size, y - height, size * 2, height)
+        c.clip()
+        c.translate(0, height * (1 - clamp((chief.p - 0.08) / 0.75)) ** 2)
+      }
       if (isActor && cast.ultimate && intro === undefined) {
         const channel = (t - cast.at) / (cast.end - cast.at)
         ultimateChannel(c, special ?? cast.ultimate.style, x, y, size, channel)
@@ -398,7 +426,9 @@ export async function prepareGate(
         }
         drawPose(pose, x, y, 1)
       } else if (moment?.phase === 'fall' && !fast && moment.p > 0.2) {
-        collapse(c, sheet, src, x, y, size, height, moment.p)
+        if (setting === 'dunes' || setting === 'harbor')
+          chapterFall(c, setting, sheet, src, x, y, size, height, moment.p)
+        else collapse(c, sheet, src, x, y, size, height, moment.p)
       } else
         c.drawImage(
           sheet,
@@ -411,7 +441,9 @@ export async function prepareGate(
           Math.round(size),
           Math.round(height),
         )
+      if (summoned) c.restore()
       if (moment) bossFront(c, moment, x, y, size, t, fast)
+      if (moment?.phase === 'regen') drawRegen(c, x + size * 0.017, y - height * 0.396, size, moment.p, fast)
       if (st.shield && st.shield > 0 && !boss) {
         shield(c, x - size * 0.26, y - height * 0.61, size * 0.165, t, false)
       }
@@ -438,6 +470,19 @@ export async function prepareGate(
                 { x: cameraX(target.x), y: target.y + dy * h },
                 hit.at - t,
               )
+          } else if (
+            owner.side === 'enemy' &&
+            hit.entry.kind === 'damage' &&
+            (setting === 'dunes' || setting === 'harbor')
+          ) {
+            chapterAttack(
+              c,
+              setting,
+              sprite.style,
+              { x: cameraX(origin.x), y: origin.y + h * dy },
+              { x: cameraX(target.x), y: target.y + h * dy },
+              p,
+            )
           } else if (sprite.projectile && hit.entry.kind === 'damage') {
             projectile(c, sprite.projectile, origin, target, p, color, heavy)
           } else {
@@ -489,7 +534,7 @@ export async function prepareGate(
     c.restore()
     for (const { entry: e, at } of recent) {
       const dest = byId(e.targetId)
-      if (!dest) continue
+      if (!dest || e.bossCue === 'regen') continue
       const p = (t - at) / 420
       const heal = e.kind === 'heal'
       if (p < 1 && (heal || e.kind === 'damage' || e.kind === 'shield') && e.amount > 0) {
@@ -542,6 +587,11 @@ export async function prepareGate(
         c.strokeRect(w / 2 - bar / 2 - 2, 46, bar + 4, 9)
         c.fillStyle = '#e25338'
         c.fillRect(w / 2 - bar / 2, 48, bar * hp, 5)
+        if (chief?.phase === 'regen') {
+          const start = st.hpFrom / st.maxHp
+          c.fillStyle = '#75ffcb'
+          c.fillRect(w / 2 - bar / 2 + bar * start, 48, bar * (hp - start), 5)
+        }
         c.fillStyle = '#ffad7f'
         c.fillRect(w / 2 - bar / 2, 48, bar * hp, 1)
         if (st.shield) {
@@ -600,7 +650,7 @@ export async function prepareGate(
       )
       floats.set(e.targetId, py + 20)
       const bossFloat = e.targetId === plan.boss?.actor.id
-      const floatX = bossFloat ? pt.x - w * 0.248 : pt.x
+      const floatX = bossFloat && !ranks?.flanks ? pt.x - w * 0.248 : pt.x
       const text = prefix + Math.round(e.value)
       const fontSize = e.kind === 'float-crit' ? 21 : 15
       c.save()
@@ -617,6 +667,7 @@ export async function prepareGate(
     }
     const bond = recent.find((ev) => ev.entry.bond && (!cast || ev.at >= cast.at))?.entry.bond
     const line =
+      (chief?.phase === 'summon' || chief?.phase === 'regen' ? chief.cue?.event.entry.text : undefined) ??
       warning?.text ??
       (bond
         ? '羁绊 · ' + bond.name

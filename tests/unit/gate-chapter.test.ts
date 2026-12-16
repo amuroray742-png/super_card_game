@@ -34,7 +34,7 @@ function replay(start: number, stageId: number) {
   return buildTimeline(result.log, result.roster)
 }
 
-describe('第一章混编回放', () => {
+describe('主线混编回放', () => {
   it('逐人核对四帧透明图集、配色和大招立绘，补帧不能借用其他队员', async () => {
     const sheets = new Map<string, { data: Buffer; width: number; height: number }>()
     const variants = new Set<string>()
@@ -77,7 +77,7 @@ describe('第一章混编回放', () => {
 
   it('每一关的真实名册都能进场，保留其他章节、未知敌人和无主线关卡的回退', () => {
     for (const stage of STAGES) {
-      const supported = stage.chapter === 1 || GATE_BOSS_DEMOS.some((trial) => trial.stage === stage.id)
+      const supported = stage.chapter <= 3 || GATE_BOSS_DEMOS.some((trial) => trial.stage === stage.id)
       expect(hasGateScene(stage.id)).toBe(supported)
       if (!supported) continue
       const tl = replay((stage.id * 6) % HEROES.length, stage.id)

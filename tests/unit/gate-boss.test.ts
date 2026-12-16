@@ -10,20 +10,20 @@ function preview(stage: number, seed = 1001) {
   const battle = previewGate(stage, seed, 'boss')
   return directGate(buildTimeline(battle.log, battle.roster))
 }
-const [giant, storm] = GATE_BOSS_DEMOS
+const [giant, mirage, tide, storm] = GATE_BOSS_DEMOS
 describe('首领演出', () => {
-  it('两场试映都用真实关卡和核心事件，两个首领各有完整的机制与死亡', () => {
+  it('四场试映都用真实关卡和核心事件，每个首领都有完整的机制与死亡', () => {
     for (let seed = 1001; seed <= 1032; seed++) {
       for (const trial of GATE_BOSS_DEMOS) {
         const plan = preview(trial.stage, seed)
         expect(canShowGate(trial.stage, plan.tl.roster)).toBe(true)
         const boss = plan.boss!
-        expect(boss.cues.map((c) => c.kind)).toEqual(
-          trial === giant
-            ? ['arrival', 'guard', 'break', 'fall']
-            : ['arrival', 'charge', 'enrage', 'release', 'fall'],
-        )
-        expect(boss.impacts.length).toBe(trial === giant ? 0 : 1)
+        const kinds = boss.cues.map((c) => c.kind)
+        if (trial === giant) expect(kinds).toEqual(['arrival', 'guard', 'break', 'fall'])
+        if (trial === mirage) expect(kinds).toEqual(['arrival', 'summon', 'summon', 'fall'])
+        if (trial === tide) expect(kinds.join(' ')).toMatch(/^arrival (regen ){2,3}fall$/)
+        if (trial === storm) expect(kinds).toEqual(['arrival', 'charge', 'enrage', 'release', 'fall'])
+        expect(boss.impacts.length).toBe(trial === storm ? 1 : 0)
         for (const cue of boss.cues) {
           const t = (cue.at + cue.end) / 2
           const frame = bossMoment(boss, projectState(plan.tl, t), t)!
@@ -82,7 +82,7 @@ describe('首领演出', () => {
     const frame = bossMoment(plan.boss, projectState(plan.tl, t), t)!
     expect(bossPose(frame, 3, true)).toEqual({ extra: true, frame: 2 })
     expect(bossPose(frame, 3, false)).toEqual({ extra: false, frame: 3 })
-    for (const stage of [giant.stage, storm.stage]) {
+    for (const { stage } of GATE_BOSS_DEMOS) {
       const p = preview(stage)
       let small = 0
       for (let i = 0; i < 1500; i++) small = advanceGateTime(p, small, 17, 'all', 1)
@@ -93,7 +93,7 @@ describe('首领演出', () => {
     }
   })
   it('八帧雷髓双形态和四帧荒原补帧逐格验证透明轮廓', async () => {
-    for (const trial of GATE_BOSS_DEMOS) {
+    for (const trial of [giant, storm]) {
       const actor = preview(trial.stage).boss!.actor
       const sprite = gateSprite(actor)!
       const sheet = trial === giant ? GATE_ART.fracture : GATE_ART.thunder
