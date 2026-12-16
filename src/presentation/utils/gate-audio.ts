@@ -83,6 +83,31 @@ export class GateAudio {
     }
     if (!from && tl.roster.some((u) => u.mechanic)) tone(123, 38, 1.1, 0.7)
     if (speed <= 2) {
+      for (const cue of plan.boss?.cues ?? []) {
+        if (cue.at >= to) break
+        if (cue.at < from) continue
+        if (cue.kind === 'arrival') {
+          tone(61, 34, 0.65 / speed, 0.48, 0, 0.54 / speed)
+          tone(132, 47, 0.42 / speed, 0.25, 0, 0.56 / speed)
+        } else if (cue.kind === 'enrage') {
+          tone(66, 176, 0.43 / speed, 0.44)
+          tone(157, 38, 0.73 / speed, 0.48, 0, 0.39 / speed)
+        } else if (cue.kind === 'release') {
+          tone(520, 1740, 0.48 / speed, 0.15)
+        } else if (cue.kind === 'fall') {
+          for (let j = 0; j < 7; j++)
+            tone(180 - j * 16, 32, 0.49 / speed, 0.26, Math.sin(j * 4) * 0.7, (0.28 + j * 0.11) / speed)
+        } else if (cue.kind === 'break') {
+          for (let j = 0; j < 4; j++)
+            tone(1520 + j * 330, 850, 0.34 / speed, 0.14, j % 2 ? 0.47 : -0.47, (j * 0.043) / speed)
+        }
+      }
+      for (const hit of plan.boss?.impacts ?? []) {
+        if (hit.at >= from && hit.at < to) {
+          tone(1140, 55, 0.18, 0.32)
+          tone(102, 30, 0.65 / speed, 0.55)
+        }
+      }
       for (const cast of casts) {
         if (cast.at >= to) break
         if (cast.at >= from && cast.ultimate && fullCut(cast, mode, speed)) {

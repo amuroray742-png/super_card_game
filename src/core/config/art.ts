@@ -8,7 +8,7 @@
  * 其余部分（资源扩展名、路径函数）手工维护，是 core 与流水线共用的唯一口径。
  */
 
-import { STAGE } from './economy.ts'
+import { BATTLE, STAGE } from './economy.ts'
 
 /**
  * AI 卡面资源扩展名。
@@ -18,7 +18,7 @@ import { STAGE } from './economy.ts'
  */
 export const AI_CARD_EXT = '.webp'
 
-/** 第一章战场资源。帧序为待机、蓄势、出手、受击，按行优先排列。 */
+/** 像素战场资源。基础帧序为待机、蓄势、出手、受击，按行优先排列。 */
 export const GATE_ART = {
   gate: '/battle/gate.webp',
   party: '/battle/party.webp',
@@ -30,13 +30,20 @@ export const GATE_ART = {
   techniques: '/battle/techniques.webp',
   foes: '/battle/foes.webp',
   colossus: '/battle/colossus.webp',
+  fracture: '/battle/fracture.webp',
+  thunder: '/battle/thunder.webp',
+  ravine: '/battle/ravine.webp',
 } as const
 
-// 试映只挑章末两场，实战覆盖第一章全部普通关与章末首领。
+// 第一章全章及已登记的章末首领。
 export const GATE_SHOWCASE_STAGE = STAGE.STAGES_PER_CHAPTER + 1
 export const GATE_DEMO_STAGES = [STAGE.STAGES_PER_CHAPTER, GATE_SHOWCASE_STAGE] as const
+export const GATE_BOSS_DEMOS = BATTLE.GATE_BOSS_DEMOS.map((demo) => ({
+  ...demo, stage: demo.chapter * GATE_SHOWCASE_STAGE,
+}))
 export function hasGateScene(stageId?: number): boolean {
-  return stageId !== undefined && Number.isInteger(stageId) && stageId >= 1 && stageId <= GATE_SHOWCASE_STAGE
+  return stageId !== undefined && Number.isInteger(stageId) && stageId >= 1 &&
+    (stageId <= GATE_SHOWCASE_STAGE || GATE_BOSS_DEMOS.some((demo) => demo.stage === stageId))
 }
 
 export type GateStyle = 'quake' | 'standard' | 'ink' | 'coil' | 'leaf' | 'scroll'
@@ -66,7 +73,8 @@ export const GATE_ULTIMATE_ART = {
 } satisfies Record<GateStyle | GateTechnique, { path: string; x: number; width: number; height: number }>
 export type MeleeStyle = 'cleave' | 'thrust' | 'crescent'
 export interface GateSprite {
-  atlas: Exclude<keyof typeof GATE_ART, 'gate' | 'leap' | 'techniques'>
+  atlas: Exclude<keyof typeof GATE_ART, 'gate' | 'leap' | 'techniques' | 'ravine' | 'fracture'>
+  landscape?: 'ravine'
   row: number
   style: GateStyle
   /** 仅有近身动作的造型配置。一次施法里只有对敌直接命中才会接敌。 */
@@ -80,6 +88,7 @@ export interface GateSprite {
 }
 const gateEnemies: Record<string, GateSprite> = {
   boss_wasteland: { atlas: 'colossus', row: 0, style: 'quake' },
+  boss_storm: { atlas: 'thunder', row: 0, style: 'coil', landscape: 'ravine' },
   wanderer: { atlas: 'foes', row: 0, style: 'ink' },
   dust_shade: { atlas: 'foes', row: 1, style: 'scroll' },
 }
@@ -187,7 +196,7 @@ export function gateTechniqueFrame(key: GateTechnique, frame: number) {
   return { x: frame * 128, y: techniqueRows[key] * 128, w: 128, h: 128 }
 }
 export function gateFrame(sprite: GateSprite, frame: number) {
-  const [w, h, columns] = sprite.atlas === 'colossus' ? [288, 192, 2]
+  const [w, h, columns] = sprite.atlas === 'colossus' || sprite.atlas === 'thunder' ? [288, 192, 2]
     // 64 × 64 逻辑画布使用 2× 源图，窄屏与特写共用同一套帧。
     : sprite.atlas === 'foes' ? [160, 160, 4] : [128, 128, 4]
   return { x: frame % columns * w, y: (sprite.row + Math.floor(frame / columns)) * h, w, h }

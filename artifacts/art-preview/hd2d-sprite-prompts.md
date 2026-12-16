@@ -192,3 +192,33 @@ Strict 6 rows, strict 4 sprites per row, no repeated rows.
 ```
 
 [设置页连放录像](gate-techniques.webm) · [鲁班「机关之巧」](gate-techniques.png) · [战场动作](gate-techniques-impact.png)
+
+## 首领演出
+
+使用内置 ImageGen 参考项目原图生成素材。首领图集的每帧为 288 × 192 像素。透明源图按姿势分离，保持同组各帧的相对大小并居中打包，使用 WebP 交付。场景和动作图集均在 [art.ts](../../src/core/config/art.ts) 登记。护盾、落雷、破裂碎片、题字、光照均由回放按时间绘制。
+
+### [荒原巨影补帧](../../public/battle/fracture.webp)
+
+参考 [原荒原巨影](../../public/battle/colossus.webp)。四帧分别用于苏醒、格挡、破盾硬直与崩解。
+
+```text
+Draw a new four frame action sheet for the EXACT SAME original fantasy stone golem in the provided project pixel sprite sheet. Keep the same pair of curved horns, bronze rings, stone armor, orange eyes and hovering tapered torso with no legs. Landscape 3:2 PNG with TRUE transparent background. STRICT 2 columns by 2 rows (4 separate, fully visible sprites, each occupying its own horizontal 3:2 cell with comfortable clear space on all sides). No text, no rectangle outlines, no grid lines, no shadow or floor or external vfx. Match the same chunky detailed jewel-like pixel art with stepped silhouettes. Four NEW action frames of this ONE same boss, frontal pose. Top left: AWAKENING from slumber, giant stone fists planted on either side down low, head bowed deeply, eyes dark. Top right: BRACE, two raised massive forearms forming a sturdy X in front of his chest protecting the core, a glint between his fingers. Bottom left: STAGGER, ward shattered, both hands flung out to the sides, face tilted back, golden luminous cracks through the armour, core exposed. Bottom right: CRUMBLING, head slumping forward between hunched shoulders, body falling apart into large broken pieces with glowing orange cracks through the armoured stone, arms fractured, still a clearly recognizable connected silhouette. Keep full range in every cell, all parts within their cell.
+```
+
+### [雷髓之主双形态](../../public/battle/thunder.webp)
+
+风格参考 [原荒原巨影](../../public/battle/colossus.webp)。前两排蓝晶形态，后两排赤焰形态，每一组按待机、蓄势、出手、受击排列。
+
+```text
+Make a production transparent battle sprite sheet for an original Chinese fantasy HD pixel art game. Use the supplied project golem atlas ONLY as the style and scale reference, the new character is a different creature. STRICTLY PORTRAIT CANVAS 2:3. Grid of TWO COLUMNS by FOUR ROWS, 8 separate sprites in 8 equal landscape 3:2 cells, reading order left to right. No frames, no lines, no typography. NO BACKGROUND, transparent alpha. Each entire creature strictly contained in its own cell with generous transparent padding, never touching any other sprite or canvas edge. 8 clearly legible full upper body sprites looking DIRECTLY toward the player, consistent face and perspective. Show a giant ancient airborne lightning spirit of a Chinese thunder canyon: a broad snarling dragon-lion face inset in a great dark indigo iron mask, ornate gold bronze horns, huge layered dark navy broad shoulder armour, heavy gold rings, two enormous clawed hands, glowing cyan eyes, luminous electric cyan crystal plates. Hovering tapered torso, no legs, NO props or floor or detached effects. Each large silhouette fills its cell, side to side. Bold intricate pixel art with tight crisp chunky stepped outlines, jewel colors and fine pixel highlights like the reference.
+Rows 1 and 2 = normal BLUE form. Row 1 LEFT glowering neutral, two giant open claws reaching down on both sides. RIGHT channeling, both claws raised into the air over its head, eyes brightly lit. Row 2 LEFT unleashing energy from one huge foreshortened outstretched hand toward camera. RIGHT hit reaction flinching with head down and arms crossed across chest.
+Rows 3 and 4 = ENRAGED transformation of same demon, the blue crystalline armor has erupted into enormous jagged VERMILION RED and molten gold fins, a high flaring fiery vermilion mane, bright scarlet eyes, incandescent orange glowing seams. Fierce open mouth. Row 3 LEFT neutral, both claws low on either side. RIGHT channeling both claws overhead. Row 4 LEFT one open hand thrust towards viewer. RIGHT hit stagger, both arms crossed, head down. All 4 red sprites as distinct as the blue set. Strict 2 columns x 4 rows. Eight separate sprites total.
+```
+
+### [雷壑战场](../../public/battle/ravine.webp)
+
+布局和像素质感参考 [第一章闸口](../../public/battle/gate.webp)，地平线在画高的 43% 左右。
+
+```text
+Paint a completely new location for the same Chinese HD pixel fantasy mobile RPG as the reference. Vertical portrait 9:16, edge to edge full bleed. A thunderstorm high over a BROKEN CANYON, dramatic indigo and violet night clouds, shafts of pale blue moonlight, elegant narrow forked lightning in the upper sky, jagged vertical rocky cliff pillars and mist receding very far into the center, a shattered thin stone bridge in silhouette, tiny ancient Chinese pagoda beacon at top left with warm orange lights, luminous network of cyan crystal veins climbing distant cliffs on the right. Match reference painting style, fine pixel texture, Chinese architecture, richly layered atmosphere, perspective. The huge OPEN EMPTY foreground area from 43 percent down through the bottom is a wide flat wet dark blue stone sacred causeway with faint warm copper and cool luminous reflections after rain, cracked stone pavement and subtle perspective, a HUGE faint worn gold concentric octagonal ceremonial inlay engraved flush with stone in the middle of the floor, very subtle, understated. KEEP the whole play area flat and empty, no clutter, no large objects in bottom half. Fine self-luminous blue reeds at extreme bottom corners only. Strong bright sky, cooler darker ground. HORIZON exactly 43 percent down image. NO PEOPLE, NO MONSTERS, NO LETTERS, no interface, no typography or logos.
+```

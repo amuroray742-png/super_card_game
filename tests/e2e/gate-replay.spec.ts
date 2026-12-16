@@ -256,6 +256,91 @@ test('大招立绘加载失败时继续播放战场和其他队员特写', async
   await expect(page.locator('.result-panel')).toBeVisible()
 })
 
+test('雷壑首领试映从蓄力切到狂暴，跳回合重现旧形态，退场后才显示结果', async ({ page }) => {
+  test.setTimeout(50000)
+  const errors: string[] = []
+  const resources = new Set<string>()
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('request', (r) => resources.add(new URL(r.url()).pathname))
+  const { accountId } = await importFixture(page, 'stormboss', (save) => {
+    giveTeam(save, ['libai'], 1)
+    save.settings.speed = 8
+    save.settings.skipAnim = true
+  })
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto('/#/settings')
+  await page.getByTestId('gate-boss-124').click()
+  const screen = page.locator('.gate-stage')
+  const canvas = screen.locator('.battle-canvas')
+  const phase = (name: string) => expect(canvas).toHaveAttribute('data-boss-phase', name, { timeout: 12000 })
+  await phase('arrival')
+  expect(resources.has(GATE_ART.ravine)).toBe(true)
+  expect(resources.has(GATE_ART.thunder)).toBe(true)
+  expect(resources.has(GATE_ART.fracture)).toBe(false)
+  await expect(canvas).toHaveAttribute('data-speed', '1')
+  await phase('charge')
+  await phase('enrage')
+  await screen.getByTestId('battle-play').click()
+  await expect(canvas).toHaveAttribute('data-enraged', 'true')
+  await screen.locator('.track-tick').nth(1).click({ force: true })
+  await expect(canvas).toHaveAttribute('data-enraged', 'false')
+  await phase('charge')
+  await screen.locator('.track-tick').nth(2).click({ force: true })
+  await expect(canvas).toHaveAttribute('data-enraged', 'true')
+  await screen.getByTestId('battle-play').click()
+  await phase('release')
+  await phase('fall')
+  await expect(page.locator('.result-panel')).toHaveCount(0)
+  await expect(page.locator('.result-panel')).toBeVisible({ timeout: 12000 })
+  await page.getByTestId('battle-replay').click()
+  await phase('arrival')
+  await expect(canvas).toHaveAttribute('data-enraged', 'false')
+  const save = await cachedSaveOf(page, accountId)
+  expect(save?.settings).toMatchObject({ speed: 8, skipAnim: true })
+  expect(save?.team?.slots[0]).toBe('libai')
+  expect(errors).toEqual([])
+})
+
+test('荒原巨影缺少补帧时仍能架盾、破盾和结算', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.route('**' + GATE_ART.fracture, (r) => r.abort())
+  await importFixture(page, 'giantboss', (save) => giveTeam(save, ['libai'], 1))
+  await page.goto('/#/settings')
+  const missing = page.waitForEvent(
+    'requestfailed',
+    (req) => new URL(req.url()).pathname === GATE_ART.fracture,
+  )
+  await page.getByTestId('gate-boss-31').click()
+  await missing
+  const canvas = page.locator('.gate-stage .battle-canvas')
+  await expect(canvas).toHaveAttribute('data-boss-phase', 'guard')
+  await expect(canvas).toHaveAttribute('data-boss-phase', 'break', { timeout: 8500 })
+  await page.getByTestId('battle-skip').click()
+  await expect(page.locator('.result-panel')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('第 124 关用玩家编队进入雷壑战场，关卡预览和手动挑战都能结算', async ({ page }) => {
+  await importFixture(page, 'bosslive', (save) => {
+    giveTeam(save, ['libai', 'zhaoyun', 'zhangfei'], 150)
+    save.campaign.clearedStage = 123
+  })
+  await page.goto('/#/stage/124')
+  await page.getByRole('button', { name: '战斗预览', exact: true }).click()
+  const canvas = page.locator('.gate-stage .battle-canvas')
+  await expect(canvas).toHaveAttribute('data-visible-units', '4')
+  await page.getByTestId('gate-close').click()
+  await expect(canvas).toHaveCount(0)
+  const { replay } = await waitForAction(page, 'campaign.challenge', {
+    trigger: () => page.getByTestId('stage-challenge').click(),
+  })
+  expect(replay?.roster.some((u) => u.mechanic === 'enrage')).toBe(true)
+  await expect(canvas).toHaveAttribute('data-visible-units', '4')
+  await page.getByTestId('battle-skip').click()
+  await expect(page.getByTestId('challenge-replay').locator('.result-panel')).toBeVisible()
+})
+
 test('图集下载失败时回到头像回放，仍可跳过并结算', async ({ page }) => {
   await page.route('**' + GATE_ART.party, (route) => route.abort())
   await importFixture(page, 'gatefail', (save) => giveTeam(save, ['libai'], 1))

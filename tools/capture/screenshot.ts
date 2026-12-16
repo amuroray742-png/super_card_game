@@ -194,6 +194,8 @@ interface Options {
   ultimates: boolean
   /** 使用第二队，搭配 --ultimates 走设置页连放，否则走关卡详情。 */
   chapterTeam: boolean
+  /** --boss 指定首领演出阶段，直接按画布的阶段进度取帧。 */
+  bossPhase?: string
   /**
    * **新手引导场景**（P3 截图验收）：导入前置 → 开场三步 + 两条模块教学，
    * **量**说明卡有没有盖住目标 / 有没有溢出视口（细化稿 §11.3）。
@@ -261,6 +263,7 @@ function parseArgs(argv: string[]): Options {
     recordGate: argv.includes('--gate') && argv.includes('--record'),
     ultimates: argv.includes('--ultimates'),
     chapterTeam: argv.includes('--chapter-team'),
+    bossPhase: get('--boss'),
     tutorial: argv.includes('--tutorial'),
     stagesOneScreen: argv.includes('--stages-one-screen'),
     chapterRoute: argv.includes('--chapter-route'),
@@ -736,7 +739,7 @@ async function runBattleChargeScenario(
   const session = await registerSession(opts.api)
   const save = buildFormationFixture()
   const stage = opts.stage || String(GATE_SHOWCASE_STAGE)
-  const mixed = opts.gate && !opts.ultimates && (opts.chapterTeam || !GATE_DEMO_STAGES.some(id => id === Number(stage)))
+  const mixed = opts.gate && !opts.bossPhase && !opts.ultimates && (opts.chapterTeam || !GATE_DEMO_STAGES.some(id => id === Number(stage)))
   if (mixed) {
     if (!hasGateScene(Number(stage))) throw new Error('混编试映需要指定第一章关卡')
     save.team.slots = [...BATTLE.GATE_TECHNIQUE_DEMO.ids]
@@ -752,7 +755,10 @@ async function runBattleChargeScenario(
   // 关卡详情弹窗 → 「战斗预览」（客户端本地预览，不发奖；时序可控）
   if (opts.gate) {
     page.on('pageerror', err => console.error(err.message))
-    if (mixed) {
+    if (opts.bossPhase) {
+      await page.goto(base + '/#/settings')
+      await page.getByTestId('gate-boss-' + stage).click()
+    } else if (mixed) {
       await page.goto(base + '/#/stage/' + stage)
       await page.getByRole('button', { name: '战斗预览', exact: true }).click()
     } else {
@@ -763,7 +769,14 @@ async function runBattleChargeScenario(
     const screen = page.locator('.gate-stage')
     const canvas = screen.locator('canvas.battle-canvas')
     await screen.locator('[data-renderer="layers"],[data-renderer="webgl"]').waitFor({ state: 'visible' })
-    await page.waitForFunction((ms) => {
+    if (opts.bossPhase) {
+      await page.waitForFunction((phase) => {
+        const data = document.querySelector<HTMLCanvasElement>('.gate-stage .battle-canvas')?.dataset
+        // 狂暴等正中闪光淡去，保留变身后的轮廓和题字。
+        const at = phase === 'fall' || phase === 'enrage' ? 0.68 : 0.48
+        return data?.bossPhase === phase && Number(data.bossProgress) >= at
+      }, opts.bossPhase, { timeout: 50_000 })
+    } else await page.waitForFunction((ms) => {
       const data = document.querySelector<HTMLCanvasElement>('.gate-stage .battle-canvas')?.dataset
       return data && Number(data.progress) * Number(data.duration) >= ms
     }, opts.waitMs, { timeout: opts.waitMs + 15_000 })

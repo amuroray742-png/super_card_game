@@ -243,6 +243,15 @@ function draw() {
       quality.value = frame.renderer
       if (frame.intro) el.dataset.intro = frame.intro
       else delete el.dataset.intro
+      if (frame.boss) {
+        el.dataset.bossPhase = frame.boss.phase
+        el.dataset.bossProgress = String(frame.boss.p)
+        el.dataset.enraged = String(frame.boss.enraged)
+      } else {
+        delete el.dataset.bossPhase
+        delete el.dataset.bossProgress
+        delete el.dataset.enraged
+      }
     }
     return
   }
@@ -757,7 +766,7 @@ onBeforeUnmount(() => {
       <span>第 {{ currentRound }} 回合</span>
       <button @click="emit('close')" :data-testid="inChallenge ? 'challenge-replay-close' : 'gate-close'">收起</button>
     </div>
-    <div v-if="loading && immersive" class="gate-loading">荒原之息 · 进入战场</div>
+    <div v-if="loading && immersive" class="gate-loading">进入战场</div>
     </div>
 
     <!-- 回合进度条：按回合分段，可点击跳到该回合起点 -->

@@ -11,9 +11,11 @@ import { useAccountStore } from '../stores/account'
 import { storage } from '../../platform/storage.ts'
 import { GAME_TITLE } from '../../core/config/game-terms.ts'
 import { BATTLE } from '../../core/config/economy.ts'
-import { GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE } from '../../core/config/art.ts'
+import { GATE_BOSS_DEMOS, GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE } from '../../core/config/art.ts'
+import { getStage } from '../../core/config/stages.ts'
+import { getEnemy } from '../../core/config/enemies.ts'
 import { CLOSEUP_MODES, type CloseupMode, type BattleResult } from '../../core/model/types.ts'
-import { previewGate } from '../../core/systems/gate-preview.ts'
+import { previewGate, type GateDemoTeam } from '../../core/systems/gate-preview.ts'
 import { unlockBattleSound } from '../utils/gate-audio'
 import BattleCanvas from '../components/BattleCanvas.vue'
 import BattleResultPanel from '../components/BattleResultPanel.vue'
@@ -27,14 +29,17 @@ const VERSION = pkg.version
 
 const settings = computed(() => store.save.settings)
 const modeNames: Record<CloseupMode,string> = { first: '每人首次', all: '每次', off: '关闭' }
-const sample = ref<{ stage: number; battle: BattleResult; showcase: boolean }>()
+const bossTrials = GATE_BOSS_DEMOS.map(({ stage }) => ({
+  stage, name: getEnemy(getStage(stage).enemyIds[0]).name,
+}))
+const sample = ref<{ stage: number; battle: BattleResult; showcase?: GateDemoTeam }>()
 const showcaseSpeed = ref(1)
 const sampleDone = ref(false)
-function playSample(stage: number, team?: 'original' | 'second') {
+function playSample(stage: number, team?: GateDemoTeam) {
   unlockBattleSound(settings.value.sfx)
   sampleDone.value = false
   showcaseSpeed.value = 1
-  sample.value = { stage, battle: previewGate(stage, store.nextBattleSeed(), team), showcase: !!team }
+  sample.value = { stage, battle: previewGate(stage, store.nextBattleSeed(), team), showcase: team }
 }
 
 function setSampleSpeed(value: number) {
@@ -212,8 +217,16 @@ async function doReset() {
             @click="store.updateSettings({ closeup: mode })">{{ modeNames[mode] }}</button>
         </div>
       </div>
-      <div class="panel-title"><span>荒原之息 · 战斗试映</span></div>
-      <p class="tiny muted">第一章全章可用自己的队伍观战。下方试映使用六人样板队伍，不消耗资源、不发放奖励、不推进关卡。</p>
+      <div class="panel-title"><span>战斗试映</span></div>
+      <p class="tiny muted">试映使用独立队伍，不消耗资源、不发放奖励、不推进关卡。</p>
+      <b class="tiny">首领演出</b>
+      <div class="row" style="gap:8px">
+        <button v-for="trial in bossTrials" :key="trial.stage" class="btn btn-primary" style="flex:1"
+          :data-testid="'gate-boss-'+trial.stage" @click="playSample(trial.stage, 'boss')">
+          {{ trial.name }}
+        </button>
+      </div>
+      <p class="tiny muted">从首领登场开始，临时使用 1 倍速并收起队员特写。可点进度条上的回合刻度跳转。</p>
       <b class="tiny">六人终结技 · 连放试映</b>
       <div class="row" style="gap:8px">
         <button class="btn" style="flex:1" data-testid="gate-demo-ultimates"
@@ -230,8 +243,9 @@ async function doReset() {
       </div>
       <template v-if="sample">
         <BattleCanvas :battle="sample.battle" :stage-id="sample.stage"
-          :start-at-ultimate="sample.showcase" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
-          :closeup="sample.showcase ? 'all' : settings.closeup" :sfx="settings.sfx" @close="sample = undefined"
+          :start-at-ultimate="!!sample.showcase && sample.showcase !== 'boss'" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
+          :closeup="sample.showcase === 'boss' ? 'off' : sample.showcase ? 'all' : settings.closeup"
+          :sfx="settings.sfx" @close="sample = undefined"
           @finished="sampleDone = true" @restarted="sampleDone = false" @speed-change="setSampleSpeed" />
         <BattleResultPanel v-if="sampleDone" :battle="sample.battle" />
       </template>

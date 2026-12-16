@@ -370,6 +370,11 @@ export const BATTLE = {
     ids: ['zhaoyun', 'zhangfei', 'liguang', 'luban', 'zhugeliang', 'wangzhaojun'],
     level: 45, star: 1,
   },
+  /** 首领试映沿用第一队名单，独立设置能看全机制与退场的试映练度。 */
+  GATE_BOSS_DEMOS: [
+    { chapter: 1, level: 73, star: 3 },
+    { chapter: 4, level: 162, star: 2 },
+  ],
   MAX_ROUNDS: 30,
   /**
    * **相性系数**（攻击侧）。

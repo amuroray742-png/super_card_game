@@ -798,7 +798,7 @@ function releaseChargedSkill(
   if (!skill) return
   const ratio = effectiveRatio(skill, unit.skillLevels[index] ?? 1, ctx)
   // ⚠ 蓄力技的「发动回合」不额外产格（那回合单位在等待，不是主动行动）
-  performSkill(unit, skill, index, ratio, all, ctx, rng, hooks, undefined, { produceCharge: false })
+  performSkill(unit, skill, index, ratio, all, ctx, rng, hooks, undefined, { produceCharge: false, released: true })
   unit.lockedColumn = undefined
   void tactics
 }
@@ -917,12 +917,13 @@ function performSkill(
   rng: Rng,
   hooks: EffectHooks,
   forcedTarget?: BattleUnit,
-  options?: { produceCharge?: boolean },
+  options?: { produceCharge?: boolean; released?: boolean },
 ): void {
   const entry: BattleLogEntry = {
     round: hooks.round,
     kind: 'skill',
     skill: { id: skill.id, kind: skill.kind, name: skill.name },
+    ...(source.bossMechanic && options?.released ? { bossCue: 'release' as const } : {}),
     actorId: source.id,
     targetId: '',
     amount: 0,
@@ -1654,6 +1655,7 @@ function applyEnrage(unit: BattleUnit, hooks: EffectHooks) {
     actorId: unit.id,
     targetId: unit.id,
     amount: mech.atkBonus,
+    bossCue: 'enrage',
     text: `${unit.name} 进入狂暴状态，攻击提升 ${Math.round(mech.atkBonus * 100)}%`,
   })
 }

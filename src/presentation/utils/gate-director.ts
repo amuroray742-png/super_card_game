@@ -9,6 +9,7 @@ import {
 } from '../../core/config/art.ts'
 import { projectState, type BattleState, type BattleTimeline, type TimelineEvent } from './battle-timeline.ts'
 import { planLeap, type Leap } from './gate-melee.ts'
+import { planBoss, type BossPlan } from './gate-boss.ts'
 
 export function canShowGate(stage: number | undefined, roster: BattleUnitRosterEntry[]) {
   return hasGateScene(stage) && roster.length > 0 && roster.every((unit) => !!gateSprite(unit))
@@ -116,7 +117,8 @@ export function directGate(tl: BattleTimeline) {
     if (hit) action.leap = planLeap(action, hit, style)
   }
   const ultimates = casts.filter((c): c is Cast & { ultimate: NonNullable<Cast['ultimate']> } => !!c.ultimate)
-  return { casts, tl, ultimates }
+  const boss = planBoss(tl, casts)
+  return { casts, tl, ultimates, boss, pace: planPace(ultimates, boss) }
 }
 
 // 在起跳前的 40ms 里展开立绘，战报仍只有一个时钟。命中窗口略微放慢，留出余光。
@@ -124,6 +126,25 @@ const INTRO_MS = 40
 const INTRO_AT_1X = 1060
 export function fullCut(c: Cast | undefined, mode: CloseupMode, speed: number) {
   return !!c?.ultimate && !c.ultimate.wide && speed <= 2 && (mode === 'all' || (mode === 'first' && c.first))
+}
+
+/** 首领窗口与终结技命中重叠时取较慢者，预先切片避免按帧重复减速。 */
+function planPace(ultimates: Cast[], boss?: BossPlan) {
+  const shots = ultimates.flatMap((cast) => {
+    const strike = cast.leap?.hit.at ?? cast.contact
+    return [
+      { at: cast.at, end: cast.at + INTRO_MS, factor: INTRO_AT_1X / INTRO_MS, cast },
+      { at: strike - 140, end: Math.min(cast.end, strike + 150), factor: 1.8, cast },
+    ]
+  })
+  const cues = boss?.cues ?? []
+  const points = [...new Set([...shots, ...cues].flatMap((w) => [w.at, w.end]))].sort((a, b) => a - b)
+  return points.slice(1).flatMap((end, i) => {
+    const at = points[i]
+    const shot = shots.find((s) => s.at <= at && s.end > at)
+    const cue = cues.find((c) => c.at <= at && c.end > at)
+    return shot || cue ? [{ at, end, shot, bossFactor: cue?.factor ?? 1 }] : []
+  })
 }
 
 /** 分段换算播放时间，跨过边界的余量继续消费，低帧率下也不会跳过整段特写。 */
@@ -136,25 +157,20 @@ export function advanceGateTime(
 ) {
   let t = from
   let left = elapsed * speed
-  for (const cast of plan.ultimates) {
-    if (cast.at >= t + left) break
-    if (cast.end <= t || !fullCut(cast, mode, speed)) continue
-    const strike = cast.leap?.hit.at ?? cast.contact
-    const windows = [
-      [cast.at, cast.at + INTRO_MS, INTRO_AT_1X / INTRO_MS],
-      [strike - 140, Math.min(cast.end, strike + 150), 1.8],
-    ]
-    for (const [start, end, factor] of windows) {
-      if (end <= t || start >= t + left) continue
-      if (t < start) {
-        left -= start - t
-        t = start
-      }
-      const cost = (end - t) * factor
-      if (left <= cost) return t + left / factor
-      t = end
-      left -= cost
+  if (speed > 2) return Math.min(plan.tl.duration, t + left)
+  for (const { at, end, shot, bossFactor } of plan.pace) {
+    if (at >= t + left) break
+    if (end <= t) continue
+    const factor = Math.max(bossFactor, shot && fullCut(shot.cast, mode, speed) ? shot.factor : 1)
+    if (factor === 1) continue
+    if (t < at) {
+      left -= at - t
+      t = at
     }
+    const cost = (end - t) * factor
+    if (left <= cost) return t + left / factor
+    t = end
+    left -= cost
   }
   return Math.min(plan.tl.duration, t + left)
 }
@@ -200,7 +216,7 @@ export function gatePosition(u: BattleUnitRosterEntry, w: number, h: number, ene
   const y = boss ? h * 0.46 : ally ? feet - (1 - rank) * spacing : h * (0.393 - rank * 0.135)
   const x = boss ? w / 2 : w * (0.5 + (col - 1) * (ally ? 0.306 : 0.259))
   const size = boss
-    ? Math.min(w * 0.97, (y - 55) * 1.5)
+    ? Math.max(1, Math.min(w * 0.97, (y - 94) * 1.5))
     : ally
       ? Math.min(w * 0.296, spacing - 38)
       : Math.min(w * 0.38, h * 0.222)
