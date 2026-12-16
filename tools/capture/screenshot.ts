@@ -187,6 +187,8 @@ interface Options {
   gate: boolean
   /** 连同截图保存隔离浏览器的无声 WebM。 */
   recordGate: boolean
+  /** 从首轮大招开始录制第 31 关。 */
+  ultimates: boolean
   /**
    * **新手引导场景**（P3 截图验收）：导入前置 → 开场三步 + 两条模块教学，
    * **量**说明卡有没有盖住目标 / 有没有溢出视口（细化稿 §11.3）。
@@ -252,6 +254,7 @@ function parseArgs(argv: string[]): Options {
     battleCharge: argv.includes('--battle-charge') || argv.includes('--gate'),
     gate: argv.includes('--gate'),
     recordGate: argv.includes('--gate') && argv.includes('--record'),
+    ultimates: argv.includes('--ultimates'),
     tutorial: argv.includes('--tutorial'),
     stagesOneScreen: argv.includes('--stages-one-screen'),
     chapterRoute: argv.includes('--chapter-route'),
@@ -736,7 +739,7 @@ async function runBattleChargeScenario(
   if (opts.gate) {
     page.on('pageerror', err => console.error(err.message))
     await page.goto(base + '/#/settings')
-    await page.getByTestId('gate-demo-' + stage).click()
+    await page.getByTestId('gate-demo-' + (opts.ultimates ? 'ultimates' : stage)).click()
     const screen = page.locator('.gate-stage')
     const canvas = screen.locator('canvas.battle-canvas')
     await screen.locator('[data-renderer="layers"],[data-renderer="webgl"]').waitFor({ state: 'visible' })

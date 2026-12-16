@@ -15,7 +15,7 @@
 import { ref, watch, computed, onMounted, onBeforeUnmount, nextTick, shallowRef } from 'vue'
 import type { BattleResult, BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
 import { BATTLE } from '../../core/config/economy.ts'
-import { canShowGate } from '../utils/gate-director'
+import { advanceGateTime, canShowGate } from '../utils/gate-director'
 import { GateAudio, unlockBattleSound } from '../utils/gate-audio'
 import { prepareGate } from '../utils/gate-scene'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock'
@@ -47,6 +47,8 @@ const props = defineProps<{
   skipAnim?: boolean
   stageId?: number
   closeup?: CloseupMode
+  /** 专项试映定位到本场首次终结技前。正常预览和挑战从开场播放。 */
+  startAtUltimate?: boolean
   sfx?: boolean
 }>()
 
@@ -75,11 +77,16 @@ const immersive = computed(() => gate.value && !!timeline.value && timeMs.value 
 let scene: Awaited<ReturnType<typeof prepareGate>> | undefined
 let mounted = false
 
+function startTime() {
+  const first = props.startAtUltimate && timeline.value?.events.find(ev => ev.entry.charge?.spent)
+  return first ? Math.max(0, first.at - 360) : 0
+}
+
 async function prepare(tl: BattleTimeline) {
   await nextTick()
   if (!mounted || tl !== timeline.value || !terrain.value || !gate.value) return
   try {
-    const ready = await prepareGate(tl, terrain.value, draw)
+    const ready = await prepareGate(tl, terrain.value, draw, props.closeup ?? 'first')
     if (!mounted || tl !== timeline.value) return ready.dispose()
     scene = ready
   } catch {
@@ -230,7 +237,10 @@ function draw() {
   lastState.value = state
   if (gate.value) {
     if (scene && w && h) {
-      quality.value = scene.draw(c,w,h,t,state,collectEffects(tl,t),props.closeup ?? 'first',speed.value,!!props.battle?.win)
+      const frame = scene.draw(c,w,h,t,state,collectEffects(tl,t),props.closeup ?? 'first',speed.value,!!props.battle?.win)
+      quality.value = frame.renderer
+      if (frame.intro) el.dataset.intro = frame.intro
+      else delete el.dataset.intro
     }
     return
   }
@@ -492,8 +502,10 @@ function step(ts: number) {
   lastTs = ts
   const total = timeline.value.duration
   const from = timeMs.value
-  timeMs.value = Math.min(total, timeMs.value + dt * speed.value)
-  if (scene && props.sfx) audio.play(scene.plan, from, timeMs.value, speed.value, !!props.battle?.win)
+  timeMs.value = scene
+    ? advanceGateTime(scene.plan, from, dt, props.closeup ?? 'first', speed.value)
+    : Math.min(total, from + dt * speed.value)
+  if (scene && props.sfx) audio.play(scene.plan, from, timeMs.value, speed.value, !!props.battle?.win, props.closeup ?? 'first')
   if (timeMs.value >= total) {
     playing.value = false
     emit('finished')
@@ -530,7 +542,7 @@ function loadBattle() {
     return
   }
   timeline.value = buildTimeline(b.log, b.roster)
-  timeMs.value = 0
+  timeMs.value = startTime()
   playing.value = false
   lastTs = 0
   // 「跳过演出」：直接出结算
@@ -559,7 +571,7 @@ function replay() {
     loading.value = true
     void prepare(timeline.value)
   }
-  timeMs.value = 0
+  timeMs.value = startTime()
   playing.value = true
   logOpen.value = false
   emit('restarted')
@@ -694,6 +706,7 @@ onMounted(() => {
 })
 
 watch(() => props.sfx, enabled => { if (!enabled) audio.stop() })
+watch([speed, () => props.closeup], draw)
 watch(immersive, async (active, _, onCleanup) => {
   if (active) {
     lockBodyScroll()

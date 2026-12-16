@@ -11,7 +11,7 @@ import { useAccountStore } from '../stores/account'
 import { storage } from '../../platform/storage.ts'
 import { GAME_TITLE } from '../../core/config/game-terms.ts'
 import { BATTLE } from '../../core/config/economy.ts'
-import { GATE_STAGES } from '../../core/config/art.ts'
+import { GATE_STAGES, GATE_SHOWCASE_STAGE } from '../../core/config/art.ts'
 import { CLOSEUP_MODES, type CloseupMode, type BattleResult } from '../../core/model/types.ts'
 import { previewGate } from '../../core/systems/gate-preview.ts'
 import { unlockBattleSound } from '../utils/gate-audio'
@@ -27,12 +27,19 @@ const VERSION = pkg.version
 
 const settings = computed(() => store.save.settings)
 const modeNames: Record<CloseupMode,string> = { first: '每人首次', all: '每次', off: '关闭' }
-const sample = ref<{ stage: number; battle: BattleResult }>()
+const sample = ref<{ stage: number; battle: BattleResult; showcase: boolean }>()
+const showcaseSpeed = ref(1)
 const sampleDone = ref(false)
-function playSample(stage: number) {
+function playSample(stage: number, showcase = false) {
   unlockBattleSound(settings.value.sfx)
   sampleDone.value = false
-  sample.value = { stage, battle: previewGate(stage,store.nextBattleSeed()) }
+  showcaseSpeed.value = 1
+  sample.value = { stage, battle: previewGate(stage,store.nextBattleSeed()), showcase }
+}
+
+function setSampleSpeed(value: number) {
+  if (sample.value?.showcase) showcaseSpeed.value = value
+  else setSpeed(value)
 }
 
 /** 战斗速度：写入存档并同步回放倍速 */
@@ -207,6 +214,9 @@ async function doReset() {
       </div>
       <div class="panel-title"><span>荒原之息 · 战斗试映</span></div>
       <p class="tiny muted">使用六人样板队伍，主动试映会播放动画。不会消耗资源、发放奖励或推进关卡。</p>
+      <button class="btn btn-primary" style="width:100%" data-testid="gate-demo-ultimates"
+        @click="playSample(GATE_SHOWCASE_STAGE, true)">六人终结技 · 连放试映</button>
+      <p class="tiny muted">直接看首轮大招，试映从 1 倍速开始，临时开启每次特写。4 倍速及以上只看战场动作和特效。</p>
       <div class="row" style="gap:8px">
         <button v-for="(stage, index) in GATE_STAGES" :key="stage" class="btn" style="flex:1"
           :data-testid="'gate-demo-'+stage" @click="playSample(stage)">
@@ -214,9 +224,10 @@ async function doReset() {
         </button>
       </div>
       <template v-if="sample">
-        <BattleCanvas :battle="sample.battle" :stage-id="sample.stage" :speed="store.battleSpeed"
-          :closeup="settings.closeup" :sfx="settings.sfx" @close="sample = undefined"
-          @finished="sampleDone = true" @restarted="sampleDone = false" @speed-change="setSpeed" />
+        <BattleCanvas :battle="sample.battle" :stage-id="sample.stage"
+          :start-at-ultimate="sample.showcase" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
+          :closeup="sample.showcase ? 'all' : settings.closeup" :sfx="settings.sfx" @close="sample = undefined"
+          @finished="sampleDone = true" @restarted="sampleDone = false" @speed-change="setSampleSpeed" />
         <BattleResultPanel v-if="sampleDone" :battle="sample.battle" />
       </template>
     </section>

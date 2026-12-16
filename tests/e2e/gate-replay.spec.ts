@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { BATTLE } from '../../src/core/config/economy.ts'
-import { GATE_ART } from '../../src/core/config/art.ts'
+import { GATE_ART, GATE_ULTIMATE_ART } from '../../src/core/config/art.ts'
 import { cachedSaveOf, giveTeam, importFixture, waitForAction } from './helpers'
 
 test('设置试映不推进主线，特写偏好通过服务端保存，暂停、跳转与重播同一场', async ({ page }) => {
@@ -106,6 +106,61 @@ test('近战补帧缺失时仍能用基础像素动作播完首回合', async ({
   await expect(canvas).toHaveAttribute('data-round', '2', { timeout: 15000 })
   await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
   expect(errors).toEqual([])
+})
+
+test('连放试映直接看到首轮六人的独立立绘，暂停、倍速和重播不修改个人偏好', async ({ page }) => {
+  test.setTimeout(45000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const { accountId } = await importFixture(page, 'gateult', (save) => {
+    giveTeam(save, ['libai'], 1)
+    save.settings.closeup = 'off'
+    save.settings.speed = 8
+  })
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto('/#/settings')
+  await page.getByTestId('gate-demo-ultimates').click()
+  const screen = page.locator('.gate-stage')
+  const canvas = screen.locator('.battle-canvas')
+  await expect(canvas).toHaveAttribute('data-speed', '1')
+  await expect(canvas).toHaveAttribute('data-intro', /.+/)
+  await screen.getByTestId('battle-play').click()
+  const first = await canvas.getAttribute('data-intro')
+  expect(first).toBeTruthy()
+  await screen.getByText('×4', { exact: true }).click()
+  await expect(canvas).not.toHaveAttribute('data-intro', /.+/)
+  await screen.getByText('×1', { exact: true }).click()
+  await expect(canvas).toHaveAttribute('data-intro', first!)
+  const seen = new Set<string>()
+  await screen.getByTestId('battle-play').click()
+  await expect
+    .poll(
+      async () => {
+        const id = await canvas.getAttribute('data-intro')
+        if (id) seen.add(id)
+        return [...seen].sort()
+      },
+      { timeout: 22000, intervals: [65] },
+    )
+    .toEqual(BATTLE.GATE_DEMO.map((h) => h.id).sort())
+  await screen.getByTestId('battle-replay').click()
+  await expect(canvas).toHaveAttribute('data-intro', first!)
+  await screen.getByTestId('battle-skip').click()
+  await expect(page.locator('.result-panel')).toBeVisible()
+  expect((await cachedSaveOf(page, accountId))?.settings).toMatchObject({ closeup: 'off', speed: 8 })
+  expect(errors).toEqual([])
+})
+
+test('大招立绘加载失败时继续播放战场和其他队员特写', async ({ page }) => {
+  await page.route('**' + GATE_ULTIMATE_ART.scroll.path, (r) => r.abort())
+  await importFixture(page, 'gatenoart', (save) => giveTeam(save, ['libai'], 1))
+  await page.goto('/#/settings')
+  await page.getByTestId('gate-demo-ultimates').click()
+  const canvas = page.locator('.gate-stage .battle-canvas')
+  await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
+  await expect(canvas).toHaveAttribute('data-intro', /.+/)
+  await page.getByTestId('battle-skip').click()
+  await expect(page.locator('.result-panel')).toBeVisible()
 })
 
 test('图集下载失败时回到头像回放，仍可跳过并结算', async ({ page }) => {

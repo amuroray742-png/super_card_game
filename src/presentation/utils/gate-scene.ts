@@ -1,8 +1,10 @@
 import type { CloseupMode } from '../../core/model/types.ts'
-import { GATE_ART, gateFrame, gateLeapFrame, gateSprite } from '../../core/config/art.ts'
+import { GATE_ART, GATE_ULTIMATE_ART, gateFrame, gateLeapFrame, gateSprite } from '../../core/config/art.ts'
 import { tweenedHp, type BattleState, type BattleEffect, type BattleTimeline } from './battle-timeline.ts'
 import { directGate, gatePosition, gateMoment } from './gate-director.ts'
 import { leapPose } from './gate-melee.ts'
+import { drawCutin } from './gate-cutin.ts'
+import { ultimateChannel, ultimateImpact } from './gate-ultimate.ts'
 import {
   PALETTE,
   burst,
@@ -27,9 +29,18 @@ async function load(src: string) {
 }
 
 /** 三层都用同一时刻。WebGL 不可用、上下文丢失或设备内存有限时保留可观战的二维场景。 */
-export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement, redraw: () => void) {
+export async function prepareGate(
+  tl: BattleTimeline,
+  terrain: HTMLCanvasElement,
+  redraw: () => void,
+  mode: CloseupMode,
+) {
   const plan = directGate(tl)
   const atlases = new Map<string, HTMLImageElement>()
+  const splashes = new Map<string, HTMLImageElement>()
+  const sheets = new Set(
+    plan.ultimates.filter((c) => !c.ultimate.wide).map((c) => GATE_ULTIMATE_ART[c.ultimate.style].path),
+  )
   const keys = new Set(tl.roster.map((u) => gateSprite(u)!.atlas))
   const hasBoss = tl.roster.some((u) => u.mechanic)
   // 补帧图集缺失也可以用基础出手帧完成跳斩。
@@ -39,7 +50,16 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
     ...[...keys].map(async (key) => {
       atlases.set(key, await load(GATE_ART[key]))
     }),
+    ...[...sheets].map(async (path) => {
+      if (mode === 'off') return
+      const art = await load(path).catch(() => null)
+      if (art) splashes.set(path, art)
+    }),
   ])
+  // 可选图集失效时保留战场动作，跳过对应的立绘和慢镜头。
+  for (const { ultimate } of plan.ultimates) {
+    if (!splashes.has(GATE_ULTIMATE_ART[ultimate.style].path)) ultimate.wide = true
+  }
   let world: World = null
   let disposed = false
   const device = navigator as Navigator & { deviceMemory?: number }
@@ -77,7 +97,15 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
     speed: number,
     win: boolean,
   ) {
-    const { cast, warning, focus, zoom: push, cinematic, recent } = gateMoment(plan, state, t, mode, speed)
+    const {
+      cast,
+      warning,
+      focus,
+      zoom: push,
+      cinematic,
+      recent,
+      intro,
+    } = gateMoment(plan, state, t, mode, speed)
     const positions = new Map(tl.roster.map((u) => [u.id, gatePosition(u, w, h)]))
     const owner = tl.roster.find((u) => u.id === cast?.entry.actorId)
     const active = owner && positions.get(owner.id)
@@ -206,17 +234,18 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
         hurt || death ? 3 : attacking || winPose ? 2 : (isActor && windup < 0.67) || st.warning ? 1 : 0
       const src = gateFrame(sprite, frame)
       const breath = Math.sin(t * (boss ? 0.0031 : 0.0047) + u.slot * 2.3)
-      const size =
-        pos.size *
-        (1 + (isActor ? focus * (leap ? 0.1 : 0.2) : 0) + launch * 0.065 - (pose?.reach ?? 0) * 0.06)
+      const scale =
+        1 + (isActor ? focus * (leap ? 0.1 : 0.2) : 0) + launch * 0.065 - (pose?.reach ?? 0) * 0.06
+      const size = Math.min(pos.size * scale, pos.minTop && !pose ? pos.y - pos.minTop - 1 : Infinity)
       const height = (size * src.h) / src.w
       const offset = hurt ? Math.sin(hurt.progress * Math.PI) * (boss ? 4 : 7) : 0
       const entry = (1 - clamp(t / 255)) ** 2
       const x = cameraX(pose?.x ?? pos.x)
       const advance = ally ? (u.slot < 3 ? 0.39 : 0.13) : boss ? 0.045 : 0.22
-      const feet =
+      const ground =
         (pose?.ground ?? pos.y + (ally ? 1 : -1) * (offset - launch * pos.height * advance + entry * 22)) +
         h * dy
+      const feet = pos.minTop && !pose ? Math.max(ground, pos.minTop + height + 1) : ground
       const y = pose ? pose.feet + h * dy : feet + Math.round(breath * (boss ? 4 : 1)) - (boss ? 2 : 0)
       c.save()
       c.globalAlpha = 1 - death
@@ -233,6 +262,10 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
       c.arc(x, feet, radius, 0, TAU)
       c.fill()
       c.restore()
+      if (isActor && cast.ultimate && intro === undefined) {
+        const channel = (t - cast.at) / (cast.end - cast.at)
+        ultimateChannel(c, cast.ultimate.style, x, y, size, channel)
+      }
       if (isActor || st.warning) {
         const tint = st.warning ? '#ff8e36' : color
         glow(c, x, y - height / 2, height * 0.72, tint, 0.42)
@@ -303,6 +336,31 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
       }
     }
 
+    c.save()
+    c.beginPath()
+    c.rect(0, hasBoss ? 93 : 75, w, h)
+    c.clip()
+    // 余光可以跨越行动边界，每个受击者或受益者均使用自己的事件时刻。
+    for (const action of plan.ultimates) {
+      if (action.at > t) break
+      if (action.end + 520 < t) continue
+      for (const hit of action.targets) {
+        const point = positions.get(hit.entry.targetId)
+        if (!point) continue
+        const radius = hit.entry.kind === 'damage' ? Math.min(w * 0.207, point.height * 0.54) : w * 0.112
+        ultimateImpact(
+          c,
+          action.ultimate.style,
+          hit.entry.kind,
+          cameraX(point.x),
+          point.y - point.height * 0.53 + h * dy,
+          radius,
+          t - hit.at,
+          speed > 2,
+        )
+      }
+    }
+    c.restore()
     for (const { entry: e, at } of recent) {
       const dest = byId(e.targetId)
       if (!dest) continue
@@ -418,7 +476,7 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
       )
       c.restore()
     }
-    const bond = recent.find((ev) => ev.entry.bond)?.entry.bond
+    const bond = recent.find((ev) => ev.entry.bond && (!cast || ev.at >= cast.at))?.entry.bond
     const line =
       warning?.text ??
       (bond
@@ -442,8 +500,12 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
       c.fillRect(w * 0.27, bandY + 14, w * 0.46, 1)
       label(c, line, w / 2, bandY, warning ? '#ffcf88' : '#ffedc2', size)
     }
+    const splash = intro === undefined ? undefined : cast?.ultimate
+    if (splash && intro !== undefined) {
+      drawCutin(c, w, h, splash, intro, splashes.get(GATE_ULTIMATE_ART[splash.style].path))
+    }
     c.restore()
-    return world ? 'webgl' : 'layers'
+    return { renderer: world ? 'webgl' : 'layers', intro: splash?.actor.id }
   }
   return { draw, dispose, plan }
 }

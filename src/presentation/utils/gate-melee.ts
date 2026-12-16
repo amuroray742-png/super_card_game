@@ -2,7 +2,7 @@ import type { MeleeStyle } from '../../core/config/art.ts'
 import type { TimelineEvent } from './battle-timeline.ts'
 import type { Cast, gatePosition } from './gate-director.ts'
 
-type Anchor = ReturnType<typeof gatePosition>
+type Anchor = Pick<ReturnType<typeof gatePosition>, 'x' | 'y' | 'height' | 'size'>
 const clamp = (x: number) => Math.max(0, Math.min(1, x))
 const mix = (a: number, b: number, p: number) => a + (b - a) * p
 const arc = (p: number) => 4 * p * (1 - p)

@@ -51,3 +51,37 @@ Row 2: the anonymous black cape and gold armored captain (gold crested helmet wi
 Row 3: the anonymous ivory-robed fantasy dancer, voluminous long loose black hair with red ribbon and white folding fan.
 Columns in EVERY row, LEFT to RIGHT: 1 deep anticipation crouch with bent legs, fabric coiled. 2 unmistakably airborne leap, bent legs tucked up, cloak billowing down and backwards toward bottom left, arm raised overhead. 3 EXPLOSIVE dynamic attack pose in air, torso twists, one arm fully extended toward UPPER RIGHT, feet trailing toward bottom left, item clearly visible. 4 deeply crouched follow-through landing low, knees bent, torso leaned forward, arm swept down to the right, cape or hair flares out high behind to left. Emphasize strongly different arm and leg positions. Preserve the reference's pixel size and original character silhouettes. ONLY THESE THREE ROWS.
 ```
+
+## 六人终结技立绘
+
+使用内置 ImageGen，按左右顺序传入项目卡面。三组立绘各用一条完整提示词，由下方通用段和对应组的分组段用一个空格衔接。透明 PNG 原图为 1536 × 1024，转为 WebP 时颜色质量为 90，透明度质量为 94。裁切范围集中在 [GATE_ULTIMATE_ART](../../src/core/config/art.ts)。
+
+### 通用段
+
+```text
+Create ONE wide 3:2 transparent PNG game art atlas, TWO separate waist-up character illustrations placed side by side in TWO equal portrait cells of 3:4 aspect, on a fully transparent canvas. Use the two provided project illustrations as the EXACT respective costume, face, and hair references of the original fantasy game characters. First reference goes in the LEFT half, second in the RIGHT half. This is an ultimate ability splash art upgrade. Capture two dramatically different, explosive action poses. Strong 3/4 faces TURNED TOWARD SCREEN RIGHT with sharp expressive eyes, the center of each face is at ABOUT 32 PERCENT from the TOP. Both characters at equal scale, dynamic low camera angle, foreshortened arms, realistic athletic anatomy. Frame each from head to lower waist, full top of head and hair with breathing room above. Bright faces with exquisite eye detail, expressive brows. High-end illustrated Chinese fantasy RPG splash art, elegant hand-painted volumetric details in hair, silk and aged gold metal, graphic clean cel-shadow edges, bold wind-swept silhouettes, dazzling thin warm gold rim lights and jewel colors, dramatic motion. Against truly TRANSPARENT EMPTY BACKGROUND ONLY. No backdrops, particles, smoke, abstract shapes outside the character, borders, shadows, writing, text, title, emblem, logo, or divider lines. Keep a CLEAR band of transparent space at the middle seam, no overlap between the subjects at all. Character shapes fit fully within their half, including their garments. Each waist can be cropped off at the bottom edge.
+```
+
+### 项羽与韩信
+
+[左侧参考](../../public/portraits/xiangyu.webp) · [右侧参考](../../public/portraits/hanxin.webp) · [出招立绘](../../public/battle/vanguard.webp)
+
+```text
+LEFT red and dark bronze warrior with high black topknot from the first reference is mid powerful downward swing, aggressive open-mouthed battle cry, leaning forward facing right, a huge crimson cape billows to his left, red sleeves with dark bracers, gold and charcoal armor, a streak of polished fantasy blade across the lower foreground. RIGHT noble commander with ornate gold helmet and gold and midnight-blue armor from the second reference, vivid red plume swept to his left, projected forward in a charging pose with a resolute commanding frown, streaming dark blue mantle and a bright gold shaft slanting across his lower torso. Their eyes, faces, headdresses and garments are individually distinct.
+```
+
+### 李白与特斯拉
+
+[左侧参考](../../public/portraits/libai.webp) · [右侧参考](../../public/portraits/tesla.webp) · [出招立绘](../../public/battle/tempest.webp)
+
+```text
+LEFT white-robed long-haired character from the first reference, gold layered shoulders, red scarf, long red ribbons, narrow determined gaze, long loose black hair twirling to his left. Mid whirling dance, an ivory folding fan unfurled diagonally in front of his chest, fluid broad white sleeves. RIGHT the clean shaven brown-haired inventor from the second reference, maroon jacket flying open to his left, brown vest and rolled-up white shirt sleeves. He is leaning forward holding a compact intricate bronze circular induction coil close to camera, white electric arcs INSIDE the coil and cool light reflected in his resolute eyes.
+```
+
+### 华佗与张良
+
+[左侧参考](../../public/portraits/huatuo.webp) · [右侧参考](../../public/portraits/zhangliang.webp) · [出招立绘](../../public/battle/wisdom.webp)
+
+```text
+LEFT youthful sage physician with topknot from first reference, flowing jade robes with cream inner collar, calm compassionate but focused gaze as he casts with hand outstretched over a tiny bronze lamp with a glowing emerald bloom in his palm, small green leaves, elegant rippling fabric. RIGHT serene calculating strategist with tall pleated blue crown on black hair from second reference, rich indigo and ivory robes, one sleeve sweeping upward in a commanding gesture. In his hands an unfurling golden bamboo scroll of bound slips, curving across the lower foreground. Both wear their own distinct layered period costumes in different color palettes.
+```

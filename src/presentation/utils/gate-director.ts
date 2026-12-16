@@ -1,6 +1,6 @@
 import type { BattleLogEntry, BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
-import { gateSprite, hasGateScene } from '../../core/config/art.ts'
-import type { BattleState, BattleTimeline, TimelineEvent } from './battle-timeline.ts'
+import { gateSprite, hasGateScene, type GateStyle } from '../../core/config/art.ts'
+import { projectState, type BattleState, type BattleTimeline, type TimelineEvent } from './battle-timeline.ts'
 import { planLeap, type Leap } from './gate-melee.ts'
 
 export function canShowGate(stage: number | undefined, roster: BattleUnitRosterEntry[]) {
@@ -15,6 +15,7 @@ export interface Cast {
   first: boolean
   targets: TimelineEvent[]
   leap?: Leap
+  ultimate?: { style: GateStyle; actor: BattleUnitRosterEntry; name: string; wide: boolean }
 }
 export type GatePlan = ReturnType<typeof directGate>
 
@@ -58,24 +59,73 @@ export function directGate(tl: BattleTimeline) {
   const roster = new Map(tl.roster.map((u) => [u.id, u]))
   for (const action of casts) {
     const actor = roster.get(action.entry.actorId)
-    const style = actor && gateSprite(actor)?.melee
-    if (!actor || !style) continue
+    if (!actor) continue
+    const sprite = gateSprite(actor)
+    if (!sprite) continue
+    const { skill, charge } = action.entry
+    if (actor.side === 'ally' && charge?.spent && skill?.kind === 'ultimate' && action.targets.length) {
+      const wide = Object.values(projectState(tl, action.at).units).some((unit) => unit.warning)
+      action.ultimate = { style: sprite.style, actor, name: skill.name, wide }
+    }
+    const style = sprite.melee
+    if (!style) continue
     const hit = action.targets.find((ev) => {
       const target = roster.get(ev.entry.targetId)
       return ev.entry.kind === 'damage' && target && target.side !== actor.side
     })
     if (hit) action.leap = planLeap(action, hit, style)
   }
-  return { casts, tl }
+  const ultimates = casts.filter((c): c is Cast & { ultimate: NonNullable<Cast['ultimate']> } => !!c.ultimate)
+  return { casts, tl, ultimates }
+}
+
+// 在起跳前的 40ms 里展开立绘，战报仍只有一个时钟。命中窗口略微放慢，留出余光。
+const INTRO_MS = 40
+const INTRO_AT_1X = 1060
+export function fullCut(c: Cast | undefined, mode: CloseupMode, speed: number) {
+  return !!c?.ultimate && !c.ultimate.wide && speed <= 2 && (mode === 'all' || (mode === 'first' && c.first))
+}
+
+/** 分段换算播放时间，跨过边界的余量继续消费，低帧率下也不会跳过整段特写。 */
+export function advanceGateTime(
+  plan: GatePlan,
+  from: number,
+  elapsed: number,
+  mode: CloseupMode,
+  speed: number,
+) {
+  let t = from
+  let left = elapsed * speed
+  for (const cast of plan.ultimates) {
+    if (cast.at >= t + left) break
+    if (cast.end <= t || !fullCut(cast, mode, speed)) continue
+    const strike = cast.leap?.hit.at ?? cast.contact
+    const windows = [
+      [cast.at, cast.at + INTRO_MS, INTRO_AT_1X / INTRO_MS],
+      [strike - 140, Math.min(cast.end, strike + 150), 1.8],
+    ]
+    for (const [start, end, factor] of windows) {
+      if (end <= t || start >= t + left) continue
+      if (t < start) {
+        left -= start - t
+        t = start
+      }
+      const cost = (end - t) * factor
+      if (left <= cost) return t + left / factor
+      t = end
+      left -= cost
+    }
+  }
+  return Math.min(plan.tl.duration, t + left)
 }
 
 export function gateMoment(plan: GatePlan, state: BattleState, t: number, mode: CloseupMode, speed: number) {
   const index = plan.casts.findIndex((c) => c.at <= t && t < c.end)
   const cast = plan.casts[index]
   const warning = Object.values(state.units).find((u) => u.warning)?.warning
-  const eligible = (c?: Cast) =>
-    !!c?.entry.charge?.spent && !warning && speed <= 2 && (mode === 'all' || (mode === 'first' && c.first))
+  const eligible = (c?: Cast) => !warning && fullCut(c, mode, speed)
   const cinematic = eligible(cast)
+  const intro = cinematic && t < cast.at + INTRO_MS ? (t - cast.at) / INTRO_MS : undefined
   const phase = cast ? (t - cast.at) / (cast.end - cast.at) : 0
   const focus = cinematic ? Math.sin(Math.PI * phase) ** 2 : 0
   // 连续终结技之间保持推近，焦点沿各自动作起落，群攻与预告仍回到全景。
@@ -89,7 +139,7 @@ export function gateMoment(plan: GatePlan, state: BattleState, t: number, mode: 
     if (ev.at < t - 880) break
     recent.push(ev)
   }
-  return { cast, warning, cinematic, focus, zoom, recent }
+  return { cast, warning, cinematic, intro, focus, zoom, recent }
 }
 export type GateMoment = ReturnType<typeof gateMoment>
 
@@ -108,5 +158,6 @@ export function gatePosition(u: BattleUnitRosterEntry, w: number, h: number) {
     : ally
       ? Math.min(w * 0.296, spacing - 38)
       : Math.min(w * 0.38, h * 0.222)
-  return { x, y, size, height: boss ? (size * 2) / 3 : size }
+  const minTop = ally && rank === 1 ? y - spacing + 36 : 0
+  return { x, y, size, height: boss ? (size * 2) / 3 : size, minTop }
 }

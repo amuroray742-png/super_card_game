@@ -25,12 +25,26 @@ export const GATE_ART = {
   colossus: '/battle/colossus.webp',
 } as const
 
-export const GATE_STAGES = [30, 31] as const
+export const GATE_SHOWCASE_STAGE = 31
+export const GATE_STAGES = [30, GATE_SHOWCASE_STAGE] as const
 export function hasGateScene(stageId?: number): boolean {
   return GATE_STAGES.some(id => id === stageId)
 }
 
 export type GateStyle = 'quake' | 'standard' | 'ink' | 'coil' | 'leaf' | 'scroll'
+
+/** 终结技立绘与卡面分开。每张图包含两个独立角色，裁掉中缝，保留原图透明度。 */
+const vanguard = '/battle/vanguard.webp'
+const tempest = '/battle/tempest.webp'
+const wisdom = '/battle/wisdom.webp'
+export const GATE_ULTIMATE_ART = {
+  quake:    { path: vanguard, x: 10,  width: 738, height: 1016 },
+  standard: { path: vanguard, x: 774, width: 752, height: 1016 },
+  ink:      { path: tempest,  x: 10,  width: 749, height: 1014 },
+  coil:     { path: tempest,  x: 778, width: 748, height: 1014 },
+  leaf:     { path: wisdom,   x: 0,   width: 747, height: 1024 },
+  scroll:   { path: wisdom,   x: 753, width: 774, height: 1024 },
+} satisfies Record<GateStyle, { path: string; x: number; width: number; height: number }>
 export type MeleeStyle = 'cleave' | 'thrust' | 'crescent'
 export interface GateSprite {
   atlas: Exclude<keyof typeof GATE_ART, 'gate' | 'leap'>

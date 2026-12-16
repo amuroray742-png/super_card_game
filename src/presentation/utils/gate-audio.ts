@@ -1,5 +1,5 @@
-import type { GatePlan } from './gate-director.ts'
-import type { Element } from '../../core/model/types.ts'
+import { fullCut, type GatePlan } from './gate-director.ts'
+import type { CloseupMode, Element } from '../../core/model/types.ts'
 
 let context: AudioContext | undefined
 
@@ -28,7 +28,7 @@ export class GateAudio {
     this.output = undefined
   }
 
-  play(plan: GatePlan, from: number, to: number, speed: number, win: boolean) {
+  play(plan: GatePlan, from: number, to: number, speed: number, win: boolean, mode: CloseupMode) {
     const { tl, casts } = plan
     const ctx = context
     if (!ctx || ctx.state !== 'running' || to <= from) return
@@ -76,6 +76,12 @@ export class GateAudio {
     if (speed <= 2) {
       for (const cast of casts) {
         if (cast.at >= to) break
+        if (cast.at >= from && cast.ultimate && fullCut(cast, mode, speed)) {
+          const pitch = note[cast.ultimate.actor.element]
+          tone(92, 39, 0.49 / speed, 0.47)
+          tone(pitch / 2, pitch, 0.58 / speed, 0.14, 0, 0.19 / speed)
+          tone(pitch * 1.5, pitch * 0.5, 0.19 / speed, 0.15, 0, 0.81 / speed)
+        }
         const leap = cast.leap
         if (!leap || leap.end < from) continue
         const launch = leap.takeoff
