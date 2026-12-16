@@ -376,11 +376,14 @@ export const BATTLE = {
     { chapter: 2, level: 96, star: 3 },
     { chapter: 3, level: 130, star: 3 },
     { chapter: 4, level: 162, star: 2 },
+    { chapter: 5, level: 190, star: 2 },
   ],
   /** 章末普通关试映等级，沿用第一队名单。 */
   GATE_FIELD_DEMOS: [
     { chapter: 2, level: 62, star: 1 },
     { chapter: 3, level: 93, star: 1 },
+    { chapter: 4, level: 124, star: 1 },
+    { chapter: 5, level: 155, star: 1 },
   ],
   MAX_ROUNDS: 30,
   /**

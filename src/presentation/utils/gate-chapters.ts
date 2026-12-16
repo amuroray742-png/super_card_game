@@ -1,5 +1,7 @@
 import type { GateLandscape, GateStyle } from '../../core/config/art.ts'
 import { TAU, clamp, glow, ring } from './gate-effects.ts'
+import { petal, ray } from './gate-ultimate.ts'
+import { bolt } from './gate-boss-effects.ts'
 
 type Pen = CanvasRenderingContext2D
 type Point = { x: number; y: number }
@@ -9,7 +11,7 @@ const foam = '#65ffec'
 /** 远处细、近处粗。水面高光原地明灭，风沙随地面起伏横穿战场。 */
 export function chapterWeather(
   c: Pen,
-  setting: Extract<GateLandscape, 'dunes' | 'harbor'>,
+  setting: Exclude<GateLandscape, 'gate'>,
   w: number,
   h: number,
   t: number,
@@ -17,6 +19,29 @@ export function chapterWeather(
 ) {
   const dunes = setting === 'dunes'
   c.save()
+  if (setting === 'ravine' || setting === 'grove') {
+    const storm = setting === 'ravine'
+    for (let i = 0; i < (fast ? 18 : 43); i++) {
+      const v = (i * 0.597 + t * (storm ? 0.00046 : 0.000053) * (1 + (i % 3) * 0.4)) % 1
+      const x = ((i * 0.618) % 1) * w + (storm ? (0.5 - v) * w * 0.25 : Math.sin(v * 8 + i) * 21)
+      const y = v * h
+      c.globalAlpha = (0.3 + 0.25 * Math.sin(i * 21 + t * 0.003)) * Math.sin(v * Math.PI)
+      if (storm) ray(c, x, y, x - 3, y + 6 + (i % 12), 0.8, '#bbddff')
+      else if (i % 5 === 0) {
+        c.save()
+        c.translate(x, y)
+        c.rotate(i + v * 9)
+        petal(c, 7 + (i % 6), 3, i % 2 ? '#ffaf52' : '#c4f27b')
+        c.restore()
+      } else {
+        glow(c, x, y, 7, '#c6ff7e', 0.74)
+        c.fillStyle = '#fffcb2'
+        c.fillRect(x, y, 2, 2)
+      }
+    }
+    c.restore()
+    return
+  }
   for (let i = 0; i < (fast ? 28 : 65); i++) {
     const depth = (i * 0.397) % 1
     const phase = t * 0.002 + i * 31
@@ -42,7 +67,7 @@ export function chapterWeather(
 /** 每道沙刃或浪头只驶向本次行动实际命中的目标。 */
 export function chapterAttack(
   c: Pen,
-  setting: 'dunes' | 'harbor',
+  setting: Exclude<GateLandscape, 'gate'>,
   style: GateStyle,
   from: Point,
   to: Point,
@@ -52,6 +77,42 @@ export function chapterAttack(
   const stone = style === 'quake'
   const jelly = style === 'ink'
   const tint = dunes ? sand : jelly ? '#e7a1ff' : foam
+  if (setting === 'ravine') {
+    const head = { x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p }
+    c.save()
+    const electric = stone ? '#80bcff' : '#abfbff'
+    bolt(c, from, head, p * 230, electric, stone ? 3 : 1.6)
+    glow(c, head.x, head.y, 26, electric, 0.84)
+    if (stone) {
+      c.translate(head.x, head.y)
+      c.rotate(p * 5)
+      for (let i = 0; i < 5; i++) {
+        c.rotate(TAU / 5)
+        ray(c, 4, 0, 22, 1, 5, '#7594ff')
+        ray(c, 6, 1, 20, 2, 2, '#defaff')
+      }
+    }
+    c.restore()
+    return
+  }
+  if (setting === 'grove') {
+    if (!jelly) {
+      briar(c, from, to, p, false)
+      return
+    }
+    c.save()
+    for (let i = 11; i >= 0; i--) {
+      const u = p - i * 0.033
+      if (u < 0) continue
+      const x = from.x + (to.x - from.x) * u + Math.sin(i * 2.1) * i
+      const y = from.y + (to.y - from.y) * u - 41 * Math.sin(Math.PI * u)
+      c.globalAlpha = 1 - i / 12
+      glow(c, x, y, 25, '#b256ff', 0.75)
+      ring(c, x, y, 8 - i * 0.6, 8 - i * 0.6, '#ffd2ff', 2)
+    }
+    c.restore()
+    return
+  }
   c.save()
   c.translate(from.x, from.y)
   c.rotate(Math.atan2(to.y - from.y, to.x - from.x))
@@ -89,6 +150,41 @@ export function chapterAttack(
     c.lineWidth = 2
     c.stroke()
   }
+  c.restore()
+}
+
+/** 主动出手沿藤蔓向前抽击。反伤从战报扣血时刻刺中目标，随即收回。 */
+export function briar(c: Pen, from: Point, to: Point, p: number, counter: boolean) {
+  c.save()
+  c.translate(from.x, from.y)
+  c.rotate(Math.atan2(to.y - from.y, to.x - from.x))
+  const distance = Math.hypot(to.x - from.x, to.y - from.y)
+  const length = distance * (counter ? 1 - 0.6 * p ** 3 : p)
+  const path = new Path2D()
+  const color = counter ? '#f74449' : '#97eb65'
+  c.globalAlpha *= counter ? 1 - p ** 2 : 1
+  for (let i = 0; i <= 32; i++) {
+    const u = i / 32
+    const x = length * u
+    const y = Math.sin(Math.PI * u) * Math.cos(8 * u - p * 3) * Math.min(24, length * 0.12)
+    path.lineTo(x, y)
+    if (i % 3 === 0 && i > 0) {
+      const d = i % 2 ? -1 : 1
+      ray(c, x, y, x + 10, y + 15 * d, 5, '#562239')
+      ray(c, x, y, x + 9, y + 14 * d, 3, color)
+    }
+  }
+  for (const [width, tint] of [
+    [9, '#422131'],
+    [5, counter ? '#b51d39' : '#39733c'],
+    [1.6, counter ? '#ffd978' : '#e1ff92'],
+  ] as const) {
+    c.lineWidth = width
+    c.strokeStyle = tint
+    c.stroke(path)
+  }
+  glow(c, length, 0, 25, color, 0.94)
+  ray(c, length - 14, 0, length + 13, 0, 5, '#fff3a8')
   c.restore()
 }
 
@@ -171,7 +267,7 @@ export function drawRegen(c: Pen, x: number, y: number, size: number, p: number,
 /** 沙海从下往上风化，潮汐向下沉到脚下的水面。粒子轨迹只取决于退场进度。 */
 export function chapterFall(
   c: Pen,
-  setting: 'dunes' | 'harbor',
+  setting: 'dunes' | 'harbor' | 'grove',
   image: CanvasImageSource,
   src: { x: number; y: number; w: number; h: number },
   x: number,
@@ -184,7 +280,49 @@ export function chapterFall(
   c.save()
   c.translate(x, y)
   c.globalAlpha *= 1 - u ** 3
-  if (setting === 'dunes') {
+  if (setting === 'grove') {
+    // 树冠先枯落，根部最后化成飞叶。
+    const cols = 18,
+      rows = 12
+    for (let i = 0; i < cols; i++)
+      for (let j = 0; j < rows; j++) {
+        const lag = (i * 0.619 + j * 0.377) % 1
+        const drift = clamp((u - (j / rows) * 0.41 - lag * 0.24) / 0.39)
+        if (drift === 1) continue
+        const dir = i < cols / 2 ? -1 : 1
+        const left = Math.round(w * (i / cols - 0.5))
+        const top = Math.round(h * (j / rows - 1))
+        c.save()
+        c.globalAlpha *= 1 - drift
+        c.translate(left + dir * w * 0.33 * drift ** 2, top - h * 0.35 * drift * (1 - lag * 0.5))
+        c.rotate(dir * drift ** 2 * 3)
+        c.drawImage(
+          image,
+          src.x + (i * src.w) / cols,
+          src.y + (j * src.h) / rows,
+          src.w / cols,
+          src.h / rows,
+          0,
+          0,
+          Math.round(w * ((i + 1) / cols - 0.5)) - left,
+          Math.round(h * ((j + 1) / rows - 1)) - top,
+        )
+        c.restore()
+      }
+    c.globalAlpha *= Math.sin(Math.PI * u)
+    for (let i = 0; i < 58; i++) {
+      const progress = clamp(u * 1.42 - (i % 7) * 0.07)
+      const side = i % 2 ? 1 : -1
+      const px = side * w * (((i * 0.691) % 1) * 0.18 + progress * (0.07 + 0.4 * ((i * 0.517) % 1)))
+      const py =
+        h * (-0.6 + ((i * 0.428) % 1) * 0.48 - 1.2 * progress * (1 - progress) + 0.29 * progress ** 2)
+      c.save()
+      c.translate(px, py)
+      c.rotate(i + side * progress * 8)
+      petal(c, 6 + (i % 14), 3 + (i % 4), i % 3 ? '#ff702d' : '#ffca49')
+      c.restore()
+    }
+  } else if (setting === 'dunes') {
     // 按像素列切出错落的消散边缘。
     for (let i = 0; i < 48; i++) {
       const edge = 1 - clamp(u * 1.45 - ((i * 0.618) % 1) * 0.45)

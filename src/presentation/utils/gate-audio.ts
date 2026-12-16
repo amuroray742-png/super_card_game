@@ -97,12 +97,21 @@ export class GateAudio {
         } else if (cue.kind === 'regen') {
           for (const [i, n] of [294, 440, 587, 880].entries())
             tone(n * 0.85, n, 0.46 / speed, 0.2, 0, (i * 0.085) / speed)
+        } else if (cue.kind === 'thorns') {
+          const slot = plan.contacts.get(cue.at)?.target.slot
+          const pan = slot === undefined ? 0 : ((slot % 3) - 1) * 0.52
+          tone(670, 166, 0.16 / speed, 0.26, pan)
+          tone(193, 60, 0.23 / speed, 0.19, pan, 0.035 / speed)
         } else if (cue.kind === 'enrage') {
           tone(66, 176, 0.43 / speed, 0.44)
           tone(157, 38, 0.73 / speed, 0.48, 0, 0.39 / speed)
         } else if (cue.kind === 'release') {
           tone(520, 1740, 0.48 / speed, 0.15)
         } else if (cue.kind === 'fall') {
+          tone(146, 34, 0.79 / speed, 0.6)
+          tone(1120, 180, 0.33 / speed, 0.31, 0, 0.2 / speed)
+          for (const [i, pitch] of [440, 659, 880].entries())
+            tone(pitch, pitch * 0.99, 0.64 / speed, 0.19, 0, (0.79 + i * 0.095) / speed)
           for (let j = 0; j < 7; j++)
             tone(180 - j * 16, 32, 0.49 / speed, 0.26, Math.sin(j * 4) * 0.7, (0.28 + j * 0.11) / speed)
         } else if (cue.kind === 'break') {
@@ -163,8 +172,14 @@ export class GateAudio {
         else if (e.kind === 'telegraph') tone(118, 310, 0.44, 0.4)
         else if (speed < 4 && e.amount > 0) {
           if (e.kind === 'heal') tone(560, 860, 0.21, 0.18, pan)
-          if (e.kind === 'damage')
-            e.absorbed ? tone(470, 210, 0.15, 0.24, pan) : tone(e.crit ? 240 : 165, 39, 0.15, 0.52, pan)
+          if (e.kind === 'damage' && e.bossCue !== 'thorns') {
+            const contact = plan.contacts.get(tl.events[i].at)
+            if (e.absorbed) tone(470, 210, 0.15, 0.24, pan)
+            else if (contact?.kind === 'crit' || contact?.kind === 'heavy') {
+              tone(contact.kind === 'crit' ? 1450 : 720, 135, 0.095, 0.27, pan)
+              tone(180, 32, 0.32 / speed, 0.66, pan, 0.025 / speed)
+            } else tone(165, 39, 0.15, 0.44, pan)
+          }
         }
       }
     if (to >= tl.duration) {

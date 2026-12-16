@@ -28,14 +28,17 @@ function prolonged(stageId: number) {
 
 describe('沙海与潮汐', () => {
   it('按关卡选景，四种小怪和两个首领的 28 帧都有独立透明轮廓', async () => {
-    expect([31, 32, 62, 63, 93, 94, 124].map(gateLandscape)).toEqual([
+    expect([31, 32, 62, 63, 93, 94, 124, 125, 155, 156].map(gateLandscape)).toEqual([
       'gate',
       'dunes',
       'dunes',
       'harbor',
       'harbor',
-      undefined,
       'ravine',
+      'ravine',
+      'grove',
+      'grove',
+      undefined,
     ])
     const frames = new Set<string>()
     for (const stage of [61, 62, 92, 93]) {

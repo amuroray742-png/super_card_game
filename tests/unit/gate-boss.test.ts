@@ -10,9 +10,9 @@ function preview(stage: number, seed = 1001) {
   const battle = previewGate(stage, seed, 'boss')
   return directGate(buildTimeline(battle.log, battle.roster))
 }
-const [giant, mirage, tide, storm] = GATE_BOSS_DEMOS
+const [giant, mirage, tide, storm, grove] = GATE_BOSS_DEMOS
 describe('首领演出', () => {
-  it('四场试映都用真实关卡和核心事件，每个首领都有完整的机制与死亡', () => {
+  it('五场试映都用真实关卡和核心事件，每个首领都有完整的机制与死亡', () => {
     for (let seed = 1001; seed <= 1032; seed++) {
       for (const trial of GATE_BOSS_DEMOS) {
         const plan = preview(trial.stage, seed)
@@ -23,6 +23,7 @@ describe('首领演出', () => {
         if (trial === mirage) expect(kinds).toEqual(['arrival', 'summon', 'summon', 'fall'])
         if (trial === tide) expect(kinds.join(' ')).toMatch(/^arrival (regen ){2,3}fall$/)
         if (trial === storm) expect(kinds).toEqual(['arrival', 'charge', 'enrage', 'release', 'fall'])
+        if (trial === grove) expect(kinds.join(' ')).toMatch(/^arrival (thorns )+fall$/)
         expect(boss.impacts.length).toBe(trial === storm ? 1 : 0)
         for (const cue of boss.cues) {
           const t = (cue.at + cue.end) / 2

@@ -12,7 +12,8 @@ import { tweenedHp, type BattleState, type BattleEffect, type BattleTimeline } f
 import { directGate, gatePosition, gateMoment } from './gate-director.ts'
 import { leapPose } from './gate-melee.ts'
 import { bossMoment, bossPose, summonRanks } from './gate-boss.ts'
-import { chapterWeather, chapterAttack, chapterFall, drawSummon, drawRegen } from './gate-chapters.ts'
+import { briar, chapterWeather, chapterAttack, chapterFall, drawSummon, drawRegen } from './gate-chapters.ts'
+import { kick, strike } from './gate-impact.ts'
 import { bossBackdrop, bossFront, bossTitle, collapse, thunderHit } from './gate-boss-effects.ts'
 import { drawCutin } from './gate-cutin.ts'
 import { ultimateChannel, ultimateImpact } from './gate-ultimate.ts'
@@ -144,6 +145,7 @@ export async function prepareGate(
       zoom: push,
       cinematic,
       recent,
+      contact: impact,
       intro,
     } = gateMoment(plan, state, t, mode, speed)
     const chief = bossMoment(plan.boss, state, t)
@@ -164,14 +166,13 @@ export async function prepareGate(
         : undefined
     const center = jump ? { x: jump.x, y: jump.feet } : active
     const color = owner ? PALETTE[owner.element] : '#ffdb90'
-    const impact = recent.find((ev) => ev.entry.kind === 'damage' && ev.entry.amount > 0)
     const age = impact ? t - impact.at : Infinity
     const strength = clamp(1 - age / 155)
-    const quake =
-      speed > 2 || !impact ? 0 : strength * (impact.entry.crit ? 4 : cast?.entry.charge?.spent ? 2.5 : 0.6)
-    const dx = (center ? focus * (0.5 - center.x / w) * 0.072 : 0) + (Math.sin(t * 0.113) * quake) / w
-    const dy = (center ? focus * (0.5 - center.y / h) * 0.06 : 0) + (Math.cos(t * 0.097) * quake) / h
-    const zoom = push * 0.079 + climax * 0.07
+    const quake = kick(impact, t, speed)
+    const finish = chief?.phase === 'fall' && !fast ? Math.sin(Math.PI * chief.p) ** 2 : 0
+    const dx = (center ? focus * (0.5 - center.x / w) * 0.072 : 0) + quake.x / w
+    const dy = (center ? focus * (0.5 - center.y / h) * 0.06 : 0) + quake.y / h
+    const zoom = push * 0.079 + climax * 0.07 + quake.push + finish * 0.075
     if (world) {
       world.draw(
         w,
@@ -234,7 +235,17 @@ export async function prepareGate(
       c.fillStyle = 'rgba(9,8,25,' + focus * 0.26 + ')'
       c.fillRect(0, 0, w, h)
     }
-    if (setting === 'dunes' || setting === 'harbor') chapterWeather(c, setting, w, h, t, fast)
+    if (finish > 0) {
+      const shadow = c.createRadialGradient(w * 0.5, h * 0.32, 0, w * 0.5, h * 0.32, h * 0.56)
+      shadow.addColorStop(0, '#0e0a2500')
+      shadow.addColorStop(1, '#09061eb3')
+      c.save()
+      c.globalAlpha = finish
+      c.fillStyle = shadow
+      c.fillRect(0, 0, w, h)
+      c.restore()
+    }
+    if (setting && setting !== 'gate') chapterWeather(c, setting, w, h, t, fast)
     else
       for (let i = 0; i < 46; i++) {
         const x = ((i * 0.618 + t * 0.000013) % 1) * w
@@ -285,6 +296,8 @@ export async function prepareGate(
       return point && { x: point.x, y: point.y - point.height * 0.53 }
     }
     const cameraX = (x: number) => x + dx * w + (x - w / 2) * zoom * 0.37
+    // 跳斩回撤时，反伤跟随当前帧的人物位置。
+    const centers = new Map<string, { x: number; y: number }>()
     let releasePoint: ReturnType<typeof techniqueOrigin> | undefined
     const units = tl.roster
       .filter((u) => state.units[u.id]?.visible)
@@ -325,7 +338,10 @@ export async function prepareGate(
         1 + (isActor ? focus * (leap ? 0.1 : 0.2) : 0) + launch * 0.065 - (pose?.reach ?? 0) * 0.06
       const size = Math.min(pos.size * scale, pos.minTop && !pose ? pos.y - pos.minTop - 1 : Infinity)
       const height = (size * src.h) / src.w
-      const offset = hurt ? Math.sin(hurt.progress * Math.PI) * (boss ? 4 : 7) : 0
+      const hard = impact?.target === u && (impact.kind === 'crit' || impact.kind === 'heavy')
+      const offset = hurt
+        ? Math.sin(hurt.progress * Math.PI) * (boss ? 4 : 7) * (hard && !fast ? 1.65 : 1)
+        : 0
       const entry = (1 - clamp(t / 255)) ** 2
       const stagger =
         moment?.phase === 'break' && !fast ? Math.sin(moment.p * 21) * (1 - moment.p) * size * 0.043 : 0
@@ -342,6 +358,7 @@ export async function prepareGate(
         height *
         (0.19 * (1 - clamp(arrival / 0.43) ** 2) - 0.04 * Math.sin(Math.PI * clamp((arrival - 0.43) / 0.29)))
       const y = pose ? pose.feet + h * dy : feet + Math.round(breath * (boss ? 4 : 1)) - (boss ? 2 : 0) - drop
+      centers.set(u.id, { x, y: y - height * 0.5 })
       if (special) releasePoint = techniqueOrigin(special, x, y, size)
       c.save()
       c.globalAlpha = moment && !fast ? clamp(arrival * 4) : 1 - death
@@ -426,7 +443,7 @@ export async function prepareGate(
         }
         drawPose(pose, x, y, 1)
       } else if (moment?.phase === 'fall' && !fast && moment.p > 0.2) {
-        if (setting === 'dunes' || setting === 'harbor')
+        if (setting === 'dunes' || setting === 'harbor' || setting === 'grove')
           chapterFall(c, setting, sheet, src, x, y, size, height, moment.p)
         else collapse(c, sheet, src, x, y, size, height, moment.p)
       } else
@@ -470,11 +487,7 @@ export async function prepareGate(
                 { x: cameraX(target.x), y: target.y + dy * h },
                 hit.at - t,
               )
-          } else if (
-            owner.side === 'enemy' &&
-            hit.entry.kind === 'damage' &&
-            (setting === 'dunes' || setting === 'harbor')
-          ) {
+          } else if (owner.side === 'enemy' && hit.entry.kind === 'damage' && setting && setting !== 'gate') {
             chapterAttack(
               c,
               setting,
@@ -496,6 +509,11 @@ export async function prepareGate(
     c.beginPath()
     c.rect(0, hasBoss ? 93 : 75, w, h)
     c.clip()
+    if (chief?.phase === 'thorns' && chief.cue) {
+      const root = centers.get(chief.actor.id)
+      const target = centers.get(chief.cue.event.entry.targetId)
+      if (root && target) briar(c, root, target, chief.p, true)
+    }
     if (chief?.impacts.length) {
       const point = byId(chief.actor.id)!
       for (const hit of chief.impacts) {
@@ -531,23 +549,31 @@ export async function prepareGate(
         else ultimateImpact(c, action.ultimate.style, ...impactArgs)
       }
     }
+    for (const ev of recent) {
+      const hit = plan.contacts.get(ev.at)
+      if (!hit) continue
+      const dest = centers.get(hit.target.id)
+      if (dest) strike(c, hit, dest, t, fast)
+    }
     c.restore()
     for (const { entry: e, at } of recent) {
       const dest = byId(e.targetId)
       if (!dest || e.bossCue === 'regen') continue
       const p = (t - at) / 420
       const heal = e.kind === 'heal'
-      if (p < 1 && (heal || e.kind === 'damage' || e.kind === 'shield') && e.amount > 0) {
+      if (
+        p < 1 &&
+        (heal || (e.kind === 'damage' && !plan.contacts.has(at)) || e.kind === 'shield') &&
+        e.amount > 0
+      ) {
         const tint = heal
           ? '#74ffc4'
           : e.shieldState?.broken
             ? '#ffe092'
             : e.absorbed || e.kind === 'shield'
               ? '#9be0ff'
-              : e.crit
-                ? '#ffe882'
-                : '#ff976b'
-        burst(c, dest.x, dest.y, p, tint, e.crit || e.shieldState?.broken ? 66 : 32, heal)
+              : '#ff976b'
+        burst(c, dest.x, dest.y, p, tint, e.shieldState?.broken ? 66 : 32, heal)
       }
       if (e.shieldState?.broken && e.targetId !== plan.boss?.actor.id)
         label(c, '破盾', dest.x, dest.y + 29, '#ffdd80', 16)
@@ -652,22 +678,23 @@ export async function prepareGate(
       const bossFloat = e.targetId === plan.boss?.actor.id
       const floatX = bossFloat && !ranks?.flanks ? pt.x - w * 0.248 : pt.x
       const text = prefix + Math.round(e.value)
-      const fontSize = e.kind === 'float-crit' ? 21 : 15
+      const fontSize =
+        e.kind === 'float-crit' ? 21 + (fast ? 0 : Math.round(5 * (1 - clamp(e.progress * 6)))) : 15
+      const size = Math.min(fontSize, Math.floor((w * (bossFloat ? 0.5 : 0.4)) / text.length))
+      const margin = size * text.length * 0.5 + 4
       c.save()
       c.globalAlpha = 1 - e.progress ** 3
-      label(
-        c,
-        text,
-        Math.max(49, Math.min(w - 49, floatX)),
-        py,
-        tint,
-        bossFloat ? Math.min(fontSize, Math.floor((w * 0.52) / text.length)) : fontSize,
-      )
+      label(c, text, Math.max(margin, Math.min(w - margin, floatX)), py, tint, size)
       c.restore()
     }
     const bond = recent.find((ev) => ev.entry.bond && (!cast || ev.at >= cast.at))?.entry.bond
     const line =
-      (chief?.phase === 'summon' || chief?.phase === 'regen' ? chief.cue?.event.entry.text : undefined) ??
+      (chief?.phase === 'summon' ||
+      chief?.phase === 'regen' ||
+      chief?.phase === 'thorns' ||
+      chief?.phase === 'fall'
+        ? chief.cue?.event.entry.text
+        : undefined) ??
       warning?.text ??
       (bond
         ? '羁绊 · ' + bond.name
@@ -696,7 +723,7 @@ export async function prepareGate(
       drawCutin(c, w, h, splash, intro, splashes.get(splash.art.path))
     }
     c.restore()
-    return { renderer: world ? 'webgl' : 'layers', intro: splash?.actor.id, boss: chief }
+    return { renderer: world ? 'webgl' : 'layers', intro: splash?.actor.id, boss: chief, impact }
   }
   return { draw, dispose, plan }
 }

@@ -38,16 +38,14 @@ export const GATE_ART = {
   echoes: '/battle/echoes.webp',
   mirage: '/battle/mirage.webp',
   sovereign: '/battle/sovereign.webp',
+  grove: '/battle/grove.webp',
+  guardian: '/battle/guardian.webp',
+  wilds: '/battle/wilds.webp',
 } as const
 
 // 场景按关卡选择，独立于敌人的出场顺序和召唤数量。
-const battlefields = [
-  { chapter: 1, landscape: 'gate', full: true },
-  { chapter: 2, landscape: 'dunes', full: true },
-  { chapter: 3, landscape: 'harbor', full: true },
-  { chapter: 4, landscape: 'ravine', full: false },
-] as const
-export type GateLandscape = typeof battlefields[number]['landscape']
+const battlefields = ['gate', 'dunes', 'harbor', 'ravine', 'grove'] as const
+export type GateLandscape = typeof battlefields[number]
 export const GATE_SHOWCASE_STAGE = STAGE.STAGES_PER_CHAPTER + 1
 export const GATE_FIELD_DEMOS = BATTLE.GATE_FIELD_DEMOS.map((demo) => ({
   ...demo, stage: demo.chapter * GATE_SHOWCASE_STAGE - 1,
@@ -61,7 +59,7 @@ export const GATE_BOSS_DEMOS = BATTLE.GATE_BOSS_DEMOS.map((demo) => ({
 export function gateLandscape(stageId?: number): GateLandscape | undefined {
   if (stageId === undefined || !Number.isInteger(stageId) || stageId < 1) return
   const chapter = Math.ceil(stageId / GATE_SHOWCASE_STAGE)
-  return battlefields.find((b) => b.chapter === chapter && (b.full || stageId === b.chapter * GATE_SHOWCASE_STAGE))?.landscape
+  return battlefields[chapter - 1]
 }
 export function hasGateScene(stageId?: number): boolean {
   return gateLandscape(stageId) !== undefined
@@ -109,6 +107,11 @@ export interface GateSprite {
 const gateEnemies: Record<string, GateSprite> = {
   boss_wasteland: { atlas: 'colossus', row: 0, style: 'quake' },
   boss_storm: { atlas: 'thunder', row: 0, style: 'coil' },
+  boss_grove: { atlas: 'guardian', row: 0, style: 'leaf' },
+  spark_wisp: { atlas: 'wilds', row: 0, style: 'coil' },
+  storm_golem: { atlas: 'wilds', row: 1, style: 'quake' },
+  thorn_beast: { atlas: 'wilds', row: 2, style: 'leaf' },
+  spore_drake: { atlas: 'wilds', row: 3, style: 'ink' },
   boss_mirage: { atlas: 'mirage', row: 0, style: 'scroll' },
   boss_tide: { atlas: 'sovereign', row: 0, style: 'coil' },
   sand_mirage: { atlas: 'echoes', row: 0, style: 'scroll' },
@@ -222,9 +225,9 @@ export function gateTechniqueFrame(key: GateTechnique, frame: number) {
   return { x: frame * 128, y: techniqueRows[key] * 128, w: 128, h: 128 }
 }
 export function gateFrame(sprite: GateSprite, frame: number) {
-  const [w, h, columns] = ['colossus', 'thunder', 'mirage', 'sovereign'].includes(sprite.atlas) ? [288, 192, 2]
+  const [w, h, columns] = ['colossus', 'thunder', 'mirage', 'sovereign', 'guardian'].includes(sprite.atlas) ? [288, 192, 2]
     // 64 × 64 逻辑画布使用 2× 源图，窄屏与特写共用同一套帧。
-    : sprite.atlas === 'foes' || sprite.atlas === 'echoes' ? [160, 160, 4] : [128, 128, 4]
+    : ['foes', 'echoes', 'wilds'].includes(sprite.atlas) ? [160, 160, 4] : [128, 128, 4]
   return { x: frame % columns * w, y: (sprite.row + Math.floor(frame / columns)) * h, w, h }
 }
 

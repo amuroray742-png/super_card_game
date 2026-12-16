@@ -243,6 +243,8 @@ function draw() {
       quality.value = frame.renderer
       if (frame.intro) el.dataset.intro = frame.intro
       else delete el.dataset.intro
+      if (frame.impact) el.dataset.impact = frame.impact.kind
+      else delete el.dataset.impact
       if (frame.boss) {
         el.dataset.bossPhase = frame.boss.phase
         el.dataset.bossProgress = String(frame.boss.p)

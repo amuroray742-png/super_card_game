@@ -16,6 +16,7 @@ type CueKind =
   | 'enrage'
   | 'summon'
   | 'regen'
+  | 'thorns'
   | 'fall'
 interface Cue {
   kind: CueKind
@@ -33,6 +34,7 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
   const cues: Cue[] = []
   let firstArrival: number | undefined
   let rearAt: number | undefined
+  let firstThorns = true
   const add = (kind: CueKind, event: TimelineEvent, ms: number) => {
     const duration = EVENT_DURATION[event.entry.kind]
     cues.push({ kind, at: event.at, end: event.at + duration, factor: ms / duration, event })
@@ -54,16 +56,36 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
       }
       if (e.bossCue === 'regen' && e.kind === 'heal' && e.targetId === actor.id && e.amount > 0)
         add('regen', ev, 820)
+      if (
+        e.bossCue === 'thorns' &&
+        e.kind === 'damage' &&
+        e.amount > 0 &&
+        !e.absorbed &&
+        tl.roster.some((u) => u.id === e.targetId && u.side !== actor.side)
+      ) {
+        add('thorns', ev, firstThorns ? 680 : 245)
+        firstThorns = false
+      }
     }
     if (e.targetId !== actor.id) continue
     if (e.shieldState?.broken) add('break', ev, 690)
     else if (e.shieldState?.raised) add('guard', ev, 420)
     if (e.kind === 'interrupt') add('interrupt', ev, 460)
-    if (e.kind === 'death') add('fall', ev, 1500)
+    if (e.kind === 'death') add('fall', ev, 1800)
   }
   const releases = casts.filter((c) => c.entry.actorId === actor.id && c.entry.bossCue === 'release')
   const impacts = releases.flatMap((c) => c.targets.filter((e) => e.entry.kind === 'damage'))
-  return { actor, cues, impacts, enrage: cues.find((c) => c.kind === 'enrage'), firstArrival, rearAt }
+  const fall = cues.find((c) => c.kind === 'fall')
+  const finisher = fall && tl.roster.find((u) => u.side !== actor.side && u.id === fall.event.entry.actorId)
+  return {
+    actor,
+    cues,
+    impacts,
+    enrage: cues.find((c) => c.kind === 'enrage'),
+    firstArrival,
+    rearAt,
+    finisher,
+  }
 }
 
 /** 第一批援军到场后固定两侧空位。只有后排实际入场才下移本体，后续复用空槽不跳位。 */
@@ -87,14 +109,29 @@ export function bossMoment(plan: BossPlan | undefined, state: BattleState, t: nu
   const warning = unit.warning?.telegraph
   const enraged = !!plan.enrage && t >= plan.enrage.at
   const impacts = plan.impacts.filter((e) => t >= e.at && t < e.at + 350)
-  return { phase, p, cue, warning, enraged, impacts, actor: plan.actor, shield: unit.shield }
+  return {
+    phase,
+    p,
+    cue,
+    warning,
+    enraged,
+    impacts,
+    actor: plan.actor,
+    shield: unit.shield,
+    finisher: phase === 'fall' ? plan.finisher : undefined,
+  }
 }
 
 /** 双形态图集第二组四帧为狂暴。巨影的补帧可独立降级。 */
 export function bossPose(moment: BossMoment, base: number, fracture: boolean) {
   const { phase, p, cue, enraged } = moment
-  if (phase === 'summon' || phase === 'regen') return { extra: false, frame: 4 }
-  if (phase === 'fall' && (moment.actor.mechanic === 'regen' || moment.actor.mechanic === 'summon'))
+  if (phase === 'summon' || phase === 'regen' || phase === 'thorns') return { extra: false, frame: 4 }
+  if (
+    phase === 'fall' &&
+    (moment.actor.mechanic === 'regen' ||
+      moment.actor.mechanic === 'summon' ||
+      moment.actor.mechanic === 'thorns')
+  )
     return { extra: false, frame: 5 }
   if (fracture && moment.actor.mechanic === 'shieldPhase') {
     if (phase === 'arrival' && p < 0.52) return { extra: true, frame: 0 }

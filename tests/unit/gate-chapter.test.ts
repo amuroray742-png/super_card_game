@@ -3,7 +3,6 @@ import sharp from 'sharp'
 import { existsSync } from 'node:fs'
 import {
   GATE_ART,
-  GATE_BOSS_DEMOS,
   GATE_SHOWCASE_STAGE,
   gateFrame,
   gateSprite,
@@ -77,7 +76,7 @@ describe('主线混编回放', () => {
 
   it('每一关的真实名册都能进场，保留其他章节、未知敌人和无主线关卡的回退', () => {
     for (const stage of STAGES) {
-      const supported = stage.chapter <= 3 || GATE_BOSS_DEMOS.some((trial) => trial.stage === stage.id)
+      const supported = stage.chapter <= 5
       expect(hasGateScene(stage.id)).toBe(supported)
       if (!supported) continue
       const tl = replay((stage.id * 6) % HEROES.length, stage.id)

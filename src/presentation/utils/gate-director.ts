@@ -118,7 +118,38 @@ export function directGate(tl: BattleTimeline) {
   }
   const ultimates = casts.filter((c): c is Cast & { ultimate: NonNullable<Cast['ultimate']> } => !!c.ultimate)
   const boss = planBoss(tl, casts)
-  return { casts, tl, ultimates, boss, pace: planPace(ultimates, boss) }
+  const contacts = planContacts(tl, casts)
+  return { casts, tl, ultimates, boss, contacts, pace: planPace(ultimates, contacts, boss) }
+}
+
+// 普通伤害、反伤、暴击均以实际扣血事件为准。群体大招只在第一处有效命中时产生重震。
+function planContacts(tl: BattleTimeline, casts: Cast[]) {
+  const roster = new Map(tl.roster.map((u) => [u.id, u]))
+  const heavy = new Set<TimelineEvent>()
+  const damaging = ({ entry: e }: TimelineEvent) => e.kind === 'damage' && !e.absorbed && e.amount > 0
+  for (const cast of casts) {
+    if (!cast.entry.charge?.spent && cast.entry.bossCue !== 'release') continue
+    const hit = cast.targets.find(damaging)
+    if (hit) heavy.add(hit)
+  }
+  const hits = new Map<number, Contact>()
+  for (const ev of tl.events) {
+    if (!damaging(ev)) continue
+    const e = ev.entry
+    const actor = roster.get(e.actorId)
+    const target = roster.get(e.targetId)
+    if (!actor || !target) continue
+    const kind = e.bossCue === 'thorns' ? 'thorns' : e.crit ? 'crit' : heavy.has(ev) ? 'heavy' : 'normal'
+    hits.set(ev.at, { at: ev.at, actor, target, kind })
+  }
+  return hits
+}
+
+export interface Contact {
+  at: number
+  actor: BattleUnitRosterEntry
+  target: BattleUnitRosterEntry
+  kind: 'normal' | 'heavy' | 'crit' | 'thorns'
 }
 
 // 在起跳前的 40ms 里展开立绘，战报仍只有一个时钟。命中窗口略微放慢，留出余光。
@@ -129,7 +160,7 @@ export function fullCut(c: Cast | undefined, mode: CloseupMode, speed: number) {
 }
 
 /** 首领窗口与终结技命中重叠时取较慢者，预先切片避免按帧重复减速。 */
-function planPace(ultimates: Cast[], boss?: BossPlan) {
+function planPace(ultimates: Cast[], contacts: Map<number, Contact>, boss?: BossPlan) {
   const shots = ultimates.flatMap((cast) => {
     const strike = cast.leap?.hit.at ?? cast.contact
     return [
@@ -137,13 +168,17 @@ function planPace(ultimates: Cast[], boss?: BossPlan) {
       { at: strike - 140, end: Math.min(cast.end, strike + 150), factor: 1.8, cast },
     ]
   })
-  const cues = boss?.cues ?? []
+  // 将暴击后的 12ms 展开成 84ms。与首领阶段互斥的伤害事件共享同一条时间轴。
+  const pauses = [...contacts.values()]
+    .filter((c) => c.kind === 'crit')
+    .map((c) => ({ at: c.at, end: c.at + 12, factor: 7 }))
+  const cues = [...(boss?.cues ?? []), ...pauses]
   const points = [...new Set([...shots, ...cues].flatMap((w) => [w.at, w.end]))].sort((a, b) => a - b)
   return points.slice(1).flatMap((end, i) => {
     const at = points[i]
     const shot = shots.find((s) => s.at <= at && s.end > at)
-    const cue = cues.find((c) => c.at <= at && c.end > at)
-    return shot || cue ? [{ at, end, shot, bossFactor: cue?.factor ?? 1 }] : []
+    const factor = cues.reduce((f, c) => (c.at <= at && c.end > at ? Math.max(f, c.factor) : f), 1)
+    return shot || factor > 1 ? [{ at, end, shot, baseFactor: factor }] : []
   })
 }
 
@@ -158,10 +193,10 @@ export function advanceGateTime(
   let t = from
   let left = elapsed * speed
   if (speed > 2) return Math.min(plan.tl.duration, t + left)
-  for (const { at, end, shot, bossFactor } of plan.pace) {
+  for (const { at, end, shot, baseFactor } of plan.pace) {
     if (at >= t + left) break
     if (end <= t) continue
-    const factor = Math.max(bossFactor, shot && fullCut(shot.cast, mode, speed) ? shot.factor : 1)
+    const factor = Math.max(baseFactor, shot && fullCut(shot.cast, mode, speed) ? shot.factor : 1)
     if (factor === 1) continue
     if (t < at) {
       left -= at - t
@@ -202,7 +237,8 @@ export function gateMoment(plan: GatePlan, state: BattleState, t: number, mode: 
     if (ev.at < t - 880) break
     recent.push(ev)
   }
-  return { cast, warning, cinematic, intro, focus, zoom, recent }
+  const contact = recent.length && t - recent[0].at < 185 ? plan.contacts.get(recent[0].at) : undefined
+  return { cast, warning, cinematic, intro, focus, zoom, recent, contact }
 }
 export type GateMoment = ReturnType<typeof gateMoment>
 

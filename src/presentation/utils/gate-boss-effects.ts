@@ -10,11 +10,12 @@ const fire = '#ff5830'
 function hue(b: BossMoment) {
   if (b.actor.mechanic === 'summon') return '#ffc65c'
   if (b.actor.mechanic === 'regen') return '#5af5d7'
+  if (b.actor.mechanic === 'thorns') return '#ffc95f'
   return b.actor.mechanic === 'shieldPhase' ? gold : b.enraged ? fire : ice
 }
 
 // 分叉位置固定，细小电弧按时间跳动；暂停和跳转都可复现。
-function bolt(c: Pen, a: Point, b: Point, t: number, color: string, width: number) {
+export function bolt(c: Pen, a: Point, b: Point, t: number, color: string, width: number) {
   const tick = Math.floor(t / 55)
   const path = new Path2D()
   const dx = b.x - a.x,
@@ -162,6 +163,73 @@ export function bossFront(
   c.save()
   c.translate(x, y - size * 0.325)
   if (phase === 'break' || phase === 'guard') ward(c, b, size, t)
+  if (phase === 'thorns') {
+    glow(c, 0, size * 0.09, size * 0.19, '#ff9d23', 1 - p * 0.7)
+    if (!fast) {
+      c.save()
+      c.globalAlpha *= 1 - p * p
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 5; i++) {
+          const x = side * size * 0.31
+          const y = (i - 2) * size * 0.055 + 0.05 * size
+          const endX = side * size * (0.4 + p * 0.095)
+          const endY = y + (i - 2) * size * 0.058
+          ray(c, x, y, endX, endY, size * 0.015, '#f7293d')
+          ray(c, x, y, endX, endY, size * 0.006, '#ffce79')
+        }
+      }
+      c.restore()
+    }
+  }
+  if (phase === 'fall' && !fast) {
+    // 收刀沿最后一击的来向划过。持续伤害没有动作目标时仍由死亡事件独立退场。
+    const flank = b.finisher ? (b.finisher.slot % 3) - 1 : 0
+    const spread = clamp((p - 0.12) / 0.54)
+    if (b.actor.mechanic === 'enrage') {
+      c.save()
+      c.globalAlpha *= Math.sin(p * Math.PI)
+      for (let i = 0; i < 6; i++) {
+        const a = (i * TAU) / 6 + 0.33
+        const r = size * (0.16 + p * 0.36)
+        bolt(
+          c,
+          { x: Math.cos(a) * r * 0.29, y: Math.sin(a) * r * 0.19 },
+          { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.65 },
+          t,
+          i % 2 ? color : ice,
+          1.6,
+        )
+      }
+      c.restore()
+    }
+    c.save()
+    c.globalAlpha *= Math.sin(Math.PI * clamp(p / 0.64))
+    c.rotate(flank === 1 ? 0.57 : -0.57)
+    const length = size * (0.18 + 0.68 * (1 - (1 - spread) ** 4))
+    for (const side of [-1, 1]) {
+      ray(c, 0, 0, side * length, 0, size * 0.046 * (1 - spread), color)
+      ray(c, 0, 0, side * length, 0, size * 0.021 * (1 - spread), '#fffce0')
+    }
+    c.restore()
+    if (spread > 0 && spread < 1) {
+      c.save()
+      c.globalAlpha *= Math.sin(spread * Math.PI)
+      const radius = size * (0.14 + 0.6 * spread)
+      for (let i = 0; i < 20; i++) {
+        c.rotate(TAU / 20)
+        ray(
+          c,
+          radius,
+          0,
+          radius + size * (0.07 + (i % 4) * 0.05),
+          0,
+          i % 2 ? 1 : 3,
+          i % 2 ? color : '#fff7d3',
+        )
+      }
+      c.restore()
+    }
+  }
   if (phase === 'charge' || phase === 'release' || phase === 'interrupt') {
     const interrupt = phase === 'interrupt'
     const release = phase === 'release'
@@ -317,12 +385,21 @@ export function bossTitle(c: Pen, b: BossMoment, w: number, h: number, fast: boo
     ray(c, side * w * 0.24, height, side * r * a, height, 1.6, color)
     ray(c, side * w * 0.27, 0, side * w * 0.43, 0, 2, color)
   }
-  c.font = '900 ' + Math.round(height * 1.02) + 'px STKaiti, KaiTi, serif'
+  c.font = '900 ' + Math.round(height * (b.finisher ? 0.87 : 1.02)) + 'px STKaiti, KaiTi, serif'
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   c.fillStyle = '#fff2ca'
   c.shadowColor = color
   c.shadowBlur = 9
-  c.fillText(title.split('').join(' '), 0, 0, w * 0.53)
+  c.fillText(title.split('').join(' '), 0, b.finisher ? -height * 0.24 : 0, w * 0.53)
+  if (b.finisher) {
+    const actor = b.finisher.name
+    c.translate(0, height * 0.52)
+    c.scale(compact ? 1.55 : 1, compact ? 1.25 : 1)
+    c.font = 'bold ' + Math.round(height * 0.42) + 'px "Microsoft YaHei", sans-serif'
+    c.fillStyle = '#ffeab9'
+    c.shadowBlur = 3
+    c.fillText('终击 · ' + actor, 0, 0, w * 0.52)
+  }
   c.restore()
 }

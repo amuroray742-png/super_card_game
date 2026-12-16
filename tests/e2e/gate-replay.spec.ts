@@ -321,9 +321,10 @@ test('荒原巨影缺少补帧时仍能架盾、破盾和结算', async ({ page 
   expect(errors).toEqual([])
 })
 
-for (const { stage, scene, atlas, phase } of [
-  { stage: 62, scene: GATE_ART.dunes, atlas: GATE_ART.mirage, phase: 'summon' },
-  { stage: 93, scene: GATE_ART.harbor, atlas: GATE_ART.sovereign, phase: 'regen' },
+for (const { stage, scene, atlas, phase, text } of [
+  { stage: 62, scene: GATE_ART.dunes, atlas: GATE_ART.mirage, phase: 'summon', text: '蜃楼幻身' },
+  { stage: 93, scene: GATE_ART.harbor, atlas: GATE_ART.sovereign, phase: 'regen', text: '再生' },
+  { stage: 155, scene: GATE_ART.grove, atlas: GATE_ART.guardian, phase: 'thorns', text: '反伤' },
 ]) {
   test('第 ' + stage + ' 关试映按战报播放首领机制，跳回合能还原', async ({ page }) => {
     const resources = new Set<string>()
@@ -340,25 +341,38 @@ for (const { stage, scene, atlas, phase } of [
     expect(resources.has(scene)).toBe(true)
     expect(resources.has(atlas)).toBe(true)
     expect(resources.has(GATE_ART.echoes)).toBe(phase === 'summon')
+    expect(resources.has(GATE_ART.wilds)).toBe(false)
     await expect(canvas).toHaveAttribute('data-visible-units', '7')
     if (phase === 'summon') await screen.locator('.track-tick').nth(2).click({ force: true })
     await expect(canvas).toHaveAttribute('data-boss-phase', phase, { timeout: 14000 })
+    if (phase === 'thorns') await expect(canvas).toHaveAttribute('data-impact', 'thorns')
     await screen.getByTestId('battle-play').click()
     if (phase === 'summon') {
       await screen.locator('.track-tick').nth(3).click({ force: true })
       await expect(canvas).toHaveAttribute('data-visible-units', '9')
     }
     await screen.getByText('战报', { exact: true }).click()
-    await expect(page.getByTestId('battle-log-list')).toContainText(phase === 'summon' ? '蜃楼幻身' : '再生')
+    await expect(page.getByTestId('battle-log-list')).toContainText(text)
     await screen.getByText('关闭', { exact: true }).click()
     await screen.locator('.track-tick').nth(1).click({ force: true })
     await expect(canvas).toHaveAttribute('data-visible-units', '7')
     await expect(canvas).toHaveAttribute('data-boss-phase', 'idle')
-    await screen.getByTestId('battle-skip').click()
+    if (phase === 'thorns') {
+      await screen.locator('.track-tick').last().click({ force: true })
+      await screen.getByTestId('battle-play').click()
+      await expect(canvas).toHaveAttribute('data-boss-phase', 'fall', { timeout: 14000 })
+      await expect(page.locator('.result-panel')).toHaveCount(0)
+    } else await screen.getByTestId('battle-skip').click()
     await expect(page.locator('.result-panel')).toBeVisible()
     expect(errors).toEqual([])
   })
-
+}
+for (const { stage, scene, atlas, foes } of [
+  { stage: 62, scene: GATE_ART.dunes, atlas: GATE_ART.mirage, foes: GATE_ART.echoes },
+  { stage: 93, scene: GATE_ART.harbor, atlas: GATE_ART.sovereign, foes: GATE_ART.echoes },
+  { stage: 124, scene: GATE_ART.ravine, atlas: GATE_ART.thunder, foes: GATE_ART.wilds },
+  { stage: 155, scene: GATE_ART.grove, atlas: GATE_ART.guardian, foes: GATE_ART.wilds },
+]) {
   test('第 ' + (stage - 1) + ' 关玩家编队预览和手动挑战均使用本章像素战场', async ({ page }) => {
     const resources = new Set<string>()
     page.on('request', (r) => resources.add(new URL(r.url()).pathname))
@@ -371,7 +385,7 @@ for (const { stage, scene, atlas, phase } of [
     const canvas = page.locator('.gate-stage .battle-canvas')
     await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
     expect(resources.has(scene)).toBe(true)
-    expect(resources.has(GATE_ART.echoes)).toBe(true)
+    expect(resources.has(foes)).toBe(true)
     expect(resources.has(atlas)).toBe(false)
     await page.getByTestId('gate-close').click()
     await expect(canvas).toHaveCount(0)
@@ -384,25 +398,31 @@ for (const { stage, scene, atlas, phase } of [
   })
 }
 
-test('第 124 关用玩家编队进入雷壑战场，关卡预览和手动挑战都能结算', async ({ page }) => {
-  await importFixture(page, 'bosslive', (save) => {
-    giveTeam(save, ['libai', 'zhaoyun', 'zhangfei'], 150)
-    save.campaign.clearedStage = 123
+for (const [stage, mechanic] of [
+  [124, 'enrage'],
+  [155, 'thorns'],
+] as const) {
+  test('第 ' + stage + ' 关用玩家编队进入首领战场，关卡预览和手动挑战都能结算', async ({ page }) => {
+    await importFixture(page, 'bosslive' + stage, (save) => {
+      giveTeam(save, ['libai', 'zhaoyun', 'zhangfei'], 150)
+      save.campaign.clearedStage = stage - 1
+    })
+    await page.goto('/#/stage/' + stage)
+    await page.getByRole('button', { name: '战斗预览', exact: true }).click()
+    const canvas = page.locator('.gate-stage .battle-canvas')
+    await expect(canvas).toHaveAttribute('data-visible-units', '4')
+    await page.getByTestId('gate-close').click()
+    await expect(canvas).toHaveCount(0)
+    const { replay } = await waitForAction(page, 'campaign.challenge', {
+      trigger: () => page.getByTestId('stage-challenge').click(),
+    })
+    expect(replay?.roster.some((u) => u.mechanic === mechanic)).toBe(true)
+    if (mechanic === 'thorns') expect(replay?.log.some((e) => e.bossCue === 'thorns')).toBe(true)
+    await expect(canvas).toHaveAttribute('data-visible-units', '4')
+    await page.getByTestId('battle-skip').click()
+    await expect(page.getByTestId('challenge-replay').locator('.result-panel')).toBeVisible()
   })
-  await page.goto('/#/stage/124')
-  await page.getByRole('button', { name: '战斗预览', exact: true }).click()
-  const canvas = page.locator('.gate-stage .battle-canvas')
-  await expect(canvas).toHaveAttribute('data-visible-units', '4')
-  await page.getByTestId('gate-close').click()
-  await expect(canvas).toHaveCount(0)
-  const { replay } = await waitForAction(page, 'campaign.challenge', {
-    trigger: () => page.getByTestId('stage-challenge').click(),
-  })
-  expect(replay?.roster.some((u) => u.mechanic === 'enrage')).toBe(true)
-  await expect(canvas).toHaveAttribute('data-visible-units', '4')
-  await page.getByTestId('battle-skip').click()
-  await expect(page.getByTestId('challenge-replay').locator('.result-panel')).toBeVisible()
-})
+}
 
 test('图集下载失败时回到头像回放，仍可跳过并结算', async ({ page }) => {
   await page.route('**' + GATE_ART.party, (route) => route.abort())

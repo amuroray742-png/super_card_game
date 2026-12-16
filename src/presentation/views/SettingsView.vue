@@ -449,5 +449,8 @@ async function doReset() {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+.trial-grid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 .trial-grid .btn { padding-inline: 4px; font-size: 13px; }
 </style>

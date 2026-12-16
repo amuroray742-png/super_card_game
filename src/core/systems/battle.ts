@@ -1534,6 +1534,7 @@ export function dealDamage(
     hooks.push({
       round: hooks.round,
       kind: 'damage',
+      bossCue: 'thorns',
       actorId: target.id,
       targetId: source.id,
       amount: reflect,
