@@ -38,14 +38,22 @@ const showcases = [
   { key: 'second', test: 'techniques', ids: BATTLE.GATE_TECHNIQUE_DEMO.ids, featured: 4 },
   ...BATTLE.GATE_ENSEMBLES.map(team => ({ ...team, test: team.key, featured: 0 })),
 ] as const
+function teamNumber(n: number) {
+  const digits = '一二三四五六七八九'
+  if (n < 10) return digits[n - 1]
+  if (n >= 100) return String(n)
+  const tens = Math.floor(n / 10)
+  return (tens === 1 ? '' : digits[tens - 1]) + '十' + (digits[n % 10 - 1] ?? '')
+}
 const showcaseTeams = showcases.map(({ key, test, ids, featured }, i) => ({
   key, test,
-  title: '第' + (i + 1).toLocaleString('zh-CN-u-nu-hanidec') + '队 · ' +
+  title: '第' + teamNumber(i + 1) + '队 · ' +
     getHero(ids[featured]).skills.find(skill => skill.kind === 'ultimate')!.name,
   members: ids.map(id => getHero(id).name),
 }))
 const sample = ref<{ stage: number; battle: BattleResult; showcase?: GateDemoTeam }>()
 const showcaseSpeed = ref(1)
+const fromOpening = ref(false)
 const sampleDone = ref(false)
 function playSample(stage: number, team?: GateDemoTeam) {
   unlockBattleSound(settings.value.sfx)
@@ -240,6 +248,10 @@ async function doReset() {
       </div>
       <p class="tiny muted">从首领登场开始，临时使用 1 倍速并收起队员特写。可点进度条上的回合刻度跳转。</p>
       <b class="tiny">六人终结技 · 连放试映</b>
+      <label class="tiny showcase-opening">
+        <input v-model="fromOpening" type="checkbox" data-testid="gate-from-opening" />
+        从队伍入场开始
+      </label>
       <div class="trial-grid">
         <button v-for="team in showcaseTeams" :key="team.key"
           class="btn showcase-team" :data-testid="'gate-demo-' + team.test"
@@ -248,7 +260,7 @@ async function doReset() {
           <span><span v-for="name in team.members" :key="name">{{ name }}</span></span>
         </button>
       </div>
-      <p class="tiny muted">从首轮大招前开始，临时使用 1 倍速和每次特写。4 倍速及以上只看战场动作和特效。</p>
+      <p class="tiny muted">{{ fromOpening ? '从队伍入场开始' : '从首轮大招前开始' }}，临时使用 1 倍速和每次特写。第八队可看合围，第九队可看乘隙，第十队可看传令。4 倍速及以上保留战场动作和落点。</p>
       <b class="tiny">完整战斗 · 使用当前播放设置</b>
       <div class="trial-grid">
         <button v-for="stage in GATE_DEMO_STAGES" :key="stage" class="btn"
@@ -258,7 +270,7 @@ async function doReset() {
       </div>
       <template v-if="sample">
         <BattleCanvas :battle="sample.battle" :stage-id="sample.stage"
-          :start-at-ultimate="!!sample.showcase && sample.showcase !== 'boss'" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
+          :start-at-ultimate="!!sample.showcase && sample.showcase !== 'boss' && !fromOpening" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
           :closeup="sample.showcase === 'boss' ? 'off' : sample.showcase ? 'all' : settings.closeup"
           :sfx="settings.sfx" @close="sample = undefined"
           @finished="sampleDone = true" @restarted="sampleDone = false" @speed-change="setSampleSpeed" />
@@ -467,6 +479,8 @@ async function doReset() {
   grid-column: 1 / -1;
 }
 .trial-grid .btn { padding-inline: 4px; font-size: 13px; }
+.showcase-opening { display: flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
+.showcase-opening input { width: 16px; height: 16px; accent-color: var(--gold); }
 .showcase-team { flex-direction: column; height: auto; white-space: normal; gap: 4px; }
 .showcase-team > span {
   display: flex;

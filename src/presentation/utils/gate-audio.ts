@@ -1,5 +1,6 @@
 import { fullCut, type GatePlan } from './gate-director.ts'
 import { startedCount } from './battle-timeline.ts'
+import { duetAt, fullDuet } from './gate-ensemble.ts'
 import type { CloseupMode, Element } from '../../core/model/types.ts'
 import type { GateStyle, GateTechnique } from '../../core/config/art.ts'
 
@@ -18,6 +19,39 @@ export function unlockBattleSound(enabled: boolean) {
 
 const note: Record<Element, number> = { 金: 740, 木: 523, 水: 392, 火: 294, 土: 147 }
 const phrases: Record<GateStyle | GateTechnique, number[]> = {
+  dune: [196, 294, 392, 587],
+  spur: [147, 220, 330, 440],
+  quill: [330, 440, 659, 494],
+  edict: [262, 392, 523, 784],
+  statute: [587, 494, 294, 247],
+  reform: [294, 392, 494, 659],
+  ox: [110, 165, 98, 55],
+  hawkeye: [1319, 988, 740, 494],
+  wall: [165, 247, 330, 494],
+  banquet: [165, 82, 55, 49],
+  night: [988, 740, 440, 294],
+  mace: [247, 165, 110, 73],
+  pact: [330, 494, 392, 247],
+  wealth: [523, 784, 1047, 1568],
+  mirror: [1047, 784, 523, 659],
+  truce: [247, 370, 494, 587],
+  codex: [330, 392, 523, 659],
+  lodestone: [740, 554, 1108, 831],
+  type: [294, 247, 196, 147],
+  paper: [440, 494, 784, 880],
+  cosmos: [392, 587, 880, 1175],
+  pilgrimage: [262, 392, 494, 659],
+  bronze: [220, 165, 110, 65],
+  elegy: [784, 659, 494, 392],
+  annals: [440, 587, 740, 880],
+  academy: [494, 659, 988, 1319],
+  jade: [330, 494, 554, 659],
+  harvest: [349, 440, 523, 698],
+  sails: [220, 294, 440, 587],
+  heart: [262, 330, 523, 659],
+  fortress: [130, 196, 98, 65],
+  herbal: [523, 698, 880, 1047],
+  peaks: [330, 440, 587, 784],
   orbit: [392, 587, 784, 1175],
   manual: [220, 330, 294, 440],
   solar: [330, 494, 659, 988],
@@ -243,7 +277,19 @@ export class GateAudio {
       const e = tl.events[i].entry
       const actor = tl.roster.find((u) => u.id === e.actorId)
       const pan = actor ? ((actor.slot % 3) - 1) * 0.46 : 0
-      if (e.kind === 'skill' && actor) {
+      if (e.bond && speed <= 2) {
+        const cue = duetAt(plan.duets, tl.events[i].at)?.cue
+        if (cue) {
+          const a = note[cue.actor.element],
+            b = note[cue.partner.element]
+          const gap = (fullDuet(cue, mode, speed) ? 0.21 : 0.078) / speed
+          tone(a * 0.77, a, 0.24 / speed, 0.21, -0.48)
+          tone(b * 1.18, b, 0.26 / speed, 0.21, 0.48, gap)
+          const root = cue.target.side === 'enemy' ? 196 : 392
+          for (const interval of [1, 1.5, 2])
+            tone(root * interval, root * interval, 0.31 / speed, 0.14, 0, gap * 2)
+        }
+      } else if (e.kind === 'skill' && actor) {
         const n = note[actor.element]
         if (e.charge?.spent) {
           tone(n / 2, n, 0.32, 0.33, pan)

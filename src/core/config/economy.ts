@@ -378,6 +378,12 @@ export const BATTLE = {
     { key: 'voyage', ids: ['qijiguang', 'libing', 'octave', 'chengjisihan', 'elizabeth', 'zhangqian'] },
     { key: 'flame', ids: ['xiangyu', 'sunbin', 'aristotle', 'zhouyu', 'curie', 'bianque'] },
     { key: 'stars', ids: ['hanxin', 'davinci', 'sugeliadi', 'galileo', 'newton', 'huatuo'] },
+    { key: 'ambush', ids: ['lijing', 'weiqing', 'guoziyi', 'direnjie', 'banchao', 'hanfei'] },
+    { key: 'ember', ids: ['tiandan', 'yuchigong', 'caocao', 'wentianxiang', 'huangzhong', 'shenkuo'] },
+    { key: 'decree', ids: ['fankuai', 'fuhao', 'mengtian', 'yuanchonghuan', 'likui', 'shangyang'] },
+    { key: 'jade', ids: ['mayuan', 'libing', 'xianfuren', 'suqin', 'fanli', 'zhenghe'] },
+    { key: 'lotus', ids: ['xuanzang', 'banzhao', 'lishizhen', 'zhangheng', 'bisheng', 'cailun'] },
+    { key: 'verse', ids: ['xuxiake', 'caodajia', 'caiwenji', 'libai', 'taoyuanming', 'xiangyu'] },
   ],
   /** 首领试映沿用第一队名单，独立设置能看全机制与退场的试映练度。 */
   GATE_BOSS_DEMOS: [

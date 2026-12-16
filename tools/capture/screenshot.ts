@@ -196,6 +196,7 @@ interface Options {
   ultimates: boolean
   /** 追加的连放试映队伍，取 BATTLE.GATE_ENSEMBLES 的 key。 */
   ensemble?: string
+  arrival: boolean
   soundtrack: boolean
   moment?: string
   /** 使用第二队，搭配 --ultimates 走设置页连放，否则走关卡详情。 */
@@ -269,6 +270,7 @@ function parseArgs(argv: string[]): Options {
     recordGate: argv.includes('--gate') && argv.includes('--record'),
     ultimates: argv.includes('--ultimates') || argv.includes('--ensemble'),
     ensemble: get('--ensemble'),
+    arrival: argv.includes('--arrival'),
     soundtrack: argv.includes('--soundtrack'),
     moment: get('--moment'),
     chapterTeam: argv.includes('--chapter-team'),
@@ -778,6 +780,7 @@ async function runBattleChargeScenario(
     } else {
       await page.goto(base + '/#/settings')
       const demo = opts.ensemble ?? (opts.ultimates ? (opts.chapterTeam ? 'techniques' : 'ultimates') : stage)
+      if (opts.arrival) await page.getByTestId('gate-from-opening').check()
       await page.getByTestId('gate-demo-' + demo).click()
     }
     const screen = page.locator('.gate-stage')
@@ -807,11 +810,12 @@ async function runBattleChargeScenario(
     } else if (opts.moment) {
       await page.waitForFunction((moment) => {
         const data = document.querySelector<HTMLCanvasElement>('.gate-stage .battle-canvas')?.dataset
-        return moment === 'crit' ? data?.impact === 'crit'
+        return moment === 'duo' ? data?.duo === 'true'
+          : moment === 'crit' ? data?.impact === 'crit'
           : moment.startsWith('combo-') ? data?.combo === moment.slice(6)
           : data?.intro === moment
       }, opts.moment, { timeout: bossTimeout })
-      await page.waitForTimeout(opts.moment.startsWith('combo-') || opts.moment === 'crit' ? 48 : 460)
+      await page.waitForTimeout(opts.moment === 'duo' ? 295 : opts.moment.startsWith('combo-') || opts.moment === 'crit' ? 48 : 460)
     } else await page.waitForFunction((ms) => {
       const data = document.querySelector<HTMLCanvasElement>('.gate-stage .battle-canvas')?.dataset
       return data && Number(data.progress) * Number(data.duration) >= ms

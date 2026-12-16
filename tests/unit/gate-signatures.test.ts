@@ -7,6 +7,8 @@ import {
   GATE_SHOWCASE_STAGE,
   gateSprite,
   gateMotionPath,
+  gateStancePath,
+  gateStanceFrame,
   gateTechniqueFrame,
   gateUltimateArt,
 } from '../../src/core/config/art.ts'
@@ -25,11 +27,11 @@ function sample(team: GateDemoTeam, seed = 1) {
   const { log, roster } = previewGate(GATE_SHOWCASE_STAGE, seed, team)
   return directGate(buildTimeline(log, roster))
 }
-const featured = HEROES.filter((h) => h.rarity === 'SSR' || h.rarity === 'SR')
+const featured = HEROES
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 
-describe('高稀有度队员终结技', () => {
-  it('每名 SSR、SR 的立绘和四个动作轮廓都独立，透明边缘不串帧', async () => {
+describe('全员终结技', () => {
+  it('每名英灵的立绘、四帧施法和四帧站姿都独立，透明边缘不串帧', async () => {
     const poses = new Set<string>(),
       portraits = new Set<string>()
     for (const hero of featured) {
@@ -54,25 +56,29 @@ describe('高稀有度队员终结技', () => {
       expect(solid, hero.name).toBeGreaterThan(pixels.length * 0.3)
       portraits.add(digest(pixels))
       for (let frame = 0; frame < 4; frame++) {
-        const { x, y, w, h } = gateTechniqueFrame(motion, frame)
-        const alpha = await sharp('public' + gateMotionPath(motion))
-          .extract({ left: x, top: y, width: w, height: h })
-          .extractChannel('alpha')
-          .raw()
-          .toBuffer()
-        expect(alpha.filter((v) => v > 100).length).toBeGreaterThan(w * h * 0.1)
-        expect(
-          alpha.some((a, i) => a > 0 && (i < w || i >= w * (h - 1) || i % w === 0 || i % w === w - 1)),
-          hero.name,
-        ).toBe(false)
-        poses.add(digest(alpha))
+        for (const [path, { x, y, w, h }] of [
+          [gateMotionPath(motion), gateTechniqueFrame(motion, frame)],
+          [gateStancePath(motion), gateStanceFrame(frame)],
+        ] as const) {
+          const alpha = await sharp('public' + path)
+            .extract({ left: x, top: y, width: w, height: h })
+            .extractChannel('alpha')
+            .raw()
+            .toBuffer()
+          expect(alpha.filter((v) => v > 100).length, path + ' ' + frame).toBeGreaterThan(w * h * 0.1)
+          expect(
+            alpha.some((a, i) => a > 0 && (i < w || i >= w * (h - 1) || i % w === 0 || i % w === w - 1)),
+            hero.name,
+          ).toBe(false)
+          poses.add(digest(alpha))
+        }
       }
     }
     expect(portraits.size).toBe(featured.length)
-    expect(poses.size).toBe(featured.length * 4)
-  })
+    expect(poses.size).toBe(featured.length * 8)
+  }, 20000)
 
-  it('七队覆盖全部高稀有度，五组新增试映在第四回合各有六人真实出招', () => {
+  it('十三队覆盖全员，分组试映在第四回合各有六人真实出招', () => {
     const seen = new Set<string>()
     for (const team of ['original', 'second', ...BATTLE.GATE_ENSEMBLES.map((t) => t.key)] as const) {
       const plan = sample(team)
@@ -182,6 +188,15 @@ describe('高稀有度队员终结技', () => {
       expect(play(two.at, 1, -1)).toEqual([])
       const crit = [...plan.contacts.values()].find((h) => h.kind === 'crit')!
       expect(play(crit.at)).toContain(2190)
+      const ambush = sample('ambush')
+      const at = ambush.duets[0].at
+      starts.length = 0
+      audio.play(ambush, at, at + 1, 1, true, 'all')
+      expect(starts.slice(-3)).toEqual([196, 294, 392])
+      starts.length = 0
+      audio.play(ambush, at, at + 1, 4, true, 'all')
+      audio.play(ambush, at + 1, at, 1, true, 'all')
+      expect(starts).toEqual([])
       audio.stop()
       expect(disconnect).toHaveBeenCalledOnce()
     } finally {

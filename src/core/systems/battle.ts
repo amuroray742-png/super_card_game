@@ -1291,7 +1291,10 @@ function applyEffect(
           target.guardWoundedOnly = effect.type === 'coverWounded'
           detail = '准备同列援护'
         }
-        hooks.push({round:hooks.round,kind:'tactic',actorId:source.id,targetId:target.id,amount:0,text:target.name + detail})
+        hooks.push({
+          round: hooks.round, kind: 'tactic', actorId: source.id, targetId: target.id,
+          skillStatus: effect.type, amount: 0, text: target.name + detail,
+        })
         break
       }
       case 'dot': {

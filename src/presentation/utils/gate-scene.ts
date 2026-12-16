@@ -1,6 +1,9 @@
 import type { CloseupMode } from '../../core/model/types.ts'
 import {
   GATE_ART,
+  GATE_ULTIMATE_ART,
+  gateStanceFrame,
+  gateStancePath,
   gateLandscape,
   gateFrame,
   gateLeapFrame,
@@ -24,6 +27,8 @@ import { gazeField, gazeHit, weaveSummon } from './gate-dream-abyss.ts'
 import { comboLabel, kick, strike } from './gate-impact.ts'
 import { bossBackdrop, bossFront, bossTitle, collapse, thunderHit } from './gate-boss-effects.ts'
 import { drawCutin } from './gate-cutin.ts'
+import { ensemblePose, duetAt, fullDuet } from './gate-ensemble.ts'
+import { drawDuet, landing, partnerTrails } from './gate-partner-effects.ts'
 import { ultimateChannel, ultimateImpact } from './gate-ultimate.ts'
 import { techniqueFlight, techniqueImpact, techniqueOrigin, techniquePose } from './gate-techniques.ts'
 import {
@@ -83,6 +88,7 @@ export async function prepareGate(
   const atlases = new Map<string, HTMLImageElement>()
   const splashes = new Map<string, HTMLImageElement>()
   const motions = new Map<string, HTMLImageElement>()
+  const stances = new Map<string, HTMLImageElement>()
   const strips = new Set(
     plan.ultimates.flatMap(({ ultimate }) => (ultimate.motion ? [gateMotionPath(ultimate.motion)] : [])),
   )
@@ -91,6 +97,9 @@ export async function prepareGate(
       .filter((c) => !c.ultimate.wide && (mode === 'all' || (mode === 'first' && c.first)))
       .map((c) => c.ultimate.art.path),
   )
+  for (const cue of plan.duets) {
+    if (fullDuet(cue, mode, 1)) for (const key of cue.keys) sheets.add(GATE_ULTIMATE_ART[key].path)
+  }
   const keys = new Set(tl.roster.map((u) => gateSprite(u)!.atlas))
   const hasBoss = !!plan.boss
   const setting = gateLandscape(stageId)
@@ -105,6 +114,12 @@ export async function prepareGate(
     load(GATE_ART[setting]),
     tl.roster.some((u) => gateSprite(u)?.leapSheet) ? load(GATE_ART.leap).catch(() => null) : null,
     keys.has('colossus') ? load(GATE_ART.fracture).catch(() => null) : null,
+    ...tl.roster.map(async (u) => {
+      const key = gateSprite(u)?.splash
+      if (u.side !== 'ally' || !key) return
+      const sheet = await load(gateStancePath(key)).catch(() => null)
+      if (sheet) stances.set(u.id, sheet)
+    }),
     ...[...strips].map(async (path) => {
       const strip = await load(path).catch(() => null)
       if (strip) motions.set(path, strip)
@@ -120,6 +135,9 @@ export async function prepareGate(
   // 可选图集失效时保留战场动作，跳过对应的立绘和慢镜头。
   for (const { ultimate } of plan.ultimates) {
     if (!splashes.has(ultimate.art.path)) ultimate.wide = true
+  }
+  for (const cue of plan.duets) {
+    if (cue.keys.some((key) => !splashes.has(GATE_ULTIMATE_ART[key].path))) cue.wide = true
   }
   const actors = new Map(
     tl.roster.map((u) => {
@@ -179,6 +197,7 @@ export async function prepareGate(
       intro,
     } = gateMoment(plan, state, t, mode, speed)
     const chief = bossMoment(plan.boss, state, t)
+    const duet = duetAt(plan.duets, t)
     const fast = speed > 2
     const climax =
       chief && !fast && ['arrival', 'enrage', 'break', 'fall'].includes(chief.phase)
@@ -362,9 +381,28 @@ export async function prepareGate(
       const techniques = motion && motions.get(gateMotionPath(motion))
       const dedicated = motion && techniques && !hurt && !death && (!leap || t < leap.start)
       const stance = moment && bossPose(moment, frame, !!fracture)
-      const sheet = stance?.extra && fracture ? fracture : dedicated ? techniques : image
-      const src =
-        dedicated && cast
+      // 普通远程出手、受击和胜利仍用本人的起势与落地姿态。腾空和终结技优先用独立出招帧。
+      const teamSheet = !pose && !dedicated && !st.warning && stances.get(u.id)
+      const linked = duet && (duet.cue.actor === u || duet.cue.partner === u)
+      const resting = teamSheet
+        ? ensemblePose(u.slot, sprite.style, t, plan.arrival, speed, linked ? duet.p : undefined)
+        : undefined
+      const sheet = teamSheet || (stance?.extra && fracture ? fracture : dedicated ? techniques : image)
+      const src = resting
+        ? gateStanceFrame(
+            hurt || death
+              ? 0
+              : winPose
+                ? 1
+                : isActor && !linked
+                  ? attacking
+                    ? 1
+                    : recovery > 0.22
+                      ? 0
+                      : 2
+                  : resting.frame,
+          )
+        : dedicated && cast
           ? gateTechniqueFrame(motion, leap ? 0 : techniquePose(motion, t, cast.at, contact, cast.end))
           : gateFrame(sprite, stance?.frame ?? frame)
       const breath = Math.sin(t * (boss ? 0.0031 : 0.0047) + u.slot * 2.3)
@@ -376,10 +414,10 @@ export async function prepareGate(
       const offset = hurt
         ? Math.sin(hurt.progress * Math.PI) * (boss ? 4 : 7) * (hard && !fast ? 1.65 : 1)
         : 0
-      const entry = (1 - clamp(t / 255)) ** 2
+      const entry = resting ? 0 : (1 - clamp(t / 255)) ** 2
       const stagger =
         moment?.phase === 'break' && !fast ? Math.sin(moment.p * 21) * (1 - moment.p) * size * 0.043 : 0
-      const x = cameraX(pose?.x ?? pos.x) + stagger
+      const x = cameraX(pose?.x ?? pos.x) + stagger + (resting?.x ?? 0) * size
       const advance = ally ? (u.slot < 3 ? 0.39 : 0.13) : boss ? 0.045 : 0.22
       const ground =
         (pose?.ground ?? pos.y + (ally ? 1 : -1) * (offset - launch * pos.height * advance + entry * 22)) +
@@ -391,11 +429,16 @@ export async function prepareGate(
       const drop =
         height *
         (0.19 * (1 - clamp(arrival / 0.43) ** 2) - 0.04 * Math.sin(Math.PI * clamp((arrival - 0.43) / 0.29)))
-      const y = pose ? pose.feet + h * dy : feet + Math.round(breath * (boss ? 4 : 1)) - (boss ? 2 : 0) - drop
+      const lift = resting
+        ? Math.min(resting.lift * size, pos.minTop ? Math.max(0, feet - pos.minTop - height) : Infinity)
+        : 0
+      const y = pose
+        ? pose.feet + h * dy
+        : feet + Math.round((resting?.breath ?? breath) * (boss ? 4 : 1)) - (boss ? 2 : 0) - drop - lift
       centers.set(u.id, { x, y: y - height * 0.5 })
       if (special) releasePoint = techniqueOrigin(special, x, y, size)
       c.save()
-      c.globalAlpha = moment && !fast ? clamp(arrival * 4) : 1 - death
+      c.globalAlpha = moment && !fast ? clamp(arrival * 4) : (resting?.alpha ?? 1) * (1 - death)
       const radius = (size * (boss ? 0.39 : 0.41)) / (1 + (pose?.lift ?? 0) / size)
       const shadow = c.createRadialGradient(x, feet, 0, x, feet, radius)
       shadow.addColorStop(0, '#150c1faa')
@@ -410,6 +453,7 @@ export async function prepareGate(
       c.fill()
       c.restore()
       if (moment) bossBackdrop(c, moment, x, y, size, t, fast)
+      if (resting && resting.land < 1) landing(c, x, feet, size, resting.land, PALETTE[u.element])
       const summoned = chief?.phase === 'summon' && chief.cue?.event.entry.targetId === u.id
       if (summoned) {
         const source = positions.get(chief.actor.id)!
@@ -444,20 +488,25 @@ export async function prepareGate(
       }
       c.imageSmoothingEnabled = false
       if (pose && leap && target) {
+        const extra = sprite.leapSheet && leapSheet
+        // 没有单独跳斩图集的普攻用本人蹲伏、迎风、起势、落地帧，避免腾空时服饰变色。
+        const basic = !techniques && !extra && stances.get(u.id)
         const drawPose = (p: typeof pose, px: number, py: number, opacity: number) => {
-          const extra = sprite.leapSheet && leapSheet
           const rect =
             motion && techniques
               ? gateTechniqueFrame(motion, p.frame)
               : extra
                 ? gateLeapFrame(leap.style, p.frame)
-                : gateFrame(sprite, p.frame === 0 || p.frame === 3 ? 1 : 2)
+                : basic
+                  ? gateStanceFrame(p.frame === 1 ? 3 : p.frame === 2 ? 1 : 0)
+                  : gateFrame(sprite, p.frame === 0 || p.frame === 3 ? 1 : 2)
           c.save()
           c.globalAlpha *= opacity
           c.translate(Math.round(px), Math.round(py))
           c.scale(p.facing, 1)
+          if (basic) c.rotate(p.frame === 2 ? 0.16 : p.frame === 1 ? -0.09 : 0)
           c.drawImage(
-            techniques || extra || image,
+            techniques || extra || basic || image,
             rect.x,
             rect.y,
             rect.w,
@@ -560,6 +609,7 @@ export async function prepareGate(
         if (origin && target) beam(c, chief, origin, target, t - hit.at, fast)
       }
     }
+    if (duet) partnerTrails(c, duet.cue, duet.p, centers, fast)
     // 余光可以跨越行动边界，每个受击者或受益者均使用自己的事件时刻。
     for (let i = startedCount(plan.ultimates, t) - 1; i >= 0; i--) {
       const action = plan.ultimates[i]
@@ -611,12 +661,6 @@ export async function prepareGate(
       if (e.shieldState?.broken && e.targetId !== plan.boss?.actor.id)
         label(c, '破盾', dest.x, dest.y + 29, '#ffdd80', 16)
       if (e.kind === 'interrupt') label(c, '打断', dest.x, dest.y, '#ffd488', 16)
-      if (e.bond && p < 1) {
-        for (const id of [e.bond.initiator, e.bond.partner]) {
-          const from = byId(id)
-          if (from) flourish(c, 'standard', from, dest, p, '#ffdc78', false)
-        }
-      }
     }
     if (jump && leap && target && active && !cast?.ultimate?.technique && !leap.hit.entry.immuneElement) {
       const contact = { x: cameraX(target.x), y: target.y - target.height * 0.53 + dy * h }
@@ -753,6 +797,9 @@ export async function prepareGate(
       label(c, line, w / 2, bandY, warning ? '#ffcf88' : '#ffedc2', size)
     }
     if (chief) bossTitle(c, chief, w, h, fast)
+    const pairShot =
+      duet && fullDuet(duet.cue, mode, speed) && !warning && intro === undefined && chief?.phase !== 'fall'
+    if (duet && pairShot) drawDuet(c, duet.cue, duet.p, w, h, splashes)
     const splash = intro === undefined ? undefined : cast?.ultimate
     if (splash && intro !== undefined) {
       drawCutin(c, w, h, splash, intro, splashes.get(splash.art.path))
@@ -764,6 +811,8 @@ export async function prepareGate(
       boss: chief,
       impact,
       combo: combo?.combo,
+      bond: duet?.cue.name,
+      duo: pairShot && duet && duet.p < 0.76,
     }
   }
   return { draw, dispose, plan }

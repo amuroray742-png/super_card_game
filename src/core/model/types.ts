@@ -695,6 +695,8 @@ export interface BattleLogEntry {
    *     也可能是「还没开始」⇒ 那是表现层在推导战斗事实（铁律 #16）。
    */
   charge?: { cur: number; max: number; spent?: boolean }
+  /** 战术类技能实际施加的效果。与选敌说明、保留宝具和搭档触发区分。 */
+  skillStatus?: 'designate' | 'cleanse' | 'extend' | 'cover' | 'coverWounded' | 'renew'
   /** **保留满格宝具的原因**（`kind === 'tactic'` 时给出） */
   held?: string
   /** **预告的作用范围与执行时点**（`kind === 'telegraph'` 时给出） */

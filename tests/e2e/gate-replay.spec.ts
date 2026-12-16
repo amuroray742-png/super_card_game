@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { BATTLE } from '../../src/core/config/economy.ts'
-import { GATE_ART, GATE_ULTIMATE_ART, gateMotionPath } from '../../src/core/config/art.ts'
+import { GATE_ART, GATE_ULTIMATE_ART, gateMotionPath, gateStancePath } from '../../src/core/config/art.ts'
 import { cachedSaveOf, giveTeam, importFixture, waitForAction } from './helpers'
 
 test('设置试映不推进主线，特写偏好通过服务端保存，暂停、跳转与重播同一场', async ({ page }) => {
@@ -250,6 +250,40 @@ test('齐射按队友的实伤显示三连击，缺少个别动作仍可播放�
   await page.waitForSelector('.gate-stage .battle-canvas[data-combo="3"]', { timeout: 15000 })
   await page.getByTestId('battle-replay').click()
   await expect(canvas).not.toHaveAttribute('data-combo', /.+/)
+  await page.getByTestId('battle-skip').click()
+  await expect(page.locator('.result-panel')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('第八队可选从入场开始，默认从狄仁杰开始。班超与李靖合围时才播放双人特写', async ({ page }) => {
+  const requests = new Set<string>()
+  const errors: string[] = []
+  page.on('request', (r) => requests.add(new URL(r.url()).pathname))
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.route('**' + gateStancePath('statute'), (route) => route.abort())
+  await importFixture(page, 'gateduet', (save) => giveTeam(save, ['libai'], 1))
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto('/#/settings')
+  const opening = page.getByTestId('gate-from-opening')
+  const button = page.getByTestId('gate-demo-ambush')
+  const canvas = page.locator('.gate-stage .battle-canvas')
+  await opening.check()
+  await button.click()
+  await expect(canvas).toHaveAttribute('data-round', '1')
+  await expect(canvas).toHaveAttribute('data-renderer', /^(webgl|layers)$/)
+  expect(requests.has(gateStancePath('mirror'))).toBe(true)
+  expect(requests.has(gateStancePath('statute'))).toBe(true)
+  expect(requests.has(gateStancePath('ox'))).toBe(false)
+  await page.getByTestId('gate-close').click()
+  await opening.uncheck()
+  await button.click()
+  await expect(canvas).toHaveAttribute('data-intro', 'direnjie')
+  await page.waitForSelector('.gate-stage .battle-canvas[data-duo="true"][data-bond="合围"]', {
+    timeout: 16000,
+  })
+  await page.getByTestId('battle-replay').click()
+  await expect(canvas).not.toHaveAttribute('data-bond', /.+/)
+  await expect(canvas).toHaveAttribute('data-intro', 'direnjie')
   await page.getByTestId('battle-skip').click()
   await expect(page.locator('.result-panel')).toBeVisible()
   expect(errors).toEqual([])

@@ -119,6 +119,298 @@ export function signatureImpact(c: Pen, key: GateSignature, kind: BattleLogKind,
     }
   }
   switch (key) {
+    case 'dune':
+    case 'spur':
+    case 'night': {
+      // 沙幕横扫、双弧重踏和夜袭从不同的角度切入。
+      const moon = key === 'night'
+      c.rotate(moon ? -0.84 : key === 'dune' ? -0.19 : 0.64)
+      for (let i = -1; i <= 1; i++) {
+        c.beginPath()
+        c.moveTo(-1.58, 0.4 + i * 0.13)
+        c.quadraticCurveTo(0, -1.5 * k + i * 0.34, 1.47, -0.61 + i * 0.15)
+        c.quadraticCurveTo(0, -0.98 * k + i * 0.36, -1.58, 0.4 + i * 0.13)
+        c.fillStyle = i === 0 ? ivory : light + 'af'
+        c.fill()
+      }
+      if (moon) {
+        c.beginPath()
+        c.arc(0, -0.18, 0.88, 0.4, 4)
+        c.arc(0.12, -0.3, 0.85, 3.8, 0.5, true)
+        c.fillStyle = light
+        c.fill()
+      } else if (key === 'spur') {
+        for (const side of [-1, 1]) {
+          c.beginPath()
+          c.arc(0.53 * side, 0.56 - k * 0.5, 0.36, 2.2, 7.2)
+          c.strokeStyle = light
+          c.lineWidth = 0.11
+          c.stroke()
+        }
+      } else
+        for (let i = 0; i < 28; i++) {
+          c.fillStyle = i % 2 ? ivory : light
+          c.fillRect(Math.sin(i * 5.6) * 1.25 + 0.4 * k, 0.81 * Math.cos(i * 8.2) - k * 0.28, 0.076, 0.055)
+        }
+      break
+    }
+    case 'quill':
+    case 'elegy':
+      if (key === 'quill') {
+        c.rotate(0.8)
+        ray(c, 0, -1.67, 0, 0.8, 0.137, light)
+        ray(c, 0, 0.36, 0, 1.2, 0.11, ivory)
+        for (let i = 0; i < 7; i++) {
+          c.rotate(TAU / 7)
+          ray(c, 0, 0.51, 0, 0.8 + k * 0.69, 0.054, light)
+        }
+      } else {
+        c.rotate(-0.25)
+        for (let j = -2; j <= 2; j++) {
+          c.beginPath()
+          for (let i = -18; i <= 18; i++)
+            c.lineTo(i / 13, j * 0.22 + Math.sin(i * 0.43 + j + p * 9) * 0.23 * (1 - p))
+          c.strokeStyle = j % 2 ? ivory : light
+          c.lineWidth = 0.037
+          c.stroke()
+        }
+        for (let i = 0; i < 4; i++)
+          ring(c, Math.cos(i * 3.64), p * 1.55 - i * 0.37, 0.052, 0.108, light, 0.033)
+      }
+      break
+    case 'edict':
+    case 'statute':
+    case 'codex':
+    case 'type':
+    case 'annals':
+    case 'academy': {
+      const gold = key === 'edict'
+      const press = key === 'type'
+      c.translate(0, gold || press ? -0.75 * (1 - k) : 0.33 - k * 0.45)
+      if (gold || press) {
+        const grid = gold ? 1 : 3
+        const size = gold ? 1.12 : 0.36
+        c.rotate((1 - k) * (gold ? 0.51 : -0.65))
+        for (let i = 0; i < grid * grid; i++) {
+          const gap = 0.55 + 0.44 * (1 - k)
+          const x = ((i % grid) - (grid - 1) / 2) * gap,
+            y = (Math.floor(i / grid) - (grid - 1) / 2) * gap
+          c.strokeStyle = light
+          c.lineWidth = size * 0.087
+          c.strokeRect(x - size / 2, y - size / 2, size, size)
+          path(c, ivory, size * 0.067, [
+            x - size * 0.32,
+            y - size * 0.2,
+            x + size * 0.22,
+            y - size * 0.2,
+            x + size * 0.22,
+            y + size * 0.26,
+            x - size * 0.07,
+            y + size * 0.26,
+            x - size * 0.07,
+            y,
+          ])
+        }
+        if (gold) star(c, 0, -0.64, 0.42, ivory)
+      } else if (key === 'statute') {
+        c.rotate(0.44 - 0.65 * k)
+        ray(c, -1.2, -0.42, 1.2, -0.42, 0.067, light)
+        ray(c, 0, -0.97, 0, 0.85, 0.068, light)
+        for (const s of [-1, 1]) {
+          const x = s * 0.8
+          path(c, ivory, 0.031, [x - 0.32, 0.26, x, -0.42, x + 0.32, 0.26], light + '5e')
+          ring(c, x, 0.28, 0.36, 0.09, light, 0.052)
+        }
+      } else if (key === 'annals') {
+        const u = 0.32 + k * 0.68
+        path(c, light, 0.05, [-u, -0.45, u, -0.45, u, 0.45, -u, 0.45], light + '3d')
+        for (const s of [-1, 1]) ray(c, u * s, -0.72, u * s, 0.72, 0.095, ivory)
+        for (let i = -3; i <= 3; i++)
+          ray(c, i * u * 0.25, -0.34, i * u * 0.25, 0.31 - 0.1 * (i % 2), 0.025, light)
+      } else {
+        for (const s of [-1, 1]) {
+          c.save()
+          c.scale(s, 1)
+          c.rotate(0.5 * (1 - k))
+          for (let j = 0; j < (key === 'academy' ? 5 : 2); j++) {
+            c.rotate(-0.16)
+            path(c, light, 0.034, [0, 0.51, 0.88, 0.3, 0.88, -0.48, 0, -0.27], light + '30')
+          }
+          c.restore()
+        }
+        if (key === 'codex') star(c, 0, -0.28, 0.61, ivory)
+      }
+      break
+    }
+    case 'reform':
+    case 'wall':
+    case 'fortress': {
+      const siege = key === 'fortress'
+      if (siege && attack) for (let i = -1; i <= 1; i++) ray(c, 0.42 * i, -1.5, 0.26 * i, 0.8, 0.142, light)
+      const n = key === 'wall' ? 3 : 2
+      for (let i = -n; i <= n; i++) {
+        const x = i * 0.36,
+          y = 0.66 - k * (1.37 - Math.abs(i) * 0.13)
+        if (key === 'reform')
+          path(c, ivory, 0.051, [x - 0.14, 0.58, x - 0.14, y, x, y - 0.23, x + 0.14, y, x + 0.14, 0.58])
+        else {
+          c.fillStyle = light + '80'
+          c.fillRect(x - 0.15, y, 0.3, 0.87)
+          path(c, ivory, 0.052, [
+            x - 0.18,
+            y + 0.14,
+            x - 0.1,
+            y + 0.14,
+            x - 0.1,
+            y,
+            x + 0.1,
+            y,
+            x + 0.1,
+            y + 0.14,
+            x + 0.18,
+            y + 0.14,
+          ])
+        }
+      }
+      break
+    }
+    case 'ox':
+    case 'bronze':
+      for (const side of [-1, 1]) {
+        c.save()
+        c.scale(side, 1)
+        if (key === 'ox') {
+          c.beginPath()
+          c.moveTo(0, 0.62)
+          c.quadraticCurveTo(0.91, 0.32, 1.26, -1.28 * k)
+          c.quadraticCurveTo(0.69, -0.26, 0, -0.25)
+          c.fillStyle = light
+          c.fill()
+          ray(c, 0.21, -0.25, 0.53, -1.42, 0.145, ivory)
+          ray(c, 0.16, 0.09, 0.63, -0.14, 0.065, shade)
+        } else {
+          c.rotate(0.28 + k * 0.55)
+          path(c, ivory, 0.036, [0, -0.97, 1.1, -1.24, 1, 0.14, 0, -0.4], light + '9e')
+          ray(c, 0, -1.39, 0, 1.18, 0.072, light)
+          ring(c, 0.55, -0.64, 0.21, 0.21, ivory, 0.043)
+        }
+        c.restore()
+      }
+      break
+    case 'hawkeye':
+      for (let i = 1; i <= 3; i++) ring(c, 0, 0, i * 0.32 * k, i * 0.32 * k, light, 0.035)
+      c.rotate(0.74)
+      ray(c, 0, 1.62, 0, -1.4, 0.047, ivory)
+      path(c, light, 0.098, [-0.22, -0.74, 0, -1.33, 0.22, -0.74])
+      break
+    case 'banquet':
+    case 'mace':
+      c.rotate(key === 'mace' ? k * 1.4 - 0.5 : -0.64)
+      if (key === 'banquet')
+        path(c, ivory, 0.057, [-0.62, -1.08, 0.62, -1.08, 0.62, -0.42, -0.62, -0.42], light + '96')
+      else for (let i = 0; i < 6; i++) ring(c, 0, i * 0.18 - 1.18, 0.12, 0.06, ivory, 0.044)
+      ray(c, 0, -1.43, 0, 1.52, 0.102, light)
+      for (let i = 0; i < 8; i++) {
+        c.rotate(TAU / 8)
+        path(c, light, 0.052, [0, 0, 0.17, 0.66 * k, 0, 0.56 * k, 0.22, 1.23 * k])
+      }
+      break
+    case 'pact':
+      for (let j = 0; j < 6; j++) {
+        c.rotate(TAU / 6)
+        const d = 1.12 - 0.54 * k
+        ring(c, d, 0, 0.14, 0.33, light, 0.049)
+        ray(c, d, 0, d / 2, d * 0.866, 0.04, ivory)
+      }
+      break
+    case 'wealth':
+    case 'lodestone':
+    case 'mirror':
+    case 'cosmos':
+      if (key === 'mirror') {
+        c.rotate(-0.6)
+        ring(c, 0, 0, 0.85, 0.85, light, 0.125)
+        ray(c, -1.2, 0.86 - 1.72 * p, 1.2, 0.86 - 1.72 * p, 0.094, ivory)
+      } else if (key === 'lodestone') {
+        c.rotate(3.7 * k)
+        ring(c, 0, 0, 0.88, 0.88, light, 0.056)
+        path(c, ivory, 0.04, [0, 1.24, 0.2, 0, 0, -1.24, -0.2, 0], light + 'ab')
+      } else
+        for (let i = 0; i < 3; i++) {
+          c.rotate(TAU / 3 + p)
+          if (key === 'wealth') {
+            const x = 0.58 + k * 0.3
+            ring(c, x, 0, 0.32, 0.32, light, 0.086)
+            c.strokeStyle = ivory
+            c.lineWidth = 0.039
+            c.strokeRect(x - 0.105, -0.105, 0.21, 0.21)
+          } else {
+            ring(c, 0, 0, 1.17, 0.47, light, 0.042)
+            star(c, Math.cos(p * 7) * 1.17, Math.sin(p * 7) * 0.47, 0.24, ivory)
+          }
+        }
+      break
+    case 'truce':
+    case 'paper':
+    case 'sails':
+      for (const s of [-1, 1]) {
+        c.save()
+        c.scale(s, 1)
+        if (key === 'sails') {
+          c.translate(0, 0.31 - k * 0.45)
+          path(c, ivory, 0.04, [0.03, -1.1, 0.86, 0.23, 0.06, 0.45], light + '9a')
+          ray(c, 0, 0.74, 1, 0.35, 0.077, light)
+        } else
+          for (let i = 0; i < 5; i++) {
+            c.rotate(0.48)
+            const d = 0.39 + k * 0.61
+            if (key === 'truce') petal(c, d + 0.24, 0.17, light, 0.023)
+            else path(c, ivory, 0.029, [d, -0.22, d + 0.29, -0.13, d + 0.33, 0.31, d, 0.21], light + '62')
+          }
+        c.restore()
+      }
+      break
+    case 'pilgrimage':
+    case 'jade':
+    case 'herbal':
+    case 'harvest':
+      for (let i = 0; i < 12; i++) {
+        c.rotate(TAU / 12)
+        if (key === 'pilgrimage') ring(c, 0.65 + k * 0.27, 0, 0.115, 0.115, light, 0.075)
+        if (key === 'jade')
+          path(c, light, 0.048, [0.76, -0.19, 1.04 + k * 0.22, 0, 0.76, 0.19, 0.58, 0], light + '4f')
+        if (key === 'harvest') petal(c, (0.7 + k * 0.42) * (i % 2 ? 1 : 0.68), 0.16, light, 0.023)
+        if (key === 'herbal') {
+          c.save()
+          c.translate(0.6, -k * 0.31)
+          c.rotate(p * 3)
+          petal(c, 0.58, 0.21, light, 0.02)
+          c.restore()
+        }
+      }
+      break
+    case 'heart':
+      for (let i = 0; i < 5; i++) {
+        c.save()
+        c.rotate((i - 2) * 0.24 - Math.PI / 2)
+        petal(c, (1.51 - Math.abs(i - 2) * 0.36) * k, 0.37, light + 'ca', 0.03)
+        c.restore()
+      }
+      star(c, 0, 0, 0.52, ivory)
+      break
+    case 'peaks':
+      c.translate(0, 0.62 - k)
+      for (let j = 0; j < 3; j++) {
+        c.translate(0, 0.26)
+        path(
+          c,
+          j === 0 ? ivory : light,
+          0.037,
+          [-1.3, 0.31, -0.62, -0.47, 0, -0.08, 0.52, -0.95, 1.28, 0.4],
+          light + '3a',
+        )
+      }
+      break
     case 'orbit':
       for (let i = 0; i < 3; i++) {
         const a = p * 5 + (i * TAU) / 3,

@@ -80,8 +80,12 @@ export function hasGateScene(stageId?: number): boolean {
 
 export type GateStyle = 'quake' | 'standard' | 'ink' | 'coil' | 'leaf' | 'scroll'
 const techniqueRows = { dragon: 0, roar: 1, falcon: 2, woodbird: 3, trigram: 4, lute: 5 } as const
-/** 每位新造型单独打包。六人混编时只请求实际出招的立绘与动作。 */
+/** 新造型单独打包。站姿按名册加载，出招与双人特写按事件选择素材。 */
 const signatures = [
+  'dune', 'spur', 'quill', 'edict', 'statute', 'reform', 'ox', 'hawkeye',
+  'wall', 'banquet', 'night', 'mace', 'pact', 'wealth', 'mirror', 'truce',
+  'codex', 'lodestone', 'type', 'paper', 'cosmos', 'pilgrimage', 'bronze', 'elegy',
+  'annals', 'academy', 'jade', 'harvest', 'sails', 'heart', 'fortress', 'herbal', 'peaks',
   'orbit', 'manual', 'solar', 'salvo', 'laurel', 'pincer', 'fulcrum', 'banner',
   'lamp', 'cipher', 'volley', 'flood', 'route', 'fleet', 'scope', 'glider',
   'guard', 'fire', 'gravity', 'radium', 'decoy', 'rush', 'senate', 'logic',
@@ -175,7 +179,7 @@ function figure(
 }
 
 /** 动作取自造型配置，与定位、槽位独立。同一套帧可以给同类装束使用。 */
-const gateParty: Record<string, GateSprite> = {
+const gateParty: Record<string, GateSprite & { splash: keyof typeof GATE_ULTIMATE_ART }> = {
   xiangyu: { atlas: 'party', row: 0, style: 'quake', melee: 'cleave', splash: 'quake', leapSheet: true },
   hanxin: { atlas: 'party', row: 1, style: 'standard', melee: 'thrust', splash: 'standard', leapSheet: true },
   libai: { atlas: 'party', row: 2, style: 'ink', melee: 'crescent', splash: 'ink', leapSheet: true },
@@ -188,54 +192,54 @@ const gateParty: Record<string, GateSprite> = {
   huoqingbing: { ...figure('guards', 0, 'ink', 135, 'thrust'), splash: 'rush' },
   yuefei: { ...figure('guards', 1, 'standard', -17, 'thrust'), splash: 'rampart' },
   zhangfei: { ...figure('guards', 1, 'quake', 0, 'thrust'), splash: 'roar' },
-  mengtian: figure('guards', 1, 'standard', 28, 'thrust'),
-  fankuai: figure('guards', 2, 'quake', 0, 'cleave'),
-  yuchigong: figure('guards', 2, 'quake', 95, 'cleave'),
-  weiqing: figure('guards', 3, 'standard', 0, 'cleave'),
-  mayuan: figure('guards', 3, 'quake', -152, 'cleave'),
-  lijing: figure('guards', 3, 'ink', 155, 'cleave'),
-  guoziyi: figure('guards', 3, 'standard', 99, 'cleave'),
+  mengtian: { ...figure('guards', 1, 'standard', 28, 'thrust'), splash: 'wall' },
+  fankuai: { ...figure('guards', 2, 'quake', 0, 'cleave'), splash: 'banquet' },
+  yuchigong: { ...figure('guards', 2, 'quake', 95, 'cleave'), splash: 'mace' },
+  weiqing: { ...figure('guards', 3, 'standard', 0, 'cleave'), splash: 'dune' },
+  mayuan: { ...figure('guards', 3, 'quake', -152, 'cleave'), splash: 'spur' },
+  lijing: { ...figure('guards', 3, 'ink', 155, 'cleave'), splash: 'night' },
+  guoziyi: { ...figure('guards', 3, 'standard', 99, 'cleave'), splash: 'truce' },
   qijiguang: { ...figure('guards', 3, 'standard', -178, 'cleave'), splash: 'guard' },
-  tiandan: figure('guards', 3, 'quake', -165, 'cleave'),
-  fuhao: figure('guards', 4, 'quake', 0, 'cleave'),
+  tiandan: { ...figure('guards', 3, 'quake', -165, 'cleave'), splash: 'ox' },
+  fuhao: { ...figure('guards', 4, 'quake', 0, 'cleave'), splash: 'bronze' },
   chengjisihan: { ...figure('guards', 5, 'standard', -15, 'arrow'), splash: 'volley' },
   liguang: { ...figure('guards', 5, 'ink', 0, 'arrow'), splash: 'falcon' },
-  huangzhong: figure('guards', 5, 'standard', 19, 'arrow'),
+  huangzhong: { ...figure('guards', 5, 'standard', 19, 'arrow'), splash: 'hawkeye' },
 
   zhugeliang: { ...figure('courts', 0, 'scroll'), splash: 'trigram' },
   zhouyu: { ...figure('courts', 0, 'ink', -45), splash: 'fire' },
-  direnjie: figure('courts', 1, 'scroll'),
-  zhenghe: figure('courts', 1, 'standard', -138),
-  yuanchonghuan: figure('courts', 1, 'quake', 25),
-  cailun: figure('courts', 1, 'ink', -67),
-  caocao: figure('courts', 2, 'standard'),
-  hanfei: figure('courts', 2, 'scroll', -54),
-  shangyang: figure('courts', 2, 'standard', 80),
+  direnjie: { ...figure('courts', 1, 'scroll'), splash: 'mirror' },
+  zhenghe: { ...figure('courts', 1, 'standard', -138), splash: 'sails' },
+  yuanchonghuan: { ...figure('courts', 1, 'quake', 25), splash: 'fortress' },
+  cailun: { ...figure('courts', 1, 'ink', -67), splash: 'paper' },
+  caocao: { ...figure('courts', 2, 'standard'), splash: 'edict' },
+  hanfei: { ...figure('courts', 2, 'scroll', -54), splash: 'statute' },
+  shangyang: { ...figure('courts', 2, 'standard', 80), splash: 'reform' },
   sunwu: { ...figure('courts', 2, 'standard', -112), splash: 'manual' },
   sunbin: { ...figure('courts', 2, 'scroll', 120), splash: 'decoy' },
-  banzhao: figure('courts', 3, 'leaf'),
-  caodajia: figure('courts', 3, 'leaf', 57),
-  xianfuren: figure('courts', 3, 'leaf', -95),
+  banzhao: { ...figure('courts', 3, 'leaf'), splash: 'annals' },
+  caodajia: { ...figure('courts', 3, 'leaf', 57), splash: 'academy' },
+  xianfuren: { ...figure('courts', 3, 'leaf', -95), splash: 'jade' },
   wangzhaojun: { ...figure('courts', 4, 'leaf'), splash: 'lute' },
-  caiwenji: figure('courts', 4, 'scroll', -86),
-  suqin: figure('courts', 5, 'scroll'),
+  caiwenji: { ...figure('courts', 4, 'scroll', -86), splash: 'elegy' },
+  suqin: { ...figure('courts', 5, 'scroll'), splash: 'pact' },
   libing: { ...figure('courts', 5, 'standard', 42), splash: 'flood' },
-  banchao: figure('courts', 5, 'scroll', 69),
-  xuxiake: figure('courts', 5, 'standard', -66),
-  fanli: figure('courts', 5, 'leaf', -134),
+  banchao: { ...figure('courts', 5, 'scroll', 69), splash: 'quill' },
+  xuxiake: { ...figure('courts', 5, 'standard', -66), splash: 'peaks' },
+  fanli: { ...figure('courts', 5, 'leaf', -134), splash: 'wealth' },
 
   luban: { ...figure('guild', 0, 'coil', 0, 'gear'), splash: 'woodbird' },
-  bisheng: figure('guild', 0, 'ink', -37),
-  likui: figure('guild', 0, 'leaf', 145),
-  zhangheng: figure('guild', 1, 'scroll', 0, 'gear'),
+  bisheng: { ...figure('guild', 0, 'ink', -37), splash: 'type' },
+  likui: { ...figure('guild', 0, 'leaf', 145), splash: 'codex' },
+  zhangheng: { ...figure('guild', 1, 'scroll', 0, 'gear'), splash: 'cosmos' },
   zuchongzhi: { ...figure('guild', 1, 'coil', 49, 'gear'), splash: 'orbit' },
-  shenkuo: figure('guild', 1, 'scroll', -51, 'gear'),
+  shenkuo: { ...figure('guild', 1, 'scroll', -51, 'gear'), splash: 'lodestone' },
   zhangqian: { ...figure('guild', 1, 'leaf', -95), splash: 'route' },
   bianque: { ...figure('guild', 2, 'leaf'), splash: 'pulse' },
-  lishizhen: figure('guild', 2, 'leaf', 55),
-  taoyuanming: figure('guild', 2, 'leaf', -83),
-  wentianxiang: figure('guild', 2, 'standard', 154),
-  xuanzang: figure('guild', 3, 'leaf'),
+  lishizhen: { ...figure('guild', 2, 'leaf', 55), splash: 'herbal' },
+  taoyuanming: { ...figure('guild', 2, 'leaf', -83), splash: 'harvest' },
+  wentianxiang: { ...figure('guild', 2, 'standard', 154), splash: 'heart' },
+  xuanzang: { ...figure('guild', 3, 'leaf'), splash: 'pilgrimage' },
   nangdengel: { ...figure('guild', 4, 'leaf'), splash: 'lamp' },
   curie: { ...figure('guild', 4, 'coil', -53), splash: 'radium' },
   davinci: { ...figure('guild', 5, 'coil', 0, 'gear'), splash: 'glider' },
@@ -266,6 +270,13 @@ export function gateTechnique(sprite: GateSprite): GateTechnique | undefined {
   const key = sprite.splash
   return key && (Object.hasOwn(techniqueRows, key) || Object.hasOwn(signatureArt, key))
     ? key as GateTechnique : undefined
+}
+/** 每名英灵各一条独立的落地、起势和两帧待机，使用动作图集的同一格宽。 */
+export function gateStancePath(key: GateStyle | GateTechnique) {
+  return `/battle/skills/${key}-stance.webp`
+}
+export function gateStanceFrame(frame: number) {
+  return { x: frame * 128, y: 0, w: 128, h: 128 }
 }
 export function gateMotionPath(key: GateStyle | GateTechnique) {
   return Object.hasOwn(techniqueRows, key) ? GATE_ART.techniques : `/battle/skills/${key}-cast.webp`

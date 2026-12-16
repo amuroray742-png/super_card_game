@@ -16,6 +16,7 @@ import {
   type TimelineEvent,
 } from './battle-timeline.ts'
 import { planLeap, type Leap } from './gate-melee.ts'
+import { duetAt, fullDuet, planArrival, planDuets, type PartnerCue } from './gate-ensemble.ts'
 import { planBoss, type BossPlan, type summonRanks } from './gate-boss.ts'
 
 export function canShowGate(stage: number | undefined, roster: BattleUnitRosterEntry[]) {
@@ -97,6 +98,7 @@ export function directGate(tl: BattleTimeline) {
         e.kind === 'buff' ||
         e.kind === 'debuff' ||
         e.kind === 'control' ||
+        (e.kind === 'tactic' && e.skillStatus !== undefined) ||
         (e.kind === 'dot' && !e.amount)
       ) {
         if (!statuses.has(cast)) statuses.set(cast, [])
@@ -153,7 +155,21 @@ export function directGate(tl: BattleTimeline) {
   const ultimates = casts.filter((c): c is Cast & { ultimate: NonNullable<Cast['ultimate']> } => !!c.ultimate)
   const boss = planBoss(tl, casts)
   const contacts = planContacts(tl, casts)
-  return { casts, tl, ultimates, boss, contacts, pace: planPace(ultimates, contacts, boss) }
+  const arrival = planArrival(tl)
+  const duets = planDuets(tl)
+  for (const cue of duets) {
+    cue.wide = Object.values(projectState(tl, cue.at).units).some((unit) => unit.warning)
+  }
+  return {
+    casts,
+    tl,
+    ultimates,
+    boss,
+    contacts,
+    arrival,
+    duets,
+    pace: planPace(ultimates, contacts, duets, arrival, boss),
+  }
 }
 
 // 普通伤害、反伤、暴击均以实际扣血事件为准。群体大招只在第一处有效命中时产生重震。
@@ -215,7 +231,13 @@ export function fullCut(c: Cast | undefined, mode: CloseupMode, speed: number) {
 }
 
 /** 首领窗口与终结技命中重叠时取较慢者，预先切片避免按帧重复减速。 */
-function planPace(ultimates: Cast[], contacts: Map<number, Contact>, boss?: BossPlan) {
+function planPace(
+  ultimates: Cast[],
+  contacts: Map<number, Contact>,
+  duets: PartnerCue[],
+  arrival: ReturnType<typeof planArrival>,
+  boss?: BossPlan,
+) {
   const shots = ultimates.flatMap((cast) => {
     const strike = cast.ultimate?.effects.find((ev) => contacts.get(ev.at)?.finisher)?.at
     const focus = strike ?? cast.contact
@@ -229,13 +251,16 @@ function planPace(ultimates: Cast[], contacts: Map<number, Contact>, boss?: Boss
   const pauses = [...contacts.values()]
     .filter((c) => c.kind === 'crit')
     .map((c) => ({ at: c.at, end: c.at + 12, factor: 7 }))
-  const cues = [...(boss?.cues ?? []), ...pauses]
-  const points = [...new Set([...shots, ...cues].flatMap((w) => [w.at, w.end]))].sort((a, b) => a - b)
+  const cues = [...(boss?.cues ?? []), ...pauses, ...(arrival ? [arrival] : [])]
+  const points = [...new Set([...shots, ...cues, ...duets].flatMap((w) => [w.at, w.end]))].sort(
+    (a, b) => a - b,
+  )
   return points.slice(1).flatMap((end, i) => {
     const at = points[i]
     const shot = shots.find((s) => s.at <= at && s.end > at)
     const factor = cues.reduce((f, c) => (c.at <= at && c.end > at ? Math.max(f, c.factor) : f), 1)
-    return shot || factor > 1 ? [{ at, end, shot, baseFactor: factor }] : []
+    const duet = duetAt(duets, at)?.cue
+    return shot || duet || factor > 1 ? [{ at, end, shot, duet, baseFactor: factor }] : []
   })
 }
 
@@ -251,10 +276,14 @@ export function advanceGateTime(
   let left = elapsed * speed
   if (speed > 2) return Math.min(plan.tl.duration, t + left)
   for (let i = Math.max(0, startedCount(plan.pace, from) - 1); i < plan.pace.length; i++) {
-    const { at, end, shot, baseFactor } = plan.pace[i]
+    const { at, end, shot, duet, baseFactor } = plan.pace[i]
     if (at >= t + left) break
     if (end <= t) continue
-    const factor = Math.max(baseFactor, shot && fullCut(shot.cast, mode, speed) ? shot.factor : 1)
+    const factor = Math.max(
+      baseFactor,
+      shot && fullCut(shot.cast, mode, speed) ? shot.factor : 1,
+      duet && fullDuet(duet, mode, speed) ? 2.8 : 1,
+    )
     if (factor === 1) continue
     if (t < at) {
       left -= at - t

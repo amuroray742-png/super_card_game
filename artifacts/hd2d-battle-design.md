@@ -6,11 +6,21 @@
 
 ## 浏览器实拍
 
+**第十三阶段 · 全员出招与羁绊**　[第八队从入场到六人连放 · 35.5 秒有声](art-preview/gate-ensemble-sound.webm) · [六人入场](art-preview/gate-entrance.png) · [李悝与商鞅传令](art-preview/gate-command.png) · [素材、分组和生成提示词](art-preview/gate-ensemble.md)
+
+<img src="art-preview/gate-ambush.png" width="278" alt="班超与李靖合围"> <img src="art-preview/gate-ember.png" width="285" alt="田单发动火牛阵">
+
+本次补齐 22 名 R 和 11 名 N 英灵。72 名英灵都已有独立出招立绘、四帧施法、专属效果和合成音。每人还有一条独立的四帧入场与待机图。前后排按实际槽位错开进场，与首领共用第一回合的开场时间。落地后切换站姿，衣摆和手中物件随节奏变化。
+
+战报出现羁绊时，双人立绘从两边切入，双声部应答后，两道轨迹在真实目标处会合。36 对搭档按 12 种规则选择纹样。合围封援护，传令指向接令者，乘隙的轻击等到真实伤害事件才计入连击。补盾、治疗和净化都不会额外生成打击。首领预警期间保留全景，4 倍速以上简化双人演出。按首次播放时，每对搭档单独计一次。
+
+试映的第八至十三队分别用种子 1 至 128 回放，768 场均在第四回合看到本队六名英灵的首次大招。从首轮大招前开始，第八、九、十队分别有 128 场能看到合围、乘隙、传令。试映只使用临时阵容，玩家的实际触发条件见[搭档配置](../src/core/config/partners.ts)。
+
 **第十二阶段 · 终结技**　[第四队有声连放 · 16.8 秒](art-preview/gate-thunder-sound.webm) · [霍去病二连击](art-preview/gate-thunder.png) · [海权之眼三连击与暴击](art-preview/gate-combo.png) · [新立绘、动作与生成提示词](art-preview/gate-signatures.md)
 
 <img src="art-preview/gate-solar.png" width="285" alt="亚历山大大帝发动冲阵"> <img src="art-preview/gate-fire.png" width="278" alt="周瑜发动赤壁借火">
 
-「设置 → 战斗试映 → 六人终结技」提供七队连放。12 名 SSR 和 24 名 SR 都有独立立绘、四帧出招、专属特效和合成音。第一队新增专属施法动作，第二队保留已有图集。其余五队只在试映中临时使用 65 级、1 星，确保第四回合能看到实伤和齐射。正式预览和挑战继续使用玩家编队。
+「设置 → 战斗试映 → 六人终结技」提供十三队连放。前七队覆盖 12 名 SSR 和 24 名 SR。第三至十三队在试映中临时使用 65 级、1 星。正式预览和挑战继续使用玩家编队。
 
 | 试映 | 画面与声音 | 命令参数 |
 | --- | --- | --- |
@@ -19,12 +29,21 @@
 | 第五队 | 海权之眼的三次齐射从实际响应的队友出发，逐次点亮罗盘 | `--ensemble voyage` |
 | 第六队 | 扁鹊的脉搏线、镭的微光、赤壁的火焰，持续掉血和直击分别表现 | `--ensemble flame` |
 | 第七队 | 万有引力的星轨收缩，望远镜聚焦，飞行之翼展开 | `--ensemble stars` |
+| 第八队 | 狄仁杰明镜标定，班超与李靖合围 | `--ensemble ambush` |
+| 第九队 | 田单火牛阵，田单与文天祥乘隙 | `--ensemble ember` |
+| 第十队 | 李悝给商鞅传令，蒙恬筑起长城 | `--ensemble decree` |
+| 第十一队 | 范蠡聚财，郑和扬帆，冼夫人安民 | `--ensemble jade` |
+| 第十二队 | 张衡浑天仪，毕昇活字，李时珍持续治疗 | `--ensemble lotus` |
+| 第十三队 | 徐霞客游历山河，陶渊明归园田居，蔡文姬奏悲歌 | `--ensemble verse` |
 
 连击统计同回合、同一行动中我方对同一个敌人的有效直伤。护盾吸收、反伤、免疫、持续伤害和群攻击中不同目标均不叠加。开启完整特写时，首个有效命中的 12 毫秒在 1 倍速下展开为 60 毫秒，暴击则为 84 毫秒，取较长的一段。终结技的低音、暴击的双泛音和连击的上行音阶可以同时触发。4 倍速及以上收起特写、震动和额外音层，保留命中与计数。
 
 用隔离截图工具加 `--soundtrack` 可录制二维分层画布和游戏 WebAudio 总线。输出文件名带 `-sound.webm`，不采集麦克风。普通截图仍按浏览器能力选择 WebGL 或分层模式。
 
 ```sh
+npm run art:capture -- --gate --ensemble ambush --arrival --soundtrack --wait 23900 --viewport 360x800 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-ensemble.png
+npm run art:capture -- --gate --ensemble ambush --moment duo --viewport 360x800 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-ambush.png
+npm run art:capture -- --gate --ensemble decree --moment duo --viewport 360x640 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-command.png
 npm run art:capture -- --gate --ensemble thunder --soundtrack --wait 24100 --viewport 360x800 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-thunder.png
 npm run art:capture -- --gate --ensemble thunder --moment combo-2 --viewport 430x932 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-thunder.png
 npm run art:capture -- --gate --ensemble voyage --moment combo-3 --viewport 360x800 --url http://127.0.0.1:4188 --api http://127.0.0.1:8791 --out artifacts/art-preview/gate-combo.png
@@ -106,11 +125,11 @@ npm run art:capture -- --gate --ensemble flame --moment zhouyu --viewport 360x80
 
 第 3 关的两个敌人在同一列，前后排之间给名牌和血条留出间距。黄沙之影预告「飞沙越阵」时，用虚线框出后排范围，等战报给出实际受击者再展示命中。赵云和张飞贴近目标，李广发出流光，鲁班送出旋转齿轮，诸葛亮的削弱和王昭君的护盾按各自技能生效。
 
-上面的混编录像保留了第二队升级前的卡面特写。当前共 39 人使用独立出招立绘，其余 33 人沿用各自的高清卡面，配合斜切金边、技能题字与光效。混编基础图集共四张，含 24 套四帧造型。相近装束共用基础动作，按配置变换服饰配色。不支持 Canvas 滤镜的浏览器保留图集原色。纯增益、削弱、控制与持续效果也能按日志展示特写。仅有零治疗或无目标的施法不补命中。
+上面的混编录像保留了第二队升级前的卡面特写。现有 72 名队员全部使用独立出招立绘。站姿条缺失时回退到按服饰分组的基础图集。纯增益、削弱、控制与持续效果也能按日志展示特写。技能实际施加的标定、净化、延长、持续治疗和同列援护由战报的 `skillStatus` 标记。仅有零治疗或无目标的施法不补命中。
 
 **第一队终结技**　[连放录像 · 16 秒，无声](art-preview/gate-ultimates.webm) · [张良「运筹帷幄」](art-preview/gate-ultimates.png) · [六人出招立绘与提示词](art-preview/hd2d-sprite-prompts.md#六人终结技立绘)
 
-「设置 → 战斗试映 → 六人终结技 · 连放试映」会从第 31 关首次释放终结技前 0.36 秒开始播放，之后继续同一场首领战。重播也从这里开始。仅本次试映临时使用 1 倍速与每次特写，调速不会写回个人偏好。
+「设置 → 战斗试映 → 六人终结技 · 连放试映」默认从第 31 关首次释放终结技前 0.36 秒开始播放，之后继续同一场首领战。勾选「从队伍入场开始」可看完整开场。重播沿用所选起点。仅本次试映临时使用 1 倍速与每次特写，调速不会写回个人偏好。
 
 张良的星阵向目标合拢，特斯拉的感应环引下落雷，李白近身挥出交叉剑光。韩信先为队友上盾，再冲向敌阵。华佗的花叶在获得有效治疗的队员身边展开。项羽跳起重击，命中处迸出裂纹与碎石。每个人单独绘制出招立绘，角色名、招式名和落点均取自本场战报。某张立绘图集缺失时只略过对应队员的立绘，战场动作与特效保留。
 
@@ -211,7 +230,7 @@ npm run art:capture -- --gate --stage 310 --boss result --record --viewport 360x
 
 | 层次 | 设计约定 |
 |---|---|
-| 队员 | 约四头身，基础帧画布 64 × 64。按现有卡面区分轮廓、发型、衣饰与个人色。相近职业共享动作节奏，每人单独设计终结技，高稀有度追加独特入场和待机。 |
+| 队员 | 约四头身，基础帧逻辑画布 64 × 64，源帧 128 × 128。按现有卡面区分轮廓、发型、衣饰与个人色。相近职业共享动作节奏，每人单独设计终结技、入场和待机。 |
 | 动作 | 入场、待机、移步、普攻、施法、格挡、受击、退场、胜利。以脚底为固定点逐帧绘制重心和衣摆，动作包含预备、发力、接触与收势。 |
 | 首领 | 基础帧画布 128 × 128 或更大。肩甲悬浮、石臂蓄势、盾面受击和崩解分别表现。首领退场由独立死亡事件触发。 |
 | 五行 | 金用金白锐光与碎屑，木用翡翠光叶与生长纹，水用靛蓝涟漪与冰晶，火用朱红焰尾与余烬，土用琥珀岩片与尘环。角色五行决定主色，伤害、支援或控制依靠形状和动势区分。 |
@@ -228,7 +247,7 @@ npm run art:capture -- --gate --stage 310 --boss result --record --viewport 360x
 4. **时间与声音。** 同一行动的多个效果共用起势，保持日志次序。位移、帧号、运镜、特写资格、血条、蓄力与可见战报均由时间推导。声音只在正常向前播放跨过事件时触发。沿用[合成音效的手势解锁方式](../src/presentation/utils/gacha-audio.ts)，解锁失败仍可观战。
 5. **交互。** [挑战覆盖层](../src/presentation/components/ChallengeReplay.vue)和[战斗预览](../src/presentation/components/StageDetailModal.vue)共用演出。同步检查[主线通知](../src/presentation/stores/game.ts)和[副本通知](../src/presentation/views/DungeonView.vue)，防止开播即揭晓。保存特写偏好时沿用服务端设置动作，旧档缺省按首次完整处理。
 
-十章 310 关和 72 名队员均已接入。以下六人名单仅用于复测。后续可按队员补充独立出招立绘和动作，或为副本制作战场。竞技、天梯和挂机均不在本批新增回放。
+十章 310 关和 72 名队员均已接入。以下六人名单仅用于复测。副本、竞技、天梯和挂机均不在本批新增回放。
 
 ## 样本与验收
 
