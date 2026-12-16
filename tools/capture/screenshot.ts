@@ -769,8 +769,10 @@ async function runBattleChargeScenario(
     const screen = page.locator('.gate-stage')
     const canvas = screen.locator('canvas.battle-canvas')
     await screen.locator('[data-renderer="layers"],[data-renderer="webgl"]').waitFor({ state: 'visible' })
+    // 织梦者的援军可能坚持到第八回合，实测超过 50 秒。给首领慢镜和录屏留出余量。
+    const bossTimeout = Math.max(50_000, Number(await canvas.getAttribute('data-duration')) + 15_000)
     if (opts.bossPhase === 'result') {
-      await page.locator('.result-panel').waitFor({ state: 'visible', timeout: 50_000 })
+      await page.locator('.result-panel').waitFor({ state: 'visible', timeout: bossTimeout })
       await page.screenshot({ path: outPath })
       // 结算出现后给录像留出读秒，避免编码时丢失最后一帧。
       if (opts.recordGate) await page.waitForTimeout(1600)
@@ -784,7 +786,7 @@ async function runBattleChargeScenario(
         if (phase === 'summon' && Number(data?.visibleUnits) < 9) return false
         const at = ['fall', 'enrage', 'summon'].includes(phase) ? 0.68 : 0.48
         return data?.bossPhase === phase && Number(data.bossProgress) >= at
-      }, opts.bossPhase, { timeout: 50_000 })
+      }, opts.bossPhase, { timeout: bossTimeout })
     } else await page.waitForFunction((ms) => {
       const data = document.querySelector<HTMLCanvasElement>('.gate-stage .battle-canvas')?.dataset
       return data && Number(data.progress) * Number(data.duration) >= ms

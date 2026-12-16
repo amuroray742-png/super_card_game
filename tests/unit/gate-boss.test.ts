@@ -10,9 +10,9 @@ function preview(stage: number, seed = 1001) {
   const battle = previewGate(stage, seed, 'boss')
   return directGate(buildTimeline(battle.log, battle.roster))
 }
-const [giant, mirage, tide, storm, grove, magma, frost] = GATE_BOSS_DEMOS
+const [giant, mirage, tide, storm, grove, magma, frost, dream, abyss] = GATE_BOSS_DEMOS
 describe('首领演出', () => {
-  it('七场试映都用真实关卡和核心事件，每个首领都有完整的机制与死亡', () => {
+  it('九场试映都用真实关卡和核心事件，每个首领都有完整的机制与死亡', () => {
     for (let seed = 1001; seed <= 1032; seed++) {
       for (const trial of GATE_BOSS_DEMOS) {
         const plan = preview(trial.stage, seed)
@@ -20,12 +20,15 @@ describe('首领演出', () => {
         const boss = plan.boss!
         const kinds = boss.cues.map((c) => c.kind)
         if (trial === giant) expect(kinds).toEqual(['arrival', 'guard', 'break', 'fall'])
-        if (trial === mirage) expect(kinds).toEqual(['arrival', 'summon', 'summon', 'fall'])
+        if (trial === mirage || trial === dream)
+          expect(kinds).toEqual(['arrival', 'summon', 'summon', 'fall'])
         if (trial === tide) expect(kinds.join(' ')).toMatch(/^arrival (regen ){2,3}fall$/)
         if (trial === storm) expect(kinds).toEqual(['arrival', 'charge', 'enrage', 'release', 'fall'])
         if (trial === grove) expect(kinds.join(' ')).toMatch(/^arrival (thorns )+fall$/)
         if (trial === magma || trial === frost) expect(kinds.join(' ')).toMatch(/^arrival (immunity )+fall$/)
-        expect(boss.impacts.length).toBe(trial === storm ? 1 : 0)
+        if (trial === abyss)
+          expect(kinds.join(' ')).toMatch(/^arrival charge (release enrage|enrage release) fall$/)
+        expect(boss.impacts.length).toBe(trial === storm ? 1 : trial === abyss ? 6 : 0)
         for (const cue of boss.cues) {
           const t = (cue.at + cue.end) / 2
           const frame = bossMoment(boss, projectState(plan.tl, t), t)!
@@ -105,30 +108,61 @@ describe('首领演出', () => {
     expect(at(death - 1).phase).not.toBe('fall')
     expect(at(death).phase).toBe('fall')
   })
-  it('打断、一般增益和后续普通行动不产生狂暴或落雷', () => {
-    const { boss, tl } = preview(storm.stage)
-    const telegraph = boss!.cues.find((c) => c.kind === 'charge')!.event.entry
-    const id = boss!.actor.id
-    const data = buildTimeline(
-      [
-        tl.events[0].entry,
-        telegraph,
-        { ...telegraph, telegraph: undefined, kind: 'interrupt', actorId: tl.roster[0].id, targetId: id },
-        { ...boss!.enrage!.event.entry, bossCue: undefined },
-        { ...boss!.cues.find((c) => c.kind === 'release')!.event.entry, bossCue: undefined },
-        boss!.impacts[0].entry,
-      ],
-      tl.roster,
-    )
-    const p = directGate(data)
-    expect(p.boss!.impacts).toHaveLength(0)
-    expect(p.boss!.enrage).toBeUndefined()
-    const t = data.events[2].at
-    expect(bossMoment(p.boss, projectState(data, t), t)).toMatchObject({
-      phase: 'interrupt',
-      warning: undefined,
-    })
+  it.each([
+    [1001, false],
+    [1007, true],
+  ] as const)('凝视逐人命中，种子 %i 的狂暴先于释放为 %s，回跳还原蓝瞳', (seed, early) => {
+    const { boss, tl } = preview(abyss.stage, seed)
+    const at = (t: number) => bossMoment(boss, projectState(tl, t), t)!
+    const release = boss!.cues.find((c) => c.kind === 'release')!
+    const targets = boss!.impacts
+    expect(boss!.atlas).toBe('watcher')
+    expect(boss!.enrage!.at < release.at).toBe(early)
+    expect(at(release.at - 1).warning).toMatchObject({ scope: 'allEnemies', executeAtRound: 3 })
+    expect(at(release.at).warning).toBeUndefined()
+    expect(at(targets[0].at - 1).impacts).toHaveLength(0)
+    expect(targets.map((e) => e.entry.targetId)).toEqual(release.event.entry.hits![0].actual)
+    for (const hit of targets) {
+      const moment = at(hit.at)
+      expect(moment.phase).toBe('gaze')
+      expect(moment.impacts.at(-1)).toBe(hit)
+      expect(
+        moment.impacts.every((e) => e.at <= hit.at && e.entry.actionId === release.event.entry.actionId),
+      ).toBe(true)
+      expect(bossPose(moment, 0, false).frame).toBe(early ? 6 : 2)
+    }
+    const enrage = boss!.enrage!
+    expect(at(enrage.end).enraged).toBe(true)
+    expect(at(enrage.at - 1).enraged).toBe(false)
+    expect(bossPose(at(enrage.at - 1), 0, false).frame).toBeLessThan(4)
   })
+  it.each([storm.stage, abyss.stage])(
+    '第 %i 关打断、一般增益和后续普通行动不产生狂暴、落雷或凝视',
+    (stage) => {
+      const { boss, tl } = preview(stage)
+      const telegraph = boss!.cues.find((c) => c.kind === 'charge')!.event.entry
+      const id = boss!.actor.id
+      const data = buildTimeline(
+        [
+          tl.events[0].entry,
+          telegraph,
+          { ...telegraph, telegraph: undefined, kind: 'interrupt', actorId: tl.roster[0].id, targetId: id },
+          { ...boss!.enrage!.event.entry, bossCue: undefined },
+          { ...boss!.cues.find((c) => c.kind === 'release')!.event.entry, bossCue: undefined },
+          boss!.impacts[0].entry,
+        ],
+        tl.roster,
+      )
+      const p = directGate(data)
+      expect(p.boss!.impacts).toHaveLength(0)
+      expect(p.boss!.enrage).toBeUndefined()
+      const t = data.events[2].at
+      expect(bossMoment(p.boss, projectState(data, t), t)).toMatchObject({
+        phase: 'interrupt',
+        warning: undefined,
+      })
+    },
+  )
   it('破盾动作允许缺图，慢镜头跨段推进与逐帧相同，高倍速不延长', () => {
     const plan = preview(giant.stage)
     const t = plan.boss!.cues.find((c) => c.kind === 'break')!.at

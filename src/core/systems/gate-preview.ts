@@ -3,6 +3,10 @@ import { BATTLE } from '../config/economy.ts'
 import { getStage, stageEncounter } from '../config/stages.ts'
 import { GATE_BOSS_DEMOS, GATE_FIELD_DEMOS, hasGateScene } from '../config/art.ts'
 import { createHeroState } from './growth.ts'
+import { RELICS } from '../config/relics.ts'
+import { Rng } from '../rng.ts'
+import { RELIC_SLOT_COUNT } from './loadout.ts'
+import { generateRelic, makeRelicUid } from './relic.ts'
 import { runBattle } from './battle.ts'
 
 export type GateDemoTeam = 'original' | 'second' | 'boss'
@@ -18,13 +22,22 @@ export function previewGate(stageId: number, seed: number, team: GateDemoTeam = 
     : team === 'second'
       ? ids.map((id) => ({ id, level, star }))
       : BATTLE.GATE_DEMO
+  const gear = trial && 'gear' in trial ? trial.gear : undefined
+  const rng = new Rng(seed)
+  let seq = 0
   return runBattle({
-    allies: squad.map(({ id, level, star }, slot) => ({
-      def: getHero(id),
-      state: { ...createHeroState(id, 0), level, star },
-      relics: [],
-      slot,
-    })),
+    allies: squad.map(({ id, level, star }, slot) => {
+      const def = getHero(id)
+      const state = { ...createHeroState(id, 0), level, star }
+      if (gear) state.skillLevels.fill(gear.skill)
+      // 仅试映临时生成本人的首选套装。与战斗分开取随机数，不访问背包或存档。
+      const relics = gear
+        ? RELICS.filter((item) => item.setId === def.relicAffinity[0])
+            .slice(0, RELIC_SLOT_COUNT)
+            .map((item) => generateRelic(item.id, rng, gear.relic, makeRelicUid(++seq)))
+        : []
+      return { def, state, relics, slot }
+    }),
     ...stageEncounter(stage),
     enemyScale: stage.enemyScale,
     ctx: { mode: 'pve', seed },

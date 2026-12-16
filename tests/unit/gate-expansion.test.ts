@@ -26,9 +26,11 @@ function prolonged(stageId: number) {
   })
 }
 
-describe('沙海、潮汐与冰火战场', () => {
-  it('按关卡选景，八种小怪和四个首领的 56 帧都有独立透明轮廓', async () => {
-    expect([31, 32, 62, 63, 93, 94, 124, 125, 155, 156, 186, 187, 217, 218].map(gateLandscape)).toEqual([
+describe('章节战场与召唤站位', () => {
+  it('按关卡选景，十二种小怪和六个首领的 86 帧都有独立透明轮廓', async () => {
+    expect(
+      [31, 32, 62, 63, 93, 94, 124, 125, 155, 156, 186, 187, 217, 218, 248, 249, 279, 280].map(gateLandscape),
+    ).toEqual([
       'gate',
       'dunes',
       'dunes',
@@ -42,14 +44,18 @@ describe('沙海、潮汐与冰火战场', () => {
       'foundry',
       'snowfield',
       'snowfield',
+      'reverie',
+      'reverie',
+      'chasm',
+      'chasm',
       undefined,
     ])
     const frames = new Set<string>()
-    for (const stage of [61, 62, 92, 93, 185, 186, 216, 217]) {
+    for (const stage of [61, 62, 92, 93, 185, 186, 216, 217, 247, 248, 278, 279]) {
       const { roster } = previewGate(stage, 1001, 'boss')
       for (const u of roster.filter((u) => u.side === 'enemy' && u.appearRound === 1)) {
         const sprite = gateSprite(u)!
-        for (let i = 0; i < (u.mechanic ? 6 : 4); i++) {
+        for (let i = 0; i < (u.mechanic === 'enrage' ? 8 : u.mechanic ? 6 : 4); i++) {
           const { x, y, w, h } = gateFrame(sprite, i)
           const alpha = await sharp('public' + GATE_ART[sprite.atlas])
             .extract({ left: x, top: y, width: w, height: h })
@@ -59,18 +65,28 @@ describe('沙海、潮汐与冰火战场', () => {
           const coverage = alpha.filter((n) => n > 125).length / (w * h)
           expect(coverage).toBeGreaterThan(0.1)
           expect(coverage).toBeLessThan(0.88)
+          expect(
+            alpha.some((v, j) => v > 0 && (j < w || j >= w * (h - 1) || j % w === 0 || j % w === w - 1)),
+          ).toBe(false)
           frames.add(alpha.toString('base64'))
         }
       }
     }
-    expect(frames.size).toBe(56)
+    expect(frames.size).toBe(86)
   })
 
-  it('援军逐条入场，主将被击破后幸存者仍在场，回跳第三回合前可收回两翼', () => {
-    const b = previewGate(62, 1001, 'boss')
+  it.each([62, 248])('第 %i 关援军逐条入场，首领击破后保留幸存者，回跳召唤前收回两翼', (stage) => {
+    const b = previewGate(stage, 1001, 'boss')
     const tl = buildTimeline(b.log, b.roster)
     const boss = directGate(tl).boss!
     const [, first, second, fall] = boss.cues
+    if (stage === 248) {
+      expect(boss.atlas).toBe('weaver')
+      for (const c of [first, second]) {
+        expect(c.event.entry.round).toBe(4)
+        expect(tl.roster.find((u) => u.id === c.event.entry.targetId)?.defId).toBe('dream_weaver')
+      }
+    }
     const count = (t: number) =>
       Object.values(projectState(tl, t).units).filter((u) => u.visible && u.alive).length
     expect(count(first.at - 1)).toBe(7)

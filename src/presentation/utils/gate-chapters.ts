@@ -2,6 +2,7 @@ import type { GateLandscape, GateStyle } from '../../core/config/art.ts'
 import { TAU, clamp, glow, ring } from './gate-effects.ts'
 import { petal, ray } from './gate-ultimate.ts'
 import { bolt } from './gate-boss-effects.ts'
+import { unravel } from './gate-dream-abyss.ts'
 
 type Pen = CanvasRenderingContext2D
 type Point = { x: number; y: number }
@@ -19,6 +20,29 @@ export function chapterWeather(
 ) {
   const dunes = setting === 'dunes'
   c.save()
+  if (setting === 'reverie' || setting === 'chasm') {
+    const dream = setting === 'reverie'
+    for (let i = 0; i < (fast ? 14 : 38); i++) {
+      const d = i % 3
+      const u = (i * 0.369 + t * (0.000049 + d * 0.000026)) % 1
+      const x = w * ((i * 0.618 + u * (dream ? 0.38 : 0.03)) % 1) + Math.sin(i + u * 10) * 12
+      const y = h * (dream ? u : 1 - u)
+      c.globalAlpha = Math.sin(Math.PI * u) * (0.34 + 0.16 * d)
+      if (dream && d > 0) {
+        c.save()
+        c.translate(x, y)
+        c.rotate(i + u * 6)
+        petal(c, 4 + 2 * d, 1.8 + d * Math.cos(u * 9), i % 2 ? '#ff9ed9' : '#ffe6b6')
+        c.restore()
+      } else {
+        c.fillStyle = dream ? '#ffeab3' : '#78faff'
+        c.fillRect(x, y, d + 1, d + 2)
+        if (!fast && d === 2) glow(c, x, y, 8, '#41bfff', 0.8)
+      }
+    }
+    c.restore()
+    return
+  }
   if (setting === 'foundry' || setting === 'snowfield') {
     const hot = setting === 'foundry'
     for (let i = 0; i < (fast ? 18 : 58); i++) {
@@ -99,6 +123,37 @@ export function chapterAttack(
   const stone = style === 'quake'
   const jelly = style === 'ink'
   const tint = dunes ? sand : jelly ? '#e7a1ff' : foam
+  if (setting === 'reverie' || setting === 'chasm') {
+    const dream = setting === 'reverie'
+    const r = dream ? 9 : 12
+    const color = dream ? (jelly ? '#ecc6ff' : '#ff95e4') : stone ? '#5bcbff' : '#65ffe4'
+    const length = Math.hypot(to.x - from.x, to.y - from.y)
+    c.save()
+    c.translate(from.x, from.y)
+    c.rotate(Math.atan2(to.y - from.y, to.x - from.x))
+    for (let i = 0; i < 9; i++) {
+      const u = p - i * 0.028
+      if (u < 0) break
+      const x = length * u
+      const y = dream ? Math.sin(u * TAU) * 15 : 0
+      c.globalAlpha = 1 - i / 9
+      if (dream && !jelly) {
+        c.save()
+        c.translate(x, y)
+        c.rotate(u * 5)
+        petal(c, 13, 5, i % 2 ? color : '#ffe795')
+        c.restore()
+      } else if (jelly || stone) {
+        ray(c, x - r, y, x + r * 1.6, y, (jelly ? 7 : 4) * (1 - i / 9), i ? color : '#fff9ff')
+      } else {
+        ring(c, x, 0, r * 0.48, r + i, color, 2)
+      }
+    }
+    c.globalAlpha = 1
+    glow(c, length * p, dream ? Math.sin(p * TAU) * 15 : 0, 23, color, 0.9)
+    c.restore()
+    return
+  }
   if (setting === 'foundry' || setting === 'snowfield') {
     const hot = setting === 'foundry'
     const dx = to.x - from.x
@@ -319,7 +374,7 @@ export function drawRegen(c: Pen, x: number, y: number, size: number, p: number,
 /** 沙海从下往上风化，潮汐向下沉到脚下的水面。粒子轨迹只取决于退场进度。 */
 export function chapterFall(
   c: Pen,
-  setting: 'dunes' | 'harbor' | 'grove' | 'foundry' | 'snowfield',
+  setting: Exclude<GateLandscape, 'gate' | 'ravine'>,
   image: CanvasImageSource,
   src: { x: number; y: number; w: number; h: number },
   x: number,
@@ -332,7 +387,9 @@ export function chapterFall(
   c.save()
   c.translate(x, y)
   c.globalAlpha *= 1 - u ** 3
-  if (setting === 'foundry' || setting === 'snowfield') {
+  if (setting === 'reverie' || setting === 'chasm') {
+    unravel(c, setting === 'reverie', image, src, w, h, u)
+  } else if (setting === 'foundry' || setting === 'snowfield') {
     const hot = setting === 'foundry'
     // 熔岩自下而上吞没巨像。冰翼从胸口向两侧碎裂，碎片先散开再受重力下坠。
     const cols = hot ? 32 : 16

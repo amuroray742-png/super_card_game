@@ -13,6 +13,7 @@ import { directGate, gatePosition, gateMoment } from './gate-director.ts'
 import { leapPose } from './gate-melee.ts'
 import { bossMoment, bossPose, summonRanks } from './gate-boss.ts'
 import { briar, chapterWeather, chapterAttack, chapterFall, drawSummon, drawRegen } from './gate-chapters.ts'
+import { gazeField, gazeHit, weaveSummon } from './gate-dream-abyss.ts'
 import { kick, strike } from './gate-impact.ts'
 import { bossBackdrop, bossFront, bossTitle, collapse, thunderHit } from './gate-boss-effects.ts'
 import { drawCutin } from './gate-cutin.ts'
@@ -253,6 +254,7 @@ export async function prepareGate(
         c.fillStyle = i % 4 === 0 ? '#fff1b9bc' : '#ffdf8d92'
         c.fillRect(x, y, (i % 3) + 0.5, 1.5)
       }
+    if (chief?.atlas === 'watcher') gazeField(c, chief, w, h, t, fast)
     const lane = warning?.telegraph?.column
     if (lane !== undefined) {
       const x = w * (0.5 + (lane - 1) * 0.306)
@@ -380,7 +382,8 @@ export async function prepareGate(
       if (summoned) {
         const source = positions.get(chief.actor.id)!
         const side = pos.x < source.x ? -1 : 1
-        drawSummon(
+        const summon = chief.atlas === 'weaver' ? weaveSummon : drawSummon
+        summon(
           c,
           { x: cameraX(source.x + side * source.size * 0.32), y: source.y + h * dy - source.height * 0.51 },
           { x, y: feet },
@@ -443,13 +446,7 @@ export async function prepareGate(
         }
         drawPose(pose, x, y, 1)
       } else if (moment?.phase === 'fall' && !fast && moment.p > 0.2) {
-        if (
-          setting === 'dunes' ||
-          setting === 'harbor' ||
-          setting === 'grove' ||
-          setting === 'foundry' ||
-          setting === 'snowfield'
-        )
+        if (setting && setting !== 'gate' && setting !== 'ravine')
           chapterFall(c, setting, sheet, src, x, y, size, height, moment.p)
         else collapse(c, sheet, src, x, y, size, height, moment.p)
       } else
@@ -521,18 +518,11 @@ export async function prepareGate(
       if (root && target) briar(c, root, target, chief.p, true)
     }
     if (chief?.impacts.length) {
-      const point = byId(chief.actor.id)!
+      const origin = centers.get(chief.actor.id)
+      const beam = chief.atlas === 'watcher' ? gazeHit : thunderHit
       for (const hit of chief.impacts) {
-        const target = byId(hit.entry.targetId)
-        if (target)
-          thunderHit(
-            c,
-            chief,
-            { x: cameraX(point.x), y: point.y + dy * h },
-            { x: cameraX(target.x), y: target.y + dy * h },
-            t - hit.at,
-            fast,
-          )
+        const target = centers.get(hit.entry.targetId)
+        if (origin && target) beam(c, chief, origin, target, t - hit.at, fast)
       }
     }
     // 余光可以跨越行动边界，每个受击者或受益者均使用自己的事件时刻。

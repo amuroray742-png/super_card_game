@@ -1,3 +1,4 @@
+import { gateSprite } from '../../core/config/art.ts'
 import {
   EVENT_DURATION,
   type BattleState,
@@ -6,6 +7,7 @@ import {
 } from './battle-timeline.ts'
 import type { Cast } from './gate-director.ts'
 
+export const BOSS_IMPACT_MS = 350
 type CueKind =
   | 'arrival'
   | 'guard'
@@ -32,6 +34,7 @@ export type BossPlan = NonNullable<ReturnType<typeof planBoss>>
 export function planBoss(tl: BattleTimeline, casts: Cast[]) {
   const actor = tl.roster.find((u) => u.side === 'enemy' && u.mechanic)
   if (!actor) return
+  const atlas = gateSprite(actor)?.atlas
   const cues: Cue[] = []
   let firstArrival: number | undefined
   let rearAt: number | undefined
@@ -53,7 +56,7 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
         if (summon) {
           firstArrival ??= ev.at
           if (summon.slot >= 3) rearAt ??= ev.at
-          add('summon', ev, 695)
+          add('summon', ev, atlas === 'weaver' ? 880 : 695)
         }
       }
       if (e.bossCue === 'regen' && e.kind === 'heal' && e.targetId === actor.id && e.amount > 0)
@@ -80,11 +83,15 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
     if (e.kind === 'death') add('fall', ev, 1800)
   }
   const releases = casts.filter((c) => c.entry.actorId === actor.id && c.entry.bossCue === 'release')
-  const impacts = releases.flatMap((c) => c.targets.filter((e) => e.entry.kind === 'damage'))
+  // 只认正式发动这次行动的实际伤害事件，不能把预告范围或计划目标当成受击者。
+  const impacts = releases.flatMap((c) =>
+    c.targets.filter((e) => e.entry.kind === 'damage' && e.entry.amount > 0),
+  )
   const fall = cues.find((c) => c.kind === 'fall')
   const finisher = fall && tl.roster.find((u) => u.side !== actor.side && u.id === fall.event.entry.actorId)
   return {
     actor,
+    atlas,
     cues,
     impacts,
     enrage: cues.find((c) => c.kind === 'enrage'),
@@ -104,17 +111,18 @@ export function summonRanks(plan: BossPlan | undefined, t: number) {
 
 export type BossMoment = NonNullable<ReturnType<typeof bossMoment>>
 
-/** 蓄力由 projectState 负责解除。仅实际发动的行动有落雷，打断后不会假命中。 */
+/** 蓄力由 projectState 负责解除。落雷与凝视仅跟随实际发动的行动。 */
 export function bossMoment(plan: BossPlan | undefined, state: BattleState, t: number) {
   if (!plan) return
   const unit = state.units[plan.actor.id]
   if (!unit?.visible || (unit.deathAt !== undefined && t >= unit.deathAt + EVENT_DURATION.death)) return
   const cue = plan.cues.find((c) => t >= c.at && t < c.end)
-  const p = cue ? (t - cue.at) / (cue.end - cue.at) : 0
-  const phase = cue?.kind ?? (unit.warning ? 'charge' : unit.shield ? 'guard' : 'idle')
+  const impacts = plan.impacts.filter((e) => t >= e.at && t < e.at + BOSS_IMPACT_MS)
+  const gaze = plan.atlas === 'watcher' && impacts[0]
+  const p = cue ? (t - cue.at) / (cue.end - cue.at) : gaze ? (t - gaze.at) / BOSS_IMPACT_MS : 0
+  const phase = cue?.kind ?? (gaze ? 'gaze' : unit.warning ? 'charge' : unit.shield ? 'guard' : 'idle')
   const warning = unit.warning?.telegraph
   const enraged = !!plan.enrage && t >= plan.enrage.at
-  const impacts = plan.impacts.filter((e) => t >= e.at && t < e.at + 350)
   return {
     phase,
     p,
@@ -123,6 +131,7 @@ export function bossMoment(plan: BossPlan | undefined, state: BattleState, t: nu
     enraged,
     impacts,
     actor: plan.actor,
+    atlas: plan.atlas,
     shield: unit.shield,
     finisher: phase === 'fall' ? plan.finisher : undefined,
   }
@@ -148,6 +157,7 @@ export function bossPose(moment: BossMoment, base: number, fracture: boolean) {
     if (phase === 'fall') return { extra: true, frame: 3 }
   }
   const row = enraged && (phase !== 'enrage' || p >= 0.34) ? 4 : 0
+  if (phase === 'gaze') return { extra: false, frame: row + 2 }
   const frame =
     phase === 'fall' || phase === 'interrupt' || (phase === 'arrival' && p < 0.48)
       ? 3

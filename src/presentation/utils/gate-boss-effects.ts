@@ -1,4 +1,5 @@
-import type { BossMoment } from './gate-boss.ts'
+import { BOSS_IMPACT_MS, type BossMoment } from './gate-boss.ts'
+import { iris, irisColor } from './gate-dream-abyss.ts'
 import { TAU, clamp, glow, ring } from './gate-effects.ts'
 import { ray } from './gate-ultimate.ts'
 
@@ -8,6 +9,8 @@ const gold = '#ffcc62'
 const ice = '#62eaff'
 const fire = '#ff5830'
 function hue(b: BossMoment) {
+  if (b.atlas === 'watcher') return irisColor(b.enraged)
+  if (b.atlas === 'weaver') return '#ff9fdc'
   if (b.actor.mechanic === 'summon') return '#ffc65c'
   if (b.actor.mechanic === 'regen') return '#5af5d7'
   if (b.actor.mechanic === 'thorns') return '#ffc95f'
@@ -231,7 +234,7 @@ export function bossFront(
     // 收刀沿最后一击的来向划过。持续伤害没有动作目标时仍由死亡事件独立退场。
     const flank = b.finisher ? (b.finisher.slot % 3) - 1 : 0
     const spread = clamp((p - 0.12) / 0.54)
-    if (b.actor.mechanic === 'enrage') {
+    if (b.actor.mechanic === 'enrage' && b.atlas !== 'watcher') {
       c.save()
       c.globalAlpha *= Math.sin(p * Math.PI)
       for (let i = 0; i < 6; i++) {
@@ -276,7 +279,8 @@ export function bossFront(
       c.restore()
     }
   }
-  if (phase === 'charge' || phase === 'release' || phase === 'interrupt') {
+  if (b.atlas === 'watcher') iris(c, b, size, t, fast)
+  else if (phase === 'charge' || phase === 'release' || phase === 'interrupt') {
     const interrupt = phase === 'interrupt'
     const release = phase === 'release'
     const pulse = 0.9 + 0.1 * Math.sin(t / 61)
@@ -381,7 +385,7 @@ export function collapse(
 
 export function thunderHit(c: Pen, b: BossMoment, from: Point, to: Point, age: number, fast: boolean) {
   const color = hue(b)
-  const p = age / 350
+  const p = age / BOSS_IMPACT_MS
   c.save()
   c.globalAlpha *= 1 - p * p
   if (!fast && p < 0.69) {

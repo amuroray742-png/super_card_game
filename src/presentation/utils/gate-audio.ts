@@ -92,8 +92,13 @@ export class GateAudio {
         } else if (cue.kind === 'summon') {
           const slot = tl.roster.find((u) => u.id === cue.event.entry.targetId)?.slot
           const pan = slot === undefined ? 0 : ((slot % 3) - 1) * 0.6
-          tone(112, 396, 0.4 / speed, 0.28, pan)
-          tone(784, 587, 0.29 / speed, 0.18, pan, 0.23 / speed)
+          if (plan.boss?.atlas === 'weaver') {
+            for (const [i, n] of [523, 784, 1047, 1319].entries())
+              tone(n * 1.03, n, 0.42 / speed, 0.14, pan, (i * 0.071) / speed)
+          } else {
+            tone(112, 396, 0.4 / speed, 0.28, pan)
+            tone(784, 587, 0.29 / speed, 0.18, pan, 0.23 / speed)
+          }
         } else if (cue.kind === 'regen') {
           for (const [i, n] of [294, 440, 587, 880].entries())
             tone(n * 0.85, n, 0.46 / speed, 0.2, 0, (i * 0.085) / speed)
@@ -110,11 +115,15 @@ export class GateAudio {
           const pan = slot === undefined ? 0 : ((slot % 3) - 1) * 0.52
           tone(670, 166, 0.16 / speed, 0.26, pan)
           tone(193, 60, 0.23 / speed, 0.19, pan, 0.035 / speed)
+        } else if (cue.kind === 'charge' && plan.boss?.atlas === 'watcher') {
+          tone(146, 73, 0.7 / speed, 0.32)
+          tone(293, 147, 0.5 / speed, 0.15, 0, 0.17 / speed)
         } else if (cue.kind === 'enrage') {
           tone(66, 176, 0.43 / speed, 0.44)
           tone(157, 38, 0.73 / speed, 0.48, 0, 0.39 / speed)
         } else if (cue.kind === 'release') {
-          tone(520, 1740, 0.48 / speed, 0.15)
+          if (plan.boss?.atlas === 'watcher') tone(64, 458, 0.58 / speed, 0.37)
+          else tone(520, 1740, 0.48 / speed, 0.15)
         } else if (cue.kind === 'fall') {
           tone(146, 34, 0.79 / speed, 0.6)
           tone(1120, 180, 0.33 / speed, 0.31, 0, 0.2 / speed)
@@ -129,8 +138,13 @@ export class GateAudio {
       }
       for (const hit of plan.boss?.impacts ?? []) {
         if (hit.at >= from && hit.at < to) {
-          tone(1140, 55, 0.18, 0.32)
-          tone(102, 30, 0.65 / speed, 0.55)
+          if (plan.boss?.atlas === 'watcher') {
+            const slot = tl.roster.find((u) => u.id === hit.entry.targetId)?.slot
+            tone(832, 124, 0.23 / speed, 0.17, slot === undefined ? 0 : ((slot % 3) - 1) * 0.56)
+          } else {
+            tone(1140, 55, 0.18, 0.32)
+            tone(102, 30, 0.65 / speed, 0.55)
+          }
         }
       }
       for (const cast of casts) {
