@@ -20,6 +20,7 @@ export const AI_CARD_EXT = '.webp'
 export const GATE_ART = {
   gate: '/battle/gate.webp',
   party: '/battle/party.webp',
+  leap: '/battle/leap.webp',
   foes: '/battle/foes.webp',
   colossus: '/battle/colossus.webp',
 } as const
@@ -30,10 +31,13 @@ export function hasGateScene(stageId?: number): boolean {
 }
 
 export type GateStyle = 'quake' | 'standard' | 'ink' | 'coil' | 'leaf' | 'scroll'
+export type MeleeStyle = 'cleave' | 'thrust' | 'crescent'
 export interface GateSprite {
-  atlas: Exclude<keyof typeof GATE_ART, 'gate'>
+  atlas: Exclude<keyof typeof GATE_ART, 'gate' | 'leap'>
   row: number
   style: GateStyle
+  /** 仅有近身动作的造型配置。一次施法里只有对敌直接命中才会接敌。 */
+  melee?: MeleeStyle
 }
 const gateEnemies: Record<string, GateSprite> = {
   boss_wasteland: { atlas: 'colossus', row: 0, style: 'quake' },
@@ -41,9 +45,9 @@ const gateEnemies: Record<string, GateSprite> = {
   dust_shade: { atlas: 'foes', row: 1, style: 'scroll' },
 }
 const gateParty: Record<string, GateSprite> = {
-  xiangyu: { atlas: 'party', row: 0, style: 'quake' },
-  hanxin: { atlas: 'party', row: 1, style: 'standard' },
-  libai: { atlas: 'party', row: 2, style: 'ink' },
+  xiangyu: { atlas: 'party', row: 0, style: 'quake', melee: 'cleave' },
+  hanxin: { atlas: 'party', row: 1, style: 'standard', melee: 'thrust' },
+  libai: { atlas: 'party', row: 2, style: 'ink', melee: 'crescent' },
   tesla: { atlas: 'party', row: 3, style: 'coil' },
   huatuo: { atlas: 'party', row: 4, style: 'leaf' },
   zhangliang: { atlas: 'party', row: 5, style: 'scroll' },
@@ -58,6 +62,12 @@ export function gateFrame(sprite: GateSprite, frame: number) {
     // 64 × 64 逻辑画布使用 2× 源图，窄屏与特写共用同一套帧。
     : sprite.atlas === 'party' ? [128, 128, 4] : [160, 160, 4]
   return { x: frame % columns * w, y: (sprite.row + Math.floor(frame / columns)) * h, w, h }
+}
+
+/** 近战补帧图集，按列依次为压身、腾空、出招、落地。 */
+const leapRow: Record<MeleeStyle, number> = { cleave: 0, thrust: 1, crescent: 2 }
+export function gateLeapFrame(style: MeleeStyle, frame: number) {
+  return { x: frame * 128, y: leapRow[style] * 128, w: 128, h: 128 }
 }
 
 /** 已产出 AI 卡面的英灵 id */

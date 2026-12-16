@@ -1,5 +1,5 @@
 import type { Element } from '../../core/model/types.ts'
-import type { GateStyle } from '../../core/config/art.ts'
+import type { GateStyle, MeleeStyle } from '../../core/config/art.ts'
 
 type Pen = CanvasRenderingContext2D
 type Point = { x: number; y: number }
@@ -111,6 +111,52 @@ export function flourish(
         const r = size * (0.5 + q)
         ring(c, x + Math.sin(i * 17) * size * 0.6, y + q * size * 2, r, r * 0.3, color, 1 + q)
       }
+  }
+  c.restore()
+}
+
+/** 斩痕只从战报命中时刻开始。弧光从宽到窄，火星沿出手方向散开。 */
+export function meleeStrike(
+  c: Pen,
+  style: MeleeStyle,
+  at: Point,
+  facing: number,
+  size: number,
+  age: number,
+  heavy: boolean,
+) {
+  const p = age / (heavy ? 185 : 145)
+  if (p < 0 || p >= 1) return
+  const tint = style === 'cleave' ? '#ff792e' : style === 'thrust' ? '#ffd65e' : '#70e9ff'
+  const r = size * (heavy ? 0.83 : 0.62)
+  c.save()
+  c.translate(at.x, at.y)
+  c.scale(facing, 1)
+  c.rotate(style === 'cleave' ? 0.96 : style === 'thrust' ? -0.88 : -0.43)
+  c.globalCompositeOperation = 'lighter'
+  c.globalAlpha = 1 - p * p
+  glow(c, 0, 0, r * 0.63, tint, 0.62 * (1 - p))
+  // 突刺收成一束直线，另两种动作在刀锋背面留弧形余光。
+  const curve = style === 'thrust' ? 0 : (style === 'cleave' ? 0.26 : -0.39) * r
+  const tip = r * (0.65 + 0.6 * Math.sin((p * Math.PI) / 2))
+  for (const layer of [1, 0.48, 0.18]) {
+    const half = r * 0.13 * layer * (1 - p)
+    c.fillStyle = layer === 1 ? tint + 'b8' : '#fff9dc'
+    c.beginPath()
+    c.moveTo(-r, curve)
+    c.quadraticCurveTo(0, -curve - half * 2, tip, curve)
+    c.quadraticCurveTo(0, -curve + half * 2, -r, curve)
+    c.fill()
+  }
+  c.globalAlpha = (1 - p) ** 2
+  for (let i = 0; i < (heavy ? 16 : 9); i++) {
+    const angle = (i % 2 ? 1 : -1) * (0.23 + ((i * 7) % 13) * 0.145)
+    const d = r * (0.14 + p * 1.16) * (0.55 + (i % 4) * 0.21)
+    c.save()
+    c.rotate(angle)
+    c.fillStyle = i % 3 ? tint : '#fff4c8'
+    c.fillRect(d, -1, r * (0.19 - p * 0.12), (i % 2) + 1)
+    c.restore()
   }
   c.restore()
 }

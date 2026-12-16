@@ -39,3 +39,15 @@ Bottom row is FOUR poses of a different identical character: a hovering sand app
 
 Remove the background completely. True transparent alpha PNG, alpha = 0 everywhere between and around all eight characters. Retain the same 4x2 sprite grid, eight poses, silhouettes, their original positions and their crisp dark outlines exactly as in the provided pixel art sprites. Absolutely no backdrop, no white, no grey, no ground shadows, no other changes. Don't cut off outside edges. The entire background must be completely transparent.
 ```
+
+## leap.webp
+
+使用内置 ImageGen，参考项目中的 [party.webp](../../public/battle/party.webp) 前三行生成透明近战补帧，采用 Sharp 转码为 512 × 384 WebP。每格 128 × 128，按列依次为压身、腾空、出招、落地。回跳复用腾空和压身帧。
+
+```text
+Create a compact extension sprite sheet for the FIRST THREE ROWS of the supplied reference game texture party.webp. This is a reference for the art, palettes, and costumes of three original anonymous fantasy classes only. Transparent background. Exactly 4 columns by 3 rows = 12 full-body sprites arranged in twelve equally sized SQUARE grid cells, landscape 4:3 sheet. Use the FIRST THREE costumes only. Each row is the same fictional class in four consecutive animation cels for a dramatic LEAP ATTACK. Match the reference detailed HD pixel sprites: vivid clean pixel clusters, stepped black outlines, about 4 heads high, bright gold rim light. All sprites seen from BEHIND facing diagonally AWAY towards the upper RIGHT, as in the reference. No visible faces. Keep the same scale and the same centered body anchor in each cell. Fit each whole sprite within its cell, clear transparent gap around each and between neighboring cells including ALL cloth and item tips. No gridlines, numbers, text, markers, background, ground, shadows, particles, trails, magic or other effects.
+Row 1: the anonymous red-caped warrior (black top knot, dark armor with gold trim, long crimson cape edged in gold) holding the silver fantasy blade from the reference.
+Row 2: the anonymous black cape and gold armored captain (gold crested helmet with streaming red plume) with the gilded polearm from the reference.
+Row 3: the anonymous ivory-robed fantasy dancer, voluminous long loose black hair with red ribbon and white folding fan.
+Columns in EVERY row, LEFT to RIGHT: 1 deep anticipation crouch with bent legs, fabric coiled. 2 unmistakably airborne leap, bent legs tucked up, cloak billowing down and backwards toward bottom left, arm raised overhead. 3 EXPLOSIVE dynamic attack pose in air, torso twists, one arm fully extended toward UPPER RIGHT, feet trailing toward bottom left, item clearly visible. 4 deeply crouched follow-through landing low, knees bent, torso leaned forward, arm swept down to the right, cape or hair flares out high behind to left. Emphasize strongly different arm and leg positions. Preserve the reference's pixel size and original character silhouettes. ONLY THESE THREE ROWS.
+```

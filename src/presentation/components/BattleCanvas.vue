@@ -493,7 +493,7 @@ function step(ts: number) {
   const total = timeline.value.duration
   const from = timeMs.value
   timeMs.value = Math.min(total, timeMs.value + dt * speed.value)
-  if (gate.value && props.sfx) audio.play(timeline.value,from,timeMs.value,speed.value,!!props.battle?.win)
+  if (scene && props.sfx) audio.play(scene.plan, from, timeMs.value, speed.value, !!props.battle?.win)
   if (timeMs.value >= total) {
     playing.value = false
     emit('finished')

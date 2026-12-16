@@ -1,6 +1,7 @@
 import type { BattleLogEntry, BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
 import { gateSprite, hasGateScene } from '../../core/config/art.ts'
 import type { BattleState, BattleTimeline, TimelineEvent } from './battle-timeline.ts'
+import { planLeap, type Leap } from './gate-melee.ts'
 
 export function canShowGate(stage: number | undefined, roster: BattleUnitRosterEntry[]) {
   return hasGateScene(stage) && roster.length > 0 && roster.every((unit) => !!gateSprite(unit))
@@ -13,6 +14,7 @@ export interface Cast {
   entry: BattleLogEntry
   first: boolean
   targets: TimelineEvent[]
+  leap?: Leap
 }
 export type GatePlan = ReturnType<typeof directGate>
 
@@ -52,6 +54,17 @@ export function directGate(tl: BattleTimeline) {
       cast.end = Math.min(tl.duration, Math.max(cast.end, ev.at + 150))
       if (cast.targets.length === 1) cast.contact = Math.min(cast.end - 100, ev.at)
     }
+  }
+  const roster = new Map(tl.roster.map((u) => [u.id, u]))
+  for (const action of casts) {
+    const actor = roster.get(action.entry.actorId)
+    const style = actor && gateSprite(actor)?.melee
+    if (!actor || !style) continue
+    const hit = action.targets.find((ev) => {
+      const target = roster.get(ev.entry.targetId)
+      return ev.entry.kind === 'damage' && target && target.side !== actor.side
+    })
+    if (hit) action.leap = planLeap(action, hit, style)
   }
   return { casts, tl }
 }

@@ -1,8 +1,20 @@
 import type { CloseupMode } from '../../core/model/types.ts'
-import { GATE_ART, gateFrame, gateSprite } from '../../core/config/art.ts'
+import { GATE_ART, gateFrame, gateLeapFrame, gateSprite } from '../../core/config/art.ts'
 import { tweenedHp, type BattleState, type BattleEffect, type BattleTimeline } from './battle-timeline.ts'
 import { directGate, gatePosition, gateMoment } from './gate-director.ts'
-import { PALETTE, burst, clamp, flourish, glow, label, ring, shield, TAU } from './gate-effects.ts'
+import { leapPose } from './gate-melee.ts'
+import {
+  PALETTE,
+  burst,
+  clamp,
+  flourish,
+  glow,
+  label,
+  meleeStrike,
+  ring,
+  shield,
+  TAU,
+} from './gate-effects.ts'
 
 type Pen = CanvasRenderingContext2D
 type World = ReturnType<typeof import('./gate-world.ts').createWorld>
@@ -19,8 +31,11 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
   const plan = directGate(tl)
   const atlases = new Map<string, HTMLImageElement>()
   const keys = new Set(tl.roster.map((u) => gateSprite(u)!.atlas))
-  const [landscape] = await Promise.all([
+  const hasBoss = tl.roster.some((u) => u.mechanic)
+  // 补帧图集缺失也可以用基础出手帧完成跳斩。
+  const [landscape, leapSheet] = await Promise.all([
     load(GATE_ART.gate),
+    plan.casts.some((c) => c.leap) ? load(GATE_ART.leap).catch(() => null) : null,
     ...[...keys].map(async (key) => {
       atlases.set(key, await load(GATE_ART[key]))
     }),
@@ -66,14 +81,21 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
     const positions = new Map(tl.roster.map((u) => [u.id, gatePosition(u, w, h)]))
     const owner = tl.roster.find((u) => u.id === cast?.entry.actorId)
     const active = owner && positions.get(owner.id)
+    const leap = cast?.leap
+    const target = leap && positions.get(leap.hit.entry.targetId)
+    const jump =
+      leap && active && target && t >= leap.start && t < leap.end && state.units[cast.entry.actorId]?.alive
+        ? leapPose(leap, t, active, target, w)
+        : undefined
+    const center = jump ? { x: jump.x, y: jump.feet } : active
     const color = owner ? PALETTE[owner.element] : '#ffdb90'
     const impact = recent.find((ev) => ev.entry.kind === 'damage' && ev.entry.amount > 0)
     const age = impact ? t - impact.at : Infinity
     const strength = clamp(1 - age / 155)
     const quake =
       speed > 2 || !impact ? 0 : strength * (impact.entry.crit ? 4 : cast?.entry.charge?.spent ? 2.5 : 0.6)
-    const dx = (active ? focus * (0.5 - active.x / w) * 0.072 : 0) + (Math.sin(t * 0.113) * quake) / w
-    const dy = (active ? focus * (0.5 - active.y / h) * 0.06 : 0) + (Math.cos(t * 0.097) * quake) / h
+    const dx = (center ? focus * (0.5 - center.x / w) * 0.072 : 0) + (Math.sin(t * 0.113) * quake) / w
+    const dy = (center ? focus * (0.5 - center.y / h) * 0.06 : 0) + (Math.cos(t * 0.097) * quake) / h
     const zoom = push * 0.079
     if (world) {
       world.draw(
@@ -82,8 +104,8 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
         dx,
         dy,
         zoom,
-        active ? active.x / w : 0.5,
-        active ? active.y / h : 0.5,
+        center ? center.x / w : 0.5,
+        center ? center.y / h : 0.5,
         color,
         focus + strength,
       )
@@ -156,9 +178,13 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
       const point = positions.get(id)
       return point && { x: point.x, y: point.y - point.height * 0.53 }
     }
+    const cameraX = (x: number) => x + dx * w + (x - w / 2) * zoom * 0.37
     const units = tl.roster
       .filter((u) => state.units[u.id]?.visible)
-      .sort((a, b) => positions.get(a.id)!.y - positions.get(b.id)!.y)
+      .sort((a, b) => {
+        if (jump && (a === owner || b === owner)) return Number(a === owner) - Number(b === owner)
+        return positions.get(a.id)!.y - positions.get(b.id)!.y
+      })
     for (const u of units) {
       const st = state.units[u.id]
       const death = st.deathAt === undefined ? 0 : clamp((t - st.deathAt) / 320)
@@ -166,30 +192,35 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
       const sprite = gateSprite(u)!
       const pos = positions.get(u.id)!
       const isActor = cast && owner === u
+      const pose = isActor ? jump : undefined
       const ally = u.side === 'ally'
       const boss = !!u.mechanic
       const hurt = effects.find((e) => e.targetId === u.id && e.kind === 'hit')
       const contact = isActor ? cast.contact : 0
       const recovery = isActor ? clamp((cast.end - t) / Math.max(1, cast.end - contact)) : 0
       const windup = isActor ? clamp((t - cast.at) / Math.max(1, contact - cast.at)) : 0
-      const launch = Math.sin((Math.PI / 2) * clamp((windup - 0.5) * 2)) * recovery
+      const launch = isActor && leap ? 0 : Math.sin((Math.PI / 2) * clamp((windup - 0.5) * 2)) * recovery
       const attacking = windup > 0.67 && recovery > 0.22
       const winPose = win && ally && t >= tl.duration - 260
       const frame =
         hurt || death ? 3 : attacking || winPose ? 2 : (isActor && windup < 0.67) || st.warning ? 1 : 0
       const src = gateFrame(sprite, frame)
       const breath = Math.sin(t * (boss ? 0.0031 : 0.0047) + u.slot * 2.3)
-      const size = pos.size * (1 + (isActor ? focus * 0.2 : 0) + launch * 0.065)
+      const size =
+        pos.size *
+        (1 + (isActor ? focus * (leap ? 0.1 : 0.2) : 0) + launch * 0.065 - (pose?.reach ?? 0) * 0.06)
       const height = (size * src.h) / src.w
       const offset = hurt ? Math.sin(hurt.progress * Math.PI) * (boss ? 4 : 7) : 0
       const entry = (1 - clamp(t / 255)) ** 2
-      const x = pos.x + dx * w + (pos.x - w / 2) * zoom * 0.37
+      const x = cameraX(pose?.x ?? pos.x)
       const advance = ally ? (u.slot < 3 ? 0.39 : 0.13) : boss ? 0.045 : 0.22
-      const feet = pos.y + h * dy + (ally ? 1 : -1) * (offset - launch * pos.height * advance + entry * 22)
-      const y = feet + Math.round(breath * (boss ? 4 : 1)) - (boss ? 2 : 0)
+      const feet =
+        (pose?.ground ?? pos.y + (ally ? 1 : -1) * (offset - launch * pos.height * advance + entry * 22)) +
+        h * dy
+      const y = pose ? pose.feet + h * dy : feet + Math.round(breath * (boss ? 4 : 1)) - (boss ? 2 : 0)
       c.save()
       c.globalAlpha = 1 - death
-      const radius = size * (boss ? 0.39 : 0.41)
+      const radius = (size * (boss ? 0.39 : 0.41)) / (1 + (pose?.lift ?? 0) / size)
       const shadow = c.createRadialGradient(x, feet, 0, x, feet, radius)
       shadow.addColorStop(0, '#150c1faa')
       shadow.addColorStop(1, '#150c1f00')
@@ -205,21 +236,54 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
       if (isActor || st.warning) {
         const tint = st.warning ? '#ff8e36' : color
         glow(c, x, y - height / 2, height * 0.72, tint, 0.42)
-        ring(c, x, feet, size * 0.42, height * 0.093, tint, 2)
-        ring(c, x, feet, size * 0.48, height * 0.113, tint + '88')
+        const baseX = pose ? cameraX(pos.x) : x
+        const baseY = pose ? pos.y + h * dy : feet
+        ring(c, baseX, baseY, size * 0.42, height * 0.093, tint, 2)
+        ring(c, baseX, baseY, size * 0.48, height * 0.113, tint + '88')
       }
       c.imageSmoothingEnabled = false
-      c.drawImage(
-        atlases.get(sprite.atlas)!,
-        src.x,
-        src.y,
-        src.w,
-        src.h,
-        Math.round(x - size / 2),
-        Math.round(y - height),
-        Math.round(size),
-        Math.round(height),
-      )
+      if (pose && leap && target) {
+        const drawPose = (p: typeof pose, px: number, py: number, opacity: number) => {
+          const rect = leapSheet
+            ? gateLeapFrame(leap.style, p.frame)
+            : gateFrame(sprite, p.frame === 0 ? 1 : 2)
+          c.save()
+          c.globalAlpha *= opacity
+          c.translate(Math.round(px), Math.round(py))
+          c.scale(p.facing, 1)
+          c.drawImage(
+            leapSheet ?? atlases.get(sprite.atlas)!,
+            rect.x,
+            rect.y,
+            rect.w,
+            rect.h,
+            -Math.round(size / 2),
+            -Math.round(height),
+            Math.round(size),
+            Math.round(height),
+          )
+          c.restore()
+        }
+        if (speed <= 2 && t > leap.takeoff && t < leap.hit.at + 42) {
+          for (const delay of leap.heavy ? [72, 48, 24] : [46, 23]) {
+            if (t - delay <= leap.takeoff) continue
+            const echo = leapPose(leap, t - delay, pos, target, w)
+            drawPose(echo, cameraX(echo.x), echo.feet + h * dy, 0.27 - delay * 0.0028)
+          }
+        }
+        drawPose(pose, x, y, 1)
+      } else
+        c.drawImage(
+          atlases.get(sprite.atlas)!,
+          src.x,
+          src.y,
+          src.w,
+          src.h,
+          Math.round(x - size / 2),
+          Math.round(y - height),
+          Math.round(size),
+          Math.round(height),
+        )
       if (st.shield && st.shield > 0) {
         shield(c, x - size * (boss ? 0.31 : 0.26), y - height * 0.61, size * (boss ? 0.104 : 0.165), t, boss)
       }
@@ -230,6 +294,7 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
       const origin = byId(owner.id)!
       const heavy = !!cast.entry.charge?.spent
       for (const hit of cast.targets) {
+        if (leap?.hit === hit) continue
         const target = byId(hit.entry.targetId)
         if (!target) continue
         const start = Math.max(cast.at, hit.at - (heavy ? 320 : 205))
@@ -263,6 +328,10 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
           if (from) flourish(c, 'standard', from, dest, p, '#ffdc78', false)
         }
       }
+    }
+    if (jump && leap && target && active) {
+      const contact = { x: cameraX(target.x), y: target.y - target.height * 0.53 + dy * h }
+      meleeStrike(c, leap.style, contact, jump.facing, active.size, t - leap.hit.at, leap.heavy)
     }
     // 姓名、蓄力、生命同一套阵位锚点，镜头推近也保留可读字号。
     for (const u of units) {
@@ -316,13 +385,12 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
       c.fillRect(x - (name.length * size + 10) / 2, y + 16, name.length * size + 10, 17)
       label(c, name, x, y + 25, owner === u ? '#ffe087' : '#fff3d8', size)
     }
+    // 同一目标同时出现吸收与溢出伤害时，从首行往下排，避开顶部技能栏。
     const floats = new Map<string, number>()
     for (const e of effects) {
       if (!e.kind.startsWith('float-') || e.value <= 0) continue
       const pt = positions.get(e.targetId)
       if (!pt) continue
-      const n = floats.get(e.targetId) ?? 0
-      floats.set(e.targetId, n + 1)
       const [prefix, tint] =
         e.kind === 'float-heal'
           ? ['+', '#85ffd0']
@@ -333,14 +401,18 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
               : e.kind === 'float-shield'
                 ? ['盾 ', '#89d9ff']
                 : ['−', '#fff6e9']
-      const py = pt.y - pt.height * 0.8 - 18 * e.progress - n * 18
+      const py = Math.max(
+        floats.get(e.targetId) ?? (hasBoss ? 108 : 88),
+        pt.y - pt.height * 0.8 - 18 * e.progress,
+      )
+      floats.set(e.targetId, py + 20)
       c.save()
       c.globalAlpha = 1 - e.progress ** 3
       label(
         c,
         prefix + Math.round(e.value),
         Math.max(49, Math.min(w - 49, pt.x)),
-        Math.max(75, py),
+        py,
         tint,
         e.kind === 'float-crit' ? 21 : 15,
       )
@@ -356,7 +428,8 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
           : '')
     if (line) {
       const size = Math.min(cinematic ? 17 : 14, Math.floor((w - 24) / line.length))
-      const bandY = h * 0.495
+      // 中线留给接敌轨迹。栏位固定，前后两招不会上下跳动。
+      const bandY = hasBoss ? 79 : 60
       const band = c.createLinearGradient(0, 0, w, 0)
       const base = warning ? '#651e11ee' : '#180f17df'
       band.addColorStop(0, '#100d1300')
@@ -372,5 +445,5 @@ export async function prepareGate(tl: BattleTimeline, terrain: HTMLCanvasElement
     c.restore()
     return world ? 'webgl' : 'layers'
   }
-  return { draw, dispose }
+  return { draw, dispose, plan }
 }

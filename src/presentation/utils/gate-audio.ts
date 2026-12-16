@@ -1,4 +1,4 @@
-import type { BattleTimeline } from './battle-timeline.ts'
+import type { GatePlan } from './gate-director.ts'
 import type { Element } from '../../core/model/types.ts'
 
 let context: AudioContext | undefined
@@ -28,7 +28,8 @@ export class GateAudio {
     this.output = undefined
   }
 
-  play(tl: BattleTimeline, from: number, to: number, speed: number, win: boolean) {
+  play(plan: GatePlan, from: number, to: number, speed: number, win: boolean) {
+    const { tl, casts } = plan
     const ctx = context
     if (!ctx || ctx.state !== 'running' || to <= from) return
     if (!this.output) {
@@ -72,6 +73,25 @@ export class GateAudio {
       osc.stop(when + seconds)
     }
     if (!from && tl.roster.some((u) => u.mechanic)) tone(123, 38, 1.1, 0.7)
+    if (speed <= 2) {
+      for (const cast of casts) {
+        if (cast.at >= to) break
+        const leap = cast.leap
+        if (!leap || leap.end < from) continue
+        const launch = leap.takeoff
+        const hit = leap.hit.at
+        const actor = tl.roster.find((u) => u.id === cast.entry.actorId)
+        const pan = actor ? ((actor.slot % 3) - 1) * 0.46 : 0
+        if (launch >= from && launch < to) {
+          const pitch = leap.style === 'cleave' ? 180 : leap.style === 'thrust' ? 325 : 465
+          tone(pitch, pitch * 2.6, (hit - launch) / (1000 * speed), 0.14, pan)
+        }
+        if (hit >= from && hit < to && !leap.hit.entry.absorbed) {
+          if (leap.style === 'cleave') tone(108, 36, 0.21, 0.46, pan)
+          else tone(leap.style === 'thrust' ? 970 : 1350, 234, 0.12, 0.22, pan)
+        }
+      }
+    }
     const first = tl.events.findIndex((ev) => ev.at >= from)
     if (first >= 0)
       for (let i = first; i < tl.events.length && tl.events[i].at < to; i++) {

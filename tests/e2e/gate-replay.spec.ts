@@ -93,6 +93,21 @@ test('真实预览与手动挑战共享闸口战场，缺少 WebGL 时能看完�
   await expect(result.getByTestId('challenge-next-stage')).toBeVisible()
 })
 
+test('近战补帧缺失时仍能用基础像素动作播完首回合', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.route('**' + GATE_ART.leap, (route) => route.abort())
+  await importFixture(page, 'gateleap', (save) => giveTeam(save, ['libai'], 1))
+  await page.goto('/#/settings')
+  const missing = page.waitForEvent('requestfailed', (req) => new URL(req.url()).pathname === GATE_ART.leap)
+  await page.getByTestId('gate-demo-31').click()
+  await missing
+  const canvas = page.locator('.gate-stage .battle-canvas')
+  await expect(canvas).toHaveAttribute('data-round', '2', { timeout: 15000 })
+  await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
+  expect(errors).toEqual([])
+})
+
 test('图集下载失败时回到头像回放，仍可跳过并结算', async ({ page }) => {
   await page.route('**' + GATE_ART.party, (route) => route.abort())
   await importFixture(page, 'gatefail', (save) => giveTeam(save, ['libai'], 1))

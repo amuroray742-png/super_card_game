@@ -6,6 +6,12 @@
 
 ## 浏览器实拍
 
+**近战跳斩**　[首领战录像](art-preview/gate-melee.webm) · [命中瞬间](art-preview/gate-melee.png) · [动作图集](../public/battle/leap.webp)
+
+项羽高跳重劈，韩信压低身位突刺，李白绕弧近身挥扇。动作以战报中本次施法的首次对敌直接伤害为接触帧。全额吸收仍表现碰撞，先上盾的技能完成支援后再起跳，空目标不接敌。影子沿地面移动，血条与名牌留在原槽。中线留给飞跃轨迹，技能提示移至上方。补帧图集不可用时，沿同一路径播放基础动作。
+
+以下为第一版演出，保留用于对照。
+
 [第 31 关试映录像 · 25 秒，无声](art-preview/gate-trial.webm) · [第五回合全景](art-preview/gate-trial.png) · [图集与制作提示词](art-preview/hd2d-sprite-prompts.md)
 
 <img src="art-preview/gate-windup.png" alt="第 30 关的黄沙之影蓄力，中列带有发动回合与虚线预告。" width="300"> <img src="art-preview/gate-live.png" alt="第 31 关首领吸收伤害，六名队员连续出手。" width="293">
