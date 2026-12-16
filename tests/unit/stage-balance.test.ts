@@ -24,7 +24,7 @@ import { STAGE } from '../../src/core/config/economy.ts'
 import { getEnemy } from '../../src/core/config/enemies.ts'
 import { referenceTeam } from '../../tools/balance/reference-build.ts'
 import { getTeamPower } from '../../src/core/systems/team.ts'
-import { simulateWinRate } from '../../src/core/systems/battle.ts'
+import { runBattle, simulateWinRate } from '../../src/core/systems/battle.ts'
 import '../../src/core/config/relics.ts'
 
 /**
@@ -56,7 +56,27 @@ const LADDER = [24, 48, 72, 96, 120, 144, 168, 192, 216, 240]
  * ⚠ 这张表与 `STAGE.POWER_ANCHORS` 是**同一份标定结果的两个出口**，
  *     改锚点必须同时改这里，否则门槛与「打得赢」对不上（铁律 #4 单一数据源）。
  */
-const MIN_LADDER = [11, 30, 53, 74, 97, 121, 147, 176, 193, 219]
+const MIN_LADDER = [11, 30, 53, 74, 103, 121, 147, 176, 193, 219]
+
+it('第五章致命反伤与战报、存活名单一致，被击败者不能继续行动', () => {
+  const stage = getStage(155)
+  const battle = runBattle({
+    allies: referenceTeam(97),
+    enemies: [getEnemy(stage.enemyIds[0])],
+    enemyScale: stage.enemyScale,
+    ctx: { mode: 'pve', seed: 1001 },
+  })
+  const deaths = battle.log.filter((e, i) => e.kind === 'death' && battle.log[i - 1]?.bossCue === 'thorns')
+  expect(deaths.length).toBeGreaterThan(0)
+  for (const death of deaths) {
+    const index = battle.log.indexOf(death)
+    const { actorId, targetId } = death
+    expect(battle.log[index - 1]).toMatchObject({ actorId, targetId })
+    expect(battle.hpById[targetId]).toBe(0)
+    expect(battle.survivors).not.toContain(targetId)
+    expect(battle.log.slice(index + 1).some((e) => e.kind === 'skill' && e.actorId === targetId)).toBe(false)
+  }
+})
 
 const bossStages = STAGES.filter((s) => s.isBoss)
 

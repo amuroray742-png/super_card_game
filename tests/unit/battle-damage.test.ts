@@ -16,7 +16,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { dealDamage } from '../../src/core/systems/battle.ts'
-import { BATTLE, ELEMENT_BEATS } from '../../src/core/config/economy.ts'
+import { BATTLE, DEFAULT_ARENA_PROFILE, ELEMENT_BEATS } from '../../src/core/config/economy.ts'
 import { Rng } from '../../src/core/rng.ts'
 import { makeBattleUnit } from './helpers.ts'
 import type { BattleLogEntry, Element } from '../../src/core/model/types.ts'
@@ -83,6 +83,43 @@ function expectAround(actual: number, nominal: number, label: string): void {
   expect(actual, `${label}：实测 ${actual}，标称 ${nominal.toFixed(2)}`).toBeGreaterThanOrEqual(lo)
   expect(actual, `${label}：实测 ${actual}，标称 ${nominal.toFixed(2)}`).toBeLessThanOrEqual(hi)
 }
+
+describe('荆棘反伤结算', () => {
+  it.each([false, true])('反伤判死只归因给守方，原目标同时死亡为 %s', (mutual) => {
+    const h = hooks()
+    const src = attacker(1000)
+    const tgt = defender(0)
+    src.hp = 1
+    if (mutual) tgt.hp = 1
+    tgt.bossMechanic = { type: 'thorns', ratio: 0.1 }
+    const ctx = { mode: 'pve', seed: 9 } as const
+    const result = dealDamage(src, tgt, 1, ctx, new Rng(9), h.value)
+    expect(result.killed).toBe(mutual)
+    expect(src).toMatchObject({ hp: 0, alive: false })
+    expect(h.log[1]).toMatchObject({ kind: 'damage', bossCue: 'thorns', targetId: src.id, actorId: tgt.id })
+    expect(h.value.damageById[tgt.id]).toBe(h.log[1].amount)
+    expect(h.log[2]).toMatchObject({ kind: 'death', targetId: src.id, actorId: tgt.id })
+    if (mutual) expect(h.log[3]).toMatchObject({ kind: 'death', targetId: tgt.id, actorId: src.id })
+    // 不得继续打出连击或重复记死亡事件。
+    dealDamage(src, tgt, 1, ctx, new Rng(9), h.value)
+    expect(h.log).toHaveLength(mutual ? 4 : 3)
+  })
+
+  it('同时结算保留本回合行动，反伤不会再次打到待判死者', () => {
+    const h = hooks()
+    const src = attacker(1000)
+    const tgt = defender(0)
+    src.hp = 1
+    tgt.bossMechanic = { type: 'thorns', ratio: 0.1 }
+    const ctx = { mode: 'arena', arenaProfile: DEFAULT_ARENA_PROFILE, seed: 9 } as const
+    const rng = new Rng(9)
+    dealDamage(src, tgt, 1, ctx, rng, h.value)
+    dealDamage(src, tgt, 1, ctx, rng, h.value)
+    expect(src).toMatchObject({ hp: 0, alive: true, pendingDeath: true, pendingDeathBy: tgt.id })
+    expect(h.log.map((e) => e.kind)).toEqual(['damage', 'damage', 'damage'])
+    expect(h.log.filter((e) => e.bossCue === 'thorns')).toHaveLength(1)
+  })
+})
 
 describe('伤害公式（设计稿 §5）', () => {
   it('atk1000 / def1000 / 倍率 150% ⇒ 750', () => {
