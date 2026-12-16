@@ -27,9 +27,9 @@ function prolonged(stageId: number) {
 }
 
 describe('章节战场与召唤站位', () => {
-  it('按关卡选景，十二种小怪和六个首领的 86 帧都有独立透明轮廓', async () => {
+  it('按关卡选景，十四种小怪和七个首领的 102 帧都有独立透明轮廓', async () => {
     expect(
-      [31, 32, 62, 63, 93, 94, 124, 125, 155, 156, 186, 187, 217, 218, 248, 249, 279, 280].map(gateLandscape),
+      [31, 32, 62, 63, 93, 94, 124, 125, 155, 156, 186, 187, 217, 218, 248, 249, 279, 280, 310, 311].map(gateLandscape),
     ).toEqual([
       'gate',
       'dunes',
@@ -48,14 +48,17 @@ describe('章节战场与召唤站位', () => {
       'reverie',
       'chasm',
       'chasm',
+      'starfall',
+      'starfall',
       undefined,
     ])
     const frames = new Set<string>()
-    for (const stage of [61, 62, 92, 93, 185, 186, 216, 217, 247, 248, 278, 279]) {
+    for (const stage of [61, 62, 92, 93, 185, 186, 216, 217, 247, 248, 278, 279, 309, 310]) {
       const { roster } = previewGate(stage, 1001, 'boss')
       for (const u of roster.filter((u) => u.side === 'enemy' && u.appearRound === 1)) {
         const sprite = gateSprite(u)!
-        for (let i = 0; i < (u.mechanic === 'enrage' ? 8 : u.mechanic ? 6 : 4); i++) {
+        const count = u.mechanic === 'enrage' || u.mechanic === 'shieldPhase' ? 8 : u.mechanic ? 6 : 4
+        for (let i = 0; i < count; i++) {
           const { x, y, w, h } = gateFrame(sprite, i)
           const alpha = await sharp('public' + GATE_ART[sprite.atlas])
             .extract({ left: x, top: y, width: w, height: h })
@@ -72,7 +75,7 @@ describe('章节战场与召唤站位', () => {
         }
       }
     }
-    expect(frames.size).toBe(86)
+    expect(frames.size).toBe(102)
   })
 
   it.each([62, 248])('第 %i 关援军逐条入场，首领击破后保留幸存者，回跳召唤前收回两翼', (stage) => {

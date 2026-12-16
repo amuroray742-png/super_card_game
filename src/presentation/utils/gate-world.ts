@@ -70,6 +70,7 @@ export function createWorld(canvas: HTMLCanvasElement, image: HTMLImageElement) 
   scene.add(new AmbientLight(0xf7f4ff, 2.3), sun, light)
   let width = 0,
     height = 0
+  let resting = false
   return {
     draw(
       w: number,
@@ -82,6 +83,10 @@ export function createWorld(canvas: HTMLCanvasElement, image: HTMLImageElement) 
       color: string,
       power: number,
     ) {
+      // 镜头与点光源都静止时复用画布上已有的地面。前景角色仍独立逐帧绘制。
+      const still = !shiftX && !shiftY && !zoom && !power
+      if (still && resting && width === w && height === h) return
+      resting = still
       if (width !== w || height !== h) {
         width = w
         height = h

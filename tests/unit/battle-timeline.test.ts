@@ -68,6 +68,28 @@ function entry(
   return { round, kind, actorId, targetId, amount, text: `${kind} ${amount}`, ...extra }
 }
 
+it('连续伤害跨越索引边界时按首击归并，回跳不提前读取暴击、免疫或后续扣血', () => {
+  const hits = Array.from({ length: 36 }, (_, i) =>
+    entry('damage', 1, 'xiangyu', 'wanderer#0', 1, { crit: i === 17 }),
+  )
+  hits.push(entry('damage', 1, 'xiangyu', 'wanderer#0', 0, { immuneElement: '土' }))
+  const tl = buildTimeline(hits, roster)
+  const floats = (n: number) => collectEffects(tl, tl.events[n].at).filter(e => e.kind.startsWith('float-'))
+  expect(floats(36)).toEqual([])
+  expect(floats(17).at(-1)).toMatchObject({ kind: 'float-crit', value: 2 })
+  expect(floats(16).at(-1)).toMatchObject({ kind: 'float-damage', value: 1 })
+  expect(floats(15).at(-1)).toMatchObject({ kind: 'float-damage', value: 2 })
+  // 修改调用侧拿到的快照不能污染后续跳转。
+  projectState(tl, tl.events[15].at).units['wanderer#0'].hp = 0
+  floats(16).at(-1)!.value = 99
+  expect(floats(16).at(-1)?.value).toBe(1)
+  for (let i = 35; i >= 0; i--) {
+    const at = tl.events[i].at
+    expect(projectState(tl, at).units['wanderer#0'].hp).toBe(499 - i)
+    expect(projectState(tl, at - 1).eventIndex).toBe(i)
+  }
+})
+
 const log: BattleLogEntry[] = [
   entry('round', 1, '', '', 0),
   entry('skill', 1, 'xiangyu', '', 0),

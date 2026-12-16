@@ -3,6 +3,7 @@ import { TAU, clamp, glow, ring } from './gate-effects.ts'
 import { petal, ray } from './gate-ultimate.ts'
 import { bolt } from './gate-boss-effects.ts'
 import { unravel } from './gate-dream-abyss.ts'
+import { meteorShower, starBolt, scatterStars } from './gate-starfall.ts'
 
 type Pen = CanvasRenderingContext2D
 type Point = { x: number; y: number }
@@ -18,6 +19,7 @@ export function chapterWeather(
   t: number,
   fast: boolean,
 ) {
+  if (setting === 'starfall') return meteorShower(c, w, h, t, fast)
   const dunes = setting === 'dunes'
   c.save()
   if (setting === 'reverie' || setting === 'chasm') {
@@ -119,6 +121,7 @@ export function chapterAttack(
   to: Point,
   p: number,
 ) {
+  if (setting === 'starfall') return starBolt(c, style, from, to, p)
   const dunes = setting === 'dunes'
   const stone = style === 'quake'
   const jelly = style === 'ink'
@@ -387,7 +390,9 @@ export function chapterFall(
   c.save()
   c.translate(x, y)
   c.globalAlpha *= 1 - u ** 3
-  if (setting === 'reverie' || setting === 'chasm') {
+  if (setting === 'starfall') {
+    scatterStars(c, image, src, w, h, u)
+  } else if (setting === 'reverie' || setting === 'chasm') {
     unravel(c, setting === 'reverie', image, src, w, h, u)
   } else if (setting === 'foundry' || setting === 'snowfield') {
     const hot = setting === 'foundry'

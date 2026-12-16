@@ -7,7 +7,13 @@ import {
   type GateStyle,
   type GateTechnique,
 } from '../../core/config/art.ts'
-import { projectState, type BattleState, type BattleTimeline, type TimelineEvent } from './battle-timeline.ts'
+import {
+  projectState,
+  startedCount,
+  type BattleState,
+  type BattleTimeline,
+  type TimelineEvent,
+} from './battle-timeline.ts'
 import { planLeap, type Leap } from './gate-melee.ts'
 import { planBoss, type BossPlan, type summonRanks } from './gate-boss.ts'
 
@@ -195,7 +201,8 @@ export function advanceGateTime(
   let t = from
   let left = elapsed * speed
   if (speed > 2) return Math.min(plan.tl.duration, t + left)
-  for (const { at, end, shot, baseFactor } of plan.pace) {
+  for (let i = Math.max(0, startedCount(plan.pace, from) - 1); i < plan.pace.length; i++) {
+    const { at, end, shot, baseFactor } = plan.pace[i]
     if (at >= t + left) break
     if (end <= t) continue
     const factor = Math.max(baseFactor, shot && fullCut(shot.cast, mode, speed) ? shot.factor : 1)
@@ -214,24 +221,31 @@ export function advanceGateTime(
 
 export function gateMoment(plan: GatePlan, state: BattleState, t: number, mode: CloseupMode, speed: number) {
   // 全部敌人退场后，本回合仍可能有无目标施法。战报保留，画面只演仍有受益者的行动。
-  const index = plan.casts.findIndex((c) => {
-    if (c.at > t || c.end <= t) return false
-    if (c.targets.length || !plan.boss || state.units[plan.boss.actor.id].deathAt === undefined) return true
-    return plan.tl.roster.some(
+  // 上一次施法在下一次起手前结束，只需检查离 t 最近的一条。
+  const index = startedCount(plan.casts, t) - 1
+  const candidate = plan.casts[index]
+  const empty =
+    candidate &&
+    !candidate.targets.length &&
+    plan.boss &&
+    state.units[plan.boss.actor.id].deathAt !== undefined &&
+    !plan.tl.roster.some(
       (u) => u.side === 'enemy' && state.units[u.id].visible && state.units[u.id].deathAt === undefined,
     )
-  })
-  const cast = plan.casts[index]
+  const cast = candidate && t < candidate.end && !empty ? candidate : undefined
   const warning = Object.values(state.units).find((u) => u.warning)?.warning
   const eligible = (c?: Cast) => !warning && fullCut(c, mode, speed)
   const cinematic = eligible(cast)
-  const intro = cinematic && t < cast.at + INTRO_MS ? (t - cast.at) / INTRO_MS : undefined
+  const intro = cinematic && cast && t < cast.at + INTRO_MS ? (t - cast.at) / INTRO_MS : undefined
   const phase = cast ? (t - cast.at) / (cast.end - cast.at) : 0
   const focus = cinematic ? Math.sin(Math.PI * phase) ** 2 : 0
   // 连续终结技之间保持推近，焦点沿各自动作起落，群攻与预告仍回到全景。
   const adjacent = plan.casts[index + (phase < 0.5 ? -1 : 1)]
   const joined =
-    cinematic && eligible(adjacent) && (phase < 0.5 ? adjacent.end === cast.at : cast.end === adjacent.at)
+    cinematic &&
+    cast &&
+    eligible(adjacent) &&
+    (phase < 0.5 ? adjacent.end === cast.at : cast.end === adjacent.at)
   const zoom = joined ? 0.7 + 0.3 * focus : focus
   const recent: TimelineEvent[] = []
   for (let i = state.eventIndex - 1; i >= 0; i--) {

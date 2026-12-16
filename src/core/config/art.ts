@@ -51,10 +51,13 @@ export const GATE_ART = {
   phantoms: '/battle/phantoms.webp',
   weaver: '/battle/weaver.webp',
   watcher: '/battle/watcher.webp',
+  starfall: '/battle/starfall.webp',
+  empyrean: '/battle/empyrean.webp',
+  stardust: '/battle/stardust.webp',
 } as const
 
 // 场景按关卡选择，独立于敌人的出场顺序和召唤数量。
-const battlefields = ['gate', 'dunes', 'harbor', 'ravine', 'grove', 'foundry', 'snowfield', 'reverie', 'chasm'] as const
+const battlefields = ['gate', 'dunes', 'harbor', 'ravine', 'grove', 'foundry', 'snowfield', 'reverie', 'chasm', 'starfall'] as const
 export type GateLandscape = typeof battlefields[number]
 export const GATE_SHOWCASE_STAGE = STAGE.STAGES_PER_CHAPTER + 1
 export const GATE_FIELD_DEMOS = BATTLE.GATE_FIELD_DEMOS.map((demo) => ({
@@ -121,6 +124,9 @@ const gateEnemies: Record<string, GateSprite> = {
   boss_magma: { atlas: 'molten', row: 0, style: 'quake' },
   boss_frost: { atlas: 'rime', row: 0, style: 'coil' },
   boss_dream: { atlas: 'weaver', row: 0, style: 'leaf' },
+  boss_star: { atlas: 'empyrean', row: 0, style: 'quake' },
+  star_shard: { atlas: 'stardust', row: 0, style: 'coil' },
+  void_mirror: { atlas: 'stardust', row: 1, style: 'scroll' },
   boss_abyss: { atlas: 'watcher', row: 0, style: 'coil' },
   dream_weaver: { atlas: 'phantoms', row: 0, style: 'leaf' },
   illusion: { atlas: 'phantoms', row: 1, style: 'ink' },
@@ -247,9 +253,9 @@ export function gateTechniqueFrame(key: GateTechnique, frame: number) {
   return { x: frame * 128, y: techniqueRows[key] * 128, w: 128, h: 128 }
 }
 export function gateFrame(sprite: GateSprite, frame: number) {
-  const [w, h, columns] = ['colossus', 'thunder', 'mirage', 'sovereign', 'guardian', 'molten', 'rime', 'weaver', 'watcher'].includes(sprite.atlas) ? [288, 192, 2]
+  const [w, h, columns] = ['colossus', 'thunder', 'mirage', 'sovereign', 'guardian', 'molten', 'rime', 'weaver', 'watcher', 'empyrean'].includes(sprite.atlas) ? [288, 192, 2]
     // 64 × 64 逻辑画布使用 2× 源图，窄屏与特写共用同一套帧。
-    : ['foes', 'echoes', 'wilds', 'frontier', 'phantoms'].includes(sprite.atlas) ? [160, 160, 4] : [128, 128, 4]
+    : ['foes', 'echoes', 'wilds', 'frontier', 'phantoms', 'stardust'].includes(sprite.atlas) ? [160, 160, 4] : [128, 128, 4]
   return { x: frame % columns * w, y: (sprite.row + Math.floor(frame / columns)) * h, w, h }
 }
 

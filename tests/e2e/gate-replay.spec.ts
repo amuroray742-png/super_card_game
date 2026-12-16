@@ -390,6 +390,46 @@ for (const { stage, scene, atlas, phase, text } of [
     expect(errors).toEqual([])
   })
 }
+test('星陨幻象在低内存分层画面起盾、破盾、回跳、击破，重播后仍复用同一份战报', async ({ page }) => {
+  const paths = new Set<string>()
+  page.on('request', (r) => paths.add(new URL(r.url()).pathname))
+  await page.addInitScript(() => Object.defineProperty(navigator, 'deviceMemory', { value: 2 }))
+  await importFixture(page, 'starward', (save) => giveTeam(save, ['libai'], 1))
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.goto('/#/settings')
+  await page.getByTestId('gate-boss-310').click()
+  const screen = page.locator('.gate-stage')
+  const canvas = screen.locator('.battle-canvas')
+  await expect(canvas).toHaveAttribute('data-renderer', 'layers')
+  await expect(canvas).toHaveAttribute('data-boss-phase', 'arrival')
+  expect(await canvas.evaluate((el) => (el as HTMLCanvasElement).width / el.clientWidth)).toBeLessThanOrEqual(
+    1.5,
+  )
+  expect(paths.has(GATE_ART.empyrean)).toBe(true)
+  expect(paths.has(GATE_ART.starfall)).toBe(true)
+  expect(paths.has(GATE_ART.stardust) || paths.has(GATE_ART.fracture)).toBe(false)
+  expect([...paths].some((path) => path.includes('gate-world-'))).toBe(false)
+  const length = await canvas.getAttribute('data-duration')
+  await expect(canvas).toHaveAttribute('data-boss-phase', 'guard')
+  const ticks = screen.locator('.track-tick')
+  await ticks.nth(2).click({ force: true })
+  await expect(canvas).toHaveAttribute('data-boss-phase', 'break', { timeout: 14000 })
+  await screen.getByTestId('battle-play').click()
+  await ticks.nth(1).click({ force: true })
+  await expect(canvas).toHaveAttribute('data-boss-phase', 'guard')
+  await ticks.last().click({ force: true })
+  await expect(canvas).toHaveAttribute('data-boss-phase', 'idle')
+  await screen.getByTestId('battle-play').click()
+  await expect(canvas).toHaveAttribute('data-boss-phase', 'fall', { timeout: 12000 })
+  await expect(page.locator('.result-panel')).toHaveCount(0)
+  await screen.getByTestId('battle-replay').click()
+  await expect(canvas).toHaveAttribute('data-boss-phase', 'arrival')
+  await expect(canvas).toHaveAttribute('data-duration', length!)
+  await screen.getByText('×8', { exact: true }).click()
+  await screen.getByTestId('battle-skip').click()
+  await expect(page.locator('.result-panel')).toBeVisible()
+})
+
 for (const { stage, scene, atlas, foes } of [
   { stage: 62, scene: GATE_ART.dunes, atlas: GATE_ART.mirage, foes: GATE_ART.echoes },
   { stage: 93, scene: GATE_ART.harbor, atlas: GATE_ART.sovereign, foes: GATE_ART.echoes },
@@ -399,6 +439,7 @@ for (const { stage, scene, atlas, foes } of [
   { stage: 217, scene: GATE_ART.snowfield, atlas: GATE_ART.rime, foes: GATE_ART.frontier },
   { stage: 248, scene: GATE_ART.reverie, atlas: GATE_ART.weaver, foes: GATE_ART.phantoms },
   { stage: 279, scene: GATE_ART.chasm, atlas: GATE_ART.watcher, foes: GATE_ART.phantoms },
+  { stage: 310, scene: GATE_ART.starfall, atlas: GATE_ART.empyrean, foes: GATE_ART.stardust },
 ]) {
   test('第 ' + (stage - 1) + ' 关玩家编队预览和手动挑战均使用本章像素战场', async ({ page }) => {
     const resources = new Set<string>()
@@ -432,6 +473,7 @@ for (const [stage, mechanic, immunity] of [
   [217, 'elementImmunity', '水'],
   [248, 'summon'],
   [279, 'enrage'],
+  [310, 'shieldPhase'],
 ] as const) {
   test('第 ' + stage + ' 关用玩家编队进入首领战场，关卡预览和手动挑战都能结算', async ({ page }) => {
     await importFixture(page, 'bosslive' + stage, (save) => {

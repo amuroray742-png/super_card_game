@@ -74,6 +74,9 @@ export interface BattleTimeline {
   rounds: { round: number; at: number }[]
   /** 名册快照（初始血量、出场回合等） */
   roster: BattleUnitRosterEntry[]
+  /** 只在编排时生成。按固定事件间隔保存起点，查询顺序不影响结果。 */
+  checkpoints: BattleState[]
+  effects: BattleEffect[][]
 }
 
 /** 某个单位在某一时刻的状态 */
@@ -160,7 +163,25 @@ export function buildTimeline(log: BattleLogEntry[], roster: BattleUnitRosterEnt
     if (entry.kind === 'round') rounds.push({ round: entry.round, at })
     at += EVENT_DURATION[entry.kind] ?? 200
   }
-  return { events, duration: at, rounds, roster }
+  const checkpoints = [initialState(roster)]
+  for (let end = BLOCK; end <= events.length; end += BLOCK) {
+    checkpoints.push(readBlock(events, roster, checkpoints[checkpoints.length - 1], end))
+  }
+  return { events, duration: at, rounds, roster, checkpoints, effects: indexEffects(events) }
+}
+
+const BLOCK = 16
+
+/** 返回 t 时已经开始的事件数。与二分查找配套的区间是 [at, next.at)。 */
+export function startedCount(events: readonly { at: number }[], t: number) {
+  let lo = 0
+  let hi = events.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (events[mid].at <= t) lo = mid + 1
+    else hi = mid
+  }
+  return lo
 }
 
 /**
@@ -186,8 +207,13 @@ export function visibleLogEntries(timeline: BattleTimeline, t: number): BattleLo
  * 由渲染层用 `tweenedHp` 插值出平滑血条。
  */
 export function projectState(timeline: BattleTimeline, t: number): BattleState {
+  const end = startedCount(timeline.events, t)
+  return readBlock(timeline.events, timeline.roster, timeline.checkpoints[Math.floor(end / BLOCK)], end)
+}
+
+function initialState(roster: BattleUnitRosterEntry[]): BattleState {
   const units: Record<string, UnitState> = {}
-  for (const u of timeline.roster) {
+  for (const u of roster) {
     units[u.id] = {
       id: u.id,
       hp: u.maxHp,
@@ -201,17 +227,21 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
     }
   }
 
-  let round = 0
-  let eventIndex = 0
-  for (const ev of timeline.events) {
-    if (ev.at > t) break
-    eventIndex++
+  return { units, round: 0, eventIndex: 0 }
+}
+
+function readBlock(events: TimelineEvent[], roster: BattleUnitRosterEntry[], base: BattleState, end: number) {
+  const units: Record<string, UnitState> = {}
+  for (const u of roster) units[u.id] = { ...base.units[u.id] }
+  let round = base.round
+  for (let i = base.eventIndex; i < end; i++) {
+    const ev = events[i]
     const e = ev.entry
     if (e.kind === 'round') {
       round = e.round
       // 兜底：援军若因战报截断而没有出场事件，最迟下一回合也要出现，
       // 否则画面上会永远少一个人。正常情况下由 summon 事件精确控制。
-      for (const u of timeline.roster) {
+      for (const u of roster) {
         if (u.appearRound < e.round && units[u.id].alive) units[u.id].visible = true
       }
       continue
@@ -253,8 +283,8 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
         break
       }
       case 'summon': {
-        const arrival = timeline.roster.find(u => u.id === e.targetId)
-        if (arrival) for (const old of timeline.roster) {
+        const arrival = roster.find(u => u.id === e.targetId)
+        if (arrival) for (const old of roster) {
           if (old.side === arrival.side && old.slot === arrival.slot && !units[old.id].alive) units[old.id].visible = false
         }
         target.visible = true
@@ -264,7 +294,7 @@ export function projectState(timeline: BattleTimeline, t: number): BattleState {
         break
     }
   }
-  return { units, round, eventIndex }
+  return { units, round, eventIndex: end }
 }
 
 function setHp(unit: UnitState, hp: number, at: number) {
@@ -292,11 +322,23 @@ export function tweenedHp(unit: UnitState, t: number): number {
  * 全部由时间推导（不是累积出来的），因此任意跳转都自洽。
  */
 export function collectEffects(timeline: BattleTimeline, t: number): BattleEffect[] {
-  const out: BattleEffect[] = []
-  const floats: BattleEffect[] = []
+  const active = timeline.effects[startedCount(timeline.events, t) - 1]
+  if (!active) return []
+  const result: BattleEffect[] = []
+  for (const e of active) {
+    if (t < e.at + e.duration) result.push({ ...e, progress: (t - e.at) / e.duration })
+  }
+  return result
+}
 
-  for (const ev of timeline.events) {
-    if (ev.at > t) break
+/** 飘字合并依赖首击时刻。逐事件保存当时的活跃特效，防止后来的暴击、更大数值或免疫回写到早期画面。 */
+function indexEffects(events: TimelineEvent[]) {
+  const frames: BattleEffect[][] = []
+  let out: BattleEffect[] = []
+  let floats: BattleEffect[] = []
+  for (const ev of events) {
+    out = out.filter(f => f.at + f.duration > ev.at)
+    floats = floats.filter(f => f.at + f.duration > ev.at)
     const e = ev.entry
     switch (e.kind) {
       case 'damage':
@@ -412,11 +454,7 @@ export function collectEffects(timeline: BattleTimeline, t: number): BattleEffec
       default:
         break
     }
+    frames.push(out.filter(f => f.at + f.duration > ev.at).map(f => ({ ...f })))
   }
-
-  for (const e of out) {
-    e.progress = Math.max(0, Math.min(1, (t - e.at) / e.duration))
-  }
-  // 只保留还在演的生命周期内的特效
-  return out.filter((e) => t < e.at + e.duration)
+  return frames
 }

@@ -10,16 +10,16 @@ function preview(stage: number, seed = 1001) {
   const battle = previewGate(stage, seed, 'boss')
   return directGate(buildTimeline(battle.log, battle.roster))
 }
-const [giant, mirage, tide, storm, grove, magma, frost, dream, abyss] = GATE_BOSS_DEMOS
+const [giant, mirage, tide, storm, grove, magma, frost, dream, abyss, star] = GATE_BOSS_DEMOS
 describe('首领演出', () => {
-  it('九场试映都用真实关卡和核心事件，每个首领都有完整的机制与死亡', () => {
+  it('十场试映都用真实关卡和核心事件，每个首领都有完整的机制与死亡', () => {
     for (let seed = 1001; seed <= 1032; seed++) {
       for (const trial of GATE_BOSS_DEMOS) {
         const plan = preview(trial.stage, seed)
         expect(canShowGate(trial.stage, plan.tl.roster)).toBe(true)
         const boss = plan.boss!
         const kinds = boss.cues.map((c) => c.kind)
-        if (trial === giant) expect(kinds).toEqual(['arrival', 'guard', 'break', 'fall'])
+        if (trial === giant || trial === star) expect(kinds).toEqual(['arrival', 'guard', 'break', 'fall'])
         if (trial === mirage || trial === dream)
           expect(kinds).toEqual(['arrival', 'summon', 'summon', 'fall'])
         if (trial === tide) expect(kinds.join(' ')).toMatch(/^arrival (regen ){2,3}fall$/)
@@ -163,6 +163,33 @@ describe('首领演出', () => {
       })
     },
   )
+  it('星盘按真实盾量点亮。起盾、吸收、碎裂与击破用独立帧，倒播会还原', () => {
+    const { boss, tl } = preview(star.stage)
+    const [arrival, guard, broken, fall] = boss!.cues
+    const moment = (at: number) => bossMoment(boss, projectState(tl, at), at)!
+    expect(boss!.atlas).toBe('empyrean')
+    expect(moment(guard.at - 1).shieldRatio).toBe(0)
+    expect(moment(guard.at).shieldRatio).toBeCloseTo(
+      guard.event.entry.shieldState!.remaining / boss!.shieldCapacity,
+    )
+    expect(moment(broken.at - 1).shieldRatio).toBeGreaterThan(0)
+    expect(moment(broken.at).shieldRatio).toBe(0)
+    expect(moment(fall.at).finisher?.id).toBe(fall.event.entry.actorId)
+    expect(moment(fall.end)).toBeUndefined()
+    for (const [event, expected] of [
+      [fall, 7],
+      [broken, 6],
+      [boss!.absorptions[1], 5],
+      [guard, 4],
+      [arrival, 1],
+    ] as const) {
+      const frame = moment(event.at)
+      expect(bossPose(frame, 3, true)).toEqual({ extra: false, frame: expected })
+    }
+    expect(bossPose(moment(guard.end + 1), 2, false).frame).toBe(2)
+    expect(moment(guard.at).absorption).toBe(1)
+    expect(moment(arrival.at).absorption).toBe(0)
+  })
   it('破盾动作允许缺图，慢镜头跨段推进与逐帧相同，高倍速不延长', () => {
     const plan = preview(giant.stage)
     const t = plan.boss!.cues.find((c) => c.kind === 'break')!.at

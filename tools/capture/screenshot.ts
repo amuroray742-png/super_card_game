@@ -127,6 +127,7 @@ import { buildRelicFixture, buildBackpackFixture, importRelicFixture } from './r
 import { buildTempleFixture, importTempleFixture } from './temple-fixture.ts'
 import { buildFormationFixture, importFormationFixture } from './formation-fixture.ts'
 import { GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE, hasGateScene } from '../../src/core/config/art.ts'
+import { measureGate } from './gate-performance.ts'
 import { BATTLE } from '../../src/core/config/economy.ts'
 import { createHeroState } from '../../src/core/systems/growth.ts'
 import { buildDungeonFixture, importDungeonFixture } from './dungeon-fixture.ts'
@@ -755,6 +756,10 @@ async function runBattleChargeScenario(
   // 关卡详情弹窗 → 「战斗预览」（客户端本地预览，不发奖；时序可控）
   if (opts.gate) {
     page.on('pageerror', err => console.error(err.message))
+    if (opts.bossPhase === 'perf' || opts.bossPhase === 'perf-low') {
+      await measureGate(page, base, outPath, opts.bossPhase === 'perf-low')
+      return ''
+    }
     if (opts.bossPhase) {
       await page.goto(base + '/#/settings')
       await page.getByTestId('gate-boss-' + stage).click()
@@ -774,8 +779,11 @@ async function runBattleChargeScenario(
     if (opts.bossPhase === 'result') {
       await page.locator('.result-panel').waitFor({ state: 'visible', timeout: bossTimeout })
       await page.screenshot({ path: outPath })
-      // 结算出现后给录像留出读秒，避免编码时丢失最后一帧。
-      if (opts.recordGate) await page.waitForTimeout(1600)
+      // 长录像的编码会落后画面。停在真实结算面板，给最后几帧留足时间。
+      if (opts.recordGate) {
+        await page.locator('.result-panel').scrollIntoViewIfNeeded()
+        await page.waitForTimeout(4500)
+      }
       return ''
     }
     if (opts.bossPhase) {

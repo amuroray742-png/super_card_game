@@ -1,4 +1,5 @@
 import { fullCut, type GatePlan } from './gate-director.ts'
+import { startedCount } from './battle-timeline.ts'
 import type { CloseupMode, Element } from '../../core/model/types.ts'
 import type { GateTechnique } from '../../core/config/art.ts'
 
@@ -86,6 +87,25 @@ export class GateAudio {
       for (const cue of plan.boss?.cues ?? []) {
         if (cue.at >= to) break
         if (cue.at < from) continue
+        if (plan.boss?.atlas === 'empyrean') {
+          // 按起盾、碎裂、退场分配音程。终击和弦止于死亡窗口内，跳转时统一断开。
+          const bells =
+            cue.kind === 'arrival'
+              ? [110, 165, 330, 494]
+              : cue.kind === 'guard'
+                ? [392, 587, 784]
+                : cue.kind === 'break'
+                  ? [1568, 1175, 659, 196]
+                  : cue.kind === 'fall'
+                    ? [220, 330, 440, 659, 880, 1320]
+                    : []
+          const gap = cue.kind === 'fall' ? 0.27 : 0.115
+          bells.forEach((hz, i) =>
+            tone(hz * 1.014, hz, 0.57 / speed, 0.19, i % 2 ? -0.3 : 0.3, (i * gap) / speed),
+          )
+          if (cue.kind === 'fall' || cue.kind === 'break') tone(154, 35, 0.7 / speed, 0.58)
+          continue
+        }
         if (cue.kind === 'arrival') {
           tone(61, 34, 0.65 / speed, 0.48, 0, 0.54 / speed)
           tone(132, 47, 0.42 / speed, 0.25, 0, 0.56 / speed)
@@ -147,7 +167,8 @@ export class GateAudio {
           }
         }
       }
-      for (const cast of casts) {
+      for (let i = Math.max(0, startedCount(casts, from) - 1); i < casts.length; i++) {
+        const cast = casts[i]
         if (cast.at >= to) break
         if (cast.at >= from && cast.ultimate && fullCut(cast, mode, speed)) {
           const pitch = note[cast.ultimate.actor.element]
@@ -178,32 +199,32 @@ export class GateAudio {
         }
       }
     }
-    const first = tl.events.findIndex((ev) => ev.at >= from)
-    if (first >= 0)
-      for (let i = first; i < tl.events.length && tl.events[i].at < to; i++) {
-        const e = tl.events[i].entry
-        const actor = tl.roster.find((u) => u.id === e.actorId)
-        const pan = actor ? ((actor.slot % 3) - 1) * 0.46 : 0
-        if (e.kind === 'skill' && actor) {
-          const n = note[actor.element]
-          if (e.charge?.spent) {
-            tone(n / 2, n, 0.32, 0.33, pan)
-            tone(n * 1.5, n * 2, 0.25, 0.17, pan, 0.06)
-          } else if (speed < 4) tone(140, 74, 0.11, 0.24, pan)
-        } else if (e.shieldState?.broken || e.kind === 'interrupt') tone(1080, 90, 0.21, 0.36, pan)
-        else if (e.kind === 'telegraph') tone(118, 310, 0.44, 0.4)
-        else if (speed < 4 && e.amount > 0) {
-          if (e.kind === 'heal') tone(560, 860, 0.21, 0.18, pan)
-          if (e.kind === 'damage' && e.bossCue !== 'thorns') {
-            const contact = plan.contacts.get(tl.events[i].at)
-            if (e.absorbed) tone(470, 210, 0.15, 0.24, pan)
-            else if (contact?.kind === 'crit' || contact?.kind === 'heavy') {
-              tone(contact.kind === 'crit' ? 1450 : 720, 135, 0.095, 0.27, pan)
-              tone(180, 32, 0.32 / speed, 0.66, pan, 0.025 / speed)
-            } else tone(165, 39, 0.15, 0.44, pan)
-          }
+    const first = Math.max(0, startedCount(tl.events, from) - 1)
+    for (let i = first; i < tl.events.length && tl.events[i].at < to; i++) {
+      if (tl.events[i].at < from) continue
+      const e = tl.events[i].entry
+      const actor = tl.roster.find((u) => u.id === e.actorId)
+      const pan = actor ? ((actor.slot % 3) - 1) * 0.46 : 0
+      if (e.kind === 'skill' && actor) {
+        const n = note[actor.element]
+        if (e.charge?.spent) {
+          tone(n / 2, n, 0.32, 0.33, pan)
+          tone(n * 1.5, n * 2, 0.25, 0.17, pan, 0.06)
+        } else if (speed < 4) tone(140, 74, 0.11, 0.24, pan)
+      } else if (e.shieldState?.broken || e.kind === 'interrupt') tone(1080, 90, 0.21, 0.36, pan)
+      else if (e.kind === 'telegraph') tone(118, 310, 0.44, 0.4)
+      else if (speed < 4 && e.amount > 0) {
+        if (e.kind === 'heal') tone(560, 860, 0.21, 0.18, pan)
+        if (e.kind === 'damage' && e.bossCue !== 'thorns') {
+          const contact = plan.contacts.get(tl.events[i].at)
+          if (e.absorbed) tone(470, 210, 0.15, 0.24, pan)
+          else if (contact?.kind === 'crit' || contact?.kind === 'heavy') {
+            tone(contact.kind === 'crit' ? 1450 : 720, 135, 0.095, 0.27, pan)
+            tone(180, 32, 0.32 / speed, 0.66, pan, 0.025 / speed)
+          } else tone(165, 39, 0.15, 0.44, pan)
         }
       }
+    }
     if (to >= tl.duration) {
       this.breeze?.stop()
       this.breeze = undefined

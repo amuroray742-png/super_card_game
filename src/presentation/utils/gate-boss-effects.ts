@@ -1,5 +1,6 @@
 import { BOSS_IMPACT_MS, type BossMoment } from './gate-boss.ts'
 import { iris, irisColor } from './gate-dream-abyss.ts'
+import { astralHalo, astralWard } from './gate-starfall.ts'
 import { TAU, clamp, glow, ring } from './gate-effects.ts'
 import { ray } from './gate-ultimate.ts'
 
@@ -58,6 +59,11 @@ export function bossBackdrop(
   const color = hue(b)
   c.save()
   c.translate(x, y)
+  if (b.atlas === 'empyrean') {
+    astralHalo(c, b, size, t, fast)
+    c.restore()
+    return
+  }
   const landing = phase === 'arrival' ? clamp((p - 0.38) / 0.62) : 0
   if (landing > 0 || phase === 'fall') {
     const k = landing || p
@@ -210,7 +216,10 @@ export function bossFront(
   const color = hue(b)
   c.save()
   c.translate(x, y - size * 0.325)
-  if (phase === 'break' || phase === 'guard') ward(c, b, size, t)
+  if (phase === 'break' || phase === 'guard') {
+    if (b.atlas === 'empyrean') astralWard(c, b, size, t, fast)
+    else ward(c, b, size, t)
+  }
   if (phase === 'immunity') immunity(c, b, size, fast)
   if (phase === 'thorns') {
     glow(c, 0, size * 0.09, size * 0.19, '#ff9d23', 1 - p * 0.7)
@@ -411,7 +420,13 @@ export function bossTitle(c: Pen, b: BossMoment, w: number, h: number, fast: boo
           : phase === 'fall'
             ? '击破'
             : undefined
-  if (!title) return
+  const astralTitles: Partial<Record<BossMoment['phase'], string>> = {
+    guard: '星盘护盾',
+    break: '星盘破碎',
+    fall: '幻象消散',
+  }
+  const caption = b.atlas === 'empyrean' ? (astralTitles[phase] ?? title) : title
+  if (!caption) return
   const color = hue(b)
   const a = phase === 'fall' ? clamp((p - 0.42) * 6) : clamp(p * 6)
   const k = a * clamp((1 - p) * 6)
@@ -441,7 +456,7 @@ export function bossTitle(c: Pen, b: BossMoment, w: number, h: number, fast: boo
   c.fillStyle = '#fff2ca'
   c.shadowColor = color
   c.shadowBlur = 9
-  c.fillText(title.split('').join(' '), 0, b.finisher ? -height * 0.24 : 0, w * 0.53)
+  c.fillText(caption.split('').join(' '), 0, b.finisher ? -height * 0.24 : 0, w * 0.53)
   if (b.finisher) {
     const actor = b.finisher.name
     c.translate(0, height * 0.52)

@@ -382,6 +382,7 @@ export const BATTLE = {
     // 织梦者第四回合末才召唤。沉渊试映补齐技能与适配套装，避免裸装长战。
     { chapter: 8, level: 238, star: STAR.MAX },
     { chapter: 9, level: LEVEL.MAX, star: STAR.MAX, gear: { skill: SKILL.MAX_LEVEL, relic: RELIC.OVER_SEGMENT_START } },
+    { chapter: 10, level: LEVEL.MAX, star: STAR.MAX, gear: { skill: SKILL.MAX_LEVEL, relic: RELIC.MAX_LEVEL } },
   ],
   /** 章末普通关试映等级，沿用第一队名单。 */
   GATE_FIELD_DEMOS: [
@@ -393,6 +394,7 @@ export const BATTLE = {
     { chapter: 7, level: 217, star: 1 },
     { chapter: 8, level: 230, star: 1 },
     { chapter: 9, level: LEVEL.MAX, star: 1 },
+    { chapter: 10, level: LEVEL.MAX, star: STAR.MAX },
   ],
   MAX_ROUNDS: 30,
   /**

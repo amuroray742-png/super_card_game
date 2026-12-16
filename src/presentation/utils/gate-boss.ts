@@ -1,6 +1,7 @@
 import { gateSprite } from '../../core/config/art.ts'
 import {
   EVENT_DURATION,
+  startedCount,
   type BattleState,
   type BattleTimeline,
   type TimelineEvent,
@@ -35,6 +36,9 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
   const actor = tl.roster.find((u) => u.side === 'enemy' && u.mechanic)
   if (!actor) return
   const atlas = gateSprite(actor)?.atlas
+  const astral = atlas === 'empyrean'
+  const absorptions: TimelineEvent[] = []
+  let shieldCapacity = 0
   const cues: Cue[] = []
   let firstArrival: number | undefined
   let rearAt: number | undefined
@@ -46,7 +50,7 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
   }
   for (const ev of tl.events) {
     const e = ev.entry
-    if (e.kind === 'round' && e.round === actor.appearRound) add('arrival', ev, 1340)
+    if (e.kind === 'round' && e.round === actor.appearRound) add('arrival', ev, astral ? 1760 : 1340)
     if (e.actorId === actor.id) {
       if (e.kind === 'telegraph') add('charge', ev, 750)
       if (e.bossCue === 'enrage') add('enrage', ev, 1180)
@@ -77,10 +81,12 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
       add('immunity', ev, firstImmunity ? 780 : 310)
       firstImmunity = false
     }
-    if (e.shieldState?.broken) add('break', ev, 690)
-    else if (e.shieldState?.raised) add('guard', ev, 420)
+    if (e.shieldState?.absorbed) absorptions.push(ev)
+    if (e.shieldState?.raised) shieldCapacity = e.shieldState.remaining + (e.shieldState.absorbed ?? 0)
+    if (e.shieldState?.broken) add('break', ev, astral ? 1040 : 690)
+    else if (e.shieldState?.raised) add('guard', ev, astral ? 940 : 420)
     if (e.kind === 'interrupt') add('interrupt', ev, 460)
-    if (e.kind === 'death') add('fall', ev, 1800)
+    if (e.kind === 'death') add('fall', ev, astral ? 2480 : 1800)
   }
   const releases = casts.filter((c) => c.entry.actorId === actor.id && c.entry.bossCue === 'release')
   // 只认正式发动这次行动的实际伤害事件，不能把预告范围或计划目标当成受击者。
@@ -92,6 +98,8 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
   return {
     actor,
     atlas,
+    shieldCapacity,
+    absorptions,
     cues,
     impacts,
     enrage: cues.find((c) => c.kind === 'enrage'),
@@ -116,7 +124,9 @@ export function bossMoment(plan: BossPlan | undefined, state: BattleState, t: nu
   if (!plan) return
   const unit = state.units[plan.actor.id]
   if (!unit?.visible || (unit.deathAt !== undefined && t >= unit.deathAt + EVENT_DURATION.death)) return
-  const cue = plan.cues.find((c) => t >= c.at && t < c.end)
+  const latest = plan.cues[startedCount(plan.cues, t) - 1]
+  const cue = latest && t < latest.end ? latest : undefined
+  const absorbed = plan.absorptions[startedCount(plan.absorptions, t) - 1]
   const impacts = plan.impacts.filter((e) => t >= e.at && t < e.at + BOSS_IMPACT_MS)
   const gaze = plan.atlas === 'watcher' && impacts[0]
   const p = cue ? (t - cue.at) / (cue.end - cue.at) : gaze ? (t - gaze.at) / BOSS_IMPACT_MS : 0
@@ -133,6 +143,8 @@ export function bossMoment(plan: BossPlan | undefined, state: BattleState, t: nu
     actor: plan.actor,
     atlas: plan.atlas,
     shield: unit.shield,
+    shieldRatio: plan.shieldCapacity ? (unit.shield ?? 0) / plan.shieldCapacity : 0,
+    absorption: absorbed && unit.shield ? Math.max(0, 1 - (t - absorbed.at) / EVENT_DURATION.damage) : 0,
     finisher: phase === 'fall' ? plan.finisher : undefined,
   }
 }
@@ -140,6 +152,13 @@ export function bossMoment(plan: BossPlan | undefined, state: BattleState, t: nu
 /** 双形态图集第二组四帧为狂暴。巨影的补帧可独立降级。 */
 export function bossPose(moment: BossMoment, base: number, fracture: boolean) {
   const { phase, p, cue, enraged } = moment
+  if (moment.atlas === 'empyrean') {
+    if (phase === 'fall') return { extra: false, frame: 7 }
+    if (phase === 'break') return { extra: false, frame: 6 }
+    if (phase === 'guard' && base !== 2 && base !== 1)
+      return { extra: false, frame: !cue && moment.absorption ? 5 : 4 }
+    return { extra: false, frame: phase === 'arrival' && p < 0.5 ? 1 : base }
+  }
   if (phase === 'summon' || phase === 'regen' || phase === 'thorns' || phase === 'immunity')
     return { extra: false, frame: 4 }
   if (

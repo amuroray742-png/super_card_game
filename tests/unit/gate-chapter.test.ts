@@ -74,11 +74,9 @@ describe('主线混编回放', () => {
     expect(variants.size).toBe(HEROES.length)
   })
 
-  it('每一关的真实名册都能进场，保留其他章节、未知敌人和无主线关卡的回退', () => {
+  it('十章每一关的真实名册都能进场，未知敌人和无主线关卡回退', () => {
     for (const stage of STAGES) {
-      const supported = stage.chapter <= 9
-      expect(hasGateScene(stage.id)).toBe(supported)
-      if (!supported) continue
+      expect(hasGateScene(stage.id)).toBe(true)
       const tl = replay((stage.id * 6) % HEROES.length, stage.id)
       expect(canShowGate(stage.id, tl.roster)).toBe(true)
     }

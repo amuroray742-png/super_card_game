@@ -12,12 +12,12 @@
  * ⚠ 站位 / 出场回合 / 职业 / 五行 / 是否 BOSS 全部来自 core 的名册，
  *   表现层不得自行推导（AGENTS.md 铁律 #8 / #16）。
  */
-import { ref, watch, computed, onMounted, onBeforeUnmount, nextTick, shallowRef } from 'vue'
+import { ref, watch, computed, onMounted, onBeforeUnmount, nextTick, shallowRef, toRaw } from 'vue'
 import type { BattleResult, BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
 import { BATTLE } from '../../core/config/economy.ts'
 import { advanceGateTime, canShowGate } from '../utils/gate-director'
 import { GateAudio, unlockBattleSound } from '../utils/gate-audio'
-import { prepareGate } from '../utils/gate-scene'
+import { prepareGate, limitedMemory } from '../utils/gate-scene'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock'
 import { portraitPath, enemyArtPath, AVATAR_CROP } from '../../core/config/art.ts'
 import {
@@ -197,11 +197,13 @@ function resize() {
   const c = ctx.value ?? el.getContext('2d')
   if (!c) return
   ctx.value = c
-  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  const dpr = Math.min(gate.value && limitedMemory() ? 1.5 : 2, window.devicePixelRatio || 1)
   const rect = el.getBoundingClientRect()
   if (!rect.width || !rect.height) return
-  el.width = Math.max(1, Math.floor(rect.width * dpr))
-  el.height = Math.max(1, Math.floor(rect.height * dpr))
+  const width = Math.max(1, Math.floor(rect.width * dpr))
+  const height = Math.max(1, Math.floor(rect.height * dpr))
+  if (el.width !== width) el.width = width
+  if (el.height !== height) el.height = height
   // 尺寸赋值会重置变换，必须重新设置
   c.setTransform(dpr, 0, 0, dpr, 0, 0)
 }
@@ -236,7 +238,8 @@ function draw() {
 
   c.clearRect(0, 0, w, h)
   const state = projectState(tl, t)
-  lastState.value = state
+  // 同一事件内血条和动作仍逐帧插值，DOM 上的名册、战报和蓄力无需重复刷新。
+  if (lastState.value?.eventIndex !== state.eventIndex) lastState.value = state
   if (gate.value) {
     if (scene && w && h) {
       const frame = scene.draw(c,w,h,t,state,collectEffects(tl,t),props.closeup ?? 'first',speed.value,!!props.battle?.win)
@@ -507,8 +510,12 @@ function drawFloats(c: CanvasRenderingContext2D, effects: BattleEffect[]) {
 let raf = 0
 let lastTs = 0
 
+function schedulePlayback() {
+  cancelAnimationFrame(raf)
+  if (mounted && playing.value && !loading.value && timeline.value) raf = requestAnimationFrame(step)
+}
+
 function step(ts: number) {
-  raf = requestAnimationFrame(step)
   if (!playing.value || !timeline.value || loading.value) return
   if (!lastTs) lastTs = ts
   const dt = ts - lastTs
@@ -524,6 +531,7 @@ function step(ts: number) {
     emit('finished')
   }
   draw()
+  if (mounted && playing.value) raf = requestAnimationFrame(step)
 }
 
 /**
@@ -541,6 +549,7 @@ function emitFinished() {
 
 /** 重建时间轴并回到开头 */
 function loadBattle() {
+  lastState.value = null
   scene?.dispose()
   scene = undefined
   audio.stop()
@@ -554,7 +563,8 @@ function loadBattle() {
     timeMs.value = 0
     return
   }
-  timeline.value = buildTimeline(b.log, b.roster)
+  // 战报在回放期间只读。避免每一帧对日志和名册进行深层响应式代理访问。
+  timeline.value = buildTimeline(toRaw(b.log), toRaw(b.roster))
   timeMs.value = startTime()
   playing.value = false
   lastTs = 0
@@ -714,10 +724,11 @@ onMounted(() => {
   ctx.value = canvas.value?.getContext('2d') ?? null
   resize()
   draw()
-  raf = requestAnimationFrame(step)
+  schedulePlayback()
   window.addEventListener('resize', handleResize)
 })
 
+watch([playing, loading, timeline], schedulePlayback)
 watch(() => props.sfx, enabled => { if (!enabled) audio.stop() })
 watch([speed, () => props.closeup], draw)
 watch(immersive, async (active, _, onCleanup) => {

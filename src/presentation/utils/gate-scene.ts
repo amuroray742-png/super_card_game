@@ -36,6 +36,10 @@ import {
 type Pen = CanvasRenderingContext2D
 type World = ReturnType<typeof import('./gate-world.ts').createWorld>
 
+export function limitedMemory() {
+  return ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4) <= 2
+}
+
 async function load(src: string) {
   const img = new Image()
   img.src = src
@@ -71,12 +75,20 @@ export async function prepareGate(
   const plan = directGate(tl)
   const atlases = new Map<string, HTMLImageElement>()
   const splashes = new Map<string, HTMLImageElement>()
-  const sheets = new Set(plan.ultimates.filter((c) => !c.ultimate.wide).map((c) => c.ultimate.art.path))
+  const sheets = new Set(
+    plan.ultimates
+      .filter((c) => !c.ultimate.wide && (mode === 'all' || (mode === 'first' && c.first)))
+      .map((c) => c.ultimate.art.path),
+  )
   const keys = new Set(tl.roster.map((u) => gateSprite(u)!.atlas))
   const hasBoss = !!plan.boss
   const setting = gateLandscape(stageId)
   if (!setting) throw new Error('未登记战场')
   const enemyRear = tl.roster.some((u) => u.side === 'enemy' && u.slot >= 3)
+  const terrainModule =
+    !limitedMemory() && typeof WebGL2RenderingContext !== 'undefined'
+      ? import('./gate-world.ts').catch(() => null)
+      : null
   // 补帧图集缺失也可以用基础出手帧完成跳斩。
   const [landscape, leapSheet, techniques, fracture] = await Promise.all([
     load(GATE_ART[setting]),
@@ -87,7 +99,6 @@ export async function prepareGate(
       atlases.set(key, await load(GATE_ART[key]))
     }),
     ...[...sheets].map(async (path) => {
-      if (mode === 'off') return
       const art = await load(path).catch(() => null)
       if (art) splashes.set(path, art)
     }),
@@ -104,12 +115,11 @@ export async function prepareGate(
   )
   let world: World = null
   let disposed = false
-  const device = navigator as Navigator & { deviceMemory?: number }
-  if ((device.deviceMemory ?? 4) > 2 && typeof WebGL2RenderingContext !== 'undefined') {
-    void import('./gate-world.ts')
-      .then(({ createWorld }) => {
-        if (disposed) return
-        world = createWorld(terrain, landscape)
+  if (terrainModule) {
+    void terrainModule
+      .then((module) => {
+        if (disposed || !module) return
+        world = module.createWorld(terrain, landscape)
         redraw()
       })
       .catch(() => {
@@ -128,6 +138,10 @@ export async function prepareGate(
     world?.dispose()
     world = null
   }
+  // 固定阵位仅随画布尺寸改变。两翼援军移动期间依旧按战报时刻计算坐标。
+  const layout = (w: number, h: number, ranks?: ReturnType<typeof summonRanks>) =>
+    new Map(tl.roster.map((u) => [u.id, gatePosition(u, w, h, enemyRear, ranks)]))
+  let fixed: { w: number; h: number; positions: ReturnType<typeof layout> } | undefined
   function draw(
     c: Pen,
     w: number,
@@ -156,7 +170,8 @@ export async function prepareGate(
         ? Math.sin(chief.p * Math.PI)
         : 0
     const ranks = summonRanks(plan.boss, t)
-    const positions = new Map(tl.roster.map((u) => [u.id, gatePosition(u, w, h, enemyRear, ranks)]))
+    if (!ranks && (fixed?.w !== w || fixed.h !== h)) fixed = { w, h, positions: layout(w, h) }
+    const positions = ranks ? layout(w, h, ranks) : fixed!.positions
     const owner = tl.roster.find((u) => u.id === cast?.entry.actorId)
     const active = owner && positions.get(owner.id)
     const leap = cast?.leap
@@ -248,7 +263,7 @@ export async function prepareGate(
     }
     if (setting && setting !== 'gate') chapterWeather(c, setting, w, h, t, fast)
     else
-      for (let i = 0; i < 46; i++) {
+      for (let i = 0; i < (fast ? 16 : 46); i++) {
         const x = ((i * 0.618 + t * 0.000013) % 1) * w
         const y = (1 - ((i * 0.397 + t * 0.00004) % 1)) * h
         c.fillStyle = i % 4 === 0 ? '#fff1b9bc' : '#ffdf8d92'
