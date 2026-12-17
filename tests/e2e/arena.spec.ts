@@ -122,6 +122,7 @@ test.describe('竞技结算幂等', () => {
     //   （普通 `click()` 会等按钮重新可用 ⇒ 那是第二次挑战，不是连点。）
     await button.dispatchEvent('click')
 
+    await page.getByTestId('battle-skip').click()
     await expect(page.getByTestId('arena-result')).toBeVisible({ timeout: 15_000 })
     const after = await pullSave(token)
     // ⚠ 界面层的第一道防线：请求期间按钮禁用 ⇒ 连点**只发一个请求**
@@ -138,6 +139,7 @@ test.describe('竞技结算幂等', () => {
   test('结算完立刻再点一下 ⇒ 不重复计分（连点保护窗口内复用同一个挑战号）', async ({ page }) => {
     const { token } = await importFixture(page, 'arena', (save) => {
       giveTeam(save, TEAM, 60)
+      save.settings.skipAnim = true
     })
 
     await page.goto('/#/arena')

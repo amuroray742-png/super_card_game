@@ -117,9 +117,24 @@ function offlineForClient(offline: IdleActionResult | null): IdleActionResult | 
  * 副作用：24 小时内重放同一 actionId 时拿不到回放数据 → 客户端按「已结算」
  *   处理，不再重播演出（结果与奖励仍一致）。
  */
-function splitReplay<T extends { battle?: BattleResult }>(
-  result: T,
-): { light: Omit<T, 'battle'>; replay?: BattleResult } {
+function splitReplay(
+  type: GameActionType, result: ActionResultMap[GameActionType],
+): { light: unknown; replay?: BattleResult; squadLogs?: ActionResponse['squadLogs'] } {
+  if (type === 'arena.settle') {
+    const value = result as ActionResultMap['arena.settle']
+    const { match } = value
+    if (value.replayed || !match.result.log.length) return { light: value }
+    return {
+      light: { ...value, match: { ...match, result: { ...match.result, log: [] } } },
+      replay: match.result,
+    }
+  }
+  if (type === 'arena.ladderChallenge') {
+    const value = result as ActionResultMap['arena.ladderChallenge']
+    const squads = value.squads.map(s => ({ ...s, result: { ...s.result, log: [] } }))
+    const squadLogs = value.squads.flatMap(s => s.result.log.length ? [{ index: s.index, log: s.result.log }] : [])
+    return { light: { ...value, squads }, squadLogs }
+  }
   if (!result || typeof result !== 'object' || !('battle' in result)) {
     return { light: result }
   }
@@ -471,7 +486,7 @@ export class GameService {
     save.savedAt = now
     // ⚠ **战斗回放不进幂等日志**（设计稿 §3.7）：摘出来单独回传。
     const split = outcome.ok
-      ? splitReplay(outcome.result as { battle?: BattleResult })
+      ? splitReplay(action.type, outcome.result)
       : { light: undefined as unknown, replay: undefined }
     const stored: StoredOutcome = {
       ok: true,
@@ -513,6 +528,7 @@ export class GameService {
       messageKind: outcome.messageKind,
       // ⚠ 战斗回放**一次性回传**，不写进幂等日志
       replay: split.replay,
+      squadLogs: split.squadLogs,
       // ⚠ 轻量心跳：心跳不发放任何奖励，客户端镜像无需刷新 →
       //   不回传存档主体（省掉每 5 秒一次的整包回传）。
       save: isHeartbeat ? undefined : publicSnapshot(save),

@@ -6,6 +6,7 @@
  * 表现层只读、只排版，不做任何判定（AGENTS.md 铁律 #16）。
  */
 import { computed } from 'vue'
+import DuelMvp from './DuelMvp.vue'
 import type { BattleResult } from '../../core/model/types.ts'
 import type { DropTableDef } from '../../core/config/economy.ts'
 import { portraitPath, enemyArtPath, resourceIconPath } from '../../core/config/art.ts'
@@ -23,6 +24,7 @@ const dropItems = computed(() => dropTableLines(props.drops))
 
 const props = defineProps<{
   battle: BattleResult
+  duel?: boolean
   /** 掉落表（只读展示） */
   drops?: DropTableDef
 }>()
@@ -41,7 +43,7 @@ const mvp = computed(() => {
   if (!unit) return null
   return {
     name: unit.name,
-    art: unit.side === 'ally' ? portraitPath(unit.defId) : enemyArtPath(unit.defId),
+    art: unit.side === 'ally' || unit.mirror ? portraitPath(unit.defId) : enemyArtPath(unit.defId),
     damage: props.battle.damageById[id] ?? 0,
   }
 })
@@ -49,7 +51,10 @@ const mvp = computed(() => {
 /** 伤害统计 Top5 */
 const damageRows = computed(() => {
   const rows = Object.entries(props.battle.damageById)
-    .map(([id, value]) => ({ id, value, name: rosterById.value[id]?.name ?? id }))
+    .map(([id, value]) => {
+      const u = rosterById.value[id]
+      return { id, value, name: (u?.mirror ? '镜像·' : '') + (u?.name ?? id) }
+    })
     .sort((a, b) => b.value - a.value)
     .slice(0, 5)
   const max = rows.length > 0 ? rows[0].value : 0
@@ -78,7 +83,8 @@ const aliveCount = computed(() => props.battle.survivors.length)
 
     <!-- MVP -->
     <p v-if="battle.tacticalHighlight" class="tiny" data-testid="battle-highlight">{{ battle.tacticalHighlight }}</p>
-    <div v-if="mvp" class="mvp">
+    <DuelMvp v-if="duel" :battle="battle" />
+    <div v-else-if="mvp" class="mvp">
       <img :src="mvp.art" class="mvp-art" width="36" height="36" alt="" />
       <div class="mvp-info">
         <div class="tiny muted">表现最佳</div>

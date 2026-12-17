@@ -27,11 +27,12 @@ export function cameraAt(
   locked: boolean,
   bossPush: number,
   victory?: number,
+  camp?: 'ally' | 'enemy',
 ) {
   const { cast, slow, warning, contact, cinematic, focus } = moment
   const fast = speed > 2
   const quake = kick(contact, t, speed)
-  let mode: 'wide' | 'follow' | 'ultimate' | 'victory' = 'wide'
+  let mode: 'wide' | 'follow' | 'ultimate' | 'victory' | 'ally' | 'enemy' = 'wide'
   let strength = 0
   let aimX = 0.5,
     aimY = 0.5
@@ -40,18 +41,30 @@ export function cameraAt(
     mode = 'victory'
     zoom = fast ? 0 : 0.095 * ease(victory / 0.54)
   } else if (!fast && !locked && !warning && cast && source) {
+    // 移向行动方，在接敌前把焦点交给跟拍。前后两招在交界处共享全景。
+    if (camp && !cinematic) {
+      const weight = ease((t - cast.at) / 125) * ease((cast.end - t) / 160)
+      strength = weight
+      aimX = source.x / w
+      aimY = camp === 'ally' ? 0.74 : 0.26
+      mode = camp
+      zoom += 0.092 * weight
+    }
     // 连放保持同一层推近，起跳跟拍只叠加额外的位移与变焦，落地时连续归零。
     if (cinematic) zoom += moment.zoom * 0.107
     const leap = cast.leap
     if (leap && jump && target) {
       const rise = ease((t - leap.start) / Math.max(1, leap.hit.at - leap.start))
       const back = ease((t - leap.recoil) / Math.max(1, leap.end - leap.recoil))
-      strength = Math.sqrt(rise) * (1 - back)
+      const track = Math.sqrt(rise) * (1 - back)
       // 腾空时跟随脚下的抛物线，接敌时把敌人与英灵都纳入取景框。
-      aimX = (jump.x + (target.x - jump.x) * jump.reach * 0.45) / w
-      aimY = (jump.feet + (target.y - jump.feet) * jump.reach * 0.46) / h - 0.055
+      const x = (jump.x + (target.x - jump.x) * jump.reach * 0.45) / w
+      const y = (jump.feet + (target.y - jump.feet) * jump.reach * 0.46) / h - 0.055
+      aimX = strength ? aimX + (x - aimX) * track : x
+      aimY = strength ? aimY + (y - aimY) * track : y
+      strength = Math.max(strength, track)
       mode = 'follow'
-      zoom += strength * (cinematic ? 0.085 : 0.109)
+      zoom += track * (cinematic ? 0.085 : camp ? 0.058 : 0.109)
     } else if (cinematic) {
       const hit = cast.slow?.hit ?? cast.contact
       const pan = ease((t - hit + 230) / 260)

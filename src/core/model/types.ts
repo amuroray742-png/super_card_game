@@ -529,6 +529,8 @@ export interface StatusEffect {
 
 export interface BattleUnit {
   id: string
+  /** 镜像双方的参战编号不同，原始英灵编号由竞技快照保留。 */
+  arenaHeroId?: string
   side: 'ally' | 'enemy'
   slot: number
   name: string
@@ -744,6 +746,8 @@ export interface BattleResult {
    */
   initiativeSide: 'ally' | 'enemy'
   mvpId: string | null
+  /** 我方伤害最高的英灵。全场 mvpId 仍可属于对方。 */
+  allyMvpId?: string | null
   survivors: string[]
   /**
    * 参战名单（回放渲染用）。
@@ -759,6 +763,8 @@ export interface BattleResult {
 /** 参战单位名册条目 */
 export interface BattleUnitRosterEntry {
   id: string
+  /** 竞技镜像使用英灵造型，仍属敌方。 */
+  mirror?: boolean
   side: 'ally' | 'enemy'
   /**
    * 站位槽位号：

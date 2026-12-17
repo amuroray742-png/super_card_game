@@ -151,6 +151,19 @@ export class GateAudio {
     }
     if (!from && tl.roster.some((u) => u.mechanic)) tone(123, 38, 1.1, 0.7)
     if (speed <= 2) {
+      if (tl.duel) {
+        const { outro, mvp } = tl.duel
+        if (!from && to > 0) {
+          tone(145, 55, 0.52 / speed, 0.4, -0.55)
+          tone(185, 64, 0.52 / speed, 0.4, 0.55, 0.21 / speed)
+          tone(780, 460, 0.57 / speed, 0.16, 0, 0.64 / speed)
+        }
+        if (!win && from <= outro && to > outro) tone(233, 64, 1.13 / speed, 0.41)
+        if (mvp && from <= mvp.at && to > mvp.at) {
+          for (const [i, hz] of [330, 494, 659].entries())
+            tone(hz, hz, 0.6 / speed, 0.2, 0, (i * 0.12) / speed)
+        }
+      }
       for (const cue of plan.boss?.cues ?? []) {
         if (cue.at >= to) break
         if (cue.at < from) continue

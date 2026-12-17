@@ -21,6 +21,8 @@ export const AI_CARD_EXT = '.webp'
 
 /** 像素战场资源。基础帧序为待机、蓄势、出手、受击，按行优先排列。 */
 export const GATE_ART = {
+  arena: '/battle/arena.webp',
+  ladder: '/battle/ladder.webp',
   gate: '/battle/gate.webp',
   party: '/battle/party.webp',
   guards: '/battle/guards.webp',
@@ -94,13 +96,17 @@ const dungeonArt = {
 } as const satisfies Record<DungeonVariantId, { path: string; tint: string; weather: string }>
 
 export type BattleStageId = number | string
+export type DuelField = 'arena' | 'ladder'
+export function duelField(id?: BattleStageId): DuelField | undefined {
+  return id === 'arena' || id === 'ladder' ? id : undefined
+}
 export function gateDungeon(stageId?: BattleStageId) {
   if (typeof stageId !== 'string') return
   const stage = dungeonStageById(stageId)
   if (stage) return { ...dungeonArt[stage.variantId], stage }
 }
 export function hasGateScene(stageId?: BattleStageId): boolean {
-  return typeof stageId === 'string' ? !!gateDungeon(stageId) : gateLandscape(stageId) !== undefined
+  return typeof stageId === 'string' ? !!duelField(stageId) || !!gateDungeon(stageId) : gateLandscape(stageId) !== undefined
 }
 
 export type GateStyle = 'quake' | 'standard' | 'ink' | 'coil' | 'leaf' | 'scroll'
@@ -284,8 +290,8 @@ const gateParty: Record<string, GateSprite & { splash: keyof typeof GATE_ULTIMAT
 }
 
 type Combatant = import('../model/types.ts').BattleUnitRosterEntry
-export function gateSprite(unit: Pick<Combatant, 'side' | 'defId'>): GateSprite | undefined {
-  return unit.side === 'ally' ? gateParty[unit.defId] : gateEnemies[unit.defId]
+export function gateSprite(unit: Pick<Combatant, 'side' | 'defId' | 'mirror'>): GateSprite | undefined {
+  return unit.side === 'ally' || unit.mirror ? gateParty[unit.defId] : gateEnemies[unit.defId]
 }
 export function gateUltimateArt(defId: string) {
   const key = gateParty[defId]?.splash

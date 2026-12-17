@@ -10,6 +10,33 @@ import { Rng } from '../rng.ts'
 import { RELIC_SLOT_COUNT } from './loadout.ts'
 import { generateRelic, makeRelicUid } from './relic.ts'
 import { runBattle } from './battle.ts'
+import { buildArenaLoadout, resolveArenaMatch } from './arena.ts'
+import { LADDER_TIERS } from '../config/ladder.ts'
+import { ladderScale } from './ladder.ts'
+import { getEnemy } from '../config/enemies.ts'
+
+/** 同一支临时队伍只参与演出，不发起挑战或改变每周记录。 */
+export function previewDuel(field: 'arena' | 'ladder', seed: number, tier = 0, squad = 0) {
+  const allies = BATTLE.GATE_DEMO.map(({ id, level, star }, slot) => ({
+    def: getHero(id), state: { ...createHeroState(id, 0), level, star }, relics: [], slot,
+  }))
+  if (field === 'arena') {
+    const team = buildArenaLoadout({
+      slots: allies.map(u => u.def.id), heroes: Object.fromEntries(allies.map(u => [u.def.id, u.state])),
+      relicSetsByHero: {}, runes: [], arenaLevel: 1,
+    })
+    return resolveArenaMatch({
+      challengeId: 'preview', attacker: team, defender: team, attackerId: 'me', attackerName: '我方',
+      defenderId: 'mirror', defenderName: '镜像', seed,
+    }).result
+  }
+  const opponent = LADDER_TIERS[tier]?.squads[squad]
+  if (!opponent) throw new Error('未登记的天梯试映')
+  return runBattle({
+    allies, enemies: opponent.enemyIds.map(getEnemy), enemyScale: ladderScale(tier, squad),
+    ctx: { mode: 'pve', seed },
+  })
+}
 
 /** 每个副本变体只提供简易档试映，不涉及解锁、挑战和掉落。 */
 export const DUNGEON_DEMOS = DUNGEON_STAGES.filter(stage => stage.difficulty === 'easy')

@@ -19,9 +19,11 @@ import { advanceGateTime, canShowGate } from '../utils/gate-director'
 import { GateAudio, unlockBattleSound } from '../utils/gate-audio'
 import { prepareGate, limitedMemory } from '../utils/gate-scene'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock'
-import { portraitPath, enemyArtPath, AVATAR_CROP } from '../../core/config/art.ts'
+import { portraitPath, enemyArtPath, AVATAR_CROP, duelField } from '../../core/config/art.ts'
+import { duelThemes } from '../utils/gate-duel'
 import {
   buildTimeline,
+  gateTimeline,
   projectState,
   collectEffects,
   tweenedHp,
@@ -46,6 +48,7 @@ const props = defineProps<{
   /** 「跳过演出」：开启时直接出结算 */
   skipAnim?: boolean
   stageId?: number | string
+  squadNumber?: number
   /** 挑战页已有全屏覆盖层，保留在层内，预览窗口和试映才需要移到 body。 */
   inChallenge?: boolean
   closeup?: CloseupMode
@@ -96,7 +99,9 @@ async function prepare(tl: BattleTimeline) {
     if (!mounted || tl !== timeline.value) return
     failed.value = true
     // 头像回放没有庆祝尾声，保留原先的结算时刻。
-    if (tl.victoryAt !== undefined) timeline.value = { ...tl, duration: tl.victoryAt, victoryAt: undefined }
+    if (tl.duel || tl.victoryAt !== undefined) {
+      timeline.value = { ...tl, duration: tl.duel?.outro ?? tl.victoryAt!, victoryAt: undefined, duel: undefined }
+    }
   }
   loading.value = false
   lastTs = 0
@@ -179,7 +184,7 @@ function loadImage(src: string): HTMLImageElement | null {
 
 /** 单位立绘路径：英灵走卡面，敌人走占位头像（约定都在 core/config/art.ts） */
 function artOf(unit: BattleUnitRosterEntry): string {
-  return unit.side === 'ally' ? portraitPath(unit.defId) : enemyArtPath(unit.defId)
+  return unit.side === 'ally' || unit.mirror ? portraitPath(unit.defId) : enemyArtPath(unit.defId)
 }
 
 // ─────────────────────────── 画布尺寸 ───────────────────────────
@@ -247,6 +252,15 @@ function draw() {
       const frame = scene.draw(c,w,h,t,state,collectEffects(tl,t),props.closeup ?? 'first',speed.value,!!props.battle?.win)
       quality.value = frame.renderer
       if (el.dataset.camera !== frame.camera) el.dataset.camera = frame.camera
+      if (frame.phase) {
+        el.dataset.duel = frame.phase.kind
+        el.dataset.duelProgress = frame.phase.p.toFixed(3)
+      } else if (el.dataset.duel) {
+        delete el.dataset.duel
+        delete el.dataset.duelProgress
+      }
+      if (frame.camp) el.dataset.camp = frame.camp
+      else delete el.dataset.camp
       if (frame.slow) el.dataset.slow = 'true'
       else delete el.dataset.slow
       if (frame.victory !== undefined) el.dataset.victory = frame.victory.toFixed(3)
@@ -337,7 +351,7 @@ function draw() {
     c.clip()
     const img = loadImage(artOf(unit))
     if (img) {
-      const crop = unit.side === 'ally' ? AVATAR_CROP.hero : AVATAR_CROP.enemy
+      const crop = unit.side === 'ally' || unit.mirror ? AVATAR_CROP.hero : AVATAR_CROP.enemy
       const nw = img.naturalWidth
       const nh = img.naturalHeight
       const side = nw * crop.sizeRatio
@@ -577,7 +591,8 @@ function loadBattle() {
     return
   }
   // 战报在回放期间只读。避免每一帧对日志和名册进行深层响应式代理访问。
-  timeline.value = buildTimeline(toRaw(b.log), toRaw(b.roster), gate.value && b.win)
+  timeline.value = gate.value ? gateTimeline(toRaw(b), duelField(props.stageId)) : buildTimeline(toRaw(b.log), toRaw(b.roster))
+  lastState.value = null
   timeMs.value = startTime()
   playing.value = false
   lastTs = 0
@@ -660,6 +675,17 @@ function onTrackClick(ev: MouseEvent) {
 
 function setSpeed(v: number) {
   emit('speed-change', v)
+}
+
+function showOutro() {
+  const duel = timeline.value?.duel
+  if (!duel || loading.value) return
+  audio.stop()
+  logOpen.value = false
+  timeMs.value = duel.outro
+  lastTs = 0
+  playing.value = true
+  draw()
 }
 
 const progressRatio = computed(() => {
@@ -791,6 +817,10 @@ onBeforeUnmount(() => {
     ></canvas>
     <div v-if="immersive" class="gate-head">
       <span>第 {{ currentRound }} 回合</span>
+      <template v-if="timeline?.duel">
+        <span class="duel-title">{{ squadNumber ? `天梯 · 第${squadNumber}队` : duelThemes[timeline.duel.field].title }}</span>
+        <button v-if="timeMs < timeline.duel.outro" :disabled="loading" data-testid="duel-outro" @click="showOutro">看收尾</button>
+      </template>
       <button @click="emit('close')" :data-testid="inChallenge ? 'challenge-replay-close' : 'gate-close'">收起</button>
     </div>
     <div v-if="loading && immersive" class="gate-loading">进入战场</div>
@@ -940,6 +970,8 @@ onBeforeUnmount(() => {
 .gate-ended .screen { display: none; }
 .gate-loading { position: absolute; top: 46%; width: 100%; text-align: center; color: #ecd4a0; letter-spacing: .18em; }
 .gate-head { position: absolute; inset: 8px 8px auto; display: flex; justify-content: space-between; align-items: start; }
+.gate-head .duel-title { margin-inline: auto; border: none; color: #ffdc89; background: #161528a8; }
+.gate-head [data-testid="duel-outro"] { margin-right: 5px; }
 .gate-head span, .gate-head button {
   background: #1c171ddb;
   border: 1px solid #c29d66;

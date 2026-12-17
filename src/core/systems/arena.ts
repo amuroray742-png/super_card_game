@@ -171,6 +171,7 @@ export function buildArenaUnits(
 
     units.push({
       id: `${side === 'ally' ? 'a' : 'e'}_${heroId}`,
+      arenaHeroId: heroId,
       side,
       slot: i,
       name: def.name,
@@ -289,7 +290,7 @@ export function resolveArenaMatch(input: {
   const raw = simulateBattle(allies, enemies, ctx, input.seed, input.attacker.runes)
   const result = adjudicateTimeout(raw)
 
-  const pointsDelta = result.win ? tierPointsFor(1) : -Math.round(tierPointsFor(1) * 0.5)
+  const pointsDelta = ARENA_CAPS.MATCH_POINTS[result.win ? 'win' : 'loss']
 
   return {
     challengeId: input.challengeId,
@@ -299,7 +300,7 @@ export function resolveArenaMatch(input: {
     result,
     pointsDelta,
     /** 回合上限用尽、按剩余血量比例判胜（界面要写清这条规则） */
-    tiebreak: result.win !== raw.win ? 'hp-ratio' : undefined,
+    tiebreak: result !== raw ? 'hp-ratio' : undefined,
   }
 }
 

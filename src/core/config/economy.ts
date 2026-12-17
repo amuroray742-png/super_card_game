@@ -873,6 +873,8 @@ export const ARENA_TEMPLATES: Record<Role, Stats> = {
 
 /** 竞技模式下的封顶系数（§6.8 映射表） */
 export const ARENA_CAPS = {
+  /** 镜像对战分，独立于天梯段位分。 */
+  MATCH_POINTS: { win: 20, loss: 5 },
   /** 星级被动系数 */
   PASSIVE_SCALE: 0.6,
   /** 技能等级 / 宝具强度上限 */

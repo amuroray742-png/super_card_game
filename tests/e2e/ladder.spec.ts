@@ -118,6 +118,7 @@ test.describe('三队天梯', () => {
 
     // 发起挑战
     await page.getByTestId('ladder-challenge').click()
+    await page.getByTestId('battle-skip').click()
     await expect(page.getByTestId('ladder-result')).toBeVisible({ timeout: 15_000 })
     // 三个梯队各有一行结果
     await expect(page.getByTestId('ladder-result').locator('.enemy-row')).toHaveCount(3)
@@ -170,6 +171,7 @@ test.describe('三队天梯', () => {
 
     const before = await cachedSaveOf(page, accountId)
     await page.getByTestId('ladder-challenge').click()
+    await page.getByTestId('battle-skip').click()
     await expect(page.getByTestId('ladder-result')).toBeVisible({ timeout: 15_000 })
     const after = await cachedSaveOf(page, accountId)
 

@@ -4,7 +4,10 @@
  * 快照、段位与对局结果均来自 core；产出隔离文案为合规硬要求。
  */
 import { resourceName } from '../../core/config/resources.ts'
-import { computed, ref } from 'vue'
+import { computed, ref, nextTick, shallowRef } from 'vue'
+import DuelReplay from '../components/DuelReplay.vue'
+import DuelMvp from '../components/DuelMvp.vue'
+import { unlockBattleSound } from '../utils/gate-audio'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { tierForPoints } from '../../core/systems/arena.ts'
@@ -46,7 +49,17 @@ const tier = computed(() => tierForPoints(arena.value.tierPoints))
 const runeSlots = computed(() => loadout.value.runes.length)
 
 /** 对战结果 */
-const match = ref<ArenaMatch | null>(null)
+const match = shallowRef<ArenaMatch | null>(null)
+const playing = ref(false)
+const summary = ref<HTMLElement>()
+function reveal() {
+  playing.value = false
+  nextTick(() => summary.value?.scrollIntoView({block:'nearest'}))
+}
+function replay() {
+  unlockBattleSound(store.save.settings.sfx)
+  playing.value = true
+}
 
 /**
  * **这一局到底该不该被挡**。
@@ -99,32 +112,27 @@ const verdictText = computed(() => {
 })
 
 async function runMatch() {
-  if (challenging.value) return
+  if (challenging.value || playing.value) return
   if (store.teamEmpty) {
     store.notify('请先在阵位中编队', 'warn')
     return
   }
   // 对局与结算由服务端一次完成（原子），这里拿回结果回显
   challenging.value = true
+  unlockBattleSound(store.save.settings.sfx)
   try {
     const result = await store.runArenaMatch()
     if (!result) return
+    await store.settleArena(result)
     match.value = result
-    // 结算入账：段位分 / 勋章 / 竞技专属产出（不回流 PVE 经济）
-    const reward = await store.settleArena(result)
-    // 存档冲突时结算整体回滚，persist 已提示玩家，这里不再重复播报奖励
-    if (!reward) return
     if (store.arenaReplayed) {
       // ⚠ 幂等命中：同一场挑战的重放，**没有**重复计分（铁律 #27：写给玩家看）
       store.notify('该挑战已结算过 · 未重复计分', 'info')
+      reveal()
       return
     }
-    store.notify(
-      result.result.win
-        ? `挑战成功 · 段位分 ${result.pointsDelta >= 0 ? '+' : ''}${result.pointsDelta} · 勋章 +${reward.medals}`
-        : `挑战失败 · 段位分 ${result.pointsDelta} · 勋章 +${reward.medals}`,
-      result.result.win ? 'ok' : 'info',
-    )
+    if (result.result.log.length && !store.save.settings.skipAnim) playing.value = true
+    else reveal()
   } finally {
     challenging.value = false
   }
@@ -266,13 +274,15 @@ function setName(ids: (string | null)[] | undefined): string {
     </section>
 
     <!-- 对战结果 -->
-    <section v-if="match" class="panel" data-testid="arena-result">
+    <DuelReplay v-if="playing && match" field="arena" :rounds="[{ index: 0, result: match.result }]" @done="reveal" />
+    <section v-else-if="match" ref="summary" class="panel" data-testid="arena-result">
       <div class="panel-title">
         <span>对战结果</span>
         <span class="tag" :class="match.result.win ? 'tag-sr' : ''">
           {{ match.result.win ? '胜利' : '失败' }}
         </span>
       </div>
+      <DuelMvp :battle="match.result" />
       <div class="row-between tiny">
         <span class="muted">对手</span>
         <b>{{ match.opponentName }}</b>
@@ -292,18 +302,19 @@ function setName(ids: (string | null)[] | undefined): string {
       </div>
       <div class="row-between tiny">
         <span class="muted">我方存活</span>
-        <b>{{ match.result.survivors.length }} / {{ loadout.heroes.filter(Boolean).length }}</b>
+        <b>{{ match.result.survivors.length }} / {{ match.result.roster.filter(u => u.side === 'ally').length }}</b>
       </div>
       <div class="row-between tiny">
         <span class="muted">对手人数</span>
         <b>{{ match.opponentLoadout.heroes.filter(Boolean).length }}</b>
       </div>
-      <div class="row-between tiny">
-        <span class="muted">段位分变化</span>
+      <div v-if="!store.arenaReplayed" class="row-between tiny">
+        <span class="muted">本场对战分</span>
         <b :class="match.pointsDelta >= 0 ? 'ok-text' : 'warn-text'">
           {{ match.pointsDelta >= 0 ? '+' : '' }}{{ match.pointsDelta }}
         </b>
       </div>
+      <button v-if="match.result.log.length" class="btn btn-block" data-testid="arena-replay" @click="replay">重播本场</button>
     </section>
   </div>
 </template>

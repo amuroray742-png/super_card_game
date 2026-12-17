@@ -49,7 +49,7 @@ export type GatePlan = ReturnType<typeof directGate>
 
 /** 每个施法只有一次起势，命中、回血、援护等仍在各自日志时刻播放。 */
 export function directGate(tl: BattleTimeline) {
-  const battleEnd = tl.victoryAt ?? tl.duration
+  const battleEnd = tl.duel?.outro ?? tl.victoryAt ?? tl.duration
   const casts: Cast[] = []
   const spent = new Set<string>()
   const statuses = new Map<Cast, TimelineEvent[]>()
@@ -130,7 +130,7 @@ export function directGate(tl: BattleTimeline) {
       action.targets = marks
       action.contact = marks[0].at
     }
-    if (actor.side === 'ally' && charge?.spent && skill?.kind === 'ultimate' && action.targets.length) {
+    if ((actor.side === 'ally' || actor.mirror) && charge?.spent && skill?.kind === 'ultimate' && action.targets.length) {
       const wide = Object.values(projectState(tl, action.at).units).some((unit) => unit.warning)
       const technique = gateTechnique(sprite)
       const effects = [...action.targets, ...(action.responses ?? [])]
@@ -211,7 +211,7 @@ function planContacts(tl: BattleTimeline, casts: Cast[]) {
       target,
       kind,
       combo,
-      finisher: actor.side === 'ally' && heavy.has(ev),
+      finisher: (actor.side === 'ally' || actor.mirror === true) && heavy.has(ev),
     })
   }
   return hits

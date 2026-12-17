@@ -16,7 +16,8 @@ import { getChapter, getStage } from '../../core/config/stages.ts'
 import { getEnemy } from '../../core/config/enemies.ts'
 import { getHero } from '../../core/config/heroes/index.ts'
 import { CLOSEUP_MODES, type CloseupMode, type BattleResult } from '../../core/model/types.ts'
-import { DUNGEON_DEMOS, previewDungeonGate, previewGate, type GateDemoTeam } from '../../core/systems/gate-preview.ts'
+import { DUNGEON_DEMOS, previewDuel, previewDungeonGate, previewGate, type GateDemoTeam } from '../../core/systems/gate-preview.ts'
+import { LADDER_TIERS } from '../../core/config/ladder.ts'
 import { unlockBattleSound } from '../utils/gate-audio'
 import BattleCanvas from '../components/BattleCanvas.vue'
 import BattleResultPanel from '../components/BattleResultPanel.vue'
@@ -51,7 +52,14 @@ const showcaseTeams = showcases.map(({ key, test, ids, featured }, i) => ({
     getHero(ids[featured]).skills.find(skill => skill.kind === 'ultimate')!.name,
   members: ids.map(id => getHero(id).name),
 }))
-const sample = ref<{ stage: number | string; battle: BattleResult; showcase?: GateDemoTeam | 'dungeon' }>()
+const sample = ref<{ stage: number | string; battle: BattleResult; showcase?: GateDemoTeam | 'dungeon' | 'duel' }>()
+const trialTier = ref(0)
+function playDuel(field: 'arena' | 'ladder') {
+  unlockBattleSound(settings.value.sfx)
+  sampleDone.value = false
+  showcaseSpeed.value = 1
+  sample.value = { stage: field, battle: previewDuel(field, store.nextBattleSeed(), trialTier.value), showcase: 'duel' }
+}
 const showcaseSpeed = ref(1)
 const fromOpening = ref(false)
 const sampleDone = ref(false)
@@ -246,6 +254,17 @@ async function doReset() {
       </div>
       <div class="panel-title"><span>战斗试映</span></div>
       <p class="tiny muted">试映使用独立队伍，不消耗资源、不发放奖励、不推进关卡。</p>
+      <b class="tiny">竞技场与天梯</b>
+      <div class="trial-grid">
+        <button class="btn btn-primary" data-testid="gate-duel-arena" @click="playDuel('arena')">竞技场 · 镜像对决</button>
+        <button class="btn btn-primary" data-testid="gate-duel-ladder" @click="playDuel('ladder')">天梯 · 灵体投影</button>
+      </div>
+      <label class="tiny row-between">天梯试映层数
+        <select v-model.number="trialTier" data-testid="duel-tier" class="btn btn-sm">
+          <option v-for="tier in LADDER_TIERS" :key="tier.index" :value="tier.index">{{ tier.index + 1 }} · {{ tier.name }}</option>
+        </select>
+      </label>
+      <p class="tiny muted">天梯试映使用所选层的首支梯队，不占每周机会。点「看收尾」可直达胜负演出与我方 MVP。</p>
       <b class="tiny">首领演出</b>
       <div class="trial-grid">
         <button v-for="trial in bossTrials" :key="trial.stage" class="btn btn-primary"
@@ -287,11 +306,11 @@ async function doReset() {
       </div>
       <template v-if="sample">
         <BattleCanvas :battle="sample.battle" :stage-id="sample.stage"
-          :start-at-ultimate="!!sample.showcase && sample.showcase !== 'boss' && sample.showcase !== 'dungeon' && !fromOpening" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
+          :start-at-ultimate="!!sample.showcase && !['boss', 'dungeon', 'duel'].includes(sample.showcase) && !fromOpening" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
           :closeup="sample.showcase === 'boss' ? 'off' : sample.showcase ? 'all' : settings.closeup"
           :sfx="settings.sfx" @close="sample = undefined"
           @finished="sampleDone = true" @restarted="sampleDone = false" @speed-change="setSampleSpeed" />
-        <BattleResultPanel v-if="sampleDone" :battle="sample.battle" />
+        <BattleResultPanel v-if="sampleDone" :battle="sample.battle" :duel="sample.showcase === 'duel'" />
       </template>
     </section>
 

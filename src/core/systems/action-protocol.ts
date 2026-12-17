@@ -78,6 +78,8 @@ export interface ActionResponse {
    *   客户端按「已结算」处理，不再重播演出（结果与奖励仍一致）。
    */
   replay?: BattleResult
+  /** 三队天梯保留每场摘要，战报按真实队号单独回传，空队无条目。 */
+  squadLogs?: { index: number; log: BattleResult['log'] }[]
   /** 该 actionId 已执行，本次未重复执行 */
   replayed?: boolean
 }

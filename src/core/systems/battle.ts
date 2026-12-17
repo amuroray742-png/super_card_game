@@ -62,8 +62,6 @@ import {
   type TraitEnv,
 } from './traits.ts'
 
-const ARENA_LOG_LIMIT = 1500
-
 export interface BattleSetup {
   allies: HeroRuntime[]
   enemies: EnemyDef[]
@@ -285,9 +283,10 @@ export function simulateBattle(
   let inAction = false
   const push = (entry: BattleLogEntry) => {
     if (entry.kind === 'skill') { actionId++; inAction = true }
-    if (inAction && partners) entry.actionId = actionId
-    // 条件联动会产生多条同源事件，PvE 回放保存完整事件流。
-    if (partners || log.length < ARENA_LOG_LIMIT) log.push(entry)
+    // 竞技不启用搭档联动，仍需按行动关联镜像双方的出手与落点。
+    if (inAction) entry.actionId = actionId
+    // 回合数已有上限。只回传一次完整战报，避免长局在死亡事件前截断。
+    log.push(entry)
   }
 
   let round = 0
@@ -488,6 +487,7 @@ export function simulateBattle(
 
   const damageEntries = Object.entries(damageById).sort((a, b) => b[1] - a[1])
   const mvpId = damageEntries.length > 0 ? damageEntries[0][0] : null
+  const allyMvpId = damageEntries.find(([id, amount]) => amount > 0 && allies.some(u => u.id === id))?.[0] ?? null
 
   // 每个单位的剩余血量（双方都有）——
   // `survivors` 只含我方，对方剩多少血只能从这里看。
@@ -503,6 +503,7 @@ export function simulateBattle(
     hpById,
     initiativeSide,
     mvpId,
+    allyMvpId,
     survivors: all.filter((u) => u.side === 'ally' && u.alive).map((u) => u.id),
     roster: buildRoster(allies, all),
     tacticalHighlight: partners ? tacticalHighlight(log, all) : undefined,
@@ -568,7 +569,7 @@ function buildRoster(allies: BattleUnit[], all: BattleUnit[]): BattleUnitRosterE
       name: u.name,
       maxHp: u.maxHp,
       appearRound: 1,
-      defId: baseDefId(u.id),
+      defId: u.arenaHeroId ?? baseDefId(u.id),
       role: u.role,
       element: u.element,
     })
@@ -582,7 +583,8 @@ function buildRoster(allies: BattleUnit[], all: BattleUnit[]): BattleUnitRosterE
       name: u.name,
       maxHp: u.maxHp,
       appearRound: u.appearRound ?? 1,
-      defId: baseDefId(u.id),
+      defId: u.arenaHeroId ?? baseDefId(u.id),
+      ...(u.arenaHeroId ? { mirror: true } : {}),
       role: u.role,
       element: u.element,
       mechanic: u.bossMechanic?.type,

@@ -2,6 +2,8 @@ import type { CloseupMode } from '../../core/model/types.ts'
 import {
   GATE_ART,
   GATE_ULTIMATE_ART,
+  portraitPath,
+  gateVictoryFrame,
   gateStanceFrame,
   gateStancePath,
   gateLandscape,
@@ -29,6 +31,16 @@ import { bossMoment, bossPose, summonRanks } from './gate-boss.ts'
 import { briar, chapterWeather, chapterAttack, chapterFall, drawSummon, drawRegen } from './gate-chapters.ts'
 import { gazeField, gazeHit, weaveSummon } from './gate-dream-abyss.ts'
 import { cameraAt, impactFocus } from './gate-camera.ts'
+import {
+  duelThemes,
+  duelPosition,
+  duelTravel,
+  duelPhase,
+  duelAtmosphere,
+  faceoff,
+  retreat,
+  spotlight,
+} from './gate-duel.ts'
 import { dungeonName, dungeonWeather, dungeonBolt } from './gate-dungeon.ts'
 import { victoryAt, celebratingTeam, drawVictory } from './gate-victory.ts'
 import { comboLabel, strike } from './gate-impact.ts'
@@ -115,8 +127,11 @@ export async function prepareGate(
   const keys = new Set(tl.roster.map((u) => gateSprite(u)!.atlas))
   const hasBoss = !!plan.boss
   const dungeon = gateDungeon(stageId)
+  const field = tl.duel?.field
+  const horizon = field ? duelThemes[field].horizon : 0.429
+  const star = tl.duel?.mvp
   const setting = typeof stageId === 'number' ? gateLandscape(stageId) : undefined
-  const background = dungeon?.path ?? (setting && GATE_ART[setting])
+  const background = field ? GATE_ART[field] : (dungeon?.path ?? (setting && GATE_ART[setting]))
   if (!background) throw new Error('未登记战场')
   const enemyRear = tl.roster.some((u) => u.side === 'enemy' && u.slot >= 3)
   const terrainModule =
@@ -124,16 +139,17 @@ export async function prepareGate(
       ? import('./gate-world.ts').catch(() => null)
       : null
   // 补帧图集缺失也可以用基础出手帧完成跳斩。
-  const [landscape, leapSheet, fracture] = await Promise.all([
+  const [landscape, leapSheet, fracture, portrait] = await Promise.all([
     load(background),
     tl.roster.some((u) => gateSprite(u)?.leapSheet) ? load(GATE_ART.leap).catch(() => null) : null,
     keys.has('colossus') ? load(GATE_ART.fracture).catch(() => null) : null,
+    star ? load(portraitPath(star.actor.defId)).catch(() => null) : null,
     ...tl.roster.map(async (u) => {
       const key = gateSprite(u)?.splash
-      if (u.side !== 'ally' || !key) return
+      if (!key || (u.side !== 'ally' && !u.mirror)) return
       const [sheet, cheer] = await Promise.all([
         load(gateStancePath(key)).catch(() => null),
-        survivors?.has(u.id) ? load(gateVictoryPath(key)).catch(() => null) : null,
+        u.mirror || survivors?.has(u.id) ? load(gateVictoryPath(key)).catch(() => null) : null,
       ])
       if (sheet) stances.set(u.id, sheet)
       if (cheer) cheers.set(u.id, cheer)
@@ -169,7 +185,7 @@ export async function prepareGate(
     void terrainModule
       .then((module) => {
         if (disposed || !module) return
-        world = module.createWorld(terrain, landscape)
+        world = module.createWorld(terrain, landscape, horizon)
         redraw()
       })
       .catch(() => {
@@ -190,7 +206,9 @@ export async function prepareGate(
   }
   // 固定阵位仅随画布尺寸改变。两翼援军移动期间依旧按战报时刻计算坐标。
   const layout = (w: number, h: number, ranks?: ReturnType<typeof summonRanks>) =>
-    new Map(tl.roster.map((u) => [u.id, gatePosition(u, w, h, enemyRear, ranks)]))
+    new Map(
+      tl.roster.map((u) => [u.id, field ? duelPosition(u, w, h) : gatePosition(u, w, h, enemyRear, ranks)]),
+    )
   let fixed: { w: number; h: number; positions: ReturnType<typeof layout> } | undefined
   function draw(
     c: Pen,
@@ -209,6 +227,11 @@ export async function prepareGate(
     const chief = bossMoment(plan.boss, state, t)
     const duet = duetAt(plan.duets, t)
     const fast = speed > 2
+    const phase = duelPhase(plan, t, fast)
+    if (phase?.kind === 'mvp') {
+      spotlight(c, w, h, phase.star, portrait ?? undefined, phase.p)
+      return { renderer: world ? 'webgl' : 'layers', camera: 'mvp', phase }
+    }
     const climax =
       chief && !fast && ['arrival', 'enrage', 'break', 'fall'].includes(chief.phase)
         ? Math.sin(chief.p * Math.PI)
@@ -252,6 +275,7 @@ export async function prepareGate(
       locked,
       climax * 0.07 + finish * 0.075,
       victory,
+      field && owner?.side,
     )
     const { dx, dy, zoom } = lens
     if (world) {
@@ -269,8 +293,8 @@ export async function prepareGate(
     } else {
       // 景深分段随镜头偏移，地平线处连续。
       const depth = 1.05 + zoom
-      const split = landscape.height * 0.429
-      const edge = h * (0.5 - 0.071 * depth + dy)
+      const split = landscape.height * horizon
+      const edge = h * (0.5 + (horizon - 0.5) * depth + dy)
       c.drawImage(
         landscape,
         0,
@@ -278,9 +302,9 @@ export async function prepareGate(
         landscape.width,
         split,
         w * (0.5 - depth / 2 + dx * 0.42),
-        edge - h * depth * 0.429,
+        edge - h * depth * horizon,
         w * depth,
-        h * depth * 0.429 + 1,
+        h * depth * horizon + 1,
       )
       c.drawImage(
         landscape,
@@ -291,7 +315,7 @@ export async function prepareGate(
         w * (0.5 - depth / 2 + dx),
         edge,
         w * depth,
-        h * depth * 0.571,
+        h * depth * (1 - horizon),
       )
     }
     c.save()
@@ -326,7 +350,8 @@ export async function prepareGate(
       c.fillRect(0, 0, w, h)
       c.restore()
     }
-    if (dungeon) dungeonWeather(c, dungeon, w, h, t, fast)
+    if (field) duelAtmosphere(c, field, w, h, t, fast)
+    else if (dungeon) dungeonWeather(c, dungeon, w, h, t, fast)
     else if (setting && setting !== 'gate') chapterWeather(c, setting, w, h, t, fast)
     else
       for (let i = 0; i < (fast ? 16 : 46); i++) {
@@ -426,22 +451,26 @@ export async function prepareGate(
       const resting = teamSheet
         ? ensemblePose(u.slot, sprite.style, t, plan.arrival, speed, linked ? duet.p : undefined)
         : undefined
-      const sheet = teamSheet || (stance?.extra && fracture ? fracture : dedicated ? techniques : image)
-      const src = resting
-        ? gateStanceFrame(
-            hurt || death
-              ? 0
-              : isActor && !linked
-                ? attacking
-                  ? 1
-                  : recovery > 0.22
-                    ? 0
-                    : 2
-                : resting.frame,
-          )
-        : dedicated && cast
-          ? gateTechniqueFrame(motion, leap ? 0 : techniquePose(motion, t, cast.at, contact, cast.end))
-          : gateFrame(sprite, stance?.frame ?? frame)
+      const facing = u.mirror && !pose && !dedicated && cheers.get(u.id)
+      const sheet =
+        facing || teamSheet || (stance?.extra && fracture ? fracture : dedicated ? techniques : image)
+      const src = facing
+        ? gateVictoryFrame(hurt || death || attacking || resting?.frame === 0 ? 0 : 2)
+        : resting
+          ? gateStanceFrame(
+              hurt || death
+                ? 0
+                : isActor && !linked
+                  ? attacking
+                    ? 1
+                    : recovery > 0.22
+                      ? 0
+                      : 2
+                  : resting.frame,
+            )
+          : dedicated && cast
+            ? gateTechniqueFrame(motion, leap ? 0 : techniquePose(motion, t, cast.at, contact, cast.end))
+            : gateFrame(sprite, stance?.frame ?? frame)
       const breath = Math.sin(t * (boss ? 0.0031 : 0.0047) + u.slot * 2.3)
       const scale =
         1 + (isActor ? focus * (leap ? 0.1 : 0.2) : 0) + launch * 0.065 - (pose?.reach ?? 0) * 0.06
@@ -451,10 +480,16 @@ export async function prepareGate(
       const offset = hurt
         ? Math.sin(hurt.progress * Math.PI) * (boss ? 4 : 7) * (hard && !fast ? 1.65 : 1)
         : 0
-      const entry = resting ? 0 : (1 - clamp(t / 255)) ** 2
+      const entry = resting || field ? 0 : (1 - clamp(t / 255)) ** 2
+      const travel = phase && duelTravel(u, phase)
       const stagger =
         moment?.phase === 'break' && !fast ? Math.sin(moment.p * 21) * (1 - moment.p) * size * 0.043 : 0
-      const x = (pose?.x ?? pos.x) + stagger + (resting?.x ?? 0) * size
+      const retreatStep = field && !fast ? death * death : 0
+      const x =
+        (pose?.x ?? pos.x) +
+        stagger +
+        (resting?.x ?? 0) * size +
+        ((u.slot % 3) - 1) * size * 0.16 * retreatStep
       const advance = ally ? (u.slot < 3 ? 0.39 : 0.13) : boss ? 0.045 : 0.22
       const ground =
         pose?.ground ?? pos.y + (ally ? 1 : -1) * (offset - launch * pos.height * advance + entry * 22)
@@ -470,11 +505,22 @@ export async function prepareGate(
         : 0
       const y = pose
         ? pose.feet
-        : feet + Math.round((resting?.breath ?? breath) * (boss ? 4 : 1)) - (boss ? 2 : 0) - drop - lift
+        : feet +
+          Math.round((resting?.breath ?? breath) * (boss ? 4 : 1)) -
+          (boss ? 2 : 0) -
+          drop -
+          lift +
+          (travel?.dy ?? 0) * size
       centers.set(u.id, { x, y: y - height * 0.5 })
       if (special) releasePoint = techniqueOrigin(special, x, y, size)
       c.save()
-      c.globalAlpha = moment && !fast ? clamp(arrival * 4) : (resting?.alpha ?? 1) * (1 - death)
+      c.globalAlpha =
+        moment && !fast ? clamp(arrival * 4) : (resting?.alpha ?? 1) * (1 - death) * (travel?.alpha ?? 1)
+      if (field) {
+        const tint = ally ? '#71ecf3' : duelThemes[field].color
+        ring(c, x, feet, size * 0.38, size * 0.069, tint + (isActor ? 'e0' : '75'), 1.5)
+        if (u.mirror) glow(c, x, y - height * 0.49, size * 0.66, tint, 0.36)
+      }
       const radius = (size * (boss ? 0.39 : 0.41)) / (1 + (pose?.lift ?? 0) / size)
       const shadow = c.createRadialGradient(x, feet, 0, x, feet, radius)
       shadow.addColorStop(0, '#150c1faa')
@@ -562,6 +608,13 @@ export async function prepareGate(
           }
         }
         drawPose(pose, x, y, 1)
+      } else if (retreatStep) {
+        // 只在实际死亡事件后后撤。退场光点按本人的颜色散开，收尾时不再把已退场者画回来。
+        c.save()
+        c.translate(x, y + height * retreatStep * (ally ? 0.34 : -0.34))
+        c.rotate((ally ? -1 : 1) * death * 0.18)
+        c.drawImage(sheet, src.x, src.y, src.w, src.h, -size / 2, -height, size, height)
+        c.restore()
       } else if (moment?.phase === 'fall' && !fast && moment.p > 0.2) {
         if (setting && setting !== 'gate' && setting !== 'ravine')
           chapterFall(c, setting, sheet, src, x, y, size, height, moment.p)
@@ -585,7 +638,8 @@ export async function prepareGate(
         shield(c, x - size * 0.26, y - height * 0.61, size * 0.165, t, false)
       }
       c.restore()
-      if (death && !boss) burst(c, x, y - height / 2, death, '#ffdda4', size * 0.53)
+      if (death && !boss)
+        burst(c, x, y - height / 2, death, field ? PALETTE[u.element] : '#ffdda4', size * 0.53)
     }
     if (owner && cast && active) {
       const origin = byId(owner.id)!
@@ -714,7 +768,7 @@ export async function prepareGate(
     // 姓名、蓄力、生命同一套阵位锚点，镜头推近也保留可读字号。
     for (const u of units) {
       const st = state.units[u.id]
-      if (st.deathAt !== undefined) continue
+      if (st.deathAt !== undefined || phase?.kind === 'defeat' || phase?.kind === 'faceoff') continue
       const { x, y } = screen(positions.get(u.id)!)
       const hp = tweenedHp(st, t) / st.maxHp
       if (u.mechanic) {
@@ -824,7 +878,10 @@ export async function prepareGate(
       (bond
         ? '羁绊 · ' + bond.name
         : cast?.entry.skill && owner
-          ? owner.name + '  ·  ' + cast.entry.skill.name
+          ? (field ? (owner.side === 'ally' ? '我方  ' : duelThemes[field].foe + '  ') : '') +
+            owner.name +
+            '  ·  ' +
+            cast.entry.skill.name
           : '')
     if (line) {
       const size = Math.min(cinematic ? 17 : 14, Math.floor((w - 24) / line.length))
@@ -840,7 +897,8 @@ export async function prepareGate(
       c.fillRect(0, bandY - 15, w, 30)
       c.fillStyle = (warning ? '#ff9755' : '#fdd484') + 'b5'
       c.fillRect(w * 0.27, bandY + 14, w * 0.46, 1)
-      label(c, line, w / 2, bandY, warning ? '#ffcf88' : '#ffedc2', size)
+      const tint = field && owner ? (owner.side === 'ally' ? '#71ecf3' : duelThemes[field].color) : '#ffedc2'
+      label(c, line, w / 2, bandY, warning ? '#ffcf88' : tint, size)
     }
     if (chief) bossTitle(c, chief, w, h, fast)
     const pairShot =
@@ -849,11 +907,24 @@ export async function prepareGate(
     const splash = intro === undefined ? undefined : cast?.ultimate
     if (splash && intro !== undefined) {
       drawCutin(c, w, h, splash, intro, splashes.get(splash.art.path))
+      if (field)
+        label(
+          c,
+          splash.actor.side === 'ally' ? '我方' : duelThemes[field].foe,
+          w / 2,
+          61,
+          splash.actor.side === 'ally' ? '#71ecf3' : duelThemes[field].color,
+          16,
+        )
     }
+    if (field && phase?.kind === 'faceoff') faceoff(c, field, w, h, phase.p)
+    if (phase?.kind === 'defeat') retreat(c, w, h, phase.p, tl.roster, positions)
     c.restore()
     return {
       renderer: world ? 'webgl' : 'layers',
       camera: lens.mode,
+      phase,
+      camp: field && owner?.side,
       slow: !!slow && !locked,
       intro: splash?.actor.id,
       boss: chief,

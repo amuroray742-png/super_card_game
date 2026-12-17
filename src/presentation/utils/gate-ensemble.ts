@@ -9,7 +9,7 @@ export function planArrival(tl: BattleTimeline) {
   if (first?.entry.kind !== 'round' || first.entry.round !== 1) return undefined
   const duration = Math.min(EVENT_DURATION.round, tl.events[1]?.at ?? tl.duration)
   if (duration <= 0) return undefined
-  return { at: first.at, end: first.at + duration, factor: 940 / duration }
+  return { at: first.at, end: first.at + duration, factor: (tl.duel ? 2050 : 940) / duration }
 }
 
 const gait = {

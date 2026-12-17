@@ -11,7 +11,10 @@
  * 战斗事实（胜负 / 回合 / 存活 / 名册）一律取 core 的结果，界面不自行推导。
  */
 import { resourceName } from '../../core/config/resources.ts'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick, shallowRef } from 'vue'
+import DuelReplay from '../components/DuelReplay.vue'
+import DuelMvp from '../components/DuelMvp.vue'
+import { unlockBattleSound } from '../utils/gate-audio'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { LADDER_TIERS } from '../../core/config/ladder.ts'
@@ -129,24 +132,31 @@ async function saveSquads() {
 // ─────────────────────────── 挑战 ───────────────────────────
 
 const challenging = ref(false)
-const result = ref<LadderChallengeResult | null>(null)
+const result = shallowRef<LadderChallengeResult | null>(null)
+const playing = shallowRef<LadderRoundResult['squads']>([])
+const summary = ref<HTMLElement>()
+
+function reveal() {
+  playing.value = []
+  nextTick(() => summary.value?.scrollIntoView({block:'start'}))
+}
+
+function replay(index: number) {
+  unlockBattleSound(store.save.settings.sfx)
+  playing.value = result.value?.squads.filter(s => s.index === index && s.result.log.length) ?? []
+}
 
 async function challenge() {
+  if (challenging.value || settled.value) return
+  unlockBattleSound(store.save.settings.sfx)
   challenging.value = true
   const res = await store.runLadderChallenge()
   challenging.value = false
   if (!res) return
   result.value = res
-  const settlement = res.settlements?.[res.settlements.length - 1]
-  store.notify(
-    `挑战结束 · ${res.wins}/3 胜 · 段位分 +${res.points}`
-    + (settlement ? ` · 赛季 ${settlement.season} 已结算` : ''),
-    res.wins >= 3 ? 'ok' : 'info',
-  )
-}
-
-function squadResult(round: LadderRoundResult, index: number) {
-  return round.squads.find((s) => s.index === index)
+  const rounds = res.squads.filter(s => s.result.log.length)
+  if (rounds.length && !store.save.settings.skipAnim) playing.value = rounds
+  else reveal()
 }
 
 // ─────────────────────────── 回流奖励 ───────────────────────────
@@ -325,19 +335,23 @@ function enemyNames(squadId: string): string[] {
     </section>
 
     <!-- 挑战结果 -->
-    <section v-if="result" class="panel" data-testid="ladder-result">
+    <DuelReplay v-if="playing.length" field="ladder" :rounds="playing" @done="reveal" />
+    <section v-else-if="result" ref="summary" class="panel" data-testid="ladder-result">
       <div class="panel-title">
         <span>挑战结果</span>
         <span class="tag" :class="result.wins >= 3 ? 'tag-sr' : ''">{{ result.wins }} / 3 胜</span>
       </div>
-      <div v-for="(sq, idx) in result.squads" :key="sq.index" class="enemy-row">
+      <div v-for="sq in result.squads" :key="sq.index" class="enemy-row">
         <div class="row-between tiny">
-          <b>{{ sq.enemySquadName }}</b>
+          <b>第 {{ sq.index + 1 }} 队 · {{ sq.enemySquadName }}</b>
           <span class="tag" :class="sq.win ? 'tag-sr' : ''">{{ sq.win ? '胜利' : '失败' }}</span>
         </div>
-        <div class="tiny muted" style="margin-top: 2px">
-          回合 {{ sq.result.rounds }} · 我方存活 {{ sq.result.survivors.length }} 人
+        <div v-if="sq.result.roster.length" class="row-between tiny muted" style="margin-top: 2px">
+          <span>回合 {{ sq.result.rounds }} · 我方存活 {{ sq.result.survivors.length }} 人</span>
+          <button v-if="sq.result.log.length" class="btn btn-sm" :data-testid="'ladder-replay-'+sq.index" @click="replay(sq.index)">重播本场</button>
         </div>
+        <div v-else class="tiny muted">空队未出战</div>
+        <DuelMvp :battle="sq.result" />
       </div>
       <div class="row-between tiny" style="margin-top: 8px">
         <span class="muted">段位分</span>

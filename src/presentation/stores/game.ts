@@ -402,13 +402,24 @@ export const useGameStore = defineStore('game', () => {
           }
           return null
         }
-        if (response.message) notify(response.message, response.messageKind ?? 'ok')
+        if (response.message && action.type !== 'arena.ladderChallenge') notify(response.message, response.messageKind ?? 'ok')
         const result = response.result as ActionResultMap[T] | undefined
         // ⚠ **战斗回放一次性回传**（设计稿 §3.7）：服务端在落库前把它从结果里
         //   摘出来放进响应的 `replay` 字段（`BattleResult.log` 太大，不能进幂等日志）。
         //   客户端在这里把它接回结果的 `battle` 字段 ⇒ 表现层统一从 `res.battle` 取回放，
         //   不用在每个调用点各写一套「replay 从哪来」。
         //   24 小时内重放同一 actionId 时服务端不再回传 ⇒ `battle` 缺失 ⇒ 只出结算不重播。
+        if (action.type === 'arena.settle' && result) {
+          const value = result as ActionResultMap['arena.settle']
+          const match = response.replay ? { ...value.match, result: response.replay } : value.match
+          return { ...value, match, replayed: value.replayed || response.replayed } as ActionResultMap[T]
+        }
+        if (action.type === 'arena.ladderChallenge' && result && response.squadLogs) {
+          const value = result as ActionResultMap['arena.ladderChallenge']
+          const logs = new Map(response.squadLogs.map(s => [s.index, s.log]))
+          const squads = value.squads.map(s => ({ ...s, result: { ...s.result, log: logs.get(s.index) ?? [] } }))
+          return { ...value, squads } as ActionResultMap[T]
+        }
         if (response.replay && result && typeof result === 'object') {
           return { ...result, battle: response.replay } as ActionResultMap[T]
         }

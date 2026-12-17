@@ -584,6 +584,7 @@ test.describe('模块教学 16 · 竞技场 · 镜像试炼', () => {
     await expectTeaching(page, 'arena_mirror')
 
     await page.getByTestId('arena-challenge').click()
+    await page.getByTestId('battle-skip').click()
     await expect(page.getByTestId('arena-result')).toBeVisible({ timeout: 20_000 })
 
     await expectModuleDone(page, accountId, 'arena_mirror')

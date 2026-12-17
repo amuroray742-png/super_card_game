@@ -20,7 +20,7 @@ import {
   WebGLRenderer,
 } from 'three'
 
-export function createWorld(canvas: HTMLCanvasElement, image: HTMLImageElement) {
+export function createWorld(canvas: HTMLCanvasElement, image: HTMLImageElement, horizon = 0.429) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' })
   if (!gl) return null
   const renderer = new WebGLRenderer({ canvas, context: gl, alpha: false, antialias: false })
@@ -29,7 +29,6 @@ export function createWorld(canvas: HTMLCanvasElement, image: HTMLImageElement) 
   const map = new Texture(image)
   map.colorSpace = SRGBColorSpace
   map.needsUpdate = true
-  const horizon = 0.429
   const half = Math.tan((camera.fov * Math.PI) / 360)
   const types = [
     new MeshBasicMaterial({ map, side: DoubleSide }),

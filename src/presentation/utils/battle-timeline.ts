@@ -14,7 +14,8 @@
  * ⚠ 表现层**不得自行推导战斗事实**（AGENTS.md 铁律 #16）：
  *   死亡、职业、五行、是否 BOSS、出场回合全部来自 core 的事件流与名册。
  */
-import type { BattleLogEntry, BattleLogKind, BattleUnitRosterEntry } from '../../core/model/types.ts'
+import type { BattleLogEntry, BattleLogKind, BattleResult, BattleUnitRosterEntry } from '../../core/model/types.ts'
+import type { DuelField } from '../../core/config/art.ts'
 
 /**
  * 每类事件的**基础时长**（毫秒，1× 速度）。
@@ -72,6 +73,12 @@ export interface BattleTimeline {
   duration: number
   /** 仅胜利的像素回放有尾声，战报和回合锚点保持原时间。 */
   victoryAt?: number
+  /** 双方对峙复用首回合空档，退场与个人特写在战报结束后播放。 */
+  duel?: {
+    field: DuelField
+    outro: number
+    mvp?: { at: number; actor: BattleUnitRosterEntry; damage: number; heal: number }
+  }
   /** 回合锚点：进度条分段与跳转用 */
   rounds: { round: number; at: number }[]
   /** 名册快照（初始血量、出场回合等） */
@@ -175,6 +182,18 @@ export function buildTimeline(log: BattleLogEntry[], roster: BattleUnitRosterEnt
 
 const BLOCK = 16
 
+export function gateTimeline(battle: BattleResult, field?: DuelField): BattleTimeline {
+  const tl = buildTimeline(battle.log, battle.roster, battle.win)
+  if (!field || !tl.events.length) return tl
+  const outro = tl.victoryAt ?? tl.duration
+  const actor = tl.roster.find(u => u.side === 'ally' && u.id === battle.allyMvpId)
+  const at = battle.win ? tl.duration : outro + 1450
+  const mvp = actor && {
+    at, actor, damage: battle.damageById[actor.id] ?? 0, heal: battle.healById[actor.id] ?? 0,
+  }
+  return { ...tl, duel: { field, outro, mvp }, duration: at + (mvp ? 2020 : 0) }
+}
+
 /** 返回 t 时已经开始的事件数。与二分查找配套的区间是 [at, next.at)。 */
 export function startedCount(events: readonly { at: number }[], t: number) {
   let lo = 0
@@ -272,7 +291,7 @@ function readBlock(events: TimelineEvent[], roster: BattleUnitRosterEntry[], bas
       case 'dot': {
         if (e.absorbed || e.amount <= 0) break
         setHp(target, Math.max(0, target.hp - e.amount), ev.at)
-        if (target.hp <= 0) target.alive = false
+        // 镜像试炼在回合末才统一发出 death，零血量期间仍可能有合法出手。
         break
       }
       case 'heal': {

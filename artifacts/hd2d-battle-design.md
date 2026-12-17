@@ -6,6 +6,14 @@
 
 ## 浏览器实拍
 
+**第十五阶段 · 竞技场与天梯**　[天梯第三层有声录像 · 22.5 秒](art-preview/duel-mvp-sound.webm) · [镜像行动](art-preview/duel-mirror.png) · [跳斩重击](art-preview/duel-strike.png) · [两张战场与完整提示词](art-preview/duel-fields.md)
+
+<img src="art-preview/duel-arena.png" alt="竞技镜像与我方满编对峙" width="204"> <img src="art-preview/duel-ladder.png" alt="天梯第一层六人对战灵体投影" width="204"> <img src="art-preview/duel-defeat.png" alt="战败后阵位化为流光" width="204"> <img src="art-preview/duel-mvp.png" alt="特斯拉的我方 MVP 特写" width="204">
+
+「设置 → 战斗试映 → 竞技场与天梯」可看镜像战与八层天梯各自第一支梯队。试映不占挑战机会，临时使用 1 倍速。正式天梯三场按原队号播放，空队保留判负记录。点「跳过」结束当前场，点「收起」看整轮结算。停留在结果页可重看单场，不会重新发起挑战。
+
+1 倍与 2 倍播放时，双方相向入场，镜头跟随当前行动方和近战轨迹。4 倍与 8 倍保留全景。「看收尾」从最后一条战报之后开始，胜利时存活队员庆祝，失利时幸存者后撤，已离场者仅保留散开的阵位光点。我方 MVP 由核心按本场我方累计伤害选出，特写展示伤害与治疗。若无人造成伤害则省略特写。角色死亡只由死亡事件触发，竞技场保留同回合内的最后出手机会。
+
 **第十四阶段 · 副本与战斗镜头**　[齿轮窖全程有声 · 37 秒](art-preview/gate-clockwork-sound.webm) · [14 张战场、72 份庆祝动作与生成提示词](art-preview/gate-dungeons.md)
 
 <img src="art-preview/gate-undertow.png" alt="沉沙井，镜头跟随李白接近水母，名牌保留在阵位。" width="204"> <img src="art-preview/gate-glacier.png" alt="霜前哨，诗剑命中时的慢镜。" width="204"> <img src="art-preview/gate-victory.png" alt="齿轮窖，全员举手庆祝。" width="204"> <img src="art-preview/gate-clockwork.png" alt="六人转向玩家收势致意。" width="204">
@@ -257,7 +265,7 @@ npm run art:capture -- --gate --stage 310 --boss result --record --viewport 360x
 4. **时间与声音。** 同一行动的多个效果共用起势，保持日志次序。位移、帧号、运镜、特写资格、血条、蓄力与可见战报均由时间推导。声音只在正常向前播放跨过事件时触发。沿用[合成音效的手势解锁方式](../src/presentation/utils/gacha-audio.ts)，解锁失败仍可观战。
 5. **交互。** [挑战覆盖层](../src/presentation/components/ChallengeReplay.vue)和[战斗预览](../src/presentation/components/StageDetailModal.vue)共用演出。同步检查[主线通知](../src/presentation/stores/game.ts)和[副本通知](../src/presentation/views/DungeonView.vue)，防止开播即揭晓。保存特写偏好时沿用服务端设置动作，旧档缺省按首次完整处理。
 
-十章 310 关、42 个副本关卡和 72 名队员均已接入。以下六人名单仅用于复测。竞技、天梯和挂机维持原有流程。
+十章 310 关、42 个副本关卡、竞技镜像、天梯 8 层 24 支梯队和 72 名队员均已接入。以下六人名单仅用于复测。挂机维持原有流程。
 
 ## 样本与验收
 

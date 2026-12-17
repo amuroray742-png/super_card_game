@@ -9,8 +9,9 @@ type Anchor = { x: number; y: number; size: number }
 type Actor = { sprite: GateSprite; image: CanvasImageSource }
 
 export function victoryAt(tl: BattleTimeline, t: number) {
-  if (tl.victoryAt === undefined || t < tl.victoryAt || t >= tl.duration) return
-  return (t - tl.victoryAt) / (tl.duration - tl.victoryAt)
+  const end = tl.duel?.mvp?.at ?? tl.duration
+  if (tl.victoryAt === undefined || t < tl.victoryAt || t >= end) return
+  return (t - tl.victoryAt) / (end - tl.victoryAt)
 }
 
 export function celebratingTeam(tl: BattleTimeline, state: BattleState) {

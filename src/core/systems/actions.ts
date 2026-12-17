@@ -1782,7 +1782,7 @@ function actionArenaSettle(
   })
 
   // 对战分只归 PvP 口径；天梯段位分由 `arena.ladderChallenge` 写
-  a.pvpPoints = (a.pvpPoints ?? 0) + (match.result.win ? 20 : 5)
+  a.pvpPoints = (a.pvpPoints ?? 0) + match.pointsDelta
   a.snapshotHash = arenaSnapshotHash(loadout)
   a.defenseLoadout = loadout
 

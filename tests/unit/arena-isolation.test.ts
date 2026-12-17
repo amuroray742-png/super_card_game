@@ -463,6 +463,7 @@ describe('11. 竞技对局可分胜负且双方对称', () => {
     let wins = 0
     let allyFirst = 0
     let tiebreaks = 0
+    let tiebreakWins = 0
     let maxRounds = 0
     for (let seed = 1; seed <= trials; seed++) {
       const match = resolveArenaMatch({
@@ -477,10 +478,17 @@ describe('11. 竞技对局可分胜负且双方对称', () => {
       })
       if (match.result.win) wins++
       if (match.result.initiativeSide === 'ally') allyFirst++
-      if (match.tiebreak === 'hp-ratio') tiebreaks++
+      const alive = (side: 'ally' | 'enemy') => match.result.roster.some(
+        u => u.side === side && match.result.hpById[u.id] > 0,
+      )
+      expect(match.tiebreak === 'hp-ratio').toBe(alive('ally') && alive('enemy'))
+      if (match.tiebreak === 'hp-ratio') {
+        tiebreaks++
+        if (match.result.win) tiebreakWins++
+      }
       if (match.result.rounds > maxRounds) maxRounds = match.result.rounds
     }
-    return { winRate: wins / trials, allyFirstRate: allyFirst / trials, tiebreakRate: tiebreaks / trials, maxRounds }
+    return { winRate: wins / trials, allyFirstRate: allyFirst / trials, tiebreaks, tiebreakWinRate: tiebreakWins / trials, maxRounds }
   }
 
   it('6 人镜像对局不再恒判负（回合上限不再默认判负）', () => {
@@ -490,9 +498,11 @@ describe('11. 竞技对局可分胜负且双方对称', () => {
     expect(winRate).toBeLessThan(0.8)
   })
 
-  it('镜像对局能在回合上限内打完，几乎不需要「按剩余血量判定」兜底', () => {
-    const { tiebreakRate, maxRounds } = playMirror(60)
-    expect(tiebreakRate).toBeLessThan(0.1)
+  it('回合耗尽时胜负双方均标注血量判定，保持既有镜像战节奏', () => {
+    const { tiebreaks, tiebreakWinRate, maxRounds } = playMirror(60)
+    // fcc53eb 的种子 1～60 中有 12 场双方存活，旧标记仅覆盖其中 3 场判胜。
+    expect(tiebreaks).toBe(12)
+    expect(tiebreakWinRate).toBeLessThan(0.1)
     expect(maxRounds).toBeLessThanOrEqual(ARENA_CAPS.MAX_ROUNDS)
   })
 
