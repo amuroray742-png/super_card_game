@@ -200,7 +200,18 @@ test.describe('副本挑战与通关记录', () => {
     //   （曾经的缺口：客户端只取 `result`，`battle` 恒为 undefined ⇒ 副本页挑战后毫无反馈。）
     const panel = page.getByTestId('challenge-replay')
     await expect(panel).toBeVisible({ timeout: 10_000 })
-    await expect(panel.locator('canvas.battle-canvas')).toHaveAttribute('data-visible-units', /[1-9]/)
+    const canvas = panel.locator('canvas.battle-canvas')
+    await expect(canvas).toHaveAttribute('data-visible-units', /[1-9]/)
+    await expect(canvas).toHaveAttribute('data-field', FIRE_EASY)
+    await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
+    await page.waitForSelector('.gate-stage canvas[data-victory]', { timeout: 35000 })
+    await expect(panel.locator('.result-panel')).toHaveCount(0)
+    await expect(panel.locator('.result-panel')).toBeVisible()
+    await page.getByTestId('battle-replay').click()
+    await expect(canvas).toHaveAttribute('data-round', '1')
+    await expect(canvas).not.toHaveAttribute('data-victory', /.+/)
+    await page.getByTestId('battle-skip').click()
+    await expect(panel.locator('.result-panel')).toBeVisible()
   })
 
   test('挑战失败：win=false、不发奖、不写通关记录', async ({ page }) => {
@@ -223,6 +234,11 @@ test.describe('副本挑战与通关记录', () => {
 
     expect(result.win).toBe(false)
     expect(result.firstClear).toBe(false)
+    const canvas = page.getByTestId('challenge-replay').locator('canvas.battle-canvas')
+    await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
+    await expect(canvas).toHaveAttribute('data-field', FIRE_EASY)
+    await page.getByTestId('battle-skip').click()
+    await expect(canvas).not.toHaveAttribute('data-victory', /.+/)
     // 战败不发任何奖励
     expect(Object.keys(result.rewards)).toHaveLength(0)
 

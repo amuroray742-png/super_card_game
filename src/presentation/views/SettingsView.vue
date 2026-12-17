@@ -16,7 +16,7 @@ import { getChapter, getStage } from '../../core/config/stages.ts'
 import { getEnemy } from '../../core/config/enemies.ts'
 import { getHero } from '../../core/config/heroes/index.ts'
 import { CLOSEUP_MODES, type CloseupMode, type BattleResult } from '../../core/model/types.ts'
-import { previewGate, type GateDemoTeam } from '../../core/systems/gate-preview.ts'
+import { DUNGEON_DEMOS, previewDungeonGate, previewGate, type GateDemoTeam } from '../../core/systems/gate-preview.ts'
 import { unlockBattleSound } from '../utils/gate-audio'
 import BattleCanvas from '../components/BattleCanvas.vue'
 import BattleResultPanel from '../components/BattleResultPanel.vue'
@@ -51,7 +51,7 @@ const showcaseTeams = showcases.map(({ key, test, ids, featured }, i) => ({
     getHero(ids[featured]).skills.find(skill => skill.kind === 'ultimate')!.name,
   members: ids.map(id => getHero(id).name),
 }))
-const sample = ref<{ stage: number; battle: BattleResult; showcase?: GateDemoTeam }>()
+const sample = ref<{ stage: number | string; battle: BattleResult; showcase?: GateDemoTeam | 'dungeon' }>()
 const showcaseSpeed = ref(1)
 const fromOpening = ref(false)
 const sampleDone = ref(false)
@@ -60,6 +60,13 @@ function playSample(stage: number, team?: GateDemoTeam) {
   sampleDone.value = false
   showcaseSpeed.value = 1
   sample.value = { stage, battle: previewGate(stage, store.nextBattleSeed(), team), showcase: team }
+}
+
+function playDungeon(stage: string) {
+  unlockBattleSound(settings.value.sfx)
+  sampleDone.value = false
+  showcaseSpeed.value = 1
+  sample.value = { stage, battle: previewDungeonGate(stage, store.nextBattleSeed()), showcase: 'dungeon' }
 }
 
 function setSampleSpeed(value: number) {
@@ -247,6 +254,16 @@ async function doReset() {
         </button>
       </div>
       <p class="tiny muted">从首领登场开始，临时使用 1 倍速并收起队员特写。可点进度条上的回合刻度跳转。</p>
+      <details class="dungeon-trials">
+        <summary class="tiny" data-testid="gate-dungeon-list">副本战场 · {{ DUNGEON_DEMOS.length }} 个主题</summary>
+        <p class="tiny muted">使用简易难度的独立六人队伍，从入场开始播放。1 倍速可看近战跟拍、终结技慢动作和胜利庆祝。</p>
+        <div class="trial-grid">
+          <button v-for="stage in DUNGEON_DEMOS" :key="stage.id" class="btn"
+            :data-testid="'gate-dungeon-' + stage.variantId" @click="playDungeon(stage.id)">
+            {{ stage.name }}
+          </button>
+        </div>
+      </details>
       <b class="tiny">六人终结技 · 连放试映</b>
       <label class="tiny showcase-opening">
         <input v-model="fromOpening" type="checkbox" data-testid="gate-from-opening" />
@@ -270,7 +287,7 @@ async function doReset() {
       </div>
       <template v-if="sample">
         <BattleCanvas :battle="sample.battle" :stage-id="sample.stage"
-          :start-at-ultimate="!!sample.showcase && sample.showcase !== 'boss' && !fromOpening" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
+          :start-at-ultimate="!!sample.showcase && sample.showcase !== 'boss' && sample.showcase !== 'dungeon' && !fromOpening" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
           :closeup="sample.showcase === 'boss' ? 'off' : sample.showcase ? 'all' : settings.closeup"
           :sfx="settings.sfx" @close="sample = undefined"
           @finished="sampleDone = true" @restarted="sampleDone = false" @speed-change="setSampleSpeed" />
@@ -479,6 +496,8 @@ async function doReset() {
   grid-column: 1 / -1;
 }
 .trial-grid .btn { padding-inline: 4px; font-size: 13px; }
+.dungeon-trials summary { color: var(--gold); cursor: pointer; padding: 9px 0; font-weight: 700; }
+.dungeon-trials .btn { font-size: 12px; white-space: normal; min-height: 38px; height: auto; }
 .showcase-opening { display: flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
 .showcase-opening input { width: 16px; height: 16px; accent-color: var(--gold); }
 .showcase-team { flex-direction: column; height: auto; white-space: normal; gap: 4px; }

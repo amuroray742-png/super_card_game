@@ -70,6 +70,8 @@ export interface BattleTimeline {
   events: TimelineEvent[]
   /** 总时长（毫秒，1× 速度） */
   duration: number
+  /** 仅胜利的像素回放有尾声，战报和回合锚点保持原时间。 */
+  victoryAt?: number
   /** 回合锚点：进度条分段与跳转用 */
   rounds: { round: number; at: number }[]
   /** 名册快照（初始血量、出场回合等） */
@@ -154,7 +156,7 @@ export interface BattleEffect {
  * @param log    core 产出的战斗事件流
  * @param roster core 产出的参战名册（初始血量 / 出场回合 / 职业 / 五行 / BOSS 机制）
  */
-export function buildTimeline(log: BattleLogEntry[], roster: BattleUnitRosterEntry[]): BattleTimeline {
+export function buildTimeline(log: BattleLogEntry[], roster: BattleUnitRosterEntry[], victory = false): BattleTimeline {
   const events: TimelineEvent[] = []
   const rounds: { round: number; at: number }[] = []
   let at = 0
@@ -167,7 +169,8 @@ export function buildTimeline(log: BattleLogEntry[], roster: BattleUnitRosterEnt
   for (let end = BLOCK; end <= events.length; end += BLOCK) {
     checkpoints.push(readBlock(events, roster, checkpoints[checkpoints.length - 1], end))
   }
-  return { events, duration: at, rounds, roster, checkpoints, effects: indexEffects(events) }
+  const curtain = victory && events.length ? { victoryAt: at, duration: at + 1680 } : { duration: at }
+  return { events, ...curtain, rounds, roster, checkpoints, effects: indexEffects(events) }
 }
 
 const BLOCK = 16

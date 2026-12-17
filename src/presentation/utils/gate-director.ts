@@ -5,6 +5,7 @@ import {
   gateUltimateArt,
   isSignature,
   hasGateScene,
+  type BattleStageId,
   type GateStyle,
   type GateTechnique,
 } from '../../core/config/art.ts'
@@ -19,7 +20,7 @@ import { planLeap, type Leap } from './gate-melee.ts'
 import { duetAt, fullDuet, planArrival, planDuets, type PartnerCue } from './gate-ensemble.ts'
 import { planBoss, type BossPlan, type summonRanks } from './gate-boss.ts'
 
-export function canShowGate(stage: number | undefined, roster: BattleUnitRosterEntry[]) {
+export function canShowGate(stage: BattleStageId | undefined, roster: BattleUnitRosterEntry[]) {
   return hasGateScene(stage) && roster.length > 0 && roster.every((unit) => !!gateSprite(unit))
 }
 
@@ -27,6 +28,7 @@ export interface Cast {
   at: number
   end: number
   contact: number
+  slow?: { at: number; hit: number; end: number }
   entry: BattleLogEntry
   first: boolean
   targets: TimelineEvent[]
@@ -47,6 +49,7 @@ export type GatePlan = ReturnType<typeof directGate>
 
 /** 每个施法只有一次起势，命中、回血、援护等仍在各自日志时刻播放。 */
 export function directGate(tl: BattleTimeline) {
+  const battleEnd = tl.victoryAt ?? tl.duration
   const casts: Cast[] = []
   const spent = new Set<string>()
   const statuses = new Map<Cast, TimelineEvent[]>()
@@ -65,7 +68,7 @@ export function directGate(tl: BattleTimeline) {
       const ultimate = !!e.charge?.spent
       cast = {
         at: ev.at,
-        end: Math.min(tl.duration, ev.at + (ultimate ? 1180 : 680)),
+        end: Math.min(battleEnd, ev.at + (ultimate ? 1180 : 680)),
         contact: ev.at + 300,
         entry: e,
         first: ultimate && !spent.has(e.actorId),
@@ -87,7 +90,7 @@ export function directGate(tl: BattleTimeline) {
       ) {
         if (e.amount > 0 || e.immuneElement) {
           ;(cast.responses ??= []).push(ev)
-          cast.end = Math.min(tl.duration, Math.max(cast.end, ev.at + 150))
+          cast.end = Math.min(battleEnd, Math.max(cast.end, ev.at + 150))
         }
         if (!e.absorbed) response = undefined
         continue
@@ -103,7 +106,7 @@ export function directGate(tl: BattleTimeline) {
       ) {
         if (!statuses.has(cast)) statuses.set(cast, [])
         statuses.get(cast)!.push(ev)
-        cast.end = Math.min(tl.duration, Math.max(cast.end, ev.at + 150))
+        cast.end = Math.min(battleEnd, Math.max(cast.end, ev.at + 150))
         continue
       }
       // 免疫保留真实施法与接敌。命中反馈仍只取正伤害。
@@ -111,7 +114,7 @@ export function directGate(tl: BattleTimeline) {
       if (e.amount <= 0 && !(e.kind === 'damage' && e.immuneElement)) continue
       cast.targets.push(ev)
       // 群攻按实际受击者依次落点。最后一击也要留在同一次施法内。
-      cast.end = Math.min(tl.duration, Math.max(cast.end, ev.at + 150))
+      cast.end = Math.min(battleEnd, Math.max(cast.end, ev.at + 150))
       if (cast.targets.length === 1) cast.contact = Math.min(cast.end - 100, ev.at)
     }
   }
@@ -241,9 +244,25 @@ function planPace(
   const shots = ultimates.flatMap((cast) => {
     const strike = cast.ultimate?.effects.find((ev) => contacts.get(ev.at)?.finisher)?.at
     const focus = strike ?? cast.contact
+    // 只为首次造成实伤的落点安排慢动作。护盾吸收、援护和持续扣血没有重击。
+    const slow =
+      strike === undefined
+        ? undefined
+        : {
+            at: Math.max(cast.at + INTRO_MS, strike - 80),
+            hit: strike,
+            end: Math.min(cast.end, strike + 90),
+          }
+    cast.slow = slow
     return [
       { at: cast.at, end: cast.at + INTRO_MS, factor: INTRO_AT_1X / INTRO_MS, cast },
-      ...(strike === undefined ? [] : [{ at: strike, end: strike + 12, factor: 5, cast }]),
+      ...(slow
+        ? [
+            { at: slow.at, end: slow.hit, factor: 2.8, cast },
+            { at: slow.hit, end: slow.hit + 12, factor: 5, cast },
+            { at: slow.hit + 12, end: slow.end, factor: 3.3, cast },
+          ]
+        : []),
       { at: focus - 140, end: Math.min(cast.end, focus + 150), factor: 1.8, cast },
     ]
   })
@@ -314,6 +333,7 @@ export function gateMoment(plan: GatePlan, state: BattleState, t: number, mode: 
   const warning = Object.values(state.units).find((u) => u.warning)?.warning
   const eligible = (c?: Cast) => !warning && fullCut(c, mode, speed)
   const cinematic = eligible(cast)
+  const slow = cinematic && cast?.slow && t >= cast.slow.at && t < cast.slow.end ? cast.slow : undefined
   const intro = cinematic && cast && t < cast.at + INTRO_MS ? (t - cast.at) / INTRO_MS : undefined
   const phase = cast ? (t - cast.at) / (cast.end - cast.at) : 0
   const focus = cinematic ? Math.sin(Math.PI * phase) ** 2 : 0
@@ -338,6 +358,7 @@ export function gateMoment(plan: GatePlan, state: BattleState, t: number, mode: 
     warning,
     cinematic,
     intro,
+    slow,
     focus,
     zoom,
     recent,

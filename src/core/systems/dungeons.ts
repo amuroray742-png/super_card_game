@@ -145,6 +145,11 @@ export function suggestLowerDifficulty(
   return DUNGEON_DIFFICULTY_ORDER[idx - 1]
 }
 
+/** 挑战与试映都按关卡配置的顺序与数量生成敌人。 */
+export function dungeonEnemies(stage: DungeonStageDef) {
+  return stage.enemyIds.map(id => getEnemy(id)).filter((e): e is NonNullable<typeof e> => e !== null)
+}
+
 /**
  * 跑**一场**副本关卡的真实战斗。
  *
@@ -164,9 +169,7 @@ export function runDungeonLevel(
   const team = buildTeam(save)
   if (team.length === 0) return { win: false, battle: null, stage }
 
-  const enemies = stage.enemyIds
-    .map((id) => getEnemy(id))
-    .filter((e): e is NonNullable<typeof e> => e !== null)
+  const enemies = dungeonEnemies(stage)
   if (enemies.length === 0) return { win: false, battle: null, stage }
 
   const pve = buildPveContext(save)

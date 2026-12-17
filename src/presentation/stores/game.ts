@@ -824,6 +824,7 @@ export const useGameStore = defineStore('game', () => {
 
   /** **手动挑战副本关卡**（打赢一次即通关） */
   async function challengeDungeon(stageId: string) {
+    if (hasGateScene(stageId)) unlockBattleSound(save.value.settings.sfx)
     const res = await runAction({ type: 'dungeon.challenge', stageId })
     if (!res) return null
     challengeReplay.value = {

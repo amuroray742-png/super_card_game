@@ -229,7 +229,7 @@ async function retry() {
         :speed="store.battleSpeed"
         :chapter="chapter"
         :skip-anim="store.save.settings.skipAnim"
-        :stage-id="campaignStageId ?? undefined"
+        :stage-id="campaignStageId ?? replay.stageId"
         :closeup="store.save.settings.closeup"
         :sfx="store.save.settings.sfx"
         @finished="finishBattle"

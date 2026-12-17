@@ -1,3 +1,5 @@
+import { DUNGEON_STAGES } from '../config/dungeons.ts'
+import { dungeonEnemies } from './dungeons.ts'
 import { getHero } from '../config/heroes/index.ts'
 import { BATTLE } from '../config/economy.ts'
 import { getStage, stageEncounter } from '../config/stages.ts'
@@ -8,6 +10,24 @@ import { Rng } from '../rng.ts'
 import { RELIC_SLOT_COUNT } from './loadout.ts'
 import { generateRelic, makeRelicUid } from './relic.ts'
 import { runBattle } from './battle.ts'
+
+/** 每个副本变体只提供简易档试映，不涉及解锁、挑战和掉落。 */
+export const DUNGEON_DEMOS = DUNGEON_STAGES.filter(stage => stage.difficulty === 'easy')
+export function previewDungeonGate(stageId: string, seed: number) {
+  const stage = DUNGEON_DEMOS.find(item => item.id === stageId)
+  if (!stage) throw new Error('此关无副本试映')
+  const level = BATTLE.GATE_DUNGEON_LEVEL[stage.variantId]
+  return runBattle({
+    allies: BATTLE.GATE_DEMO.map(({ id }, slot) => ({
+      def: getHero(id),
+      state: { ...createHeroState(id, 0), level, star: BATTLE.GATE_TECHNIQUE_DEMO.star },
+      relics: [], slot,
+    })),
+    enemies: dungeonEnemies(stage),
+    enemyScale: stage.enemyScale,
+    ctx: { mode: 'pve', seed },
+  })
+}
 
 export type GateDemoTeam = 'original' | 'second' | 'boss' | typeof BATTLE.GATE_ENSEMBLES[number]['key']
 /** 独立试映。仅产生 BattleResult，既不读取玩家养成也不调用挑战动作。 */

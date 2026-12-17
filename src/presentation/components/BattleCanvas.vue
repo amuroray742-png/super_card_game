@@ -45,7 +45,7 @@ const props = defineProps<{
   chapter?: number
   /** 「跳过演出」：开启时直接出结算 */
   skipAnim?: boolean
-  stageId?: number
+  stageId?: number | string
   /** 挑战页已有全屏覆盖层，保留在层内，预览窗口和试映才需要移到 body。 */
   inChallenge?: boolean
   closeup?: CloseupMode
@@ -95,6 +95,8 @@ async function prepare(tl: BattleTimeline) {
     // 资源加载失败时整场回落，仍能正常看战斗和结算。
     if (!mounted || tl !== timeline.value) return
     failed.value = true
+    // 头像回放没有庆祝尾声，保留原先的结算时刻。
+    if (tl.victoryAt !== undefined) timeline.value = { ...tl, duration: tl.victoryAt, victoryAt: undefined }
   }
   loading.value = false
   lastTs = 0
@@ -244,6 +246,11 @@ function draw() {
     if (scene && w && h) {
       const frame = scene.draw(c,w,h,t,state,collectEffects(tl,t),props.closeup ?? 'first',speed.value,!!props.battle?.win)
       quality.value = frame.renderer
+      if (el.dataset.camera !== frame.camera) el.dataset.camera = frame.camera
+      if (frame.slow) el.dataset.slow = 'true'
+      else delete el.dataset.slow
+      if (frame.victory !== undefined) el.dataset.victory = frame.victory.toFixed(3)
+      else delete el.dataset.victory
       if (frame.intro) el.dataset.intro = frame.intro
       else delete el.dataset.intro
       if (frame.impact) el.dataset.impact = frame.impact.kind
@@ -570,7 +577,7 @@ function loadBattle() {
     return
   }
   // 战报在回放期间只读。避免每一帧对日志和名册进行深层响应式代理访问。
-  timeline.value = buildTimeline(toRaw(b.log), toRaw(b.roster))
+  timeline.value = buildTimeline(toRaw(b.log), toRaw(b.roster), gate.value && b.win)
   timeMs.value = startTime()
   playing.value = false
   lastTs = 0
@@ -773,6 +780,7 @@ onBeforeUnmount(() => {
       ref="canvas"
       class="battle-canvas"
       :data-renderer="gate ? quality : 'portraits'"
+      :data-field="gate ? stageId : undefined"
       :data-round="currentRound"
       :data-total-rounds="totalRounds"
       :data-progress="progressRatio.toFixed(4)"

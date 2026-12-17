@@ -448,6 +448,9 @@ for (const { stage, scene, atlas, phase, text } of [
       await screen.getByTestId('battle-play').click()
       await expect(canvas).toHaveAttribute('data-boss-phase', 'fall', { timeout: 14000 })
       await expect(page.locator('.result-panel')).toHaveCount(0)
+      // 首领倒下后还要播完本回合其余行动，再进入全队庆祝。
+      await page.waitForSelector('.gate-stage canvas[data-victory]', { timeout: 12000 })
+      await expect(page.locator('.result-panel')).toHaveCount(0)
     } else await screen.getByTestId('battle-skip').click()
     await expect(page.locator('.result-panel')).toBeVisible()
     expect(errors).toEqual([])

@@ -8,6 +8,7 @@
  * 其余部分（资源扩展名、路径函数）手工维护，是 core 与流水线共用的唯一口径。
  */
 
+import { dungeonStageById, type DungeonVariantId } from './dungeons.ts'
 import { BATTLE, STAGE } from './economy.ts'
 
 /**
@@ -74,8 +75,32 @@ export function gateLandscape(stageId?: number): GateLandscape | undefined {
   const chapter = Math.ceil(stageId / GATE_SHOWCASE_STAGE)
   return battlefields[chapter - 1]
 }
-export function hasGateScene(stageId?: number): boolean {
-  return gateLandscape(stageId) !== undefined
+// 主线按章节，副本按登记过的变体取景。同一敌人组合可以出现在不同的副本。
+const dungeonArt = {
+  skillGold: { path: '/battle/dungeons/aurum.webp', tint: '#ffda78', weather: 'glint' },
+  skillWood: { path: '/battle/dungeons/canopy.webp', tint: '#96ed98', weather: 'leaf' },
+  skillWater: { path: '/battle/dungeons/undertow.webp', tint: '#69e4ff', weather: 'drop' },
+  skillFire: { path: '/battle/dungeons/caldera.webp', tint: '#ff925c', weather: 'ember' },
+  skillEarth: { path: '/battle/dungeons/mesa.webp', tint: '#ffc282', weather: 'dust' },
+  enhanceTier1: { path: '/battle/dungeons/kiln.webp', tint: '#ffb052', weather: 'ember' },
+  enhanceTier2: { path: '/battle/dungeons/glacier.webp', tint: '#b2e7ff', weather: 'snow' },
+  enhanceTier3: { path: '/battle/dungeons/meteor.webp', tint: '#d4a0ff', weather: 'star' },
+  relicZhanTan: { path: '/battle/dungeons/shards.webp', tint: '#ffab7e', weather: 'glint' },
+  relicJiYing: { path: '/battle/dungeons/wind.webp', tint: '#78f4ec', weather: 'wind' },
+  relicJianBi: { path: '/battle/dungeons/bastion.webp', tint: '#9acbff', weather: 'rain' },
+  relicShengXi: { path: '/battle/dungeons/spring.webp', tint: '#ffaacc', weather: 'petal' },
+  relicLingDong: { path: '/battle/dungeons/clockwork.webp', tint: '#ffcf79', weather: 'gear' },
+  relicJunHeng: { path: '/battle/dungeons/equinox.webp', tint: '#ffebae', weather: 'star' },
+} as const satisfies Record<DungeonVariantId, { path: string; tint: string; weather: string }>
+
+export type BattleStageId = number | string
+export function gateDungeon(stageId?: BattleStageId) {
+  if (typeof stageId !== 'string') return
+  const stage = dungeonStageById(stageId)
+  if (stage) return { ...dungeonArt[stage.variantId], stage }
+}
+export function hasGateScene(stageId?: BattleStageId): boolean {
+  return typeof stageId === 'string' ? !!gateDungeon(stageId) : gateLandscape(stageId) !== undefined
 }
 
 export type GateStyle = 'quake' | 'standard' | 'ink' | 'coil' | 'leaf' | 'scroll'
@@ -276,6 +301,13 @@ export function gateStancePath(key: GateStyle | GateTechnique) {
   return `/battle/skills/${key}-stance.webp`
 }
 export function gateStanceFrame(frame: number) {
+  return { x: frame * 128, y: 0, w: 128, h: 128 }
+}
+/** 侧身、举手、面向玩家致意。只在胜利时载入。 */
+export function gateVictoryPath(key: GateStyle | GateTechnique) {
+  return `/battle/victory/${key}.webp`
+}
+export function gateVictoryFrame(frame: 0 | 1 | 2) {
   return { x: frame * 128, y: 0, w: 128, h: 128 }
 }
 export function gateMotionPath(key: GateStyle | GateTechnique) {

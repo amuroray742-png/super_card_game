@@ -196,6 +196,7 @@ interface Options {
   ultimates: boolean
   /** 追加的连放试映队伍，取 BATTLE.GATE_ENSEMBLES 的 key。 */
   ensemble?: string
+  dungeonField?: string
   arrival: boolean
   soundtrack: boolean
   moment?: string
@@ -270,6 +271,7 @@ function parseArgs(argv: string[]): Options {
     recordGate: argv.includes('--gate') && argv.includes('--record'),
     ultimates: argv.includes('--ultimates') || argv.includes('--ensemble'),
     ensemble: get('--ensemble'),
+    dungeonField: get('--dungeon-field'),
     arrival: argv.includes('--arrival'),
     soundtrack: argv.includes('--soundtrack'),
     moment: get('--moment'),
@@ -750,7 +752,7 @@ async function runBattleChargeScenario(
   const session = await registerSession(opts.api)
   const save = buildFormationFixture()
   const stage = opts.stage || String(GATE_SHOWCASE_STAGE)
-  const mixed = opts.gate && !opts.bossPhase && !opts.ultimates && (opts.chapterTeam || !GATE_DEMO_STAGES.some(id => id === Number(stage)))
+  const mixed = opts.gate && !opts.dungeonField && !opts.bossPhase && !opts.ultimates && (opts.chapterTeam || !GATE_DEMO_STAGES.some(id => id === Number(stage)))
   if (mixed) {
     if (!hasGateScene(Number(stage))) throw new Error('混编试映需要指定已开放像素战场的关卡')
     save.team.slots = [...BATTLE.GATE_TECHNIQUE_DEMO.ids]
@@ -771,7 +773,11 @@ async function runBattleChargeScenario(
       await measureGate(page, base, outPath, opts.bossPhase === 'perf-low')
       return ''
     }
-    if (opts.bossPhase) {
+    if (opts.dungeonField) {
+      await page.goto(base + '/#/settings')
+      await page.getByTestId('gate-dungeon-list').click()
+      await page.getByTestId('gate-dungeon-' + opts.dungeonField).click()
+    } else if (opts.bossPhase) {
       await page.goto(base + '/#/settings')
       await page.getByTestId('gate-boss-' + stage).click()
     } else if (mixed) {
@@ -810,12 +816,19 @@ async function runBattleChargeScenario(
     } else if (opts.moment) {
       await page.waitForFunction((moment) => {
         const data = document.querySelector<HTMLCanvasElement>('.gate-stage .battle-canvas')?.dataset
+        if (moment === 'victory') return Number(data?.victory) >= 0.43
+        if (moment === 'salute') return Number(data?.victory) >= 0.86
+        if (moment === 'follow') return data?.camera === 'follow'
+        if (moment === 'slow') return data?.slow === 'true' && data.camera === 'follow'
         return moment === 'duo' ? data?.duo === 'true'
           : moment === 'crit' ? data?.impact === 'crit'
           : moment.startsWith('combo-') ? data?.combo === moment.slice(6)
           : data?.intro === moment
       }, opts.moment, { timeout: bossTimeout })
-      await page.waitForTimeout(opts.moment === 'duo' ? 295 : opts.moment.startsWith('combo-') || opts.moment === 'crit' ? 48 : 460)
+      const offset = opts.moment === 'duo' ? 295 : opts.moment === 'follow' ? 150
+        : opts.moment === 'slow' ? 228 : ['victory', 'salute'].includes(opts.moment) ? 0
+        : opts.moment.startsWith('combo-') || opts.moment === 'crit' ? 48 : 460
+      if (offset) await page.waitForTimeout(offset)
     } else await page.waitForFunction((ms) => {
       const data = document.querySelector<HTMLCanvasElement>('.gate-stage .battle-canvas')?.dataset
       return data && Number(data.progress) * Number(data.duration) >= ms

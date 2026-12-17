@@ -370,6 +370,23 @@ export const BATTLE = {
     ids: ['zhaoyun', 'zhangfei', 'liguang', 'luban', 'zhugeliang', 'wangzhaojun'],
     level: 45, star: 1,
   },
+  /** 仅用于设置页简易副本试映。正式挑战的队伍和难度不受影响。 */
+  GATE_DUNGEON_LEVEL: {
+    skillGold: 14,
+    skillWood: 21,
+    skillWater: 19,
+    skillFire: 24,
+    skillEarth: 31,
+    enhanceTier1: 37,
+    enhanceTier2: 124,
+    enhanceTier3: 186,
+    relicZhanTan: 15,
+    relicJiYing: 18,
+    relicJianBi: 29,
+    relicShengXi: 31,
+    relicLingDong: 46,
+    relicJunHeng: 30,
+  },
   /** 新试映队伍在第四回合前已击穿首领的护盾，可展示齐射和二段命中。 */
   GATE_ENSEMBLE_LEVEL: 65,
   GATE_ENSEMBLES: [

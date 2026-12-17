@@ -319,6 +319,13 @@ export class GateAudio {
         }
       }
     }
+    if (win && tl.victoryAt !== undefined && from <= tl.victoryAt && to > tl.victoryAt && speed <= 2) {
+      // 跟随转身、举手与落地，跳过或回跳不补播。
+      for (const [i, hz] of [392, 494, 587, 784].entries()) {
+        tone(hz, hz, 0.3 / speed, 0.27, i % 2 ? 0.26 : -0.26, (0.1 + i * 0.114) / speed)
+      }
+      tone(135, 51, 0.29 / speed, 0.35, 0, 0.68 / speed)
+    }
     if (to >= tl.duration) {
       this.breeze?.stop()
       this.breeze = undefined
