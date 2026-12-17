@@ -21,6 +21,10 @@ const finishers = {
   dragon: { height: 0.43, crouch: 0.16, sideStep: 0.25, hold: 0.26 },
   roar: { height: 0.97, crouch: 0.22, sideStep: 0, hold: 0.38 },
 }
+const polearms = {
+  lance: { height: 0.43, crouch: 0.18, sideStep: 0.15, hold: 0.2 },
+  serpent: { height: 0.64, crouch: 0.26, sideStep: -0.14, hold: 0.33 },
+}
 
 export type Leap = ReturnType<typeof planLeap>
 
@@ -34,8 +38,9 @@ export function planLeap(cast: Cast, hit: TimelineEvent, style: MeleeStyle) {
   const heavy = !!cast.entry.charge?.spent
   const end = Math.min(cast.end, hit.at + (heavy ? 320 : 250))
   const key = cast.ultimate?.technique
-  const profile =
-    key && Object.hasOwn(finishers, key) ? finishers[key as keyof typeof finishers] : motion[style]
+  const weapon = cast.weapon?.kind
+  const profile = key && Object.hasOwn(finishers, key) ? finishers[key as keyof typeof finishers]
+    : weapon === 'lance' || weapon === 'serpent' ? polearms[weapon] : motion[style]
   const takeoff = mix(start, hit.at, profile.crouch)
   const recoil = hit.at + Math.min(78, (end - hit.at) * profile.hold)
   return { style, hit, start, takeoff, recoil, end, heavy, profile }

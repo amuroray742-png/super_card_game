@@ -1,5 +1,6 @@
 import { fullCut, type GatePlan } from './gate-director.ts'
 import { startedCount } from './battle-timeline.ts'
+import { weaponShot } from './gate-weapons.ts'
 import { duetAt, fullDuet } from './gate-ensemble.ts'
 import type { CloseupMode, Element } from '../../core/model/types.ts'
 import type { GateStyle, GateTechnique } from '../../core/config/art.ts'
@@ -257,6 +258,11 @@ export class GateAudio {
           tone(pitch * 1.5, pitch * 0.5, 0.19 / speed, 0.15, 0, 0.81 / speed)
         }
         const leap = cast.leap
+        const shot = weaponShot(cast)
+        if (shot && shot.at >= from && shot.at < to) {
+          const [, , rise, fall] = shot.tones
+          tone(rise, fall, (shot.hit - shot.at) / (1000 * speed), 0.16)
+        }
         const technique = cast.ultimate?.motion
         const contact = leap?.hit.at ?? cast.contact
         if (

@@ -269,6 +269,8 @@ function draw() {
       else delete el.dataset.intro
       if (frame.impact) el.dataset.impact = frame.impact.kind
       else delete el.dataset.impact
+      if (frame.weapon) el.dataset.weapon = frame.weapon
+      else delete el.dataset.weapon
       if (frame.combo) el.dataset.combo = String(frame.combo)
       else delete el.dataset.combo
       if (frame.bond) el.dataset.bond = frame.bond

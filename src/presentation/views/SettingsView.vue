@@ -11,7 +11,7 @@ import { useAccountStore } from '../stores/account'
 import { storage } from '../../platform/storage.ts'
 import { GAME_TITLE } from '../../core/config/game-terms.ts'
 import { BATTLE } from '../../core/config/economy.ts'
-import { GATE_BOSS_DEMOS, GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE } from '../../core/config/art.ts'
+import { GATE_BOSS_DEMOS, GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE, WEAPON_DEMOS } from '../../core/config/art.ts'
 import { getChapter, getStage } from '../../core/config/stages.ts'
 import { getEnemy } from '../../core/config/enemies.ts'
 import { getHero } from '../../core/config/heroes/index.ts'
@@ -283,6 +283,14 @@ async function doReset() {
           </button>
         </div>
       </details>
+      <b class="tiny">武器动作 · 从入场开始</b>
+      <div class="trial-grid">
+        <button v-for="team in WEAPON_DEMOS" :key="team.key" class="btn showcase-team"
+          :data-testid="'gate-demo-' + team.key" @click="playSample(GATE_SHOWCASE_STAGE, team.key)">
+          <b>{{ team.name }}</b>
+          <span><span v-for="id in team.ids" :key="id">{{ getHero(id).name }}</span></span>
+        </button>
+      </div>
       <b class="tiny">六人终结技 · 连放试映</b>
       <label class="tiny showcase-opening">
         <input v-model="fromOpening" type="checkbox" data-testid="gate-from-opening" />
@@ -306,7 +314,7 @@ async function doReset() {
       </div>
       <template v-if="sample">
         <BattleCanvas :battle="sample.battle" :stage-id="sample.stage"
-          :start-at-ultimate="!!sample.showcase && !['boss', 'dungeon', 'duel'].includes(sample.showcase) && !fromOpening" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
+          :start-at-ultimate="!!sample.showcase && showcases.some(team => team.key === sample?.showcase) && !fromOpening" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
           :closeup="sample.showcase === 'boss' ? 'off' : sample.showcase ? 'all' : settings.closeup"
           :sfx="settings.sfx" @close="sample = undefined"
           @finished="sampleDone = true" @restarted="sampleDone = false" @speed-change="setSampleSpeed" />

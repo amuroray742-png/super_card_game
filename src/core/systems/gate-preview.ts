@@ -3,7 +3,7 @@ import { dungeonEnemies } from './dungeons.ts'
 import { getHero } from '../config/heroes/index.ts'
 import { BATTLE } from '../config/economy.ts'
 import { getStage, stageEncounter } from '../config/stages.ts'
-import { GATE_BOSS_DEMOS, GATE_FIELD_DEMOS, hasGateScene } from '../config/art.ts'
+import { GATE_BOSS_DEMOS, GATE_FIELD_DEMOS, WEAPON_DEMOS, hasGateScene } from '../config/art.ts'
 import { createHeroState } from './growth.ts'
 import { RELICS } from '../config/relics.ts'
 import { Rng } from '../rng.ts'
@@ -56,7 +56,7 @@ export function previewDungeonGate(stageId: string, seed: number) {
   })
 }
 
-export type GateDemoTeam = 'original' | 'second' | 'boss' | typeof BATTLE.GATE_ENSEMBLES[number]['key']
+export type GateDemoTeam = 'original' | 'second' | 'boss' | typeof BATTLE.GATE_ENSEMBLES[number]['key'] | typeof WEAPON_DEMOS[number]['key']
 /** 独立试映。仅产生 BattleResult，既不读取玩家养成也不调用挑战动作。 */
 export function previewGate(stageId: number, seed: number, team: GateDemoTeam = 'original') {
   if (!hasGateScene(stageId)) throw new Error('此关无闸口试映')
@@ -64,7 +64,7 @@ export function previewGate(stageId: number, seed: number, team: GateDemoTeam = 
   const { star } = BATTLE.GATE_TECHNIQUE_DEMO
   const level = team === 'second' ? BATTLE.GATE_TECHNIQUE_DEMO.level : BATTLE.GATE_ENSEMBLE_LEVEL
   const ids = team === 'second' ? BATTLE.GATE_TECHNIQUE_DEMO.ids
-    : BATTLE.GATE_ENSEMBLES.find((item) => item.key === team)?.ids
+    : WEAPON_DEMOS.find((item) => item.key === team)?.ids ?? BATTLE.GATE_ENSEMBLES.find((item) => item.key === team)?.ids
   const trials = team === 'boss' ? GATE_BOSS_DEMOS : GATE_FIELD_DEMOS
   const trial = !ids && trials.find((item) => item.stage === stageId)
   const squad = trial

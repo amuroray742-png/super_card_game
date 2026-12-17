@@ -285,7 +285,7 @@ const gateParty: Record<string, GateSprite & { splash: keyof typeof GATE_ULTIMAT
   sugeliadi: { ...figure('voyagers', 2, 'scroll', -88), splash: 'dialogue' },
   octave: { ...figure('voyagers', 2, 'standard', 51), splash: 'senate' },
   jeannedarc: { ...figure('voyagers', 3, 'leaf'), splash: 'banner' },
-  napoleon: { ...figure('voyagers', 4, 'quake', 0, 'thrust'), splash: 'salvo', rangedUltimate: true },
+  napoleon: { ...figure('voyagers', 4, 'quake'), splash: 'salvo' },
   elizabeth: { ...figure('voyagers', 5, 'standard'), splash: 'fleet' },
 }
 
@@ -309,6 +309,29 @@ export function gateStancePath(key: GateStyle | GateTechnique) {
 export function gateStanceFrame(frame: number) {
   return { x: frame * 128, y: 0, w: 128, h: 128 }
 }
+/** 普攻专用图集只随本场实际出手载入。未配置者使用本人的起势帧和对应武器轨迹。 */
+const attackStrips = {
+  quake: 'cleave', standard: 'thrust', ink: 'crescent', dragon: 'lance', roar: 'serpent', falcon: 'arrow',
+  coil: 'arc', leaf: 'vial', trigram: 'fan', woodbird: 'bird', lute: 'music', salvo: 'pistol',
+} as const satisfies Partial<Record<GateStyle | GateTechnique, string>>
+export type GateWeapon = typeof attackStrips[keyof typeof attackStrips] | 'gear' | 'seal'
+const sharedWeapons: Partial<Record<GateStyle | GateTechnique, GateWeapon>> = {
+  fire: 'fan', elegy: 'music', pulse: 'vial', herbal: 'vial', glider: 'bird', radium: 'arc',
+  gravity: 'arc', type: 'gear', fortress: 'pistol', fleet: 'pistol',
+}
+export function gateWeapon(sprite: GateSprite): { kind: GateWeapon; path?: string } | undefined {
+  const key = sprite.splash
+  if (!key) return
+  if (Object.hasOwn(attackStrips, key)) {
+    return { kind: attackStrips[key as keyof typeof attackStrips], path: `/battle/attacks/${key}.webp` }
+  }
+  return { kind: sprite.melee ?? sharedWeapons[key] ?? sprite.projectile ?? 'seal' }
+}
+export const gateAttackFrame = gateStanceFrame
+export const WEAPON_DEMOS = [
+  { key: 'blades', name: '跳斩与追射', ids: ['xiangyu', 'zhaoyun', 'zhangfei', 'libai', 'hanxin', 'liguang'] },
+  { key: 'ranged', name: '机关与术法', ids: ['napoleon', 'luban', 'tesla', 'zhugeliang', 'wangzhaojun', 'huatuo'] },
+] as const
 /** 侧身、举手、面向玩家致意。只在胜利时载入。 */
 export function gateVictoryPath(key: GateStyle | GateTechnique) {
   return `/battle/victory/${key}.webp`

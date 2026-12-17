@@ -5,6 +5,7 @@ import {
   portraitPath,
   gateVictoryFrame,
   gateStanceFrame,
+  gateAttackFrame,
   gateStancePath,
   gateLandscape,
   gateVictoryPath,
@@ -27,6 +28,17 @@ import {
 } from './battle-timeline.ts'
 import { directGate, gatePosition, gateMoment } from './gate-director.ts'
 import { leapPose } from './gate-melee.ts'
+import {
+  barrier,
+  disperse,
+  launchAt,
+  missile,
+  shotPose,
+  staggerAt,
+  transitionFrame,
+  weaponFlight,
+  weaponShot,
+} from './gate-weapons.ts'
 import { bossMoment, bossPose, summonRanks } from './gate-boss.ts'
 import { briar, chapterWeather, chapterAttack, chapterFall, drawSummon, drawRegen } from './gate-chapters.ts'
 import { gazeField, gazeHit, weaveSummon } from './gate-dream-abyss.ts'
@@ -116,6 +128,9 @@ export async function prepareGate(
   const strips = new Set(
     plan.ultimates.flatMap(({ ultimate }) => (ultimate.motion ? [gateMotionPath(ultimate.motion)] : [])),
   )
+  for (const cast of plan.casts) {
+    if (cast.weapon?.path && (cast.leap || weaponShot(cast))) strips.add(cast.weapon.path)
+  }
   const sheets = new Set(
     plan.ultimates
       .filter((c) => !c.ultimate.wide && (mode === 'all' || (mode === 'first' && c.first)))
@@ -415,6 +430,8 @@ export async function prepareGate(
     }
     // 跳斩回撤时，反伤跟随当前帧的人物位置。
     const centers = new Map<string, { x: number; y: number }>()
+    const shot = cast && weaponShot(cast)
+    const weaponSheet = cast?.weapon?.path && motions.get(cast.weapon.path)
     let releasePoint: ReturnType<typeof techniqueOrigin> | undefined
     const units = tl.roster
       .filter((u) => state.units[u.id]?.visible)
@@ -433,7 +450,13 @@ export async function prepareGate(
       const ally = u.side === 'ally'
       const boss = !!u.mechanic
       const moment = chief?.actor.id === u.id ? chief : undefined
-      const hurt = effects.find((e) => e.targetId === u.id && e.kind === 'hit')
+      const hitEvent = recent.find((ev) => t - ev.at < 255 && plan.contacts.get(ev.at)?.target === u)
+      const hit = hitEvent && plan.contacts.get(hitEvent.at)
+      const source = hit && byId(hit.actor.id)
+      const kick = hit && source && !death && !pose ? staggerAt(hit, source, byId(u.id)!, t, fast) : undefined
+      const hurt = kick && kick.frame < 4
+      const ranged = isActor && shot && !hurt && !death ? shotPose(shot, cast, t) : undefined
+      const attack = ranged && !ranged.rest && weaponSheet
       const contact = isActor ? cast.contact : 0
       const recovery = isActor ? clamp((cast.end - t) / Math.max(1, cast.end - contact)) : 0
       const windup = isActor ? clamp((t - cast.at) / Math.max(1, contact - cast.at)) : 0
@@ -453,33 +476,37 @@ export async function prepareGate(
         : undefined
       const facing = u.mirror && !pose && !dedicated && cheers.get(u.id)
       const sheet =
-        facing || teamSheet || (stance?.extra && fracture ? fracture : dedicated ? techniques : image)
-      const src = facing
-        ? gateVictoryFrame(hurt || death || attacking || resting?.frame === 0 ? 0 : 2)
-        : resting
-          ? gateStanceFrame(
-              hurt || death
-                ? 0
-                : isActor && !linked
-                  ? attacking
-                    ? 1
-                    : recovery > 0.22
-                      ? 0
-                      : 2
-                  : resting.frame,
-            )
-          : dedicated && cast
-            ? gateTechniqueFrame(motion, leap ? 0 : techniquePose(motion, t, cast.at, contact, cast.end))
-            : gateFrame(sprite, stance?.frame ?? frame)
+        attack ||
+        facing ||
+        teamSheet ||
+        (stance?.extra && fracture ? fracture : dedicated ? techniques : image)
+      const src =
+        attack && ranged
+          ? gateAttackFrame(ranged.frame)
+          : facing
+            ? gateVictoryFrame(hurt || death || attacking || resting?.frame === 0 ? 0 : 2)
+            : resting
+              ? gateStanceFrame(
+                  hurt || death
+                    ? 0
+                    : ranged
+                      ? ranged.stance
+                      : isActor && !linked
+                        ? attacking
+                          ? 1
+                          : recovery > 0.22
+                            ? 0
+                            : 2
+                        : resting.frame,
+                )
+              : dedicated && cast
+                ? gateTechniqueFrame(motion, leap ? 0 : techniquePose(motion, t, cast.at, contact, cast.end))
+                : gateFrame(sprite, stance?.frame ?? frame)
       const breath = Math.sin(t * (boss ? 0.0031 : 0.0047) + u.slot * 2.3)
       const scale =
         1 + (isActor ? focus * (leap ? 0.1 : 0.2) : 0) + launch * 0.065 - (pose?.reach ?? 0) * 0.06
       const size = Math.min(pos.size * scale, pos.minTop && !pose ? pos.y - pos.minTop - 1 : Infinity)
       const height = (size * src.h) / src.w
-      const hard = impact?.target === u && (impact.kind === 'crit' || impact.kind === 'heavy')
-      const offset = hurt
-        ? Math.sin(hurt.progress * Math.PI) * (boss ? 4 : 7) * (hard && !fast ? 1.65 : 1)
-        : 0
       const entry = resting || field ? 0 : (1 - clamp(t / 255)) ** 2
       const travel = phase && duelTravel(u, phase)
       const stagger =
@@ -487,12 +514,16 @@ export async function prepareGate(
       const retreatStep = field && !fast ? death * death : 0
       const x =
         (pose?.x ?? pos.x) +
+        (kick?.x ?? 0) +
         stagger +
         (resting?.x ?? 0) * size +
         ((u.slot % 3) - 1) * size * 0.16 * retreatStep
       const advance = ally ? (u.slot < 3 ? 0.39 : 0.13) : boss ? 0.045 : 0.22
       const ground =
-        pose?.ground ?? pos.y + (ally ? 1 : -1) * (offset - launch * pos.height * advance + entry * 22)
+        pose?.ground ??
+        pos.y +
+          (kick?.y ?? 0) +
+          (ally ? 1 : -1) * (-(ranged?.advance ?? launch * advance) * pos.height + entry * 22)
       // 援军落脚不能冲到自己的血条下方。攻击姿势和飞行轨迹仍按行动时刻绘制。
       const groundLimit = ranks && !ally && !boss ? Math.min(pos.y, ground) : ground
       const feet = pos.minTop && !pose ? Math.max(groundLimit, pos.minTop + height + 1) : groundLimit
@@ -572,23 +603,29 @@ export async function prepareGate(
       if (pose && leap && target) {
         const extra = sprite.leapSheet && leapSheet
         // 没有单独跳斩图集的普攻用本人蹲伏、迎风、起势、落地帧，避免腾空时服饰变色。
-        const basic = !techniques && !extra && stances.get(u.id)
-        const drawPose = (p: typeof pose, px: number, py: number, opacity: number) => {
+        const basic = !weaponSheet && !techniques && !extra && stances.get(u.id)
+        const drawPose = (p: typeof pose, px: number, py: number, opacity: number, time: number) => {
+          const rest = weaponSheet ? transitionFrame(leap, time) : undefined
+          const landing = rest !== undefined && stances.get(u.id)
           const rect =
-            motion && techniques
-              ? gateTechniqueFrame(motion, p.frame)
-              : extra
-                ? gateLeapFrame(leap.style, p.frame)
-                : basic
-                  ? gateStanceFrame(p.frame === 1 ? 3 : p.frame === 2 ? 1 : 0)
-                  : gateFrame(sprite, p.frame === 0 || p.frame === 3 ? 1 : 2)
+            landing && rest !== undefined
+              ? gateStanceFrame(rest)
+              : weaponSheet
+                ? gateAttackFrame(p.frame)
+                : motion && techniques
+                  ? gateTechniqueFrame(motion, p.frame)
+                  : extra
+                    ? gateLeapFrame(leap.style, p.frame)
+                    : basic
+                      ? gateStanceFrame(p.frame === 1 ? 3 : p.frame === 2 ? 1 : 0)
+                      : gateFrame(sprite, p.frame === 0 || p.frame === 3 ? 1 : 2)
           c.save()
           c.globalAlpha *= opacity
           c.translate(Math.round(px), Math.round(py))
           c.scale(p.facing, 1)
           if (basic) c.rotate(p.frame === 2 ? 0.16 : p.frame === 1 ? -0.09 : 0)
           c.drawImage(
-            techniques || extra || basic || image,
+            landing || weaponSheet || techniques || extra || basic || image,
             rect.x,
             rect.y,
             rect.w,
@@ -604,10 +641,17 @@ export async function prepareGate(
           for (const delay of leap.heavy ? [72, 48, 24] : [46, 23]) {
             if (t - delay <= leap.takeoff) continue
             const echo = leapPose(leap, t - delay, pos, target, w)
-            drawPose(echo, echo.x, echo.feet, 0.27 - delay * 0.0028)
+            drawPose(echo, echo.x, echo.feet, 0.27 - delay * 0.0028, t - delay)
           }
         }
-        drawPose(pose, x, y, 1)
+        drawPose(pose, x, y, 1, t)
+      } else if (attack) {
+        const aim = shot && byId(shot.target)
+        c.save()
+        c.translate(Math.round(x), Math.round(y))
+        c.scale(aim && aim.x < x ? -1 : 1, 1)
+        c.drawImage(attack, src.x, src.y, src.w, src.h, -size / 2, -height, size, height)
+        c.restore()
       } else if (retreatStep) {
         // 只在实际死亡事件后后撤。退场光点按本人的颜色散开，收尾时不再把已退场者画回来。
         c.save()
@@ -615,6 +659,8 @@ export async function prepareGate(
         c.rotate((ally ? -1 : 1) * death * 0.18)
         c.drawImage(sheet, src.x, src.y, src.w, src.h, -size / 2, -height, size, height)
         c.restore()
+      } else if (death && !boss && !fast) {
+        disperse(c, sheet, src, x, y, size, height, death)
       } else if (moment?.phase === 'fall' && !fast && moment.p > 0.2) {
         if (setting && setting !== 'gate' && setting !== 'ravine')
           chapterFall(c, setting, sheet, src, x, y, size, height, moment.p)
@@ -648,11 +694,14 @@ export async function prepareGate(
         if (leap?.hit === hit || cast.entry.bossCue === 'release') continue
         const target = byId(hit.entry.targetId)
         if (!target) continue
-        const start = Math.max(cast.at, hit.at - (heavy ? 320 : 205))
+        const bolt = missile(cast.weapon?.kind, hit.entry)
+        const start = bolt ? launchAt(bolt, cast.at, hit.at) : Math.max(cast.at, hit.at - (heavy ? 320 : 205))
         if (t >= start && t < hit.at) {
           const sprite = actors.get(owner.id)!.sprite
           const p = (t - start) / (hit.at - start)
-          if (cast.ultimate?.technique) {
+          if (bolt) {
+            weaponFlight(c, bolt, centers.get(owner.id) ?? origin, target, active.size, p, color, fast)
+          } else if (cast.ultimate?.technique) {
             if (speed <= 2 && releasePoint)
               techniqueFlight(
                 c,
@@ -718,6 +767,7 @@ export async function prepareGate(
       }
     }
     for (const ev of recent) {
+      barrier(c, ev.entry, centers, t - ev.at, fast)
       const hit = plan.contacts.get(ev.at)
       if (!hit) continue
       const dest = centers.get(hit.target.id)
@@ -929,6 +979,7 @@ export async function prepareGate(
       intro: splash?.actor.id,
       boss: chief,
       impact,
+      weapon: jump || (shot && t >= shot.at && t < shot.hit) ? cast?.weapon?.kind : undefined,
       combo: combo?.combo,
       bond: duet?.cue.name,
       duo: pairShot && duet && duet.p < 0.76,

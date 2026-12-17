@@ -1,6 +1,7 @@
 import type { BattleLogEntry, BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
 import {
   gateSprite,
+  gateWeapon,
   gateTechnique,
   gateUltimateArt,
   isSignature,
@@ -34,6 +35,7 @@ export interface Cast {
   targets: TimelineEvent[]
   responses?: TimelineEvent[]
   leap?: Leap
+  weapon?: NonNullable<ReturnType<typeof gateWeapon>>
   ultimate?: {
     style: GateStyle
     technique?: GateTechnique
@@ -147,6 +149,9 @@ export function directGate(tl: BattleTimeline) {
         art: gateUltimateArt(actor.defId),
       }
     }
+    if (!charge?.spent && action.targets.length && (actor.side === 'ally' || actor.mirror)) {
+      action.weapon = gateWeapon(sprite)
+    }
     const style = sprite.melee
     if (!style || (action.ultimate && sprite.rangedUltimate)) continue
     const hit = action.targets.find((ev) => {
@@ -179,7 +184,7 @@ export function directGate(tl: BattleTimeline) {
 function planContacts(tl: BattleTimeline, casts: Cast[]) {
   const roster = new Map(tl.roster.map((u) => [u.id, u]))
   const heavy = new Set<TimelineEvent>()
-  const damaging = ({ entry: e }: TimelineEvent) => e.kind === 'damage' && !e.absorbed && e.amount > 0
+  const damaging = ({ entry: e }: TimelineEvent) => e.kind === 'damage' && !e.immuneElement && !e.absorbed && e.amount > 0
   for (const cast of casts) {
     if (!cast.entry.charge?.spent && cast.entry.bossCue !== 'release') continue
     const hit = (cast.ultimate?.effects ?? cast.targets).find(damaging)
