@@ -56,6 +56,7 @@ import {
 import { dungeonName, dungeonWeather, dungeonBolt } from './gate-dungeon.ts'
 import { victoryAt, celebratingTeam, drawVictory } from './gate-victory.ts'
 import { comboLabel, strike } from './gate-impact.ts'
+import { conditionBadges, conditionPulse, elementalImpact, groundTrace, tracesAt } from './gate-elements.ts'
 import { bossBackdrop, bossFront, bossTitle, collapse, thunderHit } from './gate-boss-effects.ts'
 import { drawCutin } from './gate-cutin.ts'
 import { ensemblePose, duetAt, fullDuet } from './gate-ensemble.ts'
@@ -430,6 +431,11 @@ export async function prepareGate(
     }
     // 跳斩回撤时，反伤跟随当前帧的人物位置。
     const centers = new Map<string, { x: number; y: number }>()
+    const traces = tracesAt(plan.strikes, t, fast)
+    for (const { hit, age } of traces) {
+      const pos = positions.get(hit.target.id)
+      if (pos && state.units[hit.target.id]?.visible) groundTrace(c, hit, pos, age, fast)
+    }
     const shot = cast && weaponShot(cast)
     const weaponSheet = cast?.weapon?.path && motions.get(cast.weapon.path)
     let releasePoint: ReturnType<typeof techniqueOrigin> | undefined
@@ -768,10 +774,16 @@ export async function prepareGate(
     }
     for (const ev of recent) {
       barrier(c, ev.entry, centers, t - ev.at, fast)
+      const unit = centers.get(ev.entry.targetId)
+      if (ev.entry.condition && unit && state.units[ev.entry.targetId]?.alive)
+        conditionPulse(c, ev.entry.condition, unit, t - ev.at, fast)
       const hit = plan.contacts.get(ev.at)
       if (!hit) continue
       const dest = centers.get(hit.target.id)
-      if (dest) strike(c, hit, dest, t, fast)
+      if (dest) {
+        if (state.units[hit.target.id]?.alive) elementalImpact(c, hit, dest, t - hit.at, fast)
+        strike(c, hit, dest, t, fast)
+      }
     }
     c.restore()
     for (const { entry: e, at } of recent) {
@@ -820,6 +832,19 @@ export async function prepareGate(
       const st = state.units[u.id]
       if (st.deathAt !== undefined || phase?.kind === 'defeat' || phase?.kind === 'faceoff') continue
       const { x, y } = screen(positions.get(u.id)!)
+      const anchor = centers.get(u.id)
+      if (st.conditions && anchor) {
+        const point = screen(anchor)
+        const margin = st.conditions.length * 8.5 + 3
+        conditionBadges(
+          c,
+          st.conditions,
+          Math.min(w - margin, Math.max(margin, point.x)),
+          Math.max(hasBoss ? 112 : 89, point.y - positions.get(u.id)!.height * lens.scale * 0.35),
+          t,
+          fast,
+        )
+      }
       const hp = tweenedHp(st, t) / st.maxHp
       if (u.mechanic) {
         const bar = w * 0.71
@@ -980,6 +1005,8 @@ export async function prepareGate(
       boss: chief,
       impact,
       weapon: jump || (shot && t >= shot.at && t < shot.hit) ? cast?.weapon?.kind : undefined,
+      element: traces[0]?.age < 300 ? traces[0].hit.actor.element : undefined,
+      conditions: units.flatMap((u) => state.units[u.id].conditions ?? []).join(' '),
       combo: combo?.combo,
       bond: duet?.cue.name,
       duo: pairShot && duet && duet.p < 0.76,

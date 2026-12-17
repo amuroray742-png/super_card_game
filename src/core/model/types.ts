@@ -666,6 +666,7 @@ export interface BattleBeneficiary {
   unit: 'point' | 'percent'
 }
 
+export type BattleCondition = NonNullable<StatusEffect['controlKind'] | StatusEffect['dotKind']> | 'mark'
 export interface BattleLogEntry {
   round: number
   kind: BattleLogKind
@@ -680,6 +681,10 @@ export interface BattleLogEntry {
    * 表现层不得靠文案猜测。
    */
   absorbed?: boolean
+  /** 本次施加、阻止行动或结算的异常。旧战报缺失时不从文案反推。 */
+  condition?: BattleCondition
+  /** 只携带状态集合发生变化的单位。空数组表示最后一项已移除。 */
+  conditionChanges?: { id: string; active: BattleCondition[] }[]
   text: string
   /**
    * **同一次施法的受益者明细**（只有 `'skill'` 条目带）。

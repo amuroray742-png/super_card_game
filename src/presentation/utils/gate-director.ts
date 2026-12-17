@@ -174,6 +174,7 @@ export function directGate(tl: BattleTimeline) {
     ultimates,
     boss,
     contacts,
+    strikes: [...contacts.values()],
     arrival,
     duets,
     pace: planPace(ultimates, contacts, duets, arrival, boss),

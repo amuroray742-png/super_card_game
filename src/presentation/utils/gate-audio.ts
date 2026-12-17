@@ -1,6 +1,7 @@
 import { fullCut, type GatePlan } from './gate-director.ts'
 import { startedCount } from './battle-timeline.ts'
 import { weaponShot } from './gate-weapons.ts'
+import { elementSound } from './gate-elements.ts'
 import { duetAt, fullDuet } from './gate-ensemble.ts'
 import type { CloseupMode, Element } from '../../core/model/types.ts'
 import type { GateStyle, GateTechnique } from '../../core/config/art.ts'
@@ -316,10 +317,17 @@ export class GateAudio {
         } else if (speed < 4) tone(140, 74, 0.11, 0.24, pan)
       } else if (e.shieldState?.broken || e.kind === 'interrupt') tone(1080, 90, 0.21, 0.36, pan)
       else if (e.kind === 'telegraph') tone(118, 310, 0.44, 0.4)
-      else if (speed < 4 && e.amount > 0) {
+      else if (speed < 4 && e.condition) {
+        const pitch = { stun: 840, silence: 416, poison: 645, burn: 183, mark: 302 }[e.condition]
+        tone(pitch, pitch * (e.amount ? 0.53 : 1.46), 0.18 / speed, 0.12, pan)
+      } else if (speed < 4 && e.amount > 0) {
         if (e.kind === 'heal') tone(560, 860, 0.21, 0.18, pan)
         if (e.kind === 'damage' && e.bossCue !== 'thorns') {
           const contact = plan.contacts.get(tl.events[i].at)
+          if (contact) {
+            const [start, end] = elementSound[contact.actor.element]
+            tone(start, end, 0.18 / speed, 0.11, pan, 0.017 / speed)
+          }
           if (contact?.kind === 'crit') {
             tone(2190, 1640, 0.13 / speed, 0.17, pan)
             tone(1568, 1510, 0.24 / speed, 0.13, -pan, 0.036 / speed)

@@ -14,7 +14,7 @@
  * ⚠ 表现层**不得自行推导战斗事实**（AGENTS.md 铁律 #16）：
  *   死亡、职业、五行、是否 BOSS、出场回合全部来自 core 的事件流与名册。
  */
-import type { BattleLogEntry, BattleLogKind, BattleResult, BattleUnitRosterEntry } from '../../core/model/types.ts'
+import type { BattleCondition, BattleLogEntry, BattleLogKind, BattleResult, BattleUnitRosterEntry } from '../../core/model/types.ts'
 import type { DuelField } from '../../core/config/art.ts'
 
 /**
@@ -115,6 +115,7 @@ export interface UnitState {
    */
   chargeMax: number
   shield?: number
+  conditions?: readonly BattleCondition[]
   warning?: BattleLogEntry
   deathAt?: number
 }
@@ -259,6 +260,9 @@ function readBlock(events: TimelineEvent[], roster: BattleUnitRosterEntry[], bas
   for (let i = base.eventIndex; i < end; i++) {
     const ev = events[i]
     const e = ev.entry
+    for (const { id, active } of e.conditionChanges ?? []) {
+      if (units[id]) units[id].conditions = active.length ? active : undefined
+    }
     if (e.kind === 'round') {
       round = e.round
       // 兜底：援军若因战报截断而没有出场事件，最迟下一回合也要出现，
@@ -300,6 +304,7 @@ function readBlock(events: TimelineEvent[], roster: BattleUnitRosterEntry[], bas
       }
       case 'death': {
         target.deathAt = ev.at
+        target.conditions = undefined
         setHp(target, 0, ev.at)
         target.alive = false
         break

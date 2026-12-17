@@ -18,6 +18,7 @@
  */
 import type {
   BattleContext,
+  BattleCondition,
   BattleLogEntry,
   BattleMode,
   BattleResult,
@@ -281,10 +282,30 @@ export function simulateBattle(
 
   let actionId = 0
   let inAction = false
+  // 净化、拓印和回合末到期均以真实状态为准。将变更附到已有事件，不插入动作或改变时长。
+  const reported = new Map<string, BattleCondition[]>()
+  const changed = new Set<BattleUnit>()
   const push = (entry: BattleLogEntry) => {
     if (entry.kind === 'skill') { actionId++; inAction = true }
     // 竞技不启用搭档联动，仍需按行动关联镜像双方的出手与落点。
     if (inAction) entry.actionId = actionId
+    if (entry.condition || entry.bond || entry.skillStatus === 'cleanse' || entry.kind === 'death') {
+      const target = all.find((u) => u.id === entry.targetId)
+      if (target) changed.add(target)
+    }
+    for (const unit of changed) {
+      const before = reported.get(unit.id) ?? []
+      const active: BattleCondition[] = []
+      if (unit.alive) for (const s of unit.statuses) {
+        const kind = s.kind === 'mark' ? 'mark' : s.kind === 'control' ? s.controlKind : s.kind === 'dot' ? s.dotKind : undefined
+        if (kind && !active.includes(kind)) active.push(kind)
+      }
+      if (before.length === active.length && before.every((kind, i) => active[i] === kind)) continue
+      if (active.length) reported.set(unit.id, active)
+      else reported.delete(unit.id)
+      ;(entry.conditionChanges ??= []).push({ id: unit.id, active })
+    }
+    changed.clear()
     // 回合数已有上限。只回传一次完整战报，避免长局在死亡事件前截断。
     log.push(entry)
   }
@@ -327,6 +348,7 @@ export function simulateBattle(
         push({
           round,
           kind: 'control',
+          condition: 'stun',
           actorId: unit.id,
           targetId: unit.id,
           amount: 0,
@@ -367,6 +389,7 @@ export function simulateBattle(
       decrementCooldowns(unit)
       decrementChargeTurns(unit)
       expireStatuses(unit)
+      if (reported.has(unit.id)) changed.add(unit)
       applyRegen(unit, ctx, { round, push, damageById, healById })
       applyEnrage(unit, { round, push, damageById, healById })
     }
@@ -447,6 +470,7 @@ export function simulateBattle(
           push({
             round,
             kind: 'dot',
+            condition: 'mark',
             actorId: mark.sourceId,
             targetId: s.id,
             amount: 0,
@@ -1241,6 +1265,7 @@ function applyEffect(
         hooks.push({
           round: hooks.round,
           kind: 'control',
+          condition: effect.kind,
           actorId: source.id,
           targetId: target.id,
           amount: 0,
@@ -1316,6 +1341,7 @@ function applyEffect(
         hooks.push({
           round: hooks.round,
           kind: 'dot',
+          condition: isMark ? 'mark' : effect.kind,
           actorId: source.id,
           targetId: target.id,
           amount: 0,
@@ -1598,6 +1624,7 @@ function applyDot(unit: BattleUnit, all: BattleUnit[], ctx: BattleContext, hooks
     hooks.push({
       round: hooks.round,
       kind: 'dot',
+      condition: dot.kind === 'mark' ? 'mark' : dot.dotKind,
       actorId: dot.sourceId,
       targetId: unit.id,
       amount,
