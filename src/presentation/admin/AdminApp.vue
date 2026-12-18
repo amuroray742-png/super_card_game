@@ -152,11 +152,16 @@ async function logout() {
 }
 async function find() {
   player.value = undefined
+  if (byId.value && !/^[1-9][0-9]*$/.test(query.value.trim())) throw Error('请输入有效玩家 ID')
   player.value = await api.admin(
     'player',
     token,
     byId.value ? { id: Number(query.value) } : { username: query.value.trim() },
   )
+}
+function setRecipient(event: Event) {
+  const raw = (event.target as HTMLInputElement).value.trim()
+  edit.value.draft.targetId = /^[1-9][0-9]*$/.test(raw) ? Number(raw) : null
 }
 async function verify() {
   target.value = undefined
@@ -324,7 +329,8 @@ function inspect(b: MailBatch) {
               <template v-if="draft.scope === 'player'"
                 ><div class="buttons">
                   <input
-                    v-model.number="edit.draft.targetId"
+                    :value="edit.draft.targetId ?? ''"
+                    @input="setRecipient"
                     aria-label="收件玩家 ID"
                     placeholder="输入玩家 ID"
                     inputmode="numeric"

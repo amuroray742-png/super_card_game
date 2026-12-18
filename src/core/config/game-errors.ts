@@ -14,6 +14,8 @@
 
 /** 动作错误码 */
 export const GAME_ERROR_CODES = {
+  MAIL_UNAVAILABLE: 'MAIL_UNAVAILABLE',
+  MAIL_OVERFLOW: 'MAIL_OVERFLOW',
   /** 资源不足（银两 / 强化石 / 术式结晶 / 经验 / 印记 / 碎片等） */
   INSUFFICIENT_FUNDS: 'INSUFFICIENT_FUNDS',
   /** 目标不存在（英灵 / 遗物 / 预设） */
@@ -118,6 +120,8 @@ export type GameErrorCode = (typeof GAME_ERROR_CODES)[keyof typeof GAME_ERROR_CO
  * 这张表只在没有具体文案时兜底。
  */
 export const GAME_ERROR_MESSAGES: Record<GameErrorCode, string> = {
+  MAIL_UNAVAILABLE: '暂无可领附件，邮件可能已被领取或已过期',
+  MAIL_OVERFLOW: '奖励超过可存放数量，未领取任何附件',
   INSUFFICIENT_FUNDS: '资源不足',
   NOT_FOUND: '目标不存在',
   MAX_LEVEL: '该队员已达等级上限',

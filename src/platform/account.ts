@@ -15,6 +15,7 @@ import {
   type AccountErrorCode,
 } from '../core/config/account.ts'
 import type { GameAction } from '../core/systems/actions.ts'
+import type { Inbox, MailBadge, MailOperation } from '../core/systems/mail.ts'
 import type { AdminPlayer, AdminSnapshot, MailBatch, MailPreview, MailEdit, MailConfirmation } from '../core/systems/mail.ts'
 import type { ActionResponse } from '../core/systems/action-protocol.ts'
 import type { OfflineSettlementResult } from '../core/systems/idle.ts'
@@ -214,24 +215,30 @@ export class AccountClient {
   private async request<T>(
     method: string,
     path: string,
-    options: { token?: string; body?: unknown } = {},
+    options: { token?: string; body?: unknown; timeout?: number } = {},
   ): Promise<{ status: number; body: T | null }> {
     const headers: Record<string, string> = {}
     if (options.body !== undefined) headers['content-type'] = 'application/json'
     if (options.token) headers.authorization = `Bearer ${options.token}`
 
     let res: Response
+    let text: string
+    const controller = options.timeout ? new AbortController() : null
+    const timer = controller ? setTimeout(() => controller.abort(), options.timeout) : undefined
     try {
       res = await fetch(`${this.baseUrl}${path}`, {
         method,
         headers,
+        signal: controller?.signal,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       })
+      text = await res.text()
     } catch {
       throw new AccountError(ACCOUNT_ERROR_CODES.NETWORK, 0)
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
     }
 
-    const text = await res.text()
     let body: unknown = null
     if (text) {
       try {
@@ -254,7 +261,26 @@ export class AccountClient {
   }
 
   async admin<T extends keyof AdminResponses>(path: T, token: string, payload?: AdminRequests[T]): Promise<AdminResponses[T]> {
-    const { status, body } = await this.request<AdminResponses[T]>(path === 'overview' ? 'GET' : 'POST', '/api/admin/' + path, { token, body: payload })
+    const { status, body } = await this.request<AdminResponses[T]>(
+      path === 'overview' ? 'GET' : 'POST', '/api/admin/' + path,
+      { token, body: payload, timeout: ACCOUNT.MAIL_REQUEST_TIMEOUT_MS },
+    )
+    if (status !== 200 || !body) this.fail(status, body)
+    return body
+  }
+
+  async inbox(token: string, operation?: MailOperation): Promise<Inbox> {
+    const { status, body } = await this.request<Inbox>(operation ? 'POST' : 'GET', '/api/mail', {
+      token, body: operation, timeout: ACCOUNT.MAIL_REQUEST_TIMEOUT_MS,
+    })
+    if (status !== 200 || !body) this.fail(status, body)
+    return body
+  }
+
+  async mailBadge(token: string): Promise<MailBadge> {
+    const { status, body } = await this.request<MailBadge>('GET', '/api/mail/badge', {
+      token, timeout: ACCOUNT.MAIL_REQUEST_TIMEOUT_MS,
+    })
     if (status !== 200 || !body) this.fail(status, body)
     return body
   }
@@ -326,6 +352,7 @@ export class AccountClient {
     const { status, body } = await this.request<ActionResponse>('POST', '/api/action', {
       token: accessToken,
       body: { actionId, action },
+      timeout: action.type === 'mail.claim' || action.type === 'mail.claimAll' ? ACCOUNT.MAIL_REQUEST_TIMEOUT_MS : undefined,
     })
     if (status !== 200 || !body) this.fail(status, body)
     return body

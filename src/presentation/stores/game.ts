@@ -522,14 +522,17 @@ export const useGameStore = defineStore('game', () => {
   async function refreshSave(): Promise<boolean> {
     const account = useAccountStore()
     if (offline.value || account.offline || !account.isAuthenticated) return false
+    const owner = account.user?.id, epoch = generation
+    const current = () => epoch === generation && owner === account.user?.id
     return enqueue(async () => {
       try {
+        if (!current()) return false
         const cloud = await account.pullCloudSave()
-        if (!cloud) return false
+        if (!current() || !cloud) return false
         await applyServerSave(cloud)
         return true
       } catch (err) {
-        if (isNetworkFailure(err)) offline.value = true
+        if (current() && isNetworkFailure(err)) offline.value = true
         return false
       }
     })
@@ -1451,6 +1454,12 @@ export const useGameStore = defineStore('game', () => {
     return runAction({ type: 'daily.claimTask', taskId }, true)
   }
 
+  function claimMail(id?: number) {
+    return id === undefined
+      ? runAction<'mail.claimAll'>({ type: 'mail.claimAll' }, true)
+      : runAction<'mail.claim'>({ type: 'mail.claim', id }, true)
+  }
+
   /**
    * **教学确认通道**（`tutorial.ack`）。
    *
@@ -1609,6 +1618,7 @@ export const useGameStore = defineStore('game', () => {
     claimReturnReward,
     signInDaily,
     claimTask,
+    claimMail,
     ackTutorial,
     skipTutorial,
     now,

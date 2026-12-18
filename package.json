@@ -5,7 +5,7 @@
   "type": "module",
   "description": "待旦 — 招募历代人物，在裂隙灾变后的荒原上打通聚落补给线",
   "scripts": {
-    "admin:setup": "node --no-warnings server/src/admin-setup.ts",
+    "admin:setup": "node --no-warnings --env-file-if-exists=.env server/src/admin-setup.ts",
     "dev": "vite",
     "dev:all": "node tools/dev-all.mjs",
     "prebuild": "node tools/clean-dist.mjs",

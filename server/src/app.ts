@@ -15,6 +15,7 @@ import { registerRelicRoutes } from './routes/relics.ts'
 import { registerAccountRoutes } from './routes/account.ts'
 import { registerHealthRoutes } from './routes/health.ts'
 import { registerAdminRoutes } from './routes/admin.ts'
+import { registerMailRoutes } from './routes/mail.ts'
 import { registerActionRoutes } from './routes/action.ts'
 import { GameService } from './game/service.ts'
 import { UserLock } from './game/lock.ts'
@@ -82,6 +83,7 @@ export function buildApp(options: AppOptions): AppBundle {
 
   registerHealthRoutes(app)
   registerAdminRoutes(app, db)
+  registerMailRoutes(app, db, authGuard)
   registerAuthRoutes(app, {
     db,
     jwtSecret: options.jwtSecret,

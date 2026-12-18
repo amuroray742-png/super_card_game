@@ -45,7 +45,8 @@ import type {
   TeamPreset,
 } from '../model/types.ts'
 import { stageEncounter } from '../config/stages.ts'
-import { GAME_ERROR_CODES, type GameErrorCode } from '../config/game-errors.ts'
+import { GAME_ERROR_CODES, GAME_ERROR_MESSAGES, type GameErrorCode } from '../config/game-errors.ts'
+import { attachments, mailBalance, mailRewards, mailState, validMailRewards, type Letter, type MailReceipt } from './mail.ts'
 import {
   DAILY,
   LEVEL,
@@ -132,7 +133,7 @@ import {
   type ChannelSettlement,
 } from './idle.ts'
 import { advanceTasks, rollTasks, taskRewardBundle, taskView } from './tasks.ts'
-import { ackTutorialModule, advanceTutorial, eventForAction, isActionRestricted } from './tutorial.ts'
+import { ackTutorialModule, advanceTutorial, eventForAction, isActionRestricted, openingFinished } from './tutorial.ts'
 import {
   emptyOverflow,
   enforceInventoryCap,
@@ -228,6 +229,8 @@ export type GameAction =
   | { type: 'arena.ladderClaimReturn' }
   | { type: 'daily.signIn' }
   | { type: 'daily.claimTask'; taskId: string }
+  | { type: 'mail.claim'; id: number }
+  | { type: 'mail.claimAll' }
   | { type: 'code.redeem'; code: string }
   | { type: 'legacy.allocateMaterials'; skillElement: Element; relicTier: RelicStoneTierId }
   | { type: 'save.create' }
@@ -480,6 +483,8 @@ export interface ActionResultMap {
   'arena.ladderClaimReturn': LadderReturnResult
   'daily.signIn': RewardBundle
   'daily.claimTask': RewardBundle
+  'mail.claim': MailReceipt
+  'mail.claimAll': MailReceipt
   'code.redeem': RewardBundle
   'legacy.allocateMaterials': { items: Partial<Record<ItemId, number>> }
   'save.create': true
@@ -491,6 +496,8 @@ export interface ActionResultMap {
 // ─────────────────────────── 调用上下文 ───────────────────────────
 
 export interface ActionContext {
+  /** 仅由服务端从本账号的未领取投递记录加载。 */
+  mail?: readonly Letter[]
   /** 当前时间（毫秒）——由调用方注入，core 不读 Date.now() */
   now: number
   /** 随机序列——种子与计数器随存档落库，只前进不复现（铁律 #24） */
@@ -530,6 +537,30 @@ function silentFail(code: GameErrorCode): ActionOutcome<never> {
 
 function ok<T>(result: T, message?: string, messageKind: 'info' | 'ok' | 'warn' = 'ok'): ActionOutcome<T> {
   return { ok: true, result, message, messageKind }
+}
+
+function actionClaimMail(
+  save: SaveData,
+  action: Extract<GameAction, { type: 'mail.claim' | 'mail.claimAll' }>,
+  ctx: ActionContext,
+): ActionOutcome<MailReceipt> {
+  if (!openingFinished(save)) return fail(GAME_ERROR_CODES.TUTORIAL_RESTRICTED, '完成开场教学后开放邮件')
+  const selected = (ctx.mail ?? []).filter(letter =>
+    (action.type === 'mail.claimAll' || action.id === letter.id) && mailState(letter, ctx.now) === 'pending',
+  )
+  if (!selected.length || selected.some(letter => !validMailRewards(letter.rewards))) {
+    return fail(GAME_ERROR_CODES.MAIL_UNAVAILABLE, GAME_ERROR_MESSAGES.MAIL_UNAVAILABLE)
+  }
+  const rewards = mailRewards(selected.flatMap(letter => attachments(letter.rewards)))
+  const balances: Record<string, number> = {}
+  for (const { key, amount } of attachments(rewards)) {
+    balances[key] = mailBalance(save, key) + amount
+    if (!Number.isSafeInteger(balances[key])) {
+      return fail(GAME_ERROR_CODES.MAIL_OVERFLOW, GAME_ERROR_MESSAGES.MAIL_OVERFLOW)
+    }
+  }
+  applyRewardBundle(save, rewards, ctx.rng, ctx.now)
+  return ok({ ids: selected.map(letter => letter.id), rewards, balances })
 }
 
 /** 英灵显示名（拿不到就退回通用文案） */
@@ -2220,6 +2251,8 @@ const HANDLERS: { [K in GameActionType]: ActionHandler<K> } = {
   'arena.ladderClaimReturn': actionLadderClaimReturn,
   'daily.signIn': actionSignIn,
   'daily.claimTask': actionClaimTask,
+  'mail.claim': actionClaimMail,
+  'mail.claimAll': actionClaimMail,
   'code.redeem': actionRedeemCode,
   'legacy.allocateMaterials': actionAllocateMaterials,
   'save.create': actionCreate,

@@ -147,6 +147,16 @@ async function doExport() {
   }
 }
 
+async function copyPlayerId() {
+  if (!account.user) return
+  try {
+    await navigator.clipboard.writeText(String(account.user.id))
+    store.notify('已复制玩家 ID', 'ok')
+  } catch {
+    store.notify('请长按玩家 ID 复制', 'warn')
+  }
+}
+
 async function copyExport() {
   if (!exportText.value) return
   try {
@@ -192,6 +202,11 @@ async function doReset() {
       <div class="row-between tiny" style="margin-bottom: 6px">
         <span class="muted">当前账号</span>
         <b>{{ account.user?.username ?? '未登录' }}</b>
+      </div>
+      <div v-if="account.user" class="row-between tiny" style="margin-bottom: 6px">
+        <span class="muted">玩家 ID</span>
+        <b style="user-select: text" data-testid="player-id">{{ account.user.id }}</b>
+        <button class="btn btn-sm btn-ghost" @click="copyPlayerId">复制 ID</button>
       </div>
       <div class="row-between tiny" style="margin-bottom: 6px">
         <span class="muted">服务地址</span>

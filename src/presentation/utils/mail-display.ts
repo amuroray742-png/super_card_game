@@ -11,11 +11,11 @@ export function attachmentInfo(key: string) {
       key,
       name: hero.name + ' · ' + resourceName('shards'),
       src: portraitPath(hero.id),
-      desc: resourceDesc('shards'),
+      desc: resourceDesc('shards').replaceAll('**', ''),
     }
   }
   const id = key as ResourceIconKey
-  return { key, name: resourceName(id), src: resourceIconPath(id), desc: resourceDesc(id) }
+  return { key, name: resourceName(id), src: resourceIconPath(id), desc: resourceDesc(id).replaceAll('**', '') }
 }
 export function mailIcons(rewards: RewardBundle) {
   return attachments(rewards).map(({ key, amount }) => ({ ...attachmentInfo(key), amount }))

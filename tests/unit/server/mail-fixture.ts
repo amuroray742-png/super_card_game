@@ -39,6 +39,7 @@ export async function setupMail() {
     if (mode === 'import') {
       const save = createNewSave(Date.now(), 123)
       save.tutorial.openingStep = 4
+      save.campaign.clearedStage = 1
       expect((await action(token, { type: 'save.import', payload: exportSave(save) })).ok).toBe(true)
     } else if (mode === 'create') expect((await action(token, { type: 'save.create' })).ok).toBe(true)
     return { id: user.id as number, token: token as string }

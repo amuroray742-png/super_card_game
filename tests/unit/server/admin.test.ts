@@ -26,7 +26,7 @@ it('草稿检查所有资源、数量和范围，按 ID 或账号只返回必要
   const { id } = await env.player('alpha')
   const byId = await env.ops('player', { id })
   expect(byId).toEqual(await env.ops('player', { username: 'ALPHA' }))
-  expect(byId.stage).toBe(0)
+  expect(byId.stage).toBe(1)
   expect(Object.keys(byId).sort()).toEqual(['createdAt', 'id', 'lastLogin', 'stage', 'username'])
   const { batch } = await env.plan({ rewards: mailRewards(MAIL_KEYS.map((key) => ({ key, amount: 5 }))) })
   expect(attachments(batch.draft.rewards)).toHaveLength(2 + HEROES.length + ITEM_IDS.length)

@@ -1,4 +1,5 @@
 import { isCloseupMode } from '../model/types.ts'
+import { positiveId } from './mail.ts'
 
 /**
  * 动作协议（客户端 ↔ 服务端，**单一数据源**）。
@@ -479,6 +480,10 @@ export function parseGameAction(raw: unknown): GameAction | null {
       return { type: 'arena.ladderClaimReturn' }
     case 'daily.signIn':
       return { type: 'daily.signIn' }
+    case 'mail.claim':
+      return Object.keys(raw).length === 2 && positiveId(raw.id) ? { type: 'mail.claim', id: raw.id } : null
+    case 'mail.claimAll':
+      return Object.keys(raw).length === 1 ? { type: 'mail.claimAll' } : null
     case 'daily.claimTask': {
       const taskId = str(raw.taskId)
       if (!taskId || taskId.length > 64) return null

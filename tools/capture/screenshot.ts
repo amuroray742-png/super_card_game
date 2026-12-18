@@ -3170,7 +3170,12 @@ async function main(): Promise<void> {
     const page = await context.newPage()
 
     let resultPath = ''
-    if (opts.hero) {
+    if (process.argv.includes('--mail') || process.argv.includes('--mail-admin')) {
+      const { prepareMailCapture } = await import('./mail-fixture.ts')
+      const admin = process.argv.includes('--mail-admin')
+      await prepareMailCapture(page, opts.url, admin)
+      if (!admin) await assertResourceBarFullyVisible(page)
+    } else if (opts.hero) {
       resultPath = await runHeroScenario(context, page, opts, outPath)
     } else if (opts.battle) {
       resultPath = await runBattleScenario(context, page, opts, outPath)

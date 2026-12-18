@@ -80,6 +80,9 @@ export const ACTION_RESTRICTION_POLICY = {
   'relic.upgrade': 'never',
   'daily.signIn': 'never',
   'daily.claimTask': 'never',
+  // 邮件走独立开场门槛，完成后不受其他模块教学限制。
+  'mail.claim': 'never',
+  'mail.claimAll': 'never',
   'arena.settle': 'never',
   'arena.ladderSaveSquads': 'never',
   'arena.ladderClaimReturn': 'never',

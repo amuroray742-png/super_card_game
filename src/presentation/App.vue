@@ -26,6 +26,8 @@ import { rewardLines } from './utils/reward-text'
 import { richParts } from '../content/compliance/index.ts'
 import ChallengeReplay from './components/ChallengeReplay.vue'
 import GuideOverlay from './components/GuideOverlay.vue'
+import MailButton from './components/MailButton.vue'
+import { openingFinished } from '../core/systems/tutorial.ts'
 
 const store = useGameStore()
 const account = useAccountStore()
@@ -248,7 +250,8 @@ function goBackBare() {
             <b>{{ formatNumber(r.value) }}</b>
           </button>
         </div>
-        <button class="top-extra" @click="router.push('/settings')">⋯</button>
+        <MailButton v-if="store.loaded && account.user && openingFinished(store.save)" :key="account.user.id" />
+        <button class="top-extra" aria-label="设置" @click="router.push('/settings')">⋯</button>
       </header>
 
       <!-- 资源说明（点击顶栏图标） -->
@@ -282,7 +285,7 @@ function goBackBare() {
       <!-- 内容 -->
       <main class="body" v-if="booted">
         <!-- 离线模式：服务端不可达，只能看不能改 -->
-        <div v-if="store.offline" class="offline-bar">
+        <div v-if="store.offline || account.offline" class="offline-bar">
           离线模式 · 连不上服务器，现在只能查看进度，操作需恢复连接
           <button data-testid="reconnect" class="btn btn-sm" :disabled="store.reconnecting" @click="store.reconnect()">
             {{ store.reconnecting ? '恢复中…' : '恢复连接' }}
@@ -383,6 +386,12 @@ function goBackBare() {
   backdrop-filter: blur(8px);
 }
 
+.top:has(.mail-button) {
+  gap: 4px;
+  padding: 0 7px;
+}
+.top:has(.mail-button) .res-bar { gap: 2px 6px; }
+.top:has(.mail-button) .res-item { gap: 3px; font-size: clamp(11px, 3.3vw, 13px); }
 .top-back,
 .top-extra {
   flex: 0 0 auto;

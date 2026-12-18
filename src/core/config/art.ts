@@ -18,6 +18,7 @@ import { BATTLE, STAGE } from './economy.ts'
  * `tools/artgen/transcode.ts` 与 `save-results.ts` 都从这里取扩展名，避免各写一套。
  */
 export const AI_CARD_EXT = '.webp'
+export const MAIL_BANNER = '/mail-pigeon.webp'
 
 /** 像素战场资源。基础帧序为待机、蓄势、出手、受击，按行优先排列。 */
 export const GATE_ART = {

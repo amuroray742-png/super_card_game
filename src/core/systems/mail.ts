@@ -47,6 +47,46 @@ export interface MailPreview {
 export type MailEdit = { id: number | null; revision: number; draft: MailDraft }
 export type MailConfirmation = { id: number; confirmation: string }
 export type MailAttachment = { key: string; amount: number }
+export interface Letter {
+  id: number
+  title: string
+  body: string
+  rewards: RewardBundle
+  sentAt: number
+  deliveredAt: number
+  expiresAt: number | null
+  readAt: number | null
+  claimedAt: number | null
+}
+export interface Inbox {
+  now: number
+  claimVersion: number
+  letters: Letter[]
+}
+export interface MailBadge {
+  pending: number
+  claimVersion: number
+}
+export type MailOperation = { type: 'read' | 'delete'; id: number } | { type: 'clean' }
+export interface MailReceipt {
+  ids: number[]
+  rewards: RewardBundle
+  balances: Record<string, number>
+}
+
+export function mailState(letter: Letter, now: number) {
+  if (letter.claimedAt !== null) return 'claimed'
+  if (letter.expiresAt !== null && letter.expiresAt <= now) return 'expired'
+  return attachments(letter.rewards).length ? 'pending' : 'announcement'
+}
+export function mailVisible(letter: Letter, now: number) {
+  if (letter.claimedAt !== null) return now < letter.claimedAt + MAIL.CLAIMED_DAYS * MAIL.DAY_MS
+  return letter.expiresAt === null || now < letter.expiresAt + MAIL.EXPIRED_DAYS * MAIL.DAY_MS
+}
+export function canCleanMail(letter: Letter, now: number) {
+  if (mailState(letter, now) === 'pending') return false
+  return letter.readAt !== null || attachments(letter.rewards).length > 0
+}
 export const MAIL_KEYS = ['silver', 'crystals', ...ITEM_IDS, ...HEROES.map((h) => 'shard/' + h.id)]
 export function attachments(rewards: RewardBundle): MailAttachment[] {
   const result: MailAttachment[] = []

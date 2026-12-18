@@ -156,6 +156,7 @@ export const router = createRouter({
     { path: '/codex', name: 'codex', component: () => import('./views/CodexView.vue') },
     { path: '/compliance', name: 'compliance', component: () => import('./views/ComplianceView.vue'), meta: { public: true } },
     { path: '/settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
+    { path: '/mail', name: 'mail', component: () => import('./views/MailView.vue') },
     { path: '/daily', name: 'daily', component: () => import('./views/DailyView.vue') },
     { path: '/guide', name: 'guide', component: () => import('./views/GuideView.vue') },
 

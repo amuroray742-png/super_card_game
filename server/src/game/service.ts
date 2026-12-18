@@ -43,6 +43,7 @@ import {
   type IdleActionResult,
 } from '../../../src/core/systems/actions.ts'
 import type { BattleResult } from '../../../src/core/model/types.ts'
+import { markClaims, pendingMail } from './inbox.ts'
 import { rollLadderPeriods } from '../../../src/core/systems/ladder.ts'
 import { computeRelicAdvice } from '../../../src/core/systems/actions.ts'
 import type { RelicAdvice } from '../../../src/core/systems/relic-advice.ts'
@@ -426,10 +427,12 @@ export class GameService {
     // ④ 执行动作（规则全在 core 里）
     const rngBefore = save.rng
     const rng = Rng.fromSnapshot(save.rng.seed, save.rng.counter)
+    const claiming = action.type === 'mail.claim' || action.type === 'mail.claimAll'
+    const mail = claiming ? pendingMail(this.db, userId, now, action.type === 'mail.claim' ? action.id : undefined) : undefined
     const outcome = applyAction<GameActionType>(
       save,
       action as Extract<GameAction, { type: GameActionType }>,
-      { now, rng, randomSeed: serverSeed },
+      { now, rng, randomSeed: serverSeed, mail },
     )
 
     // ⑤ 失败：动作没改存档（core 保证先校验后修改），但离线收益要落库
@@ -500,6 +503,7 @@ export class GameService {
       // ⚠ 心跳不碰遗物行：它只载入过「已装备」的那几件，
       //   此时同步遗物行会把仓库里其余几千件当成「已删除」抹掉。
       if (!isHeartbeat) syncRelics(this.db, userId, relicBefore, save.relics)
+      if (claiming) markClaims(this.db, userId, (outcome.result as ActionResultMap['mail.claim']).ids, now)
       if (!isHeartbeat) {
         writeActionLog(this.db, userId, request.actionId, JSON.stringify(stored), now)
         expireActionResults(this.db, userId, expiresBefore)

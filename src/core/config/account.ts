@@ -14,6 +14,7 @@ export const ACCOUNT = {
   ADMIN_PASSWORD_MIN: 12,
   ADMIN_SESSION_MS: 2 * 60 * 60 * 1000,
   ADMIN_ACTIVE_DAYS: 7,
+  MAIL_REQUEST_TIMEOUT_MS: 30_000,
   /** 用户名长度下限 */
   USERNAME_MIN: 3,
   /** 用户名长度上限 */

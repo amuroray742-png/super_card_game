@@ -8,6 +8,7 @@
  * 铁律：表现层不得直接 fetch 后端接口，一律经 platform/account.ts。
  */
 import { defineStore } from 'pinia'
+import type { MailOperation } from '../../core/systems/mail.ts'
 import { computed, ref } from 'vue'
 import {
   ACCOUNT_ERROR_CODES,
@@ -249,6 +250,7 @@ export const useAccountStore = defineStore('account', () => {
   /** 用当前 access token 调后端；遇 401 自动续期一次再重试 */
   async function authorized<T>(fn: (token: string) => Promise<T>): Promise<T> {
     const token = accessToken.value
+    const owner = user.value?.id
     if (!token) {
       // ⚠ **离线时「没有令牌」是正常状态**：连不上服务器 ⇒ 续不了期 ⇒ 拿不到 access token。
       //   这时必须报「连不上服务器」，**不能**报「登录状态已失效，请重新登录」——
@@ -268,15 +270,27 @@ export const useAccountStore = defineStore('account', () => {
         }
         throw err
       }
-      await refreshSession()
+      if (owner !== user.value?.id) throw err
+      if (token === accessToken.value) await refreshSession()
       const fresh = accessToken.value
       if (!fresh) throw err
       return await fn(fresh)
     }
   }
 
-  /** 主动续期（服务端会轮换 refresh token，本地同步覆盖） */
-  async function refreshSession(): Promise<void> {
+  // 心跳、信箱和玩家操作同时遇到 401 时，只轮换一次 refresh token。
+  let renewing: { owner: number | undefined; task: Promise<void> } | null = null
+  function refreshSession(): Promise<void> {
+    const owner = user.value?.id
+    if (renewing && renewing.owner === owner) return renewing.task
+    const task = renewToken().finally(() => {
+      if (renewing?.task === task) renewing = null
+    })
+    renewing = { owner, task }
+    return task
+  }
+
+  async function renewToken(): Promise<void> {
     const stored = readStoredSession()
     const accountId = user.value?.id
     if (!stored || stored.user.id !== accountId) throw new AccountError(ACCOUNT_ERROR_CODES.UNAUTHORIZED, 401)
@@ -369,6 +383,8 @@ export const useAccountStore = defineStore('account', () => {
     refreshSession,
     pullCloudSave,
     sendAction,
+    inbox: (op?: MailOperation) => authorized(token => accountClient.inbox(token, op)),
+    mailBadge: () => authorized(token => accountClient.mailBadge(token)),
     fetchRelicPage,
     fetchRelicStats,
     fetchRelicByUid,
