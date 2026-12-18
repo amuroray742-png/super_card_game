@@ -15,6 +15,7 @@ import {
   type AccountErrorCode,
 } from '../core/config/account.ts'
 import type { GameAction } from '../core/systems/actions.ts'
+import type { AdminPlayer, AdminSnapshot, MailBatch, MailPreview, MailEdit, MailConfirmation } from '../core/systems/mail.ts'
 import type { ActionResponse } from '../core/systems/action-protocol.ts'
 import type { OfflineSettlementResult } from '../core/systems/idle.ts'
 import type { RelicInstance } from '../core/model/types.ts'
@@ -252,6 +253,12 @@ export class AccountClient {
     )
   }
 
+  async admin<T extends keyof AdminResponses>(path: T, token: string, payload?: AdminRequests[T]): Promise<AdminResponses[T]> {
+    const { status, body } = await this.request<AdminResponses[T]>(path === 'overview' ? 'GET' : 'POST', '/api/admin/' + path, { token, body: payload })
+    if (status !== 200 || !body) this.fail(status, body)
+    return body
+  }
+
   /** 注册新账号 */
   async register(username: string, password: string): Promise<AuthResult> {
     const { status, body } = await this.request<AuthResult>('POST', '/api/auth/register', {
@@ -445,3 +452,24 @@ export class AccountClient {
  *   玩家在登录页 / 设置页改了「服务地址」后，下一个请求就生效，不用刷新。
  */
 export const accountClient = new AccountClient()
+
+interface AdminResponses {
+  login: { token: string; username: string }
+  logout: { ok: boolean }
+  overview: AdminSnapshot
+  player: AdminPlayer
+  draft: MailBatch
+  preview: MailPreview
+  send: MailBatch
+}
+interface AdminRequests {
+  login: { username: string; password: string }
+  logout: undefined
+  overview: undefined
+  player: { id: number } | { username: string }
+  draft: MailEdit
+  preview: { id: number; revision: number }
+  send: MailConfirmation
+}
+// 管理请求始终同源，独立于玩家在设置中选择的服务器。
+export const adminClient = new AccountClient('')

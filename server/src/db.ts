@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS saves (
 `
 
 /** 当前表结构版本 */
-const SCHEMA_VERSION = 4
+const SCHEMA_VERSION = 5
 
 export function openDb(path: string): Db {
   if (path !== ':memory:') {
@@ -103,7 +103,44 @@ function migrate(db: Db): void {
       );
       CREATE INDEX IF NOT EXISTS relic_instances_sort
         ON relic_instances (user_id, level DESC, uid);
+      PRAGMA user_version = 4;
+    `)
+  }
+  if (row.user_version < 5) {
+    db.exec(`
+      BEGIN IMMEDIATE;
+      CREATE TABLE administrators (
+        id INTEGER PRIMARY KEY CHECK(id = 1), username TEXT NOT NULL,
+        password_hash TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
+        role TEXT NOT NULL DEFAULT 'operator'
+      );
+      CREATE TABLE mail_batches (
+        id INTEGER PRIMARY KEY, draft TEXT NOT NULL, revision INTEGER NOT NULL,
+        operator TEXT NOT NULL, updated_at INTEGER NOT NULL, sent_at INTEGER,
+        expires_at INTEGER, include_new INTEGER NOT NULL DEFAULT 0,
+        confirmation TEXT, target_name TEXT
+      );
+      CREATE INDEX mail_open ON mail_batches(expires_at) WHERE include_new = 1;
+      CREATE TABLE mail_deliveries (
+        batch_id INTEGER NOT NULL REFERENCES mail_batches(id),
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        delivered_at INTEGER NOT NULL, read_at INTEGER, claimed_at INTEGER, deleted_at INTEGER,
+        UNIQUE(batch_id,user_id)
+      );
+      CREATE INDEX mail_inbox ON mail_deliveries(user_id, batch_id) WHERE deleted_at IS NULL;
+      CREATE TABLE admin_audit (
+        id INTEGER PRIMARY KEY, operator TEXT NOT NULL, at INTEGER NOT NULL,
+        event TEXT NOT NULL, batch_id INTEGER, detail TEXT NOT NULL
+      );
+      -- 建档与导档都走 INSERT。重置已有档走 UPDATE，资格不变。
+      CREATE TRIGGER enroll_new_mail AFTER INSERT ON saves BEGIN
+        INSERT OR IGNORE INTO mail_deliveries(batch_id,user_id,delivered_at)
+        SELECT id, NEW.user_id, NEW.updated_at FROM mail_batches
+        WHERE include_new = 1 AND sent_at <= NEW.updated_at
+          AND (expires_at IS NULL OR expires_at > NEW.updated_at);
+      END;
       PRAGMA user_version = ${SCHEMA_VERSION};
+      COMMIT;
     `)
   }
 }

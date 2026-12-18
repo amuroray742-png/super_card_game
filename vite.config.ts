@@ -52,6 +52,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 1200,
   },
   server: {
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/data/**', '**/*.db*'] },
     // ⚠ `host: true` = 监听所有网卡 ⇒ 手机 / 局域网设备能打开页面。
     host: true,
     port: 5173,

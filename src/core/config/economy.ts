@@ -7,6 +7,16 @@
 import type { ArenaProfile, Element, Rarity, Role, Stats } from '../model/types.ts'
 import type { ItemId } from './items.ts'
 
+export const MAIL = {
+  DAY_MS: 86_400_000,
+  DAYS: [1, 3, 7, 15, 30, null],
+  DEFAULT_DAYS: 30,
+  CLAIMED_DAYS: 30,
+  EXPIRED_DAYS: 7,
+  TITLE_MAX: 60,
+  BODY_MAX: 2000,
+} as const
+
 // ─────────────────────────── 战力公式（§5.2） ───────────────────────────
 
 export const POWER = {

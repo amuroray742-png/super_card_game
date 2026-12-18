@@ -11,6 +11,9 @@
 
 /** 账号与令牌阈值 */
 export const ACCOUNT = {
+  ADMIN_PASSWORD_MIN: 12,
+  ADMIN_SESSION_MS: 2 * 60 * 60 * 1000,
+  ADMIN_ACTIVE_DAYS: 7,
   /** 用户名长度下限 */
   USERNAME_MIN: 3,
   /** 用户名长度上限 */
@@ -64,6 +67,10 @@ export const ACCOUNT = {
  * `NETWORK` 由客户端本地判定（服务端不会返回该码）。
  */
 export const ACCOUNT_ERROR_CODES = {
+  MAIL_CHANGED: 'MAIL_CHANGED',
+  MAIL_INVALID: 'MAIL_INVALID',
+  MAIL_LOCKED: 'MAIL_LOCKED',
+  MAIL_PROTECTED: 'MAIL_PROTECTED',
   /** 凭据错误（用户不存在与口令错误共用同一码，避免账号枚举） */
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
   /** 用户名已被占用 */
@@ -95,6 +102,10 @@ export type AccountErrorCode = (typeof ACCOUNT_ERROR_CODES)[keyof typeof ACCOUNT
  * 都是同一句提示，也让对外文案有唯一出处（便于合规扫描）。
  */
 export const ACCOUNT_ERROR_MESSAGES: Record<AccountErrorCode, string> = {
+  MAIL_CHANGED: '草稿或收件名单已变化，请重新打开草稿并核对',
+  MAIL_INVALID: '请核对邮件内容、收件范围和附件数量',
+  MAIL_LOCKED: '完成开场教学后开放邮件',
+  MAIL_PROTECTED: '请先领取附件再删除邮件',
   INVALID_CREDENTIALS: '用户名或口令不正确',
   USERNAME_TAKEN: '该用户名已被占用',
   INVALID_PAYLOAD: '填写的内容不符合要求',
