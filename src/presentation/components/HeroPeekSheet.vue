@@ -30,7 +30,7 @@ import { heroExpProgress, heroFinalStats, heroPower, heroRuntime } from '../util
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock.ts'
 import { formatNumber, formatPercent } from '../utils/format'
 
-const props = defineProps<{ heroId: string }>()
+const props = defineProps<{ heroId: string; order?: string[] }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const store = useGameStore()
@@ -104,7 +104,7 @@ onBeforeUnmount(() => unlockBodyScroll())
 
 function goDetail() {
   emit('close')
-  void router.push(`/hero/${props.heroId}`)
+  void router.push({ path: `/hero/${props.heroId}`, state: { rosterOrder: props.order?.slice() ?? [] } })
 }
 </script>
 

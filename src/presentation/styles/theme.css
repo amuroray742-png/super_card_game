@@ -1,4 +1,8 @@
 /* 待旦 · 暮色、铜边与纸金。全局控件不改变教学锚点的尺寸。 */
+[data-rarity='SSR'] { --quality: var(--r-ssr); }
+[data-rarity='SR'] { --quality: var(--r-sr); }
+[data-rarity='R'] { --quality: var(--r-r); }
+[data-rarity='N'] { --quality: var(--r-n); }
 :root {
   --c-bg: #101820;
   --c-bg-2: #151f29;
@@ -46,7 +50,7 @@ body {
   white-space: nowrap;
 }
 .shell .top,
-.shell .tabs {
+.shell > .tabs {
   background: linear-gradient(#222c34, #121b22);
   border-color: #766349;
 }
@@ -165,6 +169,16 @@ body {
 .shell button[aria-busy='true'] {
   cursor: progress;
   opacity: 0.75;
+}
+.shell input[type='number'] {
+  background: #0b1821;
+  border: var(--bronze);
+  border-radius: 5px;
+  font: inherit;
+  color: #ffe5aa;
+  padding: 5px 8px;
+  min-height: 30px;
+  color-scheme: dark;
 }
 .shell .btn:focus-visible,
 .shell button:focus-visible,

@@ -1,0 +1,169 @@
+.hero-detail .hero-nav {
+  position: sticky;
+  top: 0;
+  margin: 0 -12px 10px;
+  background: #14222dfc;
+  border-bottom: 1px solid #766041;
+  display: flex;
+  z-index: 4;
+  box-shadow: 0 3px 10px #0c162340;
+}
+.hero-nav button {
+  flex: 1;
+  height: 41px;
+  color: #c1cace;
+  position: relative;
+  font-size: 13px;
+}
+.hero-nav button[aria-current] {
+  color: #ffdd93;
+  font-weight: bold;
+  background: linear-gradient(transparent, #feb95114);
+}
+.hero-nav button[aria-current]::after {
+  content: '';
+  position: absolute;
+  inset: auto 15% -1px;
+  height: 2px;
+  background: #ffd279;
+  box-shadow: 0 0 9px #ffbf4e66;
+}
+.hero-detail [data-part],
+.hero-detail [data-books],
+.hero-detail [data-gate],
+.hero-detail [data-testid='upgrade-star'] {
+  scroll-margin-top: 52px;
+}
+.hero-detail .panel.hero-stats {
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.hero-detail .stat-row {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: var(--bronze);
+  background: var(--ink);
+}
+.hero-detail .hero-progress {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 14px;
+  align-items: center;
+}
+.hero-progress .bar {
+  grid-column: 1/-1;
+}
+.hero-progress > div:first-child span {
+  display: none;
+}
+.hero-progress > div:first-child b {
+  color: var(--c-gold-2);
+  font-size: 14px;
+}
+.hero-progress > div:nth-child(4) {
+  grid-column: 1/-1;
+}
+.hero-progress > div:nth-child(5) {
+  gap: 12px;
+}
+.hero-progress > div:nth-child(6) {
+  justify-content: flex-end;
+  gap: 9px;
+}
+.hero-detail .stat-cell {
+  background: #101b24aa;
+  border: 1px solid #a6bdc512;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  min-height: 34px;
+}
+.hero-detail .stat-cell b {
+  color: #ffe6ad;
+}
+.hero-detail .stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.growth-links {
+  display: flex;
+  gap: 6px;
+}
+.growth-links button {
+  flex: 1;
+  padding: 8px 3px;
+  font-size: 13px;
+  min-height: 40px;
+}
+.hero-detail .preview-box {
+  background: var(--ink);
+  border-color: #766446;
+  color: var(--c-text);
+  border-radius: 7px;
+  padding: 10px;
+}
+.hero-detail .source {
+  color: var(--c-gold);
+  padding: 6px 2px;
+  font-size: 12px;
+}
+.hero-detail .skill-name,
+.hero-detail .bond b {
+  font-family: var(--display-font);
+  font-size: 16px;
+  color: var(--c-gold-2);
+}
+.hero-detail .skill {
+  padding: 12px 0;
+}
+.hero-detail .skill .tiny {
+  line-height: 1.65;
+}
+.hero-detail .relic-slot.filled {
+  border-color: var(--quality);
+  background: radial-gradient(ellipse at top, color-mix(in srgb, var(--quality) 20%, transparent), #121b24);
+}
+.compare {
+  margin-top: 6px;
+  display: grid;
+  gap: 4px;
+  grid-template-columns: 1fr 1fr;
+  font-size: 12px;
+}
+.compare > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 6px;
+  background: #0d1a2390;
+  border-radius: 4px;
+}
+.compare > div:first-child {
+  grid-column: 1/-1;
+}
+.compare span {
+  color: var(--c-text-dim);
+}
+.compare b {
+  color: var(--c-green);
+}
+@media (max-width: 380px) {
+  .hero-detail .stat-cell {
+    flex-direction: column;
+    gap: 1px;
+  }
+  .hero-detail .hero-progress {
+    column-gap: 6px;
+  }
+  .hero-detail .stat-row {
+    padding: 8px;
+  }
+  .hero-detail .hero-progress .tiny {
+    font-size: 11px;
+  }
+}

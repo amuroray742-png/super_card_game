@@ -3,7 +3,7 @@ import { dungeonEnemies } from './dungeons.ts'
 import { getHero } from '../config/heroes/index.ts'
 import { BATTLE } from '../config/economy.ts'
 import { getStage, stageEncounter } from '../config/stages.ts'
-import { GATE_BOSS_DEMOS, GATE_FIELD_DEMOS, WEAPON_DEMOS, hasGateScene } from '../config/art.ts'
+import { GATE_BOSS_DEMOS, GATE_FIELD_DEMOS, GATE_SHOWCASE_STAGE, WEAPON_DEMOS, hasGateScene } from '../config/art.ts'
 import { createHeroState } from './growth.ts'
 import { RELICS } from '../config/relics.ts'
 import { Rng } from '../rng.ts'
@@ -57,6 +57,24 @@ export function previewDungeonGate(stageId: string, seed: number) {
 }
 
 export type GateDemoTeam = 'original' | 'second' | 'boss' | typeof BATTLE.GATE_ENSEMBLES[number]['key'] | typeof WEAPON_DEMOS[number]['key']
+/** 名册试映与设置页使用同一组演练队伍。只选取该队员确实释放了终结技的战报。 */
+export function previewHeroUltimate(heroId: string, seed: number) {
+  const teams = [
+    ...BATTLE.GATE_ENSEMBLES,
+    { key: 'original' as const, ids: BATTLE.GATE_DEMO.map(h => h.id) },
+    { key: 'second' as const, ids: BATTLE.GATE_TECHNIQUE_DEMO.ids },
+  ]
+  for (const team of teams) {
+    if (!team.ids.some(id => id === heroId)) continue
+    const battle = previewGate(GATE_SHOWCASE_STAGE, seed, team.key)
+    const actor = battle.roster.find(u => u.side === 'ally' && u.defId === heroId)
+    if (actor && battle.log.some(e => e.actorId === actor.id && e.charge?.spent)) {
+      return { battle, actorId: actor.id, stageId: GATE_SHOWCASE_STAGE }
+    }
+  }
+  return null
+}
+
 /** 独立试映。仅产生 BattleResult，既不读取玩家养成也不调用挑战动作。 */
 export function previewGate(stageId: number, seed: number, team: GateDemoTeam = 'original') {
   if (!hasGateScene(stageId)) throw new Error('此关无闸口试映')

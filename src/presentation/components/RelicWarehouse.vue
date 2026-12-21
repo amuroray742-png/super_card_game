@@ -190,6 +190,8 @@ function goAtlas() {
 
 /** 按当前筛选 / 排序 / 页码重新拉取仓库 */
 async function reload(nextPage = page.value) {
+  // 批量操作只针对当前页，切换筛选或翻页即清空旧选择。
+  clearChecked()
   page.value = nextPage
   await store.loadRelicPage({
     page: nextPage,
@@ -269,10 +271,17 @@ function clearChecked() {
   checked.value = new Set()
 }
 
-const checkedCount = computed(() => checked.value.size)
 
 /** 勾选中的遗物（去重后按服务端顺序） */
 const checkedUids = computed(() => relics.value.map((r) => r.uid).filter((uid) => checked.value.has(uid)))
+
+const processing = ref(false)
+const checkedCount = computed(() => checkedUids.value.length)
+async function submitBatch(run: () => Promise<void>) {
+  if (processing.value || !checkedUids.value.length) return
+  processing.value = true
+  try { await run() } finally { processing.value = false }
+}
 
 async function batchDecompose() {
   if (checkedUids.value.length === 0) return
@@ -401,12 +410,15 @@ const cleanupOpen = ref(false)
           v-for="r in relics"
           :key="r.uid"
           class="relic-cell"
-          :class="{ on: selectedUid === r.uid }"
+          :data-rarity="RELIC_DEFS.get(r.defId)?.rarity"
+          :class="{ on: selectedUid === r.uid, checked: isChecked(r.uid) }"
         >
           <label class="check-box">
             <input
               type="checkbox"
               data-testid="relic-check"
+              :aria-label="'选择' + RELIC_DEFS.get(r.defId)?.name"
+              :disabled="processing"
               :checked="isChecked(r.uid)"
               @change="toggleCheck(r.uid)"
             />
@@ -445,25 +457,25 @@ const cleanupOpen = ref(false)
     </div>
 
     <!-- ⑥ 吸底批量条（**只在勾选后出现**，平时不占首屏空间） -->
-    <div v-if="checkedCount > 0" class="sticky-bar" data-testid="relic-batch-bar">
-      <span class="sticky-left tiny">已选 {{ checkedCount }} 件</span>
-      <button class="btn btn-sm btn-ghost" @click="checkAllOnPage">全选本页</button>
-      <button class="btn btn-sm btn-ghost" @click="clearChecked">清空</button>
+    <div v-if="checkedCount > 0" class="sticky-bar" data-testid="relic-batch-bar" :aria-busy="processing">
+      <span class="sticky-left tiny">{{ processing ? '处理中…' : '已选 ' + checkedCount + ' 件' }}</span>
+      <button class="btn btn-sm btn-ghost" :disabled="processing" @click="checkAllOnPage">全选本页</button>
+      <button class="btn btn-sm btn-ghost" :disabled="processing" @click="clearChecked">清空</button>
       <button
         class="btn btn-sm"
         data-testid="relic-batch-upgrade"
         :class="{ 'is-restricted': batchUpgradeLock.restricted.value }"
         :aria-disabled="batchUpgradeLock.restricted.value ? 'true' : undefined"
-        :disabled="checkedCount === 0"
-        @click="batchUpgradeLock.guard() || batchUpgrade()"
+        :disabled="processing || checkedUids.length === 0"
+        @click="batchUpgradeLock.guard() || submitBatch(batchUpgrade)"
       >
         批量强化 +1
       </button>
       <button
         class="btn btn-sm btn-danger"
         data-testid="relic-batch-decompose"
-        :disabled="checkedCount === 0"
-        @click="batchDecompose"
+        :disabled="processing || checkedUids.length === 0"
+        @click="submitBatch(batchDecompose)"
       >
         批量分解
       </button>

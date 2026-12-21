@@ -149,7 +149,20 @@ import type { SaveData } from '../../src/core/model/types.ts'
 /** 隔离预览服务默认端口（与 dev server 刻意不同） */
 const DEFAULT_URL = ISOLATED_PREVIEW_URL
 
+/** --settled 用已完成教学的隔离存档验收常驻界面，保留默认场景的教学验证。 */
+function screenFixture(save: SaveData, opts: Options): SaveData {
+  if (opts.settled) {
+    save.campaign.clearedStage = Math.max(1, save.campaign.clearedStage)
+    save.tutorial = {
+      openingStep: 4,
+      modules: Object.fromEntries([...TUTORIAL_MODULE_INDEX.keys()].map(id => [id, { started: true, done: true }])),
+    }
+  }
+  return save
+}
+
 interface Options {
+  settled: boolean
   url: string
   route: string
   out: string
@@ -289,6 +302,7 @@ function parseArgs(argv: string[]): Options {
     compatOut: get('--compat-out') ?? 'artifacts/baselines/browser-compat.json',
     api: get('--api') ?? '',
     viewport: get('--viewport') ?? '',
+    settled: argv.includes('--settled'),
     stage: get('--stage') ?? '',
     fullPage: argv.includes('--full-page'),
     scrollBottom: argv.includes('--scroll-bottom'),
@@ -1301,7 +1315,7 @@ async function runBackpackOneScreenScenario(
   outPath: string,
 ): Promise<string> {
   const session = await registerSession(opts.api)
-  await importRelicFixture(opts.api, session.accessToken, buildBackpackFixture())
+  await importRelicFixture(opts.api, session.accessToken, screenFixture(buildBackpackFixture(), opts))
   await injectSession(context, opts, session)
   const base = opts.url.replace(/\/$/, '')
 
@@ -1388,6 +1402,11 @@ async function runBackpackOneScreenScenario(
   await page.getByTestId('relic-detail-sheet').waitFor({ state: 'visible', timeout: 10_000 })
   await page.waitForTimeout(500)
   await page.screenshot({ path: outPath.replace(/\.png$/, '-relic-detail.png') })
+  if (opts.settled) {
+    await page.getByTestId('relic-equip').click()
+    await page.getByTestId('relic-fit').first().waitFor({ state: 'visible' })
+    await page.screenshot({ path: outPath.replace(/[.]png$/, '-fit.png') })
+  }
   await page.getByTestId('relic-detail-close').click()
 
   // L2「套装与保底」（参考信息下沉后的那一页）
@@ -1414,6 +1433,9 @@ async function runBackpackOneScreenScenario(
 async function fillFormationSlots(page: Page, base: string, count = 6): Promise<void> {
   await page.goto(`${base}/#/formation`, { waitUntil: 'networkidle' })
   for (let slot = 0; slot < count; slot++) {
+    // 第一位队员上阵后主线说明卡会挡住后排，先用游戏内按钮收起。
+    const dismiss = page.getByTestId('guide-dismiss')
+    if (await dismiss.isVisible()) await dismiss.click()
     await page.getByTestId(`formation-slot-${slot}`).click()
     const sheet = page.getByTestId('team-picker-sheet')
     await sheet.waitFor({ state: 'visible', timeout: 10_000 })
@@ -1452,7 +1474,7 @@ async function runFormationOneScreenScenario(
   outPath: string,
 ): Promise<string> {
   const session = await registerSession(opts.api)
-  await importFormationFixture(opts.api, session.accessToken, buildFormationFixture())
+  await importFormationFixture(opts.api, session.accessToken, screenFixture(buildFormationFixture(), opts))
   await injectSession(context, opts, session)
   const base = opts.url.replace(/\/$/, '')
 
@@ -1724,7 +1746,7 @@ async function runTempleOneScreenScenario(
   outPath: string,
 ): Promise<string> {
   const session = await registerSession(opts.api)
-  await importTempleFixture(opts.api, session.accessToken, buildTempleFixture())
+  await importTempleFixture(opts.api, session.accessToken, screenFixture(buildTempleFixture(), opts))
   await injectSession(context, opts, session)
   const base = opts.url.replace(/\/$/, '')
 
@@ -1784,6 +1806,19 @@ async function runTempleOneScreenScenario(
   await page.screenshot({ path: outPath.replace(/\.png$/, '-filter.png') })
   await page.getByTestId('temple-filter-close').click()
   await page.waitForTimeout(300)
+  if (opts.settled) {
+    await page.locator('.hero-cell').first().click()
+    await page.getByTestId('temple-peek-detail').click()
+    await page.getByTestId('hero-preview').waitFor({ state: 'visible' })
+    await page.locator('.head img.portrait').evaluate((img: HTMLImageElement) => img.decode())
+    await page.waitForLoadState('networkidle')
+    await assertResourceBarFullyVisible(page)
+    await page.screenshot({ path: outPath.replace(/[.]png$/, '-profile.png') })
+    await page.getByTestId('hero-preview').click()
+    await page.locator('.gate-stage .battle-canvas[data-camera]').waitFor({ state: 'visible' })
+    await page.waitForTimeout(520)
+    await page.screenshot({ path: outPath.replace(/[.]png$/, '-ultimate.png') })
+  }
 
   return ''
 }

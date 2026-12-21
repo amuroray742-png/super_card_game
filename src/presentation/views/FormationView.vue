@@ -27,6 +27,8 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import HeroPixel from '../components/HeroPixel.vue'
+import { expeditionArt } from '../../core/config/art.ts'
 import { FRONT_SLOTS, TEAM_SIZE } from '../../core/systems/team.ts'
 import { planAutoTeam } from '../../core/systems/derive.ts'
 import {
@@ -56,8 +58,12 @@ const rows = computed(() => formationSlotRows(store.save))
 const guardLinks = computed(() => previewGuardLinks(store.save))
 const focusedSlot = ref<number | null>(null)
 const guardHint = computed(() => guardLinks.value.find(link => link.front === focusedSlot.value || link.rear === focusedSlot.value))
-const frontRows = computed(() => rows.value.filter((r) => r.kind === 'front'))
-const backRows = computed(() => rows.value.filter((r) => r.kind === 'back'))
+const pixel = ref(true)
+const field = computed(() => ({ '--field': 'url(' + expeditionArt(store.nextChallengeStage.id) + ')' }))
+const lines = computed(() => [
+  { title: '前排', role: '承伤', slots: rows.value.filter((r) => r.kind === 'front') },
+  { title: '后排', role: '输出', slots: rows.value.filter((r) => r.kind === 'back') },
+])
 
 /** 已上阵人数 */
 const teamCount = computed(() => filledSlotCount(store.save))
@@ -134,7 +140,7 @@ async function applyAuto(): Promise<void> {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page war-room" :style="field">
     <!-- 概览行：编队战力 + 上阵人数 + 羁绊入口 -->
     <div class="formation-head">
       <div class="formation-power">
@@ -144,6 +150,9 @@ async function applyAuto(): Promise<void> {
       <div class="tiny muted formation-count" data-testid="formation-team-count">
         上阵 {{ teamCount }} / {{ TEAM_SIZE }}
       </div>
+      <button class="chip-sm" data-testid="formation-view" :aria-pressed="pixel" aria-label="像素阵位" @click="pixel = !pixel">
+        {{ pixel ? '看卡面' : '看像素' }}
+      </button>
       <button class="chip-sm" data-testid="formation-bond-open" @click="bondOpen = true">
         羁绊 {{ activeBonds }}/{{ bondProgress.length }}
       </button>
@@ -200,30 +209,34 @@ async function applyAuto(): Promise<void> {
       </button>
     </div>
 
-    <template v-else>
-      <!-- 前排 -->
-      <div class="formation-row">
+    <div v-else class="war-field" :class="{ pixel }">
+      <div v-for="line in lines" :key="line.title" class="formation-row">
         <div class="formation-row-title tiny">
-          <span>前排</span>
-          <span class="muted">{{ FRONT_SLOTS }} 槽 · 承伤</span>
+          <span>{{ line.title }}</span>
+          <span class="muted">{{ line.slots.length }} 槽 · {{ line.role }}</span>
         </div>
         <div class="formation-slots">
           <button
-            v-for="row in frontRows"
+            v-for="row in line.slots"
             :key="row.index"
             class="formation-slot"
+            :data-rarity="row.rarity"
             :class="{ filled: !!row.heroId, guarded: guardHint?.rear === row.index }"
             :data-testid="`formation-slot-${row.index}`"
             @click="openPicker(row.index)"
           >
+            <HeroPixel v-if="row.heroId && pixel" :hero-id="row.heroId" />
             <img
-              v-if="row.heroId"
+              v-else-if="row.heroId"
               :src="row.portrait"
               class="formation-slot-portrait"
               :class="`portrait-${row.rarity.toLowerCase()}`"
               alt=""
             />
             <span v-else class="formation-slot-empty">空位 {{ row.index + 1 }}</span>
+            <span v-if="row.heroId" class="formation-rank">
+              <b>{{ row.rarity }}</b> {{ row.star }}★
+            </span>
             <span v-if="row.heroId" class="formation-slot-name">
               <span class="formation-slot-name-text">{{ row.name }}</span>
               <span class="formation-slot-meta">Lv{{ row.level }}</span>
@@ -231,38 +244,7 @@ async function applyAuto(): Promise<void> {
           </button>
         </div>
       </div>
-
-      <!-- 后排 -->
-      <div class="formation-row">
-        <div class="formation-row-title tiny">
-          <span>后排</span>
-          <span class="muted">{{ TEAM_SIZE - FRONT_SLOTS }} 槽 · 输出</span>
-        </div>
-        <div class="formation-slots">
-          <button
-            v-for="row in backRows"
-            :key="row.index"
-            class="formation-slot"
-            :class="{ filled: !!row.heroId, guarded: guardHint?.rear === row.index }"
-            :data-testid="`formation-slot-${row.index}`"
-            @click="openPicker(row.index)"
-          >
-            <img
-              v-if="row.heroId"
-              :src="row.portrait"
-              class="formation-slot-portrait"
-              :class="`portrait-${row.rarity.toLowerCase()}`"
-              alt=""
-            />
-            <span v-else class="formation-slot-empty">空位 {{ row.index + 1 }}</span>
-            <span v-if="row.heroId" class="formation-slot-name">
-              <span class="formation-slot-name-text">{{ row.name }}</span>
-              <span class="formation-slot-meta">Lv{{ row.level }}</span>
-            </span>
-          </button>
-        </div>
-      </div>
-    </template>
+    </div>
 
     <!-- 选人抽屉（点槽位升起） -->
     <TeamPickerSheet
@@ -320,6 +302,7 @@ async function applyAuto(): Promise<void> {
   </div>
 </template>
 
+<style scoped src="../styles/formation.css"></style>
 <style scoped>
 .formation-slot.guarded { outline: 2px solid var(--c-gold-2); outline-offset: -2px; }
 </style>

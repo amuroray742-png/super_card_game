@@ -38,6 +38,7 @@ import {
   unitPosition,
 } from '../utils/battle-layout.ts'
 import BattleLogPanel from './BattleLogPanel.vue'
+import { ultimateClip } from '../utils/ultimate-clip.ts'
 
 const props = defineProps<{
   battle: BattleResult | null
@@ -54,6 +55,8 @@ const props = defineProps<{
   closeup?: CloseupMode
   /** 专项试映定位到本场首次终结技前。正常预览和挑战从开场播放。 */
   startAtUltimate?: boolean
+  /** 名册里的单人试映只播放这一段。 */
+  previewActor?: string
   sfx?: boolean
 }>()
 
@@ -82,7 +85,9 @@ const immersive = computed(() => gate.value && !!timeline.value && timeMs.value 
 let scene: Awaited<ReturnType<typeof prepareGate>> | undefined
 let mounted = false
 
+const clip = computed(() => props.previewActor && timeline.value ? ultimateClip(timeline.value, props.previewActor) : null)
 function startTime() {
+  if (clip.value) return clip.value.start
   const first = props.startAtUltimate && timeline.value?.events.find(ev => ev.entry.charge?.spent)
   return first ? Math.max(0, first.at - 360) : 0
 }
@@ -553,11 +558,12 @@ function step(ts: number) {
   if (!lastTs) lastTs = ts
   const dt = ts - lastTs
   lastTs = ts
-  const total = timeline.value.duration
+  const total = clip.value?.end ?? timeline.value.duration
   const from = timeMs.value
   timeMs.value = scene
     ? advanceGateTime(scene.plan, from, dt, props.closeup ?? 'first', speed.value)
     : Math.min(total, from + dt * speed.value)
+  if (clip.value) timeMs.value = Math.min(timeMs.value, total)
   if (scene && props.sfx) audio.play(scene.plan, from, timeMs.value, speed.value, !!props.battle?.win, props.closeup ?? 'first')
   if (timeMs.value >= total) {
     playing.value = false
@@ -653,7 +659,7 @@ function togglePlay() {
 function skipToEnd() {
   if (!timeline.value) return
   audio.stop()
-  timeMs.value = timeline.value.duration
+  timeMs.value = clip.value?.end ?? timeline.value.duration
   playing.value = false
   draw()
   emitFinished()
@@ -833,7 +839,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 回合进度条：按回合分段，可点击跳到该回合起点 -->
-    <div v-if="battle" class="track" @click="onTrackClick">
+    <div v-if="battle && !clip" class="track" @click="onTrackClick">
       <div class="track-fill" :style="{ width: `${progressRatio * 100}%` }"></div>
       <div
         v-for="r in timeline?.rounds ?? []"
@@ -844,12 +850,13 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="battle-ctrl">
+      <button v-if="clip && !immersive" class="btn btn-sm" @click="emit('close')">收起</button>
       <button class="btn btn-sm" :disabled="!battle" data-testid="battle-play" @click="togglePlay">
         {{ playing ? '暂停' : '播放' }}
       </button>
       <button class="btn btn-sm" :disabled="!battle" data-testid="battle-replay" @click="replay">重播</button>
       <button class="btn btn-sm" :disabled="!battle" data-testid="battle-skip" @click="skipToEnd">跳过</button>
-      <div class="speeds">
+      <div v-if="!clip" class="speeds">
         <button
           v-for="v in SPEEDS"
           :key="v"
@@ -860,7 +867,8 @@ onBeforeUnmount(() => {
           ×{{ v }}
         </button>
       </div>
-      <button v-if="immersive" class="btn btn-sm open-log" :aria-expanded="logOpen" @click="logOpen = !logOpen">{{ logOpen ? '关闭' : '战报' }}</button>
+      <span v-if="clip" class="tiny">{{ clip.name }}</span>
+      <button v-else-if="immersive" class="btn btn-sm open-log" :aria-expanded="logOpen" @click="logOpen = !logOpen">{{ logOpen ? '关闭' : '战报' }}</button>
       <span v-else-if="battle" class="tiny muted">
         第 {{ currentRound }} / {{ totalRounds }} 回合
       </span>
@@ -869,7 +877,7 @@ onBeforeUnmount(() => {
     <!-- 文字战报：可滚动列表，整体回顾这场战斗 -->
     <!-- ⚠ 名册一并传入：战报里的受益者明细给的是单位 id，名字只能从 core 名册查 -->
     <BattleLogPanel
-      v-if="battle && (!immersive || logOpen)"
+      v-if="battle && !clip && (!immersive || logOpen)"
       :log="battle.log"
       :visible-count="visibleLogCount"
       :roster="battle.roster"

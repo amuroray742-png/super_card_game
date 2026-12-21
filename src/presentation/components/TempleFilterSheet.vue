@@ -56,6 +56,7 @@ const draft = ref<TempleFilters>({ ...props.filters })
 const SORTS: { key: TempleSort; label: string }[] = [
   { key: 'rarity', label: '稀有度' },
   { key: 'level', label: '等级' },
+  { key: 'power', label: '战力' },
   { key: 'star', label: '星级' },
   { key: 'team', label: '上阵优先' },
 ]
@@ -279,5 +280,9 @@ onBeforeUnmount(() => unlockBodyScroll())
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 5px;
+}
+@media (max-height: 700px) {
+  .filter-seg { padding: 5px 0; }
+  .filter-chips { margin-top: 3px; }
 }
 </style>

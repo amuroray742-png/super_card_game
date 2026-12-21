@@ -27,6 +27,7 @@
  * - 淬炼段提示 → `presentation/utils/relic-hint.ts` 的唯一一份。
  */
 import { computed, onMounted, ref } from 'vue'
+import { previewRelicFits } from '../utils/relic-fit.ts'
 import { useGameStore } from '../stores/game'
 import {
   RELIC_DEFS,
@@ -268,8 +269,16 @@ function emptyCount(heroId: string): number {
   return heroSlots(heroId).filter((r) => r === null).length
 }
 
+const fits = computed(() => pickerOpen.value && relic.value ? previewRelicFits(store.save, relic.value) : null)
+const options = computed(() => {
+  const rows = store.ownedHeroes.map(hero => ({
+    hero, fit: fits.value?.fits.get(hero.id), recommended: fits.value?.recommended === hero.id,
+  }))
+  return rows.sort((a,b) => Number(b.recommended) - Number(a.recommended))
+})
+
 /** 装备到某英灵（占第一个空槽） */
-function equipTo(heroId: string) {
+async function equipTo(heroId: string) {
   const r = relic.value
   if (!r) return
   const slot = firstEmptySlot(heroId)
@@ -277,17 +286,17 @@ function equipTo(heroId: string) {
     store.notify('该队员的遗物槽已满，请先卸下遗物', 'warn')
     return
   }
-  void store.equip(heroId, slot, r.uid)
+  if (!await store.equip(heroId, slot, r.uid)) return
   pickerOpen.value = false
   store.notify('已装备遗物', 'ok')
   emit('changed')
 }
 
 /** 从某英灵上卸下 */
-function unequipFrom(heroId: string) {
+async function unequipFrom(heroId: string) {
   const r = relic.value
   if (!r) return
-  void store.unequip(heroId, owner.value?.slot ?? 0)
+  if (!await store.unequip(heroId, owner.value?.slot ?? 0)) return
   pickerOpen.value = false
   store.notify('已卸下遗物', 'ok')
   emit('changed')
@@ -310,9 +319,11 @@ function unequipFrom(heroId: string) {
     </div>
     <div v-if="store.ownedHeroes.length === 0" class="empty">尚未招募队员</div>
     <button
-      v-for="hero in store.ownedHeroes"
+      v-for="{ hero, fit, recommended } in options"
       :key="hero.id"
       class="picker-row"
+      :class="{ suggested: recommended }"
+      :aria-busy="store.busy"
       :data-testid="`relic-picker-hero-${hero.id}`"
       @click="owner?.heroId === hero.id ? unequipFrom(hero.id) : equipTo(hero.id)"
     >
@@ -327,11 +338,18 @@ function unequipFrom(heroId: string) {
       <div style="flex: 1; min-width: 0">
         <div class="row" style="gap: 6px">
           <b>{{ hero.name }}</b>
+          <b v-if="recommended" class="tiny" style="color:var(--c-gold-2)" data-testid="relic-best-fit">推荐</b>
           <span class="tiny muted">{{ hero.role }}</span>
           <span class="tiny" :class="`el-${hero.element}`">{{ hero.element }}</span>
         </div>
         <div class="tiny muted">
           Lv{{ store.save.heroes[hero.id]?.level ?? 1 }} · 空槽 {{ emptyCount(hero.id) }}
+        </div>
+        <div v-if="fit" class="tiny fit" data-testid="relic-fit">
+          个人 {{ formatNumber(fit.before) }} → {{ formatNumber(fit.after) }}
+          <span :class="fit.delta > 0 ? 'ok-text' : fit.delta < 0 ? 'warn-text' : 'muted'">
+            编队 {{ fit.delta > 0 ? '+' : '' }}{{ formatNumber(fit.delta) }}
+          </span>
         </div>
       </div>
       <span class="tiny" :class="owner?.heroId === hero.id ? 'ok-text' : emptyCount(hero.id) > 0 ? 'ok-text' : 'warn-text'">
@@ -510,4 +528,9 @@ function unequipFrom(heroId: string) {
 .warn-text {
   color: #e0a06a;
 }
+</style>
+
+<style scoped>
+.picker-row.suggested {background: linear-gradient(110deg,#4a3822,#1b2733); border-color:var(--c-gold);}
+.fit {display:flex; gap: 3px 9px; flex-wrap:wrap; padding-top:3px; font-variant-numeric:tabular-nums;}
 </style>

@@ -21,7 +21,7 @@
 import type { Element, HeroDef, HeroState, Rarity, Role } from '../../core/model/types.ts'
 
 /** 排序方式 */
-export type TempleSort = 'rarity' | 'level' | 'star' | 'team'
+export type TempleSort = 'rarity' | 'level' | 'star' | 'team' | 'power'
 
 /** 上阵状态筛选 */
 export type TempleStatus = 'all' | 'onTeam' | 'offTeam'
@@ -44,6 +44,7 @@ export interface TempleFilters {
 
 /** 列表行（把英灵定义 + 存档状态摊平成一行，过滤只看这一份） */
 export interface TempleRow {
+  power?: number
   id: string
   name: string
   /** 立绘路径（取 core 的 `HeroDef.portrait`，表现层不自己拼） */
@@ -134,6 +135,8 @@ export function filterTempleRows<T extends TempleRow>(rows: T[], filters: Temple
   const byLevel = (a: TempleRow, b: TempleRow) => b.level - a.level
 
   switch (filters.sort) {
+    case 'power':
+      return out.sort((a, b) => (b.power ?? 0) - (a.power ?? 0) || byLevel(a, b) || byRarity(a, b))
     case 'level':
       return out.sort((a, b) => byLevel(a, b) || byRarity(a, b))
     case 'star':
@@ -190,7 +193,7 @@ export function parseTempleQuery(query: Record<string, unknown>): TempleFilters 
     rarity: pick(first('rarity'), TEMPLE_RARITIES, '全部' as Rarity),
     status:
       status === 'onTeam' || status === 'offTeam' ? status : DEFAULT_TEMPLE_FILTERS.status,
-    sort: pick(first('sort'), ['rarity', 'level', 'star', 'team'] as const, DEFAULT_TEMPLE_FILTERS.sort),
+    sort: pick(first('sort'), ['rarity', 'level', 'star', 'team', 'power'] as const, DEFAULT_TEMPLE_FILTERS.sort),
     keyword: first('q') ?? '',
   }
 }

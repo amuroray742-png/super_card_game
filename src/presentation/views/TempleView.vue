@@ -25,6 +25,11 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { HEROES } from '../../core/config/heroes/index.ts'
+import { CAMP_ART } from '../../core/config/art.ts'
+import { TEAM_SIZE } from '../../core/systems/team.ts'
+import { heroRuntime, heroPower } from '../utils/hero-view.ts'
+import { formatPower } from '../utils/format.ts'
+import GameIcon from '../components/GameIcon.vue'
 import {
   DEFAULT_TEMPLE_FILTERS,
   activeFilterCount,
@@ -101,7 +106,11 @@ watch(keyword, (v) => {
 const rows = computed(() => templeRows(store.ownedHeroes, store.save.heroes, store.save.team.slots))
 
 /** 过滤 + 排序后的结果 */
-const visible = computed(() => filterTempleRows(rows.value, filters.value))
+const powered = computed(() => rows.value.map(row => {
+  const rt = heroRuntime(store.save, row.id)
+  return { ...row, power: rt ? heroPower(rt) : 0 }
+}))
+const visible = computed(() => filterTempleRows(filters.value.sort === 'power' ? powered.value : rows.value, filters.value))
 
 /** 已拥有数 / 名册总数 */
 const ownedCount = computed(() => rows.value.length)
@@ -213,16 +222,19 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page camp" :style="{ '--camp': 'url(' + CAMP_ART + ')' }">
     <!-- 吸顶：概览 + 收藏分布 + 筛选 -->
     <div class="sticky-top">
       <!-- 概览行：收藏进度 + 每日入口 + 召唤入口（核心循环入口不许只剩纯文案） -->
       <div class="temple-overview">
+        <div class="roster-label">
+        <h1>营地名册</h1>
         <span class="temple-count" data-testid="temple-owned-count">
           {{ ownedCount }}<span class="muted"> / {{ totalCount }}</span>
         </span>
         <div class="bar temple-bar">
           <i :style="{ width: `${progressPct}%` }"></i>
+        </div>
         </div>
         <button class="chip-sm temple-daily" data-testid="daily-entry" @click="router.push('/daily')">
           每日
@@ -265,7 +277,8 @@ onMounted(() => {
         <span>SR {{ distribution.SR }}</span>
         <span>R {{ distribution.R }}</span>
         <span>N {{ distribution.N }}</span>
-        <span>上阵 {{ teamCount }}/6</span>
+        <span>上阵 {{ teamCount }}/{{ TEAM_SIZE }}</span>
+        <span>共 {{ visible.length }} 位</span>
       </div>
 
       <!-- 筛选行：搜索框 + 筛选按钮（其余维度收进抽屉） -->
@@ -273,7 +286,10 @@ onMounted(() => {
         ⚠ 搜索与筛选**不再被教学锁**（评审 §14 · B4）：信息获取型功能不该被挡住。
       -->
       <div class="temple-filter-row">
+        <GameIcon name="search" :size="17" />
         <input
+          type="search"
+          aria-label="搜索队员名或拼音"
           v-model="keyword"
           class="temple-search"
           placeholder="搜索队员名或拼音"
@@ -284,7 +300,7 @@ onMounted(() => {
           data-testid="temple-filter-open"
           @click="filterOpen = true"
         >
-          筛选
+          <GameIcon name="filter" :size="16" />筛选
           <span v-if="activeCount > 0" class="temple-badge" data-testid="temple-filter-badge">{{ activeCount }}</span>
         </button>
       </div>
@@ -312,6 +328,8 @@ onMounted(() => {
         v-for="(row, index) in visible"
         :key="row.id"
         class="hero-cell hero-cell-tight"
+        :data-rarity="row.rarity"
+        :title="row.name"
         :data-testid="`temple-hero-${row.id}`"
         :data-guide-anchor="index === 0 ? 'temple-hero' : undefined"
         @click="peekId = row.id"
@@ -320,18 +338,20 @@ onMounted(() => {
           :src="row.portrait"
           class="portrait"
           :class="`portrait-${row.rarity.toLowerCase()}`"
-          width="72"
-          height="72"
+          alt=""
+          width="120"
+          height="160"
           loading="lazy"
         />
         <span class="tag hero-rarity" :class="`tag-${row.rarity.toLowerCase()}`">{{ row.rarity }}</span>
         <span v-if="row.onTeam" class="hero-team" data-testid="temple-hero-onteam">上阵</span>
         <span class="hero-name-row">
           <span class="hero-name">{{ row.name }}</span>
-          <span class="hero-stars">{{ '★'.repeat(row.star) }}</span>
+          <span class="hero-stars">{{ row.star }}★</span>
         </span>
         <span class="hero-line">
-          Lv{{ row.level }} · {{ row.role }}·<span :class="`el-${row.element}`">{{ row.element }}</span>
+          <template v-if="filters.sort === 'power' && row.power !== undefined">战力 {{ formatPower(row.power) }}</template>
+          <template v-else>Lv{{ row.level }}　{{ row.role }}·<span :class="`el-${row.element}`">{{ row.element }}</span></template>
         </span>
       </button>
     </div>
@@ -348,13 +368,14 @@ onMounted(() => {
     />
 
     <!-- 英灵速览抽屉（点卡片先看摘要，再决定要不要进详情页） -->
-    <HeroPeekSheet v-if="peekId" :hero-id="peekId" @close="peekId = null" />
+    <HeroPeekSheet v-if="peekId" :hero-id="peekId" :order="visible.map(row => row.id)" @close="peekId = null" />
 
     <!-- 未完成的教学（抽屉：列出待完成的模块，点一条直达） -->
     <GuidePendingSheet v-if="pendingOpen" @close="pendingOpen = false" />
   </div>
 </template>
 
+<style scoped src="../styles/camp.css"></style>
 <style scoped>
 /**
  * 「未完成的教学」入口（概览行里，紧挨「每日」）。

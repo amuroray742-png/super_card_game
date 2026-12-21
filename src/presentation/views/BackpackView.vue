@@ -36,6 +36,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { useGuideStore } from '../stores/guide'
+import GameIcon from '../components/GameIcon.vue'
 import RelicWarehouse from '../components/RelicWarehouse.vue'
 import GuideAckButton from '../components/GuideAckButton.vue'
 import {
@@ -452,7 +453,7 @@ watch(
 </script>
 
 <template>
-  <div class="page">
+  <div class="page inventory">
     <!-- 分类标签（360px 下 5 个**一行排完**：第 5 个不再被切在屏幕外） -->
     <!-- ⚠ 分类切换**不被教学锁**（评审 §14 · B4） -->
     <div class="tabs">
@@ -460,10 +461,12 @@ watch(
         v-for="t in TABS"
         :key="t.key"
         class="tab-btn"
+        :aria-pressed="tab === t.key"
         :class="{ on: tab === t.key }"
         :data-testid="`backpack-tab-${t.key}`"
         @click="selectTab(t.key)"
       >
+        <GameIcon :name="t.key" :size="18" />
         {{ t.label }}
       </button>
     </div>
@@ -882,6 +885,7 @@ watch(
   </div>
 </template>
 
+<style scoped src="../styles/backpack.css"></style>
 <style scoped>
 /**
  * 分类 pill 行。

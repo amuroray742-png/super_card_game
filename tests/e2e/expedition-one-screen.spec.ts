@@ -228,21 +228,8 @@ test.describe('推征页：一屏可达', () => {
 })
 
 /**
- * **关卡一览页的版面余量量测**（360×640，含一条已知缺口）。
- *
- * ## 为什么单独开一组
- *
- * 铁律 #68 只把**浏览模式**的二级页纳入一屏契约（上面「二级页有返回按钮」那条），
- * **选关模式**（`/stages?pick=main`）多一段 36px 的说明文字，此前从没被量过。
- * 2026-12-04 实测：选关模式 + 羁绊行在场时，360×640 下**溢出约 21px** ——
- * 缺口记录见 `artifacts/chapter1-narrative-feedback-design.md` §8.4。
- *
- * ## 两条用例的分工
- *
- * - 第 1 条**只量不判**：把两个模式的溢出量 / 余量 / 逐块几何打进日志与报告注解，
- *   让缺口**可见**，但不让全套 E2E 变红；
- * - 第 2 条是**契约断言**（溢出 ≤ 4px），标成 `fixme`：版面修法还没拍板，
- *   修好之后把 `test.fixme` 改回 `test` 即可。
+ * 360×640 下分别验证浏览和选关模式。选关模式需要额外容纳挂机说明。
+ * 章节切换原先占两行，带羁绊时会溢出 21px。记录各块尺寸并守住两种模式。
  *
  * ⚠ 量这一组**必须**用 `TEAM_WITH_BOND`：凑不出完整搭档时羁绊行不渲染，
  *   量到的是「无羁绊」的乐观值，缺口会静默消失（历史教训）。
@@ -256,7 +243,7 @@ test.describe('关卡一览：版面余量量测', () => {
     { key: 'pick', hash: '#/stages?pick=main' },
   ] as const
 
-  test('只量不判：浏览 / 选关两个模式的溢出量与余量留档', async ({ page }) => {
+  test('记录两种模式的余量并验证浏览模式', async ({ page }) => {
     await importFixture(page, 'stlayout', (save) => {
       giveTeam(save, TEAM_WITH_BOND, 60)
       save.campaign.clearedStage = 5
@@ -300,7 +287,7 @@ test.describe('关卡一览：版面余量量测', () => {
     expect(browse.overflow, `浏览模式 + 羁绊行出现了 ${browse.overflow}px 的纵向滚动`).toBeLessThanOrEqual(4)
   })
 
-  test.fixme('契约：选关模式 + 羁绊行不许有纵向滚动（缺口已量出 · 版面修法待拍）', async ({ page }) => {
+  test('选关模式下挂机说明与羁绊可同时显示且无需滚动', async ({ page }) => {
     await importFixture(page, 'stpick', (save) => {
       giveTeam(save, TEAM_WITH_BOND, 60)
       save.campaign.clearedStage = 5

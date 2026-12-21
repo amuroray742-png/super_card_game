@@ -3,8 +3,9 @@
  * 英灵详情：属性 / 技能 / 被动 / 传记 / 羁绊 / 遗物槽。
  * 规则一律取自 core，组件只做展示与调用 store 的 action。
  */
+import HeroShowcase from '../components/HeroShowcase.vue'
 import HeroPartner from '../components/HeroPartner.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { HERO_INDEX } from '../../core/config/heroes/index.ts'
@@ -66,10 +67,39 @@ useGuideModule('realm_break')
  */
 const autoEquipLock = useGuideRestriction('relic.autoEquip')
 
+// 章节导航定位同一份内容，滚动和教学引导都能直接命中原控件。
+const root = ref<HTMLElement>()
+const sections = {stats:'属性', growth:'养成', skills:'技能', relics:'遗物', bonds:'羁绊'} as const
+type Section = keyof typeof sections
+const activeSection = ref<Section>('stats')
+let scroller: HTMLElement | null = null
+function jump(key: Section, selector?: string) {
+  const el = root.value?.querySelector<HTMLElement>(selector ?? '[data-part="' + key + '"]')
+  if (!el) return
+  el.scrollIntoView({ block: 'start', behavior: 'instant' })
+  activeSection.value = key
+}
+function syncSection() {
+  if (!scroller) return
+  const line = scroller.getBoundingClientRect().top + 58
+  let active: Section = 'stats'
+  for (const el of root.value?.querySelectorAll<HTMLElement>('[data-part]') ?? []) {
+    if (el.getBoundingClientRect().top <= line) active = el.dataset.part as Section
+  }
+  activeSection.value = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2 ? 'bonds' : active
+}
+onMounted(() => {
+  scroller = root.value?.closest('.body') ?? null
+  scroller?.addEventListener('scroll', syncSection, {passive: true})
+  if (scroller) scroller.scrollTop = 0
+})
+onBeforeUnmount(() => scroller?.removeEventListener('scroll', syncSection))
+
 const heroId = computed(() => String(route.params.id ?? ''))
 const def = computed(() => HERO_INDEX.get(heroId.value) ?? null)
 const state = computed(() => store.save.heroes[heroId.value] ?? null)
 const owned = computed(() => !!state.value)
+const availableSections = computed(() => owned.value ? sections : {stats:sections.stats, skills:sections.skills, relics:sections.relics, bonds:sections.bonds})
 
 /**
  * 可用的经验书（背包里有的那些）。
@@ -285,6 +315,20 @@ const levelPreviews = computed(() => {
   return out
 })
 
+/** 试算本次训练的可见增量。 */
+const trainingGain = computed(() => {
+  const rt = runtime.value, cur = currentStats.value
+  if (!rt || !cur || !feedPreview.value?.levelsGained || !feedHint().ok) return null
+  const clone = { ...rt, state: { ...rt.state } }
+  applyExp(clone.state, feedPreview.value.applied)
+  const after = statsOf(clone)
+  return [
+    {name:'战力', before:currentPower.value, after:computePower(after)},
+    ...statRows.value.filter(row => row.key !== 'crit' && row.key !== 'cdmg' && Math.floor(cur[row.key]) !== Math.floor(after[row.key]))
+      .map(row => ({name:row.label, before:cur[row.key], after:after[row.key]})),
+  ]
+})
+
 /** 升星后的提升预览（升星会解锁新的星级被动） */
 const starGain = computed(() => {
   const rt = runtime.value
@@ -473,12 +517,21 @@ const setRows = computed(() => {
 const relicAdvice = ref<RelicAdvice | null>(null)
 
 async function loadRelicAdvice() {
-  const advice = await store.fetchRelicAdvice(heroId.value)
-  relicAdvice.value = advice
+  const id = heroId.value
+  const advice = await store.fetchRelicAdvice(id)
+  if (heroId.value === id) relicAdvice.value = advice
 }
 
 /** 进页面 / 换英灵时拉一次预览 */
 watch(heroId, () => {
+  relicAdvice.value = null
+  pickerOpen.value = false
+  menuSlot.value = confirmRelic.value = null
+  selectedBook.value = EXP_BOOK.small.id
+  feedCount.value = 1
+  activeSection.value = 'stats'
+  // 在教学锚点定位前回到页首，避免覆盖引导滚动。
+  if (scroller) scroller.scrollTop = 0
   void loadRelicAdvice()
 }, { immediate: true })
 
@@ -568,48 +621,21 @@ const skillDungeon = computed(() => {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page hero-detail" ref="root">
     <div v-if="!def" class="empty">
       未找到该队员<br />
       <span class="tiny">请返回营地重新选择</span>
     </div>
 
     <template v-else>
-      <div class="page-title">{{ def.name }}</div>
-
-      <!-- 基础信息 -->
-      <section class="panel">
-        <div class="head">
-          <img
-            :src="def.portrait"
-            class="portrait"
-            :class="`portrait-${def.rarity.toLowerCase()}`"
-            width="132"
-            height="176"
-            alt=""
-          />
-          <div class="head-info">
-            <div class="row" style="gap: 6px; flex-wrap: wrap">
-              <span class="tag" :class="`tag-${def.rarity.toLowerCase()}`">{{ def.rarity }}</span>
-              <span class="tag">{{ def.role }}</span>
-              <span class="tag" :class="`el-${def.element}`">{{ def.element }}</span>
-            </div>
-            <div class="tiny muted" style="margin-top: 4px">
-              {{ def.era }} · {{ def.region }}
-            </div>
-            <div class="stars" style="margin-top: 4px">
-              <template v-if="state">
-                {{ '★'.repeat(state.star) }}<span class="dim">{{ '★'.repeat(6 - state.star) }}</span>
-              </template>
-              <template v-else>
-                <span class="dim">未获得</span>
-              </template>
-            </div>
-          </div>
-        </div>
-
+      <HeroShowcase :key="heroId" :hero="def" :state="state" :power="currentPower" />
+      <nav class="hero-nav" aria-label="队员档案">
+        <button v-for="(label,key) in availableSections" :key="key" :aria-current="activeSection===key?'location':undefined"
+          :data-testid="'hero-tab-'+key" @click="jump(key)">{{ label }}</button>
+      </nav>
+      <section class="panel hero-stats" data-part="stats">
         <template v-if="state">
-          <div class="stat-row">
+          <div class="stat-row hero-progress">
             <div class="row-between tiny">
               <span class="muted">等级</span>
               <b>Lv{{ state.level }}</b>
@@ -653,6 +679,11 @@ const skillDungeon = computed(() => {
             </div>
           </div>
 
+          <div class="growth-links" data-part="growth">
+            <button class="btn btn-primary" @click="jump('growth', '[data-books]')">训练升级</button>
+            <button v-if="realmGate" class="btn" @click="jump('growth', '[data-gate]')">训练进阶</button>
+            <button class="btn" @click="jump('growth', '[data-testid=upgrade-star]')">升星 · {{ formatNumber(shards) }} 碎片</button>
+          </div>
           <!-- 提升预览：让「升级 / 升星」有明确的收益 -->
           <!--
             ⚠ 暴击 / 暴伤行**有变化才显示**：
@@ -687,7 +718,7 @@ const skillDungeon = computed(() => {
           </div>
 
           <!-- 境界门槛：卡住时给出突破入口 -->
-          <div v-if="realmGate" class="preview-box">
+          <div v-if="realmGate" data-gate class="preview-box">
             <div class="tiny warn-text">
               已达进阶门槛。完成训练进阶后进入{{ realmGate.nextName }}阶段（Lv{{ realmGate.cost.targetLevel }}）。
             </div>
@@ -702,6 +733,7 @@ const skillDungeon = computed(() => {
             </button>
             <div v-if="!realmGate.ok" class="tiny warn-text" style="margin-top: 3px">
               银两不足（{{ formatNumber(realmGate.silver) }} / {{ formatNumber(realmGate.cost.silver) }}）
+              <button class="source" @click="router.push('/expedition')">前往远征 ›</button>
             </div>
           </div>
 
@@ -711,7 +743,10 @@ const skillDungeon = computed(() => {
             预览走 core 的 `previewFeed()`，表现层不自己算能升几级（铁律 #4）。
           -->
           <div class="preview-box" style="margin-top: 8px">
-            <div class="tiny muted">使用训练手册</div>
+            <div class="row-between tiny muted" data-books>
+              <b>使用训练手册</b>
+              <button class="source" @click="router.push('/expedition')">主线补给 ›</button>
+            </div>
             <div class="row" style="gap: 6px; margin-top: 4px; flex-wrap: wrap">
               <button
                 v-for="book in bookList"
@@ -756,6 +791,11 @@ const skillDungeon = computed(() => {
                 · 存于该队员 {{ formatNumber(feedPreview.expRemaining) }} 经验
               </template>
             </div>
+            <div v-if="trainingGain" class="compare" data-testid="feed-comparison">
+              <div v-for="item in trainingGain" :key="item.name">
+                {{ item.name }}<span>{{ formatNumber(item.before) }}</span><b>→ {{ formatNumber(item.after) }}</b>
+              </div>
+            </div>
             <div v-if="!feedHint().ok" class="tiny warn-text" style="margin-top: 3px">
               {{ feedHint().text }}
             </div>
@@ -783,16 +823,17 @@ const skillDungeon = computed(() => {
             </template>
             <template v-else>（已达上限）</template>
           </button>
+          <button v-if="starCost && shards < starCost.shards" class="source" @click="router.push('/gacha')">招募重复队员获取碎片 ›</button>
         </template>
 
         <div v-else class="empty" style="padding: 16px">
           尚未获得该队员<br />
-          <span class="tiny">可前往招募获取</span>
+          <button class="btn btn-sm btn-primary" @click="router.push('/gacha')">前往招募</button>
         </div>
       </section>
 
       <!-- 技能 -->
-      <section class="panel" data-testid="hero-skills">
+      <section class="panel" data-part="skills" data-testid="hero-skills">
         <div class="panel-title"><span>技能</span></div>
         <HeroPartner :hero-id="def.id" />
         <div v-for="(skill, i) in def.skills" :key="skill.id" class="skill">
@@ -893,7 +934,7 @@ const skillDungeon = computed(() => {
       </section>
 
       <!-- 遗物槽 -->
-      <section class="panel">
+      <section class="panel" data-part="relics">
         <div class="panel-title">
           <span>遗物槽</span>
           <span class="tiny muted">{{ relicSlots.filter(Boolean).length }} / {{ RELIC_SLOT_COUNT }}</span>
@@ -903,6 +944,7 @@ const skillDungeon = computed(() => {
             v-for="(relic, slot) in relicSlots"
             :key="slot"
             class="relic-slot"
+            :data-rarity="relic && RELIC_DEFS.get(relic.defId)?.rarity"
             :class="{ filled: !!relic }"
             @click="relic ? (menuSlot = menuSlot === slot ? null : slot) : openPicker(slot)"
           >
@@ -988,7 +1030,7 @@ const skillDungeon = computed(() => {
       </section>
 
       <!-- 羁绊 -->
-      <section class="panel">
+      <section class="panel" data-part="bonds">
         <div class="panel-title"><span>羁绊</span></div>
         <div v-if="heroBonds.length === 0" class="empty" style="padding: 16px">暂无相关羁绊</div>
         <div v-for="b in heroBonds" :key="b.bond.id" class="bond">
@@ -1008,7 +1050,7 @@ const skillDungeon = computed(() => {
         <p v-for="(para, i) in def.bio" :key="i" class="bio">{{ para }}</p>
       </section>
 
-      <button class="btn btn-block btn-ghost" @click="router.back()">返回</button>
+      <button class="btn btn-block btn-ghost" @click="router.options.history.state.back ? router.back() : router.replace('/temple')">返回</button>
     </template>
 
     <!-- 遗物选择器 -->
@@ -1113,18 +1155,8 @@ const skillDungeon = computed(() => {
   </div>
 </template>
 
+<style scoped src="../styles/hero-detail.css"></style>
 <style scoped>
-.head {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-}
-
-.head-info {
-  flex: 1;
-  min-width: 0;
-}
-
 .stat-row {
   margin-top: 12px;
   padding: 10px;

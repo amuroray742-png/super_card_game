@@ -1,6 +1,11 @@
 <script setup lang="ts">
 // 24 格单色线描，随容器文字颜色和选中状态变化。
 const paths = {
+  relics: 'M12 2l7 5v9l-7 6-7-6V7zM5 7l7 4 7-4m-7 4v11M9 5l6 4',
+  skillMat: 'M5 21C1 13 9 10 8 4l4 4 3-6c2 5 10 14 2 19M9 21c-2-4 3-6 3-9 2 2 6 6 3 9z',
+  relicStone: 'M6 4h12l4 6-10 11L2 10zM2 10h20M6 4l6 17 6-17M9 10l3-6 3 6',
+  expBook: 'M6 3h14v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM4 18h16M9 3v15m3-10h5m-5 4h3',
+  shards: 'M3 9l8-7-1 11zM4 13l6 4-6 4zM14 3l7 6-8 11 3-10z',
   expedition:
     'M2 2l5 1 12 14-2 2L3 7z M14 19l5-5m-1 4 4 4M13 8l4-5 5-1-1 5-5 5M9 15l-4 4-2-2 4-4m-4 1 7 7m-4-3-4 4',
   temple: 'M2 20h20M4 20l8-14 8 14M8 20l4-7 4 7M2 14l7-8M22 14l-7-8M12 6V2l6 2-6 1',

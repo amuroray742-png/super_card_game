@@ -1,0 +1,105 @@
+.inventory.page {
+  padding-top: 6px;
+}
+.inventory .tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 0 0 2px;
+  margin: 0 -4px 6px;
+  border-bottom: 1px solid #8b754551;
+}
+.inventory .tab-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: none;
+  border: 0;
+  border-radius: 5px 5px 0 0;
+  padding: 5px 0;
+  border-bottom: 2px solid transparent;
+}
+.inventory .tab-btn.on {
+  color: #ffdc94;
+  background: linear-gradient(#d5b25708, #edb55d24);
+  border-bottom-color: #edb55d;
+}
+.inventory .tab-btn svg {
+  filter: drop-shadow(0 2px 2px #0006);
+}
+.inventory .item-row {
+  gap: 9px;
+  border-bottom: 1px solid #ffffff0c;
+}
+.inventory .item-icon {
+  border: 1px solid #ac8f55;
+  box-shadow: 0 2px 6px #05090f9c;
+  border-radius: 6px;
+}
+.inventory :deep(.relic-cell) {
+  background: radial-gradient(
+    ellipse at 30% 20%,
+    color-mix(in srgb, var(--quality) 15%, #1b2934),
+    #101b25 80%
+  );
+  border: 1px solid color-mix(in srgb, var(--quality) 47%, #202d38);
+}
+.inventory :deep(.relic-cell.checked) {
+  outline: 2px solid #ffe491;
+  outline-offset: -2px;
+  box-shadow: inset 0 0 20px #91612688;
+}
+.inventory :deep(.relic-icon) {
+  box-shadow: 0 2px 6px #070810ab;
+}
+.inventory :deep(.relic-name) {
+  color: var(--quality);
+  font-weight: 600;
+}
+.inventory :deep(.check-box) {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  top: 0;
+  right: 0;
+}
+.inventory :deep(.check-box input) {
+  accent-color: #f7c669;
+  color-scheme: dark;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+.inventory :deep(.sticky-bar) {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  background: #132331fa;
+  border-color: #ae8955;
+  box-shadow: 0 -5px 14px #0005;
+}
+.inventory :deep(.sticky-bar .btn) {
+  min-height: 31px;
+}
+.inventory :deep([data-testid='relic-batch-decompose']) {
+  grid-column: span 2;
+}
+.inventory :deep(.sticky-left) {
+  font-weight: 600;
+  color: #ffdb92;
+}
+@media (max-height: 680px) {
+  .inventory .tab-btn {
+    gap: 2px;
+    padding: 2px 0;
+  }
+  .inventory .tabs {
+    margin-bottom: 3px;
+  }
+  .inventory :deep(.relic-open) {
+    padding-block: 5px;
+    gap: 2px;
+  }
+}

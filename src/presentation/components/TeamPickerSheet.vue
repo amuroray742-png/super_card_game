@@ -32,6 +32,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../stores/game'
 import { HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { preferredSlotForRole } from '../../core/systems/team.ts'
+import { teamPowerOfSlots } from '../../core/systems/derive.ts'
 import {
   DEFAULT_TEMPLE_FILTERS,
   TEMPLE_ELEMENTS,
@@ -74,13 +75,14 @@ const keyword = computed({
 const filterOpen = ref(false)
 
 /** 行数据 = 圣殿行 + 战力 */
-type PickRow = TempleRow & { power: number }
+type PickRow = TempleRow & { power: number; delta: number }
 
 const rows = computed<PickRow[]>(() => {
   const base = templeRows(store.ownedHeroes, store.save.heroes, store.save.team.slots)
   return base.map((row) => {
     const rt = heroRuntime(store.save, row.id)
-    return { ...row, power: rt ? heroPower(rt) : 0 }
+    const after = teamPowerOfSlots(store.save, placement(row.id))
+    return { ...row, power: rt ? heroPower(rt) : 0, delta: Math.floor(after) - Math.floor(store.teamPower) }
   })
 })
 
@@ -130,6 +132,7 @@ const activeCount = computed(() => {
 const SORTS: { key: TempleSort; label: string }[] = [
   { key: 'rarity', label: '稀有度' },
   { key: 'level', label: '等级' },
+  { key: 'power', label: '战力' },
   { key: 'star', label: '星级' },
   { key: 'team', label: '上阵优先' },
 ]
@@ -167,11 +170,16 @@ function clearFilters() {
  * ⚠ 换人时**先把他从旧槽位摘掉**（与 core 的 `team.setSlot` 语义一致），
  *   否则同一个人会占两个槽位（core 会兜底去重，但客户端就别制造重复）。
  */
-async function place(heroId: string): Promise<void> {
+function placement(heroId: string) {
   const next = store.save.team.slots.slice()
   const existing = next.indexOf(heroId)
   if (existing >= 0) next[existing] = null
   next[props.slot] = heroId
+  return next
+}
+
+async function place(heroId: string): Promise<void> {
+  const next = placement(heroId)
   // ⚠ **战力播报**（评审 §14 · B3）：编队成功那一刻把战力变化**讲出来**。
   //   抽卡（拿到奖）之后紧接着就是「纯配置」⇒ 情感曲线在这里掉进谷底；
   //   用**已有数据**（同一把尺的 `store.teamPower`）做筹码放大，不新增任何系统。
@@ -419,7 +427,9 @@ onBeforeUnmount(() => unlockBodyScroll())
             </div>
             <div class="pick-power">
               <b data-testid="team-pick-power">{{ formatNumber(row.power) }}</b>
-              <div class="tiny muted">战力</div>
+              <div class="tiny" data-testid="team-delta" :class="row.delta > 0 ? 'ok-text' : row.delta < 0 ? 'warn-text' : 'muted'">
+                编队 {{ row.delta > 0 ? '+' : row.delta < 0 ? '−' : '' }}{{ formatPower(Math.abs(row.delta)) }}
+              </div>
             </div>
             <span v-if="slotOf(row.id) >= 0" class="tiny pick-onteam">
               {{ slotOf(row.id) === slot ? '当前' : slotLabel(slotOf(row.id)) }}

@@ -94,6 +94,7 @@ function enterPickMode(): void {
         :key="c.id"
         class="chip"
         :class="{ on: c.id === currentChapter }"
+        :aria-pressed="c.id === currentChapter"
         :data-testid="`stage-chapter-${c.id}`"
         @click="pickedChapter = c.id"
       >
@@ -153,6 +154,19 @@ function enterPickMode(): void {
 </template>
 
 <style scoped>
+/* 章节按实际数量平分一行，给挂机说明和当前羁绊留出空间。 */
+.chip-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+.chip-row .chip {
+  padding: 0;
+  min-height: 36px;
+  font-weight: 600;
+}
+
 /** 选关模式的可挂徽标 */
 .s-pick {
   position: absolute;
