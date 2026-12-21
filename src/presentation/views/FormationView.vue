@@ -58,7 +58,8 @@ const rows = computed(() => formationSlotRows(store.save))
 const guardLinks = computed(() => previewGuardLinks(store.save))
 const focusedSlot = ref<number | null>(null)
 const guardHint = computed(() => guardLinks.value.find(link => link.front === focusedSlot.value || link.rear === focusedSlot.value))
-const pixel = ref(true)
+// 阵位页默认展示正式卡牌立绘。像素小人只作为可选的战场预览，不抢主视图。
+const pixel = ref(false)
 const field = computed(() => ({ '--field': 'url(' + expeditionArt(store.nextChallengeStage.id) + ')' }))
 const lines = computed(() => [
   { title: '前排', role: '承伤', slots: rows.value.filter((r) => r.kind === 'front') },
@@ -150,7 +151,7 @@ async function applyAuto(): Promise<void> {
       <div class="tiny muted formation-count" data-testid="formation-team-count">
         上阵 {{ teamCount }} / {{ TEAM_SIZE }}
       </div>
-      <button class="chip-sm" data-testid="formation-view" :aria-pressed="pixel" aria-label="像素阵位" @click="pixel = !pixel">
+      <button class="chip-sm" data-testid="formation-view" :aria-pressed="pixel" aria-label="切换阵位视图" @click="pixel = !pixel">
         {{ pixel ? '看卡面' : '看像素' }}
       </button>
       <button class="chip-sm" data-testid="formation-bond-open" @click="bondOpen = true">
