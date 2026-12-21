@@ -27,6 +27,7 @@ import { richParts } from '../content/compliance/index.ts'
 import ChallengeReplay from './components/ChallengeReplay.vue'
 import GuideOverlay from './components/GuideOverlay.vue'
 import MailButton from './components/MailButton.vue'
+import GameIcon from './components/GameIcon.vue'
 import { openingFinished } from '../core/systems/tutorial.ts'
 
 const store = useGameStore()
@@ -36,15 +37,15 @@ const router = useRouter()
 const booted = ref(false)
 
 const TABS = [
-  { key: 'expedition', label: '远征', icon: '⚔', to: '/expedition' },
-  { key: 'temple', label: '营地', icon: '◈', to: '/temple' },
-  { key: 'formation', label: '阵位', icon: '❖', to: '/formation' },
+  { key: 'expedition', label: '远征', to: '/expedition' },
+  { key: 'temple', label: '营地', to: '/temple' },
+  { key: 'formation', label: '阵位', to: '/formation' },
   // ⚠ **实施修正（资源/背包版本 v10）**：「铸造」升级为「背包」。
   //   路径与路由名 `forge` 全部保留（E2E / 截图工具 / 任务跳转都不用改），
   //   列数仍是 5 → 360px 窄机型零回归。
-  { key: 'forge', label: '背包', icon: '⚒', to: '/forge' },
-  { key: 'legacy', label: '传承', icon: '✧', to: '/legacy' },
-]
+  { key: 'forge', label: '背包', to: '/forge' },
+  { key: 'legacy', label: '传承', to: '/legacy' },
+] as const
 
 const activeTab = computed(() => (route.meta.tab as string) ?? '')
 
@@ -198,7 +199,7 @@ function flushOnHide() {
 
 /** 返回：引导页是首启落地页，没有可靠的前进历史，直接回推征页 */
 function goBack() {
-  if (route.path === '/guide') {
+  if (route.path === '/guide' || !router.options.history.state.back) {
     router.replace('/expedition')
     return
   }
@@ -231,7 +232,7 @@ function goBackBare() {
     <template v-else>
       <!-- 顶部资源条 -->
       <header class="top">
-        <button class="top-back" v-if="route.meta.tab === undefined" @click="goBack">‹</button>
+        <button class="top-back" v-if="route.meta.tab === undefined" aria-label="返回" @click="goBack"><GameIcon name="back" :size="17" /></button>
         <div class="res-bar">
           <!--
             图标 + 数量，**不显示文字名称**（名称与作用描述在点击后的弹窗里给）。
@@ -251,7 +252,7 @@ function goBackBare() {
           </button>
         </div>
         <MailButton v-if="store.loaded && account.user && openingFinished(store.save)" :key="account.user.id" />
-        <button class="top-extra" aria-label="设置" @click="router.push('/settings')">⋯</button>
+        <button class="top-extra" aria-label="设置" @click="router.push('/settings')"><GameIcon name="settings" :size="21" /></button>
       </header>
 
       <!-- 资源说明（点击顶栏图标） -->
@@ -323,7 +324,7 @@ function goBackBare() {
           :aria-disabled="tabBlocked(t.key) ? 'true' : undefined"
           @click="onTab(t)"
         >
-          <i>{{ t.icon }}</i>
+          <GameIcon :name="t.key" :size="23" />
           <span>{{ t.label }}</span>
         </button>
       </nav>

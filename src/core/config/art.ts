@@ -19,6 +19,7 @@ import { BATTLE, STAGE } from './economy.ts'
  */
 export const AI_CARD_EXT = '.webp'
 export const MAIL_BANNER = '/mail-pigeon.webp'
+export const CAMP_ART = '/expedition-pass.webp'
 
 /** 像素战场资源。基础帧序为待机、蓄势、出手、受击，按行优先排列。 */
 export const GATE_ART = {
@@ -63,6 +64,11 @@ export const GATE_ART = {
 // 场景按关卡选择，独立于敌人的出场顺序和召唤数量。
 const battlefields = ['gate', 'dunes', 'harbor', 'ravine', 'grove', 'foundry', 'snowfield', 'reverie', 'chasm', 'starfall'] as const
 export type GateLandscape = typeof battlefields[number]
+/** 首章使用横向城关画卷，其余章节展示对应像素战场的远景。 */
+export function expeditionArt(stageId: number) {
+  const landscape = gateLandscape(stageId)
+  return !landscape || landscape === 'gate' ? CAMP_ART : GATE_ART[landscape]
+}
 export const GATE_SHOWCASE_STAGE = STAGE.STAGES_PER_CHAPTER + 1
 export const GATE_FIELD_DEMOS = BATTLE.GATE_FIELD_DEMOS.map((demo) => ({
   ...demo, stage: demo.chapter * GATE_SHOWCASE_STAGE - 1,

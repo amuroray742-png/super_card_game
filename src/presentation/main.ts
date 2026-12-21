@@ -5,6 +5,7 @@ import { pinia } from './pinia'
 import { useGameStore } from './stores/game'
 import { isChunkLoadError } from './utils/route-recovery.ts'
 import './styles/global.css'
+import './styles/theme.css'
 
 const app = createApp(App)
 app.use(pinia)
