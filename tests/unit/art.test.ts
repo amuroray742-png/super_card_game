@@ -19,11 +19,20 @@ import {
   AVATAR_CROP,
 } from '../../src/core/config/art.ts'
 import { RELICS } from '../../src/core/config/relics.ts'
+import { HEROES } from '../../src/core/config/heroes/index.ts'
 import { assertResourceIconCoverage } from '../../tools/artgen/icon-prompt.ts'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
 describe('美术路径约定', () => {
+  it('每位英灵都有对应的卡面，正式立绘不再附带旧占位图', () => {
+    for (const { id } of HEROES) {
+      const file = join(ROOT, 'public', portraitPath(id))
+      expect(existsSync(file), id).toBe(true)
+      if (!file.endsWith('.svg')) expect(existsSync(file.replace(/\.[^.]+$/, '.svg')), id).toBe(false)
+    }
+  })
+
   it('英灵：已产出 AI 卡面的走 WebP，其余回落 SVG 占位', () => {
     expect(portraitPath('xiangyu')).toBe('/portraits/xiangyu.webp')
     // 未在 AI_CARD_IDS 里的 id 回落占位头像

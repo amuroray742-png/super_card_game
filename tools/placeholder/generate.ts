@@ -7,16 +7,13 @@
  *   - 全部本地生成，无网络依赖，可直接进版本库
  *
  * 产出：
- *   public/portraits/<heroId>.svg   —— 72 张英灵头像
- *   public/enemies/<enemyId>.svg    —— 40 张敌人头像（30 普通 + 10 BOSS）
- *
- * 后续接 AI 生图时，只需按同名规则产出 PNG 并改 HeroDef.portrait 的扩展名，
- * 游戏逻辑无需改动（美术与逻辑解耦）。
+ *   仅为尚未登记正式卡面的英灵及仍使用 SVG 的敌人生成占位图。
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HEROES } from '../../src/core/config/heroes/index.ts'
+import { portraitPath, enemyArtPath } from '../../src/core/config/art.ts'
 import { ENEMIES } from '../../src/core/config/enemies.ts'
 import { hashSeed } from '../../src/core/rng.ts'
 import type { Element, Rarity, Role } from '../../src/core/model/types.ts'
@@ -186,15 +183,19 @@ function enemySvg(id: string, name: string, element: Element, isBoss: boolean): 
 
 let heroCount = 0
 for (const hero of HEROES) {
+  const dest = portraitPath(hero.id)
+  if (!dest.endsWith('.svg')) continue
   const svg = heroSvg(hero.id, hero.name, hero.element, hero.rarity, hero.role, hero.accent)
-  writeFileSync(join(PORTRAIT_DIR, `${hero.id}.svg`), svg, 'utf8')
+  writeFileSync(join(ROOT, 'public', dest), svg, 'utf8')
   heroCount++
 }
 
 let enemyCount = 0
 for (const enemy of ENEMIES) {
+  const dest = enemyArtPath(enemy.id)
+  if (!dest.endsWith('.svg')) continue
   const svg = enemySvg(enemy.id, enemy.name, enemy.element, enemy.bossMechanic !== undefined)
-  writeFileSync(join(ENEMY_DIR, `${enemy.id}.svg`), svg, 'utf8')
+  writeFileSync(join(ROOT, 'public', dest), svg, 'utf8')
   enemyCount++
 }
 
