@@ -15,6 +15,7 @@ import {
   ACCOUNT_ERROR_MESSAGES,
   accountSlotKey,
   type AccountErrorCode,
+  type AccessPolicy,
 } from '../../core/config/account.ts'
 import {
   AccountError,
@@ -23,6 +24,7 @@ import {
   readApiBaseOverride,
   readStoredSession,
   resolveApiBase,
+  sameOriginOnly,
   writeApiBaseOverride,
   writeStoredSession,
   type AccountUser,
@@ -75,6 +77,18 @@ export const useAccountStore = defineStore('account', () => {
    *   **之后再也不会更新** ⇒ 改完地址，界面显示的还是旧值。
    */
   const apiBaseOverride = ref(readApiBaseOverride())
+  const policy = ref<AccessPolicy | null>(null)
+  const allowLegacyImport = computed(() => policy.value?.allowLegacyImport ?? !sameOriginOnly)
+
+  async function loadPolicy(): Promise<void> {
+    const base = apiBase.value
+    try {
+      const result = await accountClient.accessPolicy()
+      if (base === apiBase.value && !isAuthenticated.value) policy.value = result
+    } catch (err) {
+      if (base === apiBase.value && !isAuthenticated.value) error.value = describeAccountError(err)
+    }
+  }
 
   /** 当前生效的后端地址（登录页与设置页的唯一显示来源） */
   const apiBase = computed(() => apiBaseOverride.value || resolveApiBase())
@@ -94,6 +108,8 @@ export const useAccountStore = defineStore('account', () => {
    *   进不去设置页，就没法改地址 ⇒ 死路。所以登录页也提供同一个入口。
    */
   function saveApiBase(value: string): void {
+    if (sameOriginOnly) return
+    policy.value = null
     writeApiBaseOverride(value)
     // ⚠ 与落盘口径保持一致（去掉末尾斜杠）：显示的地址与实际请求地址不能两套。
     apiBaseOverride.value = value.trim().replace(/\/+$/, '')
@@ -102,6 +118,7 @@ export const useAccountStore = defineStore('account', () => {
   let restoreTask: Promise<void> | null = null
 
   function applyAuth(auth: AuthResult): void {
+    policy.value = auth.policy ?? null
     user.value = auth.user
     accessToken.value = auth.accessToken
     offline.value = false
@@ -183,11 +200,11 @@ export const useAccountStore = defineStore('account', () => {
   }
 
   /** 注册（注册成功即视为已登录，服务端直接签发令牌） */
-  async function register(username: string, password: string): Promise<boolean> {
+  async function register(username: string, password: string, inviteCode?: string): Promise<boolean> {
     busy.value = true
     error.value = null
     try {
-      const auth = await accountClient.register(username, password)
+      const auth = await accountClient.register(username, password, inviteCode)
       applyAuth(auth)
       status.value = 'authenticated'
       return true
@@ -370,6 +387,10 @@ export const useAccountStore = defineStore('account', () => {
     busy,
     accessToken,
     isAuthenticated,
+    sameOriginOnly,
+    policy,
+    loadPolicy,
+    allowLegacyImport,
     apiBase,
     apiBaseLabel,
     apiBaseOverride,

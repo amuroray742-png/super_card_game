@@ -5,7 +5,13 @@
  * 命令行参数让 Playwright 的 webServer 能跨平台地指定临时 DB 与端口
  * （npm script 里设置环境变量在 Windows 上需要额外的 cross-env 依赖）。
  */
+import { ACCOUNT } from '../../src/core/config/account.ts'
+
 export interface ServerConfig {
+  publicTest: boolean
+  enableAdmin: boolean
+  registrationClosed: boolean
+  behindProxy: boolean
   host: string
   port: number
   /** SQLite 文件路径；`:memory:` 表示内存库（测试用） */
@@ -64,6 +70,18 @@ export function loadConfig(
   env: Record<string, string | undefined> = process.env,
   argv: string[] = process.argv.slice(2),
 ): ServerConfig {
+  const publicTest = env.SGW_PUBLIC_TEST === '1' || env.NODE_ENV === 'production'
+  const jwtSecret = env.SGW_JWT_SECRET ?? 'dev-only-secret-change-me'
+  if (publicTest && jwtSecret.trim().length < ACCOUNT.JWT_SECRET_MIN) {
+    throw new Error('测试服必须设置独立的 SGW_JWT_SECRET，至少 ' + ACCOUNT.JWT_SECRET_MIN + ' 位')
+  }
+  if (publicTest && (env.SGW_START_CRYSTALS || argv.includes('--start-crystals'))) {
+    throw new Error('测试服不允许覆盖新号的起始资源')
+  }
+  const registration = env.SGW_REGISTRATION || (publicTest ? 'invite' : 'open')
+  if (registration !== 'closed' && registration !== (publicTest ? 'invite' : 'open')) {
+    throw new Error('SGW_REGISTRATION 配置与服务模式不匹配')
+  }
   const origins = (env.SGW_CORS_ORIGINS ?? '')
     .split(',')
     .map((s) => s.trim())
@@ -83,19 +101,18 @@ export function loadConfig(
     env.SGW_NO_LEGACY_IMPORT === 'true'
 
   return {
+    publicTest,
+    enableAdmin: env.SGW_ENABLE_ADMIN === '1' && env.SGW_BEHIND_PROXY === '1',
+    registrationClosed: registration === 'closed',
+    behindProxy: env.SGW_BEHIND_PROXY === '1',
     host: argValue(argv, '--host') ?? env.SGW_HOST ?? '127.0.0.1',
     port: intOf(argValue(argv, '--port') ?? env.SGW_PORT, 8787),
-    dbPath: argValue(argv, '--db') ?? env.SGW_DB_PATH ?? 'server/data/app.db',
-    jwtSecret: env.SGW_JWT_SECRET ?? 'dev-only-secret-change-me',
-    accessTokenTtlSec: intOf(env.SGW_ACCESS_TOKEN_TTL, 15 * 60),
-    refreshTokenTtlSec: intOf(env.SGW_REFRESH_TOKEN_TTL, 30 * 24 * 60 * 60),
-    corsOrigins: origins.length > 0 ? origins : DEFAULT_CORS_ORIGINS,
+    dbPath: argValue(argv, '--db') ?? env.SGW_DB_PATH ?? (publicTest ? 'server/data/playtest.db' : 'server/data/app.db'),
+    jwtSecret,
+    accessTokenTtlSec: intOf(env.SGW_ACCESS_TOKEN_TTL, ACCOUNT.ACCESS_TOKEN_TTL_SEC),
+    refreshTokenTtlSec: intOf(env.SGW_REFRESH_TOKEN_TTL, ACCOUNT.REFRESH_TOKEN_TTL_SEC),
+    corsOrigins: publicTest ? [] : origins.length > 0 ? origins : DEFAULT_CORS_ORIGINS,
     startCrystals: startCrystalsOverride,
     noLegacyImport,
   }
-}
-
-/** 生产环境必须显式配置 JWT 密钥（否则重启后所有会话失效） */
-export function isProduction(config: ServerConfig, env = process.env): boolean {
-  return env.NODE_ENV === 'production'
 }

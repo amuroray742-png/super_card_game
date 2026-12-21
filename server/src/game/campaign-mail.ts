@@ -176,14 +176,3 @@ export function send(db: Db, operator: string, request: MailConfirmation, now: n
   audit(db, operator, '确认投递', title + ' · 已投递 ' + plan.count + ' 人', id)
   return batches(db, now, id)[0]!
 }
-export function transaction<T>(db: Db, run: () => T): T {
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    const result = run()
-    db.exec('COMMIT')
-    return result
-  } catch (e) {
-    db.exec('ROLLBACK')
-    throw e
-  }
-}

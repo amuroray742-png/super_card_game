@@ -39,7 +39,8 @@ const DB_PATH = resolve(argValue('--db', process.env.SGW_DB_PATH || 'server/data
 const BACKUP_DIR = resolve(
   argValue('--dir', process.env.SGW_BACKUP_DIR || join(dirname(DB_PATH), 'backups')),
 )
-const FROM = resolve(argValue('--from', ''))
+const source = argValue('--from', '')
+const FROM = source && resolve(source)
 
 // --list：先看有哪些备份，避免在容器里翻找文件名
 if (args.includes('--list')) {
@@ -67,7 +68,7 @@ if (!FROM) {
   console.error(`[restore] 可用备份目录：${BACKUP_DIR}（用 --list 查看）`)
   process.exit(1)
 }
-if (!existsSync(FROM)) {
+if (FROM === DB_PATH || !existsSync(FROM) || !statSync(FROM).isFile()) {
   console.error(`[restore] 找不到备份文件：${FROM}`)
   process.exit(1)
 }
@@ -76,6 +77,7 @@ if (!existsSync(FROM)) {
 {
   const probe = new DatabaseSync(FROM, { readOnly: true })
   try {
+    if (probe.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw new Error('备份完整性检查失败')
     const tables = probe
       .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
       .all()

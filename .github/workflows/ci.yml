@@ -3,7 +3,7 @@
 # 三道闸门：
 #   check  —— 配置校验 + 禁用词扫描 + 单测 + 生产构建（vue-tsc 也在 build 里）
 #   e2e    —— 全量 Playwright（真实后端 + 真实 SQLite + 构建产物）
-#   docker —— 两个镜像都要能构建出来（部署件不会在 CI 里腐化）
+#   docker —— 临时证书下联调两个镜像及定时快照，使用独立卷
 #
 # ⚠ E2E 的 webServer 自己会跑 `npm run build && npm run preview`，
 #   所以这里不再单独构建（省一次时间），但**必须**先装浏览器。
@@ -46,6 +46,11 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # 单 worker 串行：E2E 里有「真实挂机时间」与「并发」语义的用例
       - run: npx playwright test --workers=1
+      - name: 验证测试客户端的同源限制与新号注册
+        env:
+          VITE_PUBLIC_TEST: '1'
+          VITE_CONTACT_EMAIL: trial@example.invalid
+        run: npx playwright test public-test.spec.ts --workers=1
       - name: 上传失败现场
         if: failure()
         uses: actions/upload-artifact@v4
@@ -57,22 +62,48 @@ jobs:
           retention-days: 7
 
   docker:
-    name: 部署镜像构建
+    name: 试玩服容器联调
     runs-on: ubuntu-latest
+    env:
+      SGW_PUBLIC_HOST: trial.invalid
+      VITE_CONTACT_EMAIL: trial@example.invalid
+      SGW_ENABLE_ADMIN: '1'
+      SGW_RELEASE: ci
+      COMPOSE_PROJECT_NAME: daidan-ci
+      COMPOSE_FILE: docker-compose.yml:docker-compose.https.yml
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: 构建 api 镜像
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          target: api
-          push: false
-          tags: sgw-api:ci
-      - name: 构建 web 镜像（nginx + 前端）
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          target: web
-          push: false
-          tags: sgw-web:ci
+      - name: 生成一次性配置和本机证书
+        run: |
+          secret=$(openssl rand -hex 48)
+          echo "::add-mask::$secret"
+          echo "SGW_JWT_SECRET=$secret" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/tls"
+          echo "SGW_CERT_DIR=$RUNNER_TEMP/tls" >> "$GITHUB_ENV"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$SGW_PUBLIC_HOST" \
+            -addext "subjectAltName=DNS:$SGW_PUBLIC_HOST" \
+            -keyout "$RUNNER_TEMP/tls/privkey.pem" -out "$RUNNER_TEMP/tls/fullchain.pem"
+      - name: 构建并等待服务就绪
+        run: |
+          docker compose config --quiet
+          docker compose build api web
+          docker compose up -d --no-build --wait --wait-timeout 150
+          docker compose exec -T web nginx -t
+      - name: 验证 HTTPS、玩家和运营入口、备份
+        run: |
+          set -euo pipefail
+          origin="https://$SGW_PUBLIC_HOST"
+          tls=(--noproxy '*' --resolve "$SGW_PUBLIC_HOST:443:127.0.0.1" --cacert "$SGW_CERT_DIR/fullchain.pem")
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1/)" = 308
+          curl -fsS "${tls[@]}" "$origin/" | grep -q '待旦'
+          curl -fsS "${tls[@]}" "$origin/api/health" | jq -e '.ok'
+          curl -fsS "${tls[@]}" "$origin/api/auth/policy" | jq -e '.registration == "invite" and .allowLegacyImport == false'
+          test "$(curl -sS "${tls[@]}" -o /dev/null -w '%{http_code}' "$origin/admin")" = 404
+          test "$(curl -sS "${tls[@]}" -o /dev/null -w '%{http_code}' "$origin/api/admin/overview")" = 404
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/admin/overview)" = 401
+          docker compose exec -T backup node tools/db-schedule.mjs --check
+      - if: failure()
+        run: docker compose logs --tail 60
+      - if: always() && env.SGW_JWT_SECRET != ''
+        run: docker compose down --volumes

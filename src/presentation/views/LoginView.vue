@@ -7,7 +7,7 @@
  *   校验不通过不发请求，避免无谓的往返与限流计数
  * - 口令只做「非空」级别的本地提示，强度规则与服务端一致
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAccountStore } from '../stores/account'
 import { GAME_TITLE } from '../../core/config/game-terms.ts'
@@ -26,6 +26,13 @@ const mode = ref<Mode>('login')
 
 const username = ref('')
 const password = ref('')
+const inviteCode = ref('')
+const registration = computed(() => account.policy?.registration)
+watch(() => account.apiBase, () => {
+  mode.value = 'login'
+  inviteCode.value = ''
+  void account.loadPolicy()
+}, { immediate: true })
 const localError = ref<string | null>(null)
 
 const busy = computed(() => account.busy)
@@ -57,6 +64,7 @@ function saveApiBase(): void {
 
 function switchMode(next: Mode) {
   mode.value = next
+  if (next === 'register' && !account.policy) void account.loadPolicy()
   localError.value = null
   account.error = null
 }
@@ -71,9 +79,17 @@ function resolveRedirect(): string {
 }
 
 async function submit() {
+  if (busy.value) return
   localError.value = null
   account.error = null
 
+  if (mode.value === 'register') {
+    if (registration.value === 'closed') return
+    if (!registration.value) {
+      await account.loadPolicy()
+      return
+    }
+  }
   const nameError = validateUsername(username.value.trim())
   if (nameError) {
     localError.value = nameError
@@ -85,11 +101,19 @@ async function submit() {
     return
   }
 
+  if (mode.value === 'register' && registration.value === 'invite' && !inviteCode.value.trim()) {
+    localError.value = '请输入本轮测试的邀请码'
+    return
+  }
   const ok =
     mode.value === 'login'
       ? await account.login(username.value.trim(), password.value)
-      : await account.register(username.value.trim(), password.value)
-  if (!ok) return
+      : await account.register(username.value.trim(), password.value,
+          registration.value === 'invite' ? inviteCode.value.trim() : undefined)
+  if (!ok) {
+    if (mode.value === 'register') void account.loadPolicy()
+    return
+  }
 
   // 换路由会触发守卫：守卫负责载入该账号的存档
   await router.replace(resolveRedirect())
@@ -100,11 +124,13 @@ async function submit() {
   <div class="login-page">
     <div class="login-card">
       <div class="login-title">{{ GAME_TITLE }}</div>
-      <p class="login-sub tiny muted">登录后进度随账号保存，可在其他设备继续</p>
+      <p v-if="registration === 'invite'" class="login-sub tiny muted">邀请测试 · 每个邀请码限注册一个账号，首次登录从新档开始</p>
+      <p v-else-if="registration === 'closed'" class="login-sub tiny muted">本轮注册已关闭，已有账号仍可登录</p>
+      <p v-else class="login-sub tiny muted">登录后进度随账号保存，可在其他设备继续</p>
 
       <div class="mode">
-        <button :class="{ on: mode === 'login' }" @click="switchMode('login')">登录</button>
-        <button :class="{ on: mode === 'register' }" @click="switchMode('register')">注册</button>
+        <button :disabled="busy" :class="{ on: mode === 'login' }" @click="switchMode('login')">登录</button>
+        <button :disabled="registration === 'closed' || busy" :class="{ on: mode === 'register' }" @click="switchMode('register')">注册</button>
       </div>
 
       <label class="field">
@@ -130,6 +156,12 @@ async function submit() {
         />
       </label>
 
+      <label v-if="mode === 'register' && registration === 'invite'" class="field">
+        <span>邀请码</span>
+        <input v-model="inviteCode" autocomplete="off" autocapitalize="none" spellcheck="false"
+          placeholder="粘贴一次性邀请码" :disabled="busy" @keyup.enter="submit" />
+      </label>
+
       <p class="tiny muted rule">
         用户名 {{ ACCOUNT.USERNAME_MIN }}-{{ ACCOUNT.USERNAME_MAX }} 位，仅限字母、数字与下划线；
         口令 {{ ACCOUNT.PASSWORD_MIN }}-{{ ACCOUNT.PASSWORD_MAX }} 位。账号不区分大小写。
@@ -137,13 +169,13 @@ async function submit() {
 
       <div v-if="errorText" class="err tiny">{{ errorText }}</div>
 
-      <button class="btn btn-primary btn-block" :disabled="busy" @click="submit">
-        {{ busy ? '处理中…' : mode === 'login' ? '登录' : '注册并进入' }}
+      <button class="btn btn-primary btn-block" :disabled="busy || (mode === 'register' && registration === 'closed')" @click="submit">
+        {{ busy ? '处理中…' : mode === 'login' ? '登录' : !registration ? '重新获取注册信息' : '注册并进入' }}
       </button>
 
       <div class="login-foot">
         <button class="link tiny" @click="router.push('/compliance')">合规与概率公示</button>
-        <button class="link tiny addr addr-edit-toggle" @click="toggleAddrEditing">
+        <button v-if="!account.sameOriginOnly" class="link tiny addr addr-edit-toggle" @click="toggleAddrEditing">
           服务地址 {{ account.apiBaseLabel }}{{ addrEditing ? '（收起）' : '（修改）' }}
         </button>
       </div>

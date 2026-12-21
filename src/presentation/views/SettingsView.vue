@@ -212,8 +212,8 @@ async function doReset() {
         <span class="muted">服务地址</span>
         <b class="addr">{{ account.apiBaseLabel }}</b>
       </div>
-      <input v-model="apiBaseInput" class="addr-input" placeholder="留空 = 同源；或填后端地址（不带 /api）" />
-      <button class="btn btn-sm btn-block" style="margin-top: 6px" @click="saveApiBase">
+      <input v-if="!account.sameOriginOnly" v-model="apiBaseInput" class="addr-input" placeholder="留空 = 同源；或填后端地址（不带 /api）" />
+      <button v-if="!account.sameOriginOnly" class="btn btn-sm btn-block" style="margin-top: 6px" @click="saveApiBase">
         保存服务地址
       </button>
       <p class="tiny muted" style="margin: 8px 0 0; line-height: 1.7">
@@ -341,9 +341,11 @@ async function doReset() {
     <section class="panel">
       <div class="panel-title"><span>存档</span></div>
       <p class="tiny muted" style="margin: 0 0 8px">
-        进度随账号在服务端同步，跨设备请登录同一账号。导出仅用于备份；旧档只允许无云档账号首次迁移，不能覆盖已有云端进度。
+        进度随账号在服务端同步，跨设备请登录同一账号。
+        <template v-if="account.allowLegacyImport">导出仅用于备份，旧档只允许无云档账号首次迁移，不能覆盖已有云端进度。</template>
+        <template v-else>本轮测试仅支持新档，导出供个人留存，无法迁入旧档。</template>
       </p>
-      <p class="tiny muted" style="margin: 0 0 8px">
+      <p v-if="account.allowLegacyImport" class="tiny muted" style="margin: 0 0 8px">
         导出串含完整仓库（含全部遗物）。仓库很大时导出会超出导入上限——
         这种情况请以<b>服务端备份</b>为准，导出串只作小档备份与早期迁移用。
       </p>
@@ -361,13 +363,15 @@ async function doReset() {
         rows="3"
       ></textarea>
 
-      <div class="row-between" style="margin: 12px 0 6px">
-        <span class="tiny muted">首次旧档迁移（仅尚无云档时可用）</span>
-      </div>
-      <textarea v-model="importText" class="save-area" rows="3" placeholder="粘贴存档串"></textarea>
-      <button class="btn btn-sm btn-block" style="margin-top: 6px" :disabled="busy || store.loaded" @click="doImport">
-        {{ store.loaded ? '已有云档，不可覆盖' : '迁移旧档（仅一次）' }}
-      </button>
+      <template v-if="account.allowLegacyImport">
+        <div class="row-between" style="margin: 12px 0 6px">
+          <span class="tiny muted">首次旧档迁移（仅尚无云档时可用）</span>
+        </div>
+        <textarea v-model="importText" class="save-area" rows="3" placeholder="粘贴存档串"></textarea>
+        <button class="btn btn-sm btn-block" style="margin-top: 6px" :disabled="busy || store.loaded" @click="doImport">
+          {{ store.loaded ? '已有云档，不可覆盖' : '迁移旧档（仅一次）' }}
+        </button>
+      </template>
     </section>
 
     <!-- 重置 -->

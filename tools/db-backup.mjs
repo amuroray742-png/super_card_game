@@ -29,7 +29,8 @@
  * - 库路径：`--db` > `SGW_DB_PATH` > `server/data/app.db`
  * - 备份目录：`--out` > `SGW_BACKUP_DIR` > `<库所在目录>/backups`
  */
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { dirname, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -64,9 +65,8 @@ function stamp() {
   )
 }
 
-const target = join(OUT_DIR, `app-${stamp()}.db`)
-// VACUUM INTO 要求目标文件**不存在**
-if (existsSync(target)) rmSync(target)
+const target = join(OUT_DIR, `app-${stamp()}-${String(Date.now() % 1000).padStart(3, '0')}.db`)
+const pending = join(OUT_DIR, randomUUID() + '.partial')
 
 const db = new DatabaseSync(DB_PATH, { readOnly: true })
 try {
@@ -83,7 +83,16 @@ try {
       counts[table] = -1
     }
   }
-  db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`)
+  db.exec(`VACUUM INTO '${pending.replace(/'/g, "''")}'`)
+  const probe = new DatabaseSync(pending, { readOnly: true })
+  try {
+    probe.prepare('SELECT 1 FROM users, saves LIMIT 1').get()
+    if (probe.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw new Error('备份完整性检查失败')
+  } finally {
+    probe.close()
+  }
+  // 校验完成后才让恢复工具、健康检查和保留策略看到本次快照。
+  renameSync(pending, target)
   console.log('[backup] 已备份到：' + target)
   console.log(`[backup] 体积：${(statSync(target).size / 1024).toFixed(1)} KB`)
   for (const [table, n] of Object.entries(counts)) {
@@ -91,11 +100,12 @@ try {
   }
 } finally {
   db.close()
+  if (existsSync(pending)) rmSync(pending)
 }
 
 // 保留最近 KEEP 份，其余按时间从旧到新删
 const backups = readdirSync(OUT_DIR)
-  .filter((f) => f.startsWith('app-') && f.endsWith('.db'))
+  .filter((f) => /^app-\d{8}-\d{6}(-\d{3})?\.db$/.test(f))
   .sort()
 if (backups.length > KEEP) {
   for (const old of backups.slice(0, backups.length - KEEP)) {

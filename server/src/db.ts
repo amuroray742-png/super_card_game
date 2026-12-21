@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS saves (
 `
 
 /** 当前表结构版本 */
-const SCHEMA_VERSION = 5
+const SCHEMA_VERSION = 6
 
 export function openDb(path: string): Db {
   if (path !== ':memory:') {
@@ -139,6 +139,17 @@ function migrate(db: Db): void {
         WHERE include_new = 1 AND sent_at <= NEW.updated_at
           AND (expires_at IS NULL OR expires_at > NEW.updated_at);
       END;
+      PRAGMA user_version = 5;
+      COMMIT;
+    `)
+  }
+  if (row.user_version < 6) {
+    // 单次邀请码只保留摘要。独立于账号，注销不会恢复名额。
+    db.exec(`
+      BEGIN IMMEDIATE;
+      CREATE TABLE registration_invites (
+        digest TEXT PRIMARY KEY, expires_at INTEGER NOT NULL
+      );
       PRAGMA user_version = ${SCHEMA_VERSION};
       COMMIT;
     `)
@@ -178,4 +189,17 @@ export interface SaveRow {
  */
 export function getRow<T>(db: Db, sql: string, ...params: (string | number)[]): T | undefined {
   return db.prepare(sql).get(...params) as unknown as T | undefined
+}
+
+/** 事务中只允许同步读写，耗时的异步操作在 BEGIN 前完成。 */
+export function transaction<T>(db: Db, run: () => T): T {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = run()
+    db.exec('COMMIT')
+    return result
+  } catch (e) {
+    db.exec('ROLLBACK')
+    throw e
+  }
 }

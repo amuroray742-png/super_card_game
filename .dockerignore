@@ -12,6 +12,14 @@ playwright-report
 # 本地数据（**绝不能**进镜像：含玩家账号与云存档）
 server/data
 server/backups
+**/*.db*
+**/*.partial
+**/*.sqlite*
+**/*.key
+**/*.pem
+artifacts/
+tools/artgen/local-out/
+deploy/certs/
 
 # 卡面流水线的中间产物（体积大，与运行无关）
 tools/artgen/out

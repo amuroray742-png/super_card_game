@@ -24,6 +24,10 @@ import { ApiError, ERROR_CODES } from './errors.ts'
 import { ACCOUNT } from '../../src/core/config/account.ts'
 
 export interface AppOptions {
+  publicTest?: boolean
+  enableAdmin?: boolean
+  registrationClosed?: boolean
+  behindProxy?: boolean
   dbPath: string
   jwtSecret: string
   accessTokenTtlSec: number
@@ -51,18 +55,22 @@ export interface AppBundle {
 }
 
 export function buildApp(options: AppOptions): AppBundle {
-  const app = Fastify({ logger: options.logger ?? false })
+  const app = Fastify({
+    logger: options.logger ?? false,
+    // 仅 Compose 隔离网内启用，入口 Nginx 必须覆盖客户端转发头。
+    trustProxy: options.behindProxy ? (_address, hop) => hop === 0 : false,
+  })
   const db = openDb(options.dbPath)
   const limiter = createLimiter()
   const authGuard = makeAuthGuard(options.jwtSecret)
 
-  app.register(cors, {
-    origin: options.corsOrigins,
-    credentials: false,
-    // ⚠ 必须显式列出方法：@fastify/cors v11 的默认方法表是 `GET,HEAD,POST`，
-    // **不含 PUT**——云存档推送（PUT /api/save）会被浏览器预检直接拦掉。
-    methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  })
+  if (!options.publicTest) {
+    app.register(cors, {
+      origin: options.corsOrigins,
+      credentials: false,
+      methods: ['GET', 'HEAD', 'POST', 'DELETE', 'OPTIONS'],
+    })
+  }
 
   // 统一错误体：{ error, message? }
   app.setErrorHandler((err, req, reply) => {
@@ -81,10 +89,15 @@ export function buildApp(options: AppOptions): AppBundle {
     return reply.code(500).send({ error: ERROR_CODES.INTERNAL, message: '服务器内部错误' })
   })
 
-  registerHealthRoutes(app)
-  registerAdminRoutes(app, db)
+  registerHealthRoutes(app, db)
+  if (!options.publicTest || options.enableAdmin) registerAdminRoutes(app, db)
   registerMailRoutes(app, db, authGuard)
   registerAuthRoutes(app, {
+    policy: {
+      registration: options.registrationClosed ? 'closed' : options.publicTest ? 'invite' : 'open',
+      allowLegacyImport: !options.publicTest && !options.noLegacyImport,
+    },
+    limitByIp: !!options.publicTest,
     db,
     jwtSecret: options.jwtSecret,
     accessTokenTtlSec: options.accessTokenTtlSec,
@@ -95,6 +108,7 @@ export function buildApp(options: AppOptions): AppBundle {
 
   // 服务端权威：唯一能改存档的是 GameService（客户端只发意图）
   const service = new GameService(db, new UserLock(), {
+    publicTest: options.publicTest,
     startCrystals: options.startCrystals,
     noLegacyImport: options.noLegacyImport,
   })

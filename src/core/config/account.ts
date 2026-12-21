@@ -11,6 +11,13 @@
 
 /** 账号与令牌阈值 */
 export const ACCOUNT = {
+  JWT_SECRET_MIN: 32,
+  INVITE_BYTES: 12,
+  INVITE_BATCH_MAX: 500,
+  INVITE_TTL_MS: 7 * 24 * 60 * 60 * 1000,
+  AUTH_WINDOW_MS: 60_000,
+  AUTH_MAX_PER_IP: 30,
+  POLICY_TIMEOUT_MS: 5_000,
   ADMIN_PASSWORD_MIN: 12,
   ADMIN_SESSION_MS: 2 * 60 * 60 * 1000,
   ADMIN_ACTIVE_DAYS: 7,
@@ -68,6 +75,8 @@ export const ACCOUNT = {
  * `NETWORK` 由客户端本地判定（服务端不会返回该码）。
  */
 export const ACCOUNT_ERROR_CODES = {
+  INVITE_INVALID: 'INVITE_INVALID',
+  REGISTRATION_CLOSED: 'REGISTRATION_CLOSED',
   MAIL_CHANGED: 'MAIL_CHANGED',
   MAIL_INVALID: 'MAIL_INVALID',
   MAIL_LOCKED: 'MAIL_LOCKED',
@@ -103,6 +112,8 @@ export type AccountErrorCode = (typeof ACCOUNT_ERROR_CODES)[keyof typeof ACCOUNT
  * 都是同一句提示，也让对外文案有唯一出处（便于合规扫描）。
  */
 export const ACCOUNT_ERROR_MESSAGES: Record<AccountErrorCode, string> = {
+  INVITE_INVALID: '邀请码无效、已使用或已过期，请核对后再试',
+  REGISTRATION_CLOSED: '本轮注册已关闭，已有账号仍可登录',
   MAIL_CHANGED: '草稿或收件名单已变化，请重新打开草稿并核对',
   MAIL_INVALID: '请核对邮件内容、收件范围和附件数量',
   MAIL_LOCKED: '完成开场教学后开放邮件',
@@ -188,4 +199,9 @@ export function validatePassword(password: string): string | null {
  */
 export function normalizeUsername(username: string): string {
   return username.trim().toLowerCase()
+}
+
+export interface AccessPolicy {
+  registration: 'open' | 'invite' | 'closed'
+  allowLegacyImport: boolean
 }

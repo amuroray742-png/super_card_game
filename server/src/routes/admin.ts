@@ -2,11 +2,11 @@ import { randomBytes } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { ACCOUNT } from '../../../src/core/config/account.ts'
 import type { MailEdit, MailConfirmation } from '../../../src/core/systems/mail.ts'
-import { type Db, getRow } from '../db.ts'
+import { type Db, getRow, transaction } from '../db.ts'
 import { ApiError, ERROR_CODES } from '../errors.ts'
 import { verifyPassword } from '../password.ts'
 import { RateLimiter } from '../rateLimit.ts'
-import { adminPlayer, audit, editDraft, overview, preview, send, transaction } from '../game/campaign-mail.ts'
+import { adminPlayer, audit, editDraft, overview, preview, send } from '../game/campaign-mail.ts'
 
 interface Operator {
   username: string

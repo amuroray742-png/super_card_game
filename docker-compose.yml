@@ -1,32 +1,17 @@
-# 厂商中立的试玩部署编排（roadmap P1-3）。
-#
-# 形态：**单实例 + SQLite 持久化卷 + 反向代理**。
-#   - api —— 游戏服务端（Fastify + node:sqlite），数据落在命名卷 `sgw-data`；
-#   - web —— nginx，托管前端静态资源并把 /api 反代到 api 容器。
-#
-# 为什么是单实例：
-#   存档写入口在服务端、按账号串行（铁律 #11），SQLite 又不支持多进程并发写；
-#   试玩阶段单实例足够，且**备份 = 复制一个文件**，恢复演练成本极低。
-#   将来要横向扩容，得先把 SQLite 换成真正的数据库（见 artifacts/deploy.md）。
-#
-# 用法：
-#   1) cp .env.example .env，至少改掉 SGW_JWT_SECRET
-#   2) docker compose up -d --build
-#   3) 打开 http://<host>/
-#
-# 运维命令：
-#   docker compose logs -f api
-#   docker compose exec api node tools/db-backup.mjs           # 备份（库与备份都在 sgw-data 卷里）
-#   docker compose exec api node tools/db-restore.mjs --list   # 看有哪些备份
-#   docker compose stop api                                   # 恢复前必须停服（否则 WAL 会写回旧库）
-#   docker compose run --rm --no-deps api node tools/db-restore.mjs --from /data/backups/app-20261118-120000.db
-#   docker compose start api
-#   docker compose down && docker compose up -d                # 重启（回滚也是同一套）
+# 单实例邀请测试。默认只在本机预检，公网 HTTPS 使用 docker-compose.https.yml 叠加。
+# 独立项目名分隔旧部署的数据卷。已有试玩服应先查阅 artifacts/deploy.md。
+name: daidan-playtest
 
-name: super-holy-grail-war
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   api:
+    image: daidan-api:${SGW_RELEASE:-local}
+    logging: *logs
     build:
       context: .
       target: api
@@ -41,13 +26,39 @@ services:
       SGW_JWT_SECRET: ${SGW_JWT_SECRET:?请先在 .env 里设置 SGW_JWT_SECRET}
       SGW_ACCESS_TOKEN_TTL: ${SGW_ACCESS_TOKEN_TTL:-900}
       SGW_REFRESH_TOKEN_TTL: ${SGW_REFRESH_TOKEN_TTL:-2592000}
-      SGW_CORS_ORIGINS: ${SGW_CORS_ORIGINS:-}
+      SGW_BEHIND_PROXY: "1"
+      SGW_REGISTRATION: ${SGW_REGISTRATION:-invite}
+      SGW_ENABLE_ADMIN: "${SGW_ENABLE_ADMIN:-0}"
     volumes:
       - sgw-data:/data
     expose:
       - "8787"
 
+  backup:
+    image: daidan-api:${SGW_RELEASE:-local}
+    pull_policy: never
+    restart: unless-stopped
+    logging: *logs
+    network_mode: none
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      SGW_DB_PATH: /data/app.db
+    volumes:
+      - sgw-data:/data
+    command: ["node", "--no-warnings", "tools/db-schedule.mjs"]
+    healthcheck:
+      test: ["CMD", "node", "--no-warnings", "tools/db-schedule.mjs", "--check"]
+      interval: 5m
+      start_period: 2m
+      start_interval: 10s
+      timeout: 10s
+      retries: 2
+
   web:
+    image: daidan-web:${SGW_RELEASE:-local}
+    logging: *logs
     build:
       context: .
       target: web
@@ -56,12 +67,20 @@ services:
         # 换域名不必重新构建（厂商中立）。**绝不能填 `/api`**：
         # 客户端路径本身以 `/api/` 开头，base 再带 `/api` 会拼成 `/api/api/...` ⇒ 404。
         VITE_API_BASE: ""
+        VITE_CONTACT_EMAIL: ${VITE_CONTACT_EMAIL:?请填写客服邮箱}
     restart: unless-stopped
     depends_on:
       api:
         condition: service_healthy
     ports:
-      - "${SGW_HTTP_PORT:-80}:80"
+      - "127.0.0.1:${SGW_HTTP_PORT:-8080}:80"
+      - "127.0.0.1:${SGW_ADMIN_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/health"]
+      start_period: 10s
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
 volumes:
   sgw-data:

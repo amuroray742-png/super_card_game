@@ -1,137 +1,81 @@
-# 试玩部署手册（roadmap P1-3）
+# 《待旦》邀请测试服部署与运维
 
-> 本文件是**部署与运维的唯一入口**。部署形态、备份恢复、回滚、兼容性实测都在这里。
-> 设计背景见 [plan.md §12.8](plan.md#128-厂商中立部署件与运维roadmap-p1-3)。
-
----
+本手册面向负责发版和发放测试名额的同学。默认编排只发布本机端口，公网入口需显式叠加 HTTPS 配置。**本轮仅完成工程准备，尚未开服。**
 
 ## 1. 交付形态
 
-**单实例 + SQLite 持久化卷 + nginx 反向代理**。
-
-```
-浏览器 ──HTTPS──▶ nginx（web 容器）
-                     │  /            → SPA 静态资源（dist/）
-                     │  /api/        → 反代到 api:8787
-                     ▼
-                  Fastify（api 容器）
-                     │
-                     ▼
-                  SQLite（命名卷 sgw-data:/data/app.db）
-```
-
-| 组件 | 容器 | 说明 |
+| 服务 | 用途 | 可访问范围 |
 |---|---|---|
-| `api` | `node:24-alpine` | Fastify + `node:sqlite`（Node 24 内置，**零原生依赖**） |
-| `web` | `nginx:1.27-alpine` | 托管 SPA + 反代 `/api` |
+| web | Nginx 托管带版本号的前端资源，代理同源 `/api/` | 回环 8080 为玩家预检，回环 8081 供运维。可选公网 80 跳转至 443 |
+| api | 单个 Node 24、Fastify 实例，SQLite 使用 WAL | 仅在容器网络内监听 8787，无宿主机端口映射 |
+| backup | 复用 API 镜像，独立执行一致性快照 | 禁用网络，和 api 共享测试数据卷 |
 
-### 为什么是厂商中立
-
-- **不依赖任何云厂商的语法**：只用 Docker + nginx 标准模块 + 一份 `.env`。
-  单机 VPS、容器平台、内网服务器都能跑，换托管只需换 `.env` 里的地址。
-- **前端用相对 API 地址 `/api`**：同一份构建产物在任何域名下都指向同源，
-  由 nginx 反代到 api 容器 → **换域名不必重新构建镜像**。
-- **不引入新运行时依赖**：数据库用 Node 24 内置的 `node:sqlite`，不需要编译工具链。
-
-### 为什么是单实例
-
-- 存档写入口在服务端、按账号串行（铁律 #11），SQLite 又不支持多进程并发写；
-- 试玩阶段的并发量远低于单实例上限；
-- **备份 = 复制一个文件**，恢复演练成本极低（见 §6）。
-
-扩容边界见 §9。
-
----
+玩家访问路径为浏览器 → Nginx → API。账号锁与限频状态在进程内，保持一个 API 副本。Compose 项目名为 `daidan-playtest`，卷名默认 `daidan-playtest_sgw-data`。与旧项目 `super-holy-grail-war` 的卷分开。更改项目名前核对卷名，避免把空卷当作数据丢失。测试请使用独立域名、独立密钥和独立数据库。
 
 ## 2. 文件清单
 
-| 文件 | 作用 |
-|---|---|
-| `Dockerfile` | 三阶段构建：`web-build`（前端）→ `api`（运行时）→ `web`（nginx） |
-| `docker-compose.yml` | 编排两个服务 + 命名卷 `sgw-data` |
-| `deploy/nginx.conf` | 静态托管 + `/api` 反代 + 缓存策略 + HTTPS 模板（注释形式） |
-| `.dockerignore` | 排除 `node_modules/dist/.git/server/data/tools/artgen/out/.env` |
-| `tools/db-backup.mjs` | 整库一致性快照（`VACUUM INTO`） |
-| `tools/db-restore.mjs` | 整库恢复（先校验 → 备份旧库 → 覆盖 → 清 WAL 伴生文件 → 自检） |
-| `.env.example` | 环境变量清单（**唯一**出处） |
-| `.github/workflows/ci.yml` | CI：`check` / `e2e` / `docker` 三个 job |
+- [Dockerfile](../Dockerfile)、[默认编排](../docker-compose.yml) 和 [HTTPS 叠加配置](../docker-compose.https.yml) 定义交付件。
+- [Nginx 入口](../deploy/nginx.conf)、[玩家路由限制](../deploy/player.inc)、[共享站点配置](../deploy/site.inc)和 [HTTPS 模板](../deploy/https.conf.template) 分隔玩家与管理请求。
+- [数据库调度](../tools/db-schedule.mjs)、[快照](../tools/db-backup.mjs) 和 [恢复](../tools/db-restore.mjs) 负责备份。发码入口见 [invite-cli.ts](../server/src/invite-cli.ts)。
+- [工作流](../.github/workflows/ci.yml) 在独立执行机上检查源码、运行浏览器测试，并使用临时证书验证容器联调。构建分支需要包含新增源码及测试，不要仅复制已跟踪文件的差异。
 
----
+## 3. 本机预检与发码
 
-## 3. 首次部署
+目标环境建议使用 Docker Engine 25+ 和 Compose v2.24+。下列 shell 命令用于日后预检。首次创建环境文件后先填写独立的 `SGW_JWT_SECRET` 和可收信的 `VITE_CONTACT_EMAIL`。不要把密钥、证书、邀请码或数据库提交到 Git。
 
 ```bash
-# 1. 准备环境变量
-cp .env.example .env
-#    至少要改：
-#      SGW_JWT_SECRET        —— 32+ 位随机串；不设 compose 会直接拒绝启动
-#      VITE_CONTACT_EMAIL   —— 客服邮箱（合规页展示；不配会显示「尚未配置」）
-#    生成密钥：node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-
-# 2. 起服务（首次会构建镜像）
-docker compose up -d --build
-
-# 3. 自检
-curl -s http://<host>/api/health        # {"ok":true}
-docker compose logs -f api
+test -e .env || cp .env.example .env
+chmod 600 .env
+# 在可信终端生成密钥，复制到 .env
+openssl rand -hex 48
+# 填写环境变量后执行
+docker compose config --quiet
+docker compose build api web
+docker compose up -d --no-build --wait --wait-timeout 150
+docker compose ps
+curl -fsS http://127.0.0.1:8080/api/health
+curl -fsS http://127.0.0.1:8080/api/auth/policy
 ```
 
-**未设置 `SGW_JWT_SECRET` 时 compose 直接拒绝启动**（`${SGW_JWT_SECRET:?...}` 语法），
-不会悄悄用开发密钥上线（那会导致重启后所有会话失效）。
+健康检查需返回 `ok=true`，注册策略需返回 `registration=invite` 和 `allowLegacyImport=false`。先用一个名额走完注册、建档、首包、编队、首战、换设备登录和注销。已有玩家可直接登录。邀请码只控制注册，登录页面、公开条款和静态素材可公开访问。如果素材也需保密，另设整站访问网关。
 
-### 端口
+### 发码、关停与运营
 
-| 变量 | 默认 | 说明 |
-|---|---|---|
-| `SGW_HTTP_PORT` | `80` | web 容器的宿主机端口（映射到容器 80） |
-| — | `8787` | api 容器内端口（**不直接暴露**到宿主机，只走 nginx） |
+```bash
+# 发出 5 个名额。仅在交互终端显示一次，不要重定向到日志
+docker compose exec api npm run invites -- issue 5
+# 查询有效余量
+docker compose exec api npm run invites -- count
+```
 
----
+- 数量按发码批次控制。每批 1 到 500 个，默认有效期 7 天。每码可成功注册一次，失败回滚，注销不返还。存储中仅保存摘要。每次发码前先核对余量。
+- 暂停新注册时设置 `SGW_REGISTRATION=closed`，运行 `docker compose up -d --no-build --wait api`。已有玩家可登录，未使用的码仍按原时间过期。恢复时改回 `invite` 并重复该命令。需要永久撤销全部剩余码时才执行 `docker compose exec api npm run invites -- revoke-all`。
+- 管理 API 默认未注册。需要发奖时才设置 `SGW_ENABLE_ADMIN=1` 并重新创建 API 容器，执行 `docker compose exec api npm run admin:setup -- operator` 交互初始化。通过 SSH 隧道转发宿主机回环 8081，访问 `http://127.0.0.1:8081/admin`。禁止将这个端口映射到公网。操作说明见[运营邮件](../docs/reward-mail.md)。
+- 分发前说明开放日期、是否删档、数据保留、反馈渠道和关服规则。测试服拒绝旧档和灰盒起始资源覆盖。测试服存档与其他环境不互通。实名、防沉迷、个人信息与发行要求由运营按实际测试范围核实。
 
 ## 4. 环境变量
 
-服务端读取（`server/src/config.ts`）：
+| 变量 | 含义与默认值 |
+|---|---|
+| `SGW_JWT_SECRET` | 至少 32 位独立随机密钥，重启保留。只给 API 服务 |
+| `VITE_CONTACT_EMAIL` | 必填，进入可公开读取的前端包。调整后重建 web 并验证客服页 |
+| `SGW_RELEASE` | 本机默认 local。发版使用唯一版本号，如提交号，保留上一版两种镜像 |
+| `SGW_REGISTRATION` | 试玩仅支持 invite 或 closed。常规开发环境默认 open |
+| `SGW_ENABLE_ADMIN` | 默认 0。容器设为 1 时允许启用管理 API，玩家入口仍拦截管理路径 |
+| `SGW_HTTP_PORT`、`SGW_ADMIN_PORT` | 默认 8080 和 8081，只绑定 127.0.0.1 |
+| `SGW_PUBLIC_HOST`、`SGW_CERT_DIR` | 仅 HTTPS 叠加配置需要，见第 8 节 |
+| `SGW_ACCESS_TOKEN_TTL`、`SGW_REFRESH_TOKEN_TTL` | 秒，默认 900 和 2592000 |
 
-| 变量 | 默认 | 说明 |
-|---|---|---|
-| `SGW_HOST` | `127.0.0.1` | 容器内设为 `0.0.0.0` |
-| `SGW_PORT` | `8787` | 容器内设为 `8787` |
-| `SGW_DB_PATH` | `server/data/app.db` | 容器内 `/data/app.db` |
-| `SGW_JWT_SECRET` | 开发默认值 | **生产必填**；`NODE_ENV=production` 且为默认值时服务端拒绝启动 |
-| `SGW_ACCESS_TOKEN_TTL` | `900`（秒） | access token 有效期 |
-| `SGW_REFRESH_TOKEN_TTL` | `2592000`（秒，30 天） | refresh token 有效期 |
-| `SGW_CORS_ORIGINS` | 本地开发地址列表 | **同源部署不需要**，留空即可 |
-| `NODE_ENV` | — | `production` 时收紧密钥校验 |
+Compose 固定 `NODE_ENV=production`，服务端自动进入邀请测试模式。单独启动 API 时也可用 `SGW_PUBLIC_TEST=1`，需显式指定独立的 `SGW_DB_PATH`。生产拒绝旧档，开发灰盒的 `SGW_NO_LEGACY_IMPORT` 仍保留其建新档语义。测试端每个来源每分钟最多 30 次注册与登录尝试，另有账号失败限制。仅当 API 只可经受控 Nginx 访问且入口会重写转发头时使用 `SGW_BEHIND_PROXY=1`。默认按直连 Nginx 设计，上游另有负载均衡时须配置可信来源并重新验证限流。
 
-构建期（前端）：
-
-| 变量 | 默认 | 说明 |
-|---|---|---|
-| `VITE_API_BASE` | 空（**同源**） | 后端 origin；**绝不能带 `/api`**（会拼成 `/api/api/...` ⇒ 404）。只有「前端与后端不同源」才填绝对地址 |
-| `VITE_CONTACT_EMAIL` | 空 | 客服邮箱；未配置时合规页显式提示「尚未配置」 |
-
-> **为什么是「同源」而不是 `/api`**：客户端的请求路径**本身以 `/api/` 开头**
-> （`/api/auth/register` …），base 只做前缀 ⇒ base 写 `/api` 会拼成
-> `/api/api/auth/register` ⇒ 404（且只在真部署时暴露：单测与 E2E 都往
-> `localStorage['sgw.apiBase']` 写绝对地址覆盖，从不走构建产物里的 base）。
-> 留空 ⇒ 请求就是 `/api/xxx`，由 nginx 的 `location /api/` 原样转发
-> （`proxy_pass` 不剥前缀，与后端路由 `/api/...` 对得上）。
->
-> ⚠ `.env` **也会被 `vite build` 读到**：往里面写死 `http://127.0.0.1:8787`
-> 会把本地地址烤进生产产物 ⇒ 线上接口全挂。`.env.example` 里该变量留空。
-
-> `.env` 由 Node 24 原生 `--env-file-if-exists` 加载（见 `package.json` 的
-> `server:dev` / `server:start`），**不引入 dotenv**。容器内不走 `.env`，
-> 由 compose 的 `environment` 注入。
-
----
+Docker 前端使用 `VITE_PUBLIC_TEST=1`，忽略本地服务地址覆盖，`VITE_API_BASE` 留空。测试服使用同源策略。开发版可在登录页和设置页选择后端 origin，地址不含 `/api`。
 
 ## 5. 数据持久化
 
 - 库文件：命名卷 `sgw-data` → 容器内 `/data/app.db`（WAL 模式，伴生 `-wal` / `-shm`）。
 - **备份也落在同一卷内**：`/data/backups/app-<时间戳>.db`
   （`SGW_BACKUP_DIR` 可改；未设置时默认 `<库所在目录>/backups`）。
-- 换机器迁移：整个 `sgw-data` 卷拷过去即可（含库与备份）。
+- 迁移时先做一致性快照，用异地副本在新卷停服恢复。
 - ⚠ 卷丢失 = 全部玩家进度丢失 → **必须做异地备份**（见 §6）。
 
 ---
@@ -139,6 +83,10 @@ docker compose logs -f api
 ## 6. 备份与恢复（已实测）
 
 ### 6.1 备份
+
+Compose 的 backup 进程在没有快照时立即执行，随后每 6 小时对数据库执行一次 VACUUM INTO。临时快照通过 quick_check 后才发布。重启时沿用最近快照时间，过期超过 5 分钟后健康检查失败。独立设置主机磁盘、备份超期、HTTP 5xx、证书到期监控，并把完整快照加密复制到异地。本机调度不包含异地复制和外部告警。
+
+发版前仍需手动执行一次快照。
 
 ```bash
 docker compose exec api node tools/db-backup.mjs
@@ -168,10 +116,13 @@ docker compose exec api node tools/db-backup.mjs
 
 ```bash
 docker compose exec api node tools/db-restore.mjs --list       # 先看有哪些备份
-docker compose stop api                                          # ⚠ 必须先停服
+docker compose stop web backup api                            # 先停止流量、调度和写入
 docker compose run --rm --no-deps api node tools/db-restore.mjs \
   --from /data/backups/app-20261118-183412.db
 docker compose start api
+# 回滚前已用的邀请码可能恢复为有效。核实后撤销剩余旧码并重新按需发放
+docker compose exec api npm run invites -- revoke-all
+docker compose start backup web
 ```
 
 恢复脚本按顺序做四件事：
@@ -200,11 +151,13 @@ docker compose start api
 
 结论：**恢复点之后的数据被回滚，恢复点之前的数据完好**。
 
+**2026-12-21 本地复验**　[自动化恢复演练](../tests/unit/server/db-schedule.test.ts)覆盖 v5 旧库升级、在线快照、重复调度、快照过期、停服恢复、账号与存档复查、SQLite 完整性检查和清空未使用邀请码。演练使用临时库，异地副本和目标容器仍需另验。
+
 ### 6.4 备份策略建议
 
 | 频率 | 做法 |
 |---|---|
-| 每小时 | 容器内 `db-backup.mjs`（cron / 平台定时任务） |
+| 每 6 小时 | Compose backup 自动调度，发版前另行备份 |
 | 每天 | 把 `/data/backups` 里的最新一份**同步到异地**（对象存储 / 另一台机器） |
 | 保留 | 卷内 7 份 + 异地 30 天 |
 
@@ -212,31 +165,23 @@ docker compose start api
 
 ## 7. 回滚
 
-| 场景 | 操作 |
-|---|---|
-| **代码回滚** | `docker compose down && docker compose up -d --build`（拉旧镜像 tag 重跑） |
-| **数据回滚** | §6.2 的恢复流程 |
-| **只回滚数据、代码不动** | 停服 → 恢复 → 起服（同一个流程） |
-
-代码回滚**不影响数据**（数据在卷里，镜像不携带任何数据），
-数据回滚**不影响代码**。两者可独立执行，也可先回数据再回代码。
-
----
+每版将 `SGW_RELEASE` 设为独立标签，保留前一版镜像和对应 Compose 文件。先核实旧版兼容当前数据库版本与邀请策略。确认兼容后，用旧版编排和镜像标签执行 `docker compose up -d --no-build --wait`。切回旧代码不自动回退数据。恢复数据库将丢失选定时间点之后的账号和进度，需要单独决定。恢复会回退邀请码、会话与运营记录，恢复后先闭服核对，再重新发码并开放入口。
 
 ## 8. HTTPS
 
-TLS 终止在反向代理这一层，证书与续期交给任意 ACME 客户端（certbot / acme.sh / 云厂商证书服务）。
+默认没有任何公网端口。获准开放前，先做好域名解析并备妥有效证书。用宿主机 ACME 客户端或证书服务管理续期，建议 DNS 验证。设置 `SGW_PUBLIC_HOST` 为小写域名，不带协议和端口。将 `SGW_CERT_DIR` 指向只包含 `fullchain.pem` 和 `privkey.pem` 的独立绝对路径，不能依赖目录外的符号链接。该目录只读挂载到 Web 容器，禁止放入构建目录。
 
-`deploy/nginx.conf` 里已备好模板（以注释形式给出），启用步骤：
+```bash
+# 后续运维统一带上相同的两份配置，避免重建时丢失 HTTPS
+export COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
+docker compose config --quiet
+docker compose up -d --no-build --wait
+docker compose exec web nginx -t
+# 证书更新后先校验配置，再平滑重载
+docker compose exec web nginx -t && docker compose exec web nginx -s reload
+```
 
-1. 签发证书，把 `fullchain.pem` / `privkey.pem` 挂进 web 容器；
-2. 把配置里的 80 端口段改成 ACME 校验 + `301` 到 HTTPS；
-3. 打开 443 段（`ssl_protocols TLSv1.2 TLSv1.3`）；
-4. 其余 `location` 与现在一致。
-
-> 前端 API 地址是相对路径 `/api` → **开 HTTPS 后仍然同源，不需要 CORS**。
-
----
+只对玩家开放 80 和 443，80 返回 308。核实 HTTPS 的首页、登录和读写链路，玩家侧 `/admin` 与 `/api/admin/overview` 均应为 404。8080、8081、8787 以及开发端口均不可从外网访问。验证注册、登录、邮件和存档后再分批邀请。
 
 ## 9. 扩容边界
 
@@ -244,19 +189,11 @@ TLS 终止在反向代理这一层，证书与续期交给任意 ACME 客户端�
 
 | 指标 | 现状 | 说明 |
 |---|---|---|
-| 并发连接 | 无硬限制，但 SQLite 写是串行的 | 试玩规模（数百人）绰绰有余 |
-| 写吞吐 | 单进程串行写 | 动作写库是瓶颈，但每个动作都是毫秒级 |
-| 多实例 | **不支持** | SQLite 不支持多进程并发写；多实例会互相覆盖 |
+| 并发连接 | 容量尚待目标机压测 | 每个可见的在线页面每 5 秒发一次心跳，另有业务请求 |
+| 写吞吐 | 单进程串行处理写入 | 发版前测注册、首战、领奖和备份并行时的 p95 耗时与错误率 |
+| 多实例 | 当前架构不支持 | 扩容前需处理共享锁、限频与持久化一致性 |
 
-**要横向扩容，必须先做两件事**（按顺序）：
-
-1. **把 SQLite 换成真正的数据库**（PostgreSQL / MySQL）：
-   `server/src/db.ts` 是唯一的数据访问层，替换面可控；
-   `repo.ts` 里的读写函数签名不用改。
-2. **把按账号串行锁换成分布式锁**（`server/src/game/lock.ts`）：
-   当前是进程内 Promise 队列，多实例下会失效 → 幂等日志与扣费会重复。
-
-在这两件事做完之前，**不要加 api 副本数**。
+首轮先邀请少量账号。重点关注登录失败、动作重复结算、存档错误、异常掉线、磁盘和备份年龄，出现连续写入失败时暂停发码并排查。
 
 ---
 
@@ -311,6 +248,11 @@ npx tsx tools/capture/screenshot.ts --compat --api http://127.0.0.1:8791 \
 
 ## 11. 上线前人工验证清单
 
+- [ ] 容器联调通过，HTTPS 证书和续期正常，公网访问管理页面和管理 API 均返回 404
+- [ ] 邀请码验证完成，暂停注册模式不影响已注册玩家登录
+- [ ] 备份超期告警可达，独立环境恢复异地副本后能登录、读档
+- [ ] 压测覆盖实际峰值并发和冷启动，记录目标机上接口延迟和失败率
+
 已有 E2E 覆盖（`npm run test:e2e` 会跑）：
 
 | 验证项 | 用例 |
@@ -334,8 +276,7 @@ npx tsx tools/capture/screenshot.ts --compat --api http://127.0.0.1:8791 \
 
 ## 12. 已知限制
 
-1. **镜像未在本机构建验证**：开发机没有 Docker，Dockerfile / compose / nginx.conf
-   只做了静态审查，**实际构建由 CI 的 `docker` job 兜底**（buildx 构建 api / web 两个 target）。
+1. **容器尚待验证**。本机没有 Docker，已配置 CI 临时证书联调，发布前须确认该任务成功。
 2. **WebKit 未限速**：Playwright 不给 WebKit 提供 CDP 限速，Safari 那列只反映引擎兼容性。
 3. **真机未实测**：微信内置浏览器与低端安卓真机需要人工补测（清单见 §10.3）。
 4. **单实例**：不支持多副本，扩容路径见 §9。

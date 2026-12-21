@@ -1,0 +1,12 @@
+# 按需叠加，宿主机提供已签发的证书和续期任务。默认编排不发布公网端口。
+services:
+  web:
+    environment:
+      SGW_PUBLIC_HOST: ${SGW_PUBLIC_HOST:?请填写不带协议的测试域名}
+      NGINX_ENVSUBST_FILTER: ^SGW_PUBLIC_HOST$
+    volumes:
+      - ./deploy/https.conf.template:/etc/nginx/templates/https.conf.template:ro
+      - ${SGW_CERT_DIR:?请填写已签发证书目录}:/etc/daidan/tls:ro
+    ports:
+      - "80:8082"
+      - "443:443"

@@ -605,7 +605,7 @@ export const useGameStore = defineStore('game', () => {
     }
 
     // 服务端还没有存档：先把存量旧档迁过去，没有就让服务端建一份
-    const legacy = await takeLegacySave(accountId)
+    const legacy = account.allowLegacyImport ? await takeLegacySave(accountId) : null
     if (!current()) return
     if (legacy) {
       const imported = await runAction({ type: 'save.import', payload: legacy, legacy: true })

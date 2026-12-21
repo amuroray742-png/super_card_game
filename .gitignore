@@ -11,6 +11,13 @@ playwright-report/
 **/artgen/local-out/
 # 服务端 SQLite 数据文件（含玩家账号与云存档，绝不入库）
 server/data/
+server/backups/
+deploy/certs/
+*.db
+*.db-wal
+*.db-shm
+*.db.before-restore
+*.partial
 *.local
 .DS_Store
 .vscode/*

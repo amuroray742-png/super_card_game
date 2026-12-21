@@ -7,19 +7,23 @@
  * - 口令与哈希永不出现在响应与日志里
  */
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify'
-import { getRow, type Db, type SessionRow, type UserRow } from '../db.ts'
+import { getRow, transaction, type Db, type SessionRow, type UserRow } from '../db.ts'
+import { checkInvite, consumeInvite } from '../invites.ts'
 import { ApiError, ERROR_CODES } from '../errors.ts'
 import { hashPassword, verifyPassword } from '../password.ts'
 import { hashToken, newRefreshToken, signAccessToken } from '../token.ts'
-import { RateLimiter } from '../rateLimit.ts'
+import { RateLimiter, WindowLimiter } from '../rateLimit.ts'
 import {
   ACCOUNT,
+  type AccessPolicy,
   normalizeUsername,
   validatePassword,
   validateUsername,
 } from '../../../src/core/config/account.ts'
 
 export interface AuthContext {
+  policy: AccessPolicy
+  limitByIp: boolean
   db: Db
   jwtSecret: string
   accessTokenTtlSec: number
@@ -30,6 +34,7 @@ export interface AuthContext {
 }
 
 interface CredentialsBody {
+  inviteCode?: unknown
   username?: unknown
   password?: unknown
 }
@@ -56,6 +61,7 @@ function issueSession(ctx: AuthContext, user: UserRow): Record<string, unknown> 
   ctx.db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now, user.id)
 
   return {
+    policy: ctx.policy,
     user: { id: user.id, username: user.username },
     accessToken: signAccessToken({ id: user.id, username: user.username }, ctx.jwtSecret, ctx.accessTokenTtlSec),
     refreshToken,
@@ -64,7 +70,17 @@ function issueSession(ctx: AuthContext, user: UserRow): Record<string, unknown> 
 }
 
 export function registerAuthRoutes(app: FastifyInstance, ctx: AuthContext): void {
+  const attempts = new WindowLimiter(ACCOUNT.AUTH_MAX_PER_IP, ACCOUNT.AUTH_WINDOW_MS)
+  function checkSource(ip: string) {
+    if (!ctx.limitByIp) return
+    attempts.hit(ip)
+    if (attempts.isBlocked(ip)) throw new ApiError(429, ERROR_CODES.RATE_LIMITED)
+  }
+
+  app.get('/api/auth/policy', async (_req, reply) => reply.header('Cache-Control', 'no-store').send(ctx.policy))
   app.post('/api/auth/register', async (req, reply) => {
+    if (ctx.policy.registration === 'closed') throw new ApiError(403, ERROR_CODES.REGISTRATION_CLOSED)
+    checkSource(req.ip)
     const { username, password } = readCredentials(req.body)
     const usernameError = validateUsername(username)
     if (usernameError) throw new ApiError(400, ERROR_CODES.INVALID_PAYLOAD, usernameError)
@@ -77,6 +93,8 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AuthContext): void
     }
 
     // 账号身份不区分大小写：入库与比较都用归一化后的值
+    const invite = ctx.policy.registration === 'invite'
+      ? checkInvite(ctx.db, (req.body as CredentialsBody).inviteCode) : undefined
     const normalized = normalizeUsername(username)
     const existing = getRow<{ id: number }>(ctx.db, 'SELECT id FROM users WHERE username = ?', normalized)
     if (existing) {
@@ -85,22 +103,26 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AuthContext): void
     }
 
     const passwordHash = await hashPassword(password)
-    const now = Date.now()
-    const info = ctx.db
-      .prepare(
-        `INSERT INTO users (username, password_hash, created_at, last_login_at)
-         VALUES (?, ?, ?, NULL)`,
-      )
-      .run(normalized, passwordHash, now)
-
-    const user = getRow<UserRow>(ctx.db, 'SELECT * FROM users WHERE id = ?', Number(info.lastInsertRowid))
-    if (!user) throw new ApiError(500, ERROR_CODES.INTERNAL, '账号创建失败')
+    const session = transaction(ctx.db, () => {
+      const now = Date.now()
+      if (invite) consumeInvite(ctx.db, invite, now)
+      // 异步计算口令期间可能已有同名注册，冲突时回滚邀请码。
+      const user = getRow<UserRow>(ctx.db,
+        `INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)
+         ON CONFLICT(username) DO NOTHING RETURNING *`, normalized, passwordHash, now)
+      if (!user) throw new ApiError(409, ERROR_CODES.USERNAME_TAKEN)
+      return issueSession(ctx, user)
+    })
     ctx.limiter.clear(key)
-    return reply.code(201).send(issueSession(ctx, user))
+    return reply.code(201).send(session)
   })
 
   app.post('/api/auth/login', async (req, reply) => {
+    checkSource(req.ip)
     const { username, password } = readCredentials(req.body)
+    if (username.length > ACCOUNT.USERNAME_MAX || password.length > ACCOUNT.PASSWORD_MAX) {
+      throw new ApiError(401, ERROR_CODES.INVALID_CREDENTIALS)
+    }
     const key = `login:${normalizeUsername(username)}:${req.ip}`
     if (ctx.limiter.isBlocked(key)) {
       throw new ApiError(429, ERROR_CODES.RATE_LIMITED, '尝试过于频繁，请稍后再试')

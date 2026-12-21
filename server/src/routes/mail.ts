@@ -1,9 +1,8 @@
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify'
 import type { MailOperation } from '../../../src/core/systems/mail.ts'
-import type { Db } from '../db.ts'
+import { type Db, transaction } from '../db.ts'
 import { ApiError, ERROR_CODES } from '../errors.ts'
 import { checkMailAccess, inbox, mailVersion, pendingMail } from '../game/inbox.ts'
-import { transaction } from '../game/campaign-mail.ts'
 
 export function registerMailRoutes(app: FastifyInstance, db: Db, authGuard: preHandlerHookHandler) {
   const options = { preHandler: authGuard }

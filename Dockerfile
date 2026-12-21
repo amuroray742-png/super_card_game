@@ -36,8 +36,11 @@ COPY . .
 #   只有「前端与后端不同源」（静态托管 + 独立 API 域名）才需要填绝对地址，
 #   例如 `https://api.example.com`。
 ARG VITE_API_BASE=""
+ARG VITE_CONTACT_EMAIL
+ENV VITE_PUBLIC_TEST=1 \
+    VITE_CONTACT_EMAIL=${VITE_CONTACT_EMAIL}
 ENV VITE_API_BASE=${VITE_API_BASE}
-RUN npm run build
+RUN test -n "$VITE_CONTACT_EMAIL" && npm run build
 
 # ── 阶段 2：服务端运行时 ──────────────────────────────────────
 FROM node:24-alpine AS api
@@ -49,13 +52,13 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 # 服务端直接 import core（src/core）→ core 必须一起进镜像；
 # core 的英雄配置还会 import src/content/bios → content 一并带上。
-COPY server ./server
+COPY server/src ./server/src
 COPY src/core ./src/core
 COPY src/content ./src/content
 
 # 备份 / 恢复脚本要进镜像：运维要在 api 容器里直接跑，
 # 否则得把文件从容器里拷出来（跨机器更麻烦）。
-COPY tools/db-backup.mjs tools/db-restore.mjs ./tools/
+COPY tools/db-backup.mjs tools/db-restore.mjs tools/db-schedule.mjs ./tools/
 
 # 存档与数据库目录（compose 里把卷挂到这里）
 RUN mkdir -p /data
@@ -73,7 +76,8 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 CMD ["node", "--no-warnings", "server/src/index.ts"]
 
 # ── 阶段 3：静态站点 + 反向代理 ───────────────────────────────
-FROM nginx:1.27-alpine AS web
+FROM nginx:1.28-alpine AS web
 COPY --from=web-build /app/dist /usr/share/nginx/html
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY deploy/site.inc deploy/player.inc /etc/nginx/
 EXPOSE 80

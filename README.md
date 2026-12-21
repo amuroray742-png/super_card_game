@@ -42,7 +42,7 @@ npm run server:start    # 启动后端（部署入口）
 ```
 
 后端优先读取命令行参数，其次是环境变量和默认值。配置项见 `.env.example`。
-部署时设置 `NODE_ENV=production`，并为 `SGW_JWT_SECRET` 配置独立密钥。
+公网试玩使用[邀请测试服部署手册](artifacts/deploy.md)。生产模式默认只允许持一次性邀请码注册，拒绝迁入旧档。Compose 默认只监听本机，准备独立密钥与客服邮箱后可预检，HTTPS 通过独立叠加配置启用。
 
 前端默认**同源**：请求打 `/api/...`，由反向代理转发到后端——开发期是 Vite dev server
 的 `/api` 代理，生产期是 nginx 的 `/api` 反代。要指向别的后端，用环境变量

@@ -202,16 +202,18 @@ export class GameService {
    *   ⇒ 这条通道必须由**服务端**掐断 ⇒ 不能靠「现场提醒大家清缓存」这种人工纪律。
    */
   private readonly noLegacyImport: boolean
+  private readonly publicTest: boolean
 
   constructor(
     db: Db,
     lock: UserLock,
-    options: { startCrystals?: number; noLegacyImport?: boolean } = {},
+    options: { startCrystals?: number; noLegacyImport?: boolean; publicTest?: boolean } = {},
   ) {
     this.db = db
     this.lock = lock
+    this.publicTest = options.publicTest === true
     this.startCrystals =
-      options.startCrystals !== undefined && Number.isFinite(options.startCrystals) && options.startCrystals >= 0
+      !this.publicTest && options.startCrystals !== undefined && Number.isFinite(options.startCrystals) && options.startCrystals >= 0
         ? Math.floor(options.startCrystals)
         : undefined
     this.noLegacyImport = options.noLegacyImport === true
@@ -329,6 +331,14 @@ export class GameService {
   }
 
   private executeSync(userId: number, request: ActionRequest): ActionResponse {
+    // 单独拒绝，避免旧客户端将一次未完成的迁移标记为已成功。
+    if (this.publicTest && request.action.type === 'save.import') {
+      return {
+        ok: false, actionId: request.actionId,
+        code: GAME_ERROR_CODES.IMPORT_FORBIDDEN,
+        message: GAME_ERROR_MESSAGES.IMPORT_FORBIDDEN,
+      }
+    }
     const now = Date.now()
     const isHeartbeat = request.action.type === 'idle.heartbeat'
     const expiresBefore = now - ACCOUNT.ACTION_REPLAY_WINDOW_MS

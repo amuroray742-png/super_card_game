@@ -1,3 +1,18 @@
+/** 固定窗口到期后顺便回收其他来源的旧计数，避免长期开服时累积一次性键。 */
+class Buckets extends Map<string, { count: number; resetAt: number }> {
+  private nextSweep = 0
+
+  start(key: string, now: number, windowMs: number): void {
+    if (now >= this.nextSweep) {
+      for (const [id, bucket] of this) {
+        if (bucket.resetAt <= now) this.delete(id)
+      }
+      this.nextSweep = now + windowMs
+    }
+    this.set(key, { count: 1, resetAt: now + windowMs })
+  }
+}
+
 /**
  * 登录 / 注册频率限制（进程内计数）。
  *
@@ -14,7 +29,7 @@ export class RateLimiter {
   private readonly limit: number
   /** 失败计数窗口（毫秒） */
   private readonly windowMs: number
-  private buckets = new Map<string, { count: number; resetAt: number }>()
+  private buckets = new Buckets()
 
   constructor(limit: number, windowMs: number) {
     this.limit = limit
@@ -36,7 +51,7 @@ export class RateLimiter {
   recordFailure(key: string, now = Date.now()): void {
     const bucket = this.buckets.get(key)
     if (!bucket || now >= bucket.resetAt) {
-      this.buckets.set(key, { count: 1, resetAt: now + this.windowMs })
+      this.buckets.start(key, now, this.windowMs)
       return
     }
     bucket.count += 1
@@ -66,7 +81,7 @@ export class RateLimiter {
 export class WindowLimiter {
   private readonly limit: number
   private readonly windowMs: number
-  private buckets = new Map<string, { count: number; resetAt: number }>()
+  private buckets = new Buckets()
 
   constructor(limit: number, windowMs: number) {
     this.limit = limit
@@ -77,7 +92,7 @@ export class WindowLimiter {
   hit(key: string, now = Date.now()): void {
     const bucket = this.buckets.get(key)
     if (!bucket || now >= bucket.resetAt) {
-      this.buckets.set(key, { count: 1, resetAt: now + this.windowMs })
+      this.buckets.start(key, now, this.windowMs)
       return
     }
     bucket.count += 1

@@ -13,6 +13,7 @@ import {
   ACCOUNT_ERROR_CODES,
   ACCOUNT_STORAGE_KEYS,
   type AccountErrorCode,
+  type AccessPolicy,
 } from '../core/config/account.ts'
 import type { GameAction } from '../core/systems/actions.ts'
 import type { Inbox, MailBadge, MailOperation } from '../core/systems/mail.ts'
@@ -60,6 +61,7 @@ export interface AccountUser {
 
 /** 一次签发返回的令牌对 */
 export interface AuthResult {
+  policy?: AccessPolicy
   user: AccountUser
   accessToken: string
   refreshToken: string
@@ -134,6 +136,9 @@ export function selectApiBase(
   return ACCOUNT.DEFAULT_API_BASE.replace(/\/+$/, '')
 }
 
+/** 公网构建只能向同源发送登录信息与令牌。 */
+export const sameOriginOnly = import.meta.env?.VITE_PUBLIC_TEST === '1'
+
 /**
  * 解析后端地址（运行时入口）。
  *
@@ -144,6 +149,7 @@ export function selectApiBase(
  * 口径细则见 `selectApiBase`（那是唯一一份定义）。
  */
 export function resolveApiBase(): string {
+  if (sameOriginOnly) return ''
   return selectApiBase(
     store()?.getItem(ACCOUNT_STORAGE_KEYS.API_BASE),
     import.meta.env?.VITE_API_BASE,
@@ -179,11 +185,13 @@ export function clearStoredSession(): void {
 
 /** 读取后端地址覆盖值（设置页展示用） */
 export function readApiBaseOverride(): string {
+  if (sameOriginOnly) return ''
   return store()?.getItem(ACCOUNT_STORAGE_KEYS.API_BASE)?.trim() ?? ''
 }
 
 /** 写入后端地址覆盖值；传空串表示清除 */
 export function writeApiBaseOverride(value: string): void {
+  if (sameOriginOnly) return
   const s = store()
   if (!s) return
   const trimmed = value.trim()
@@ -285,10 +293,18 @@ export class AccountClient {
     return body
   }
 
+  async accessPolicy(): Promise<AccessPolicy> {
+    const { status, body } = await this.request<AccessPolicy>('GET', '/api/auth/policy', {
+      timeout: ACCOUNT.POLICY_TIMEOUT_MS,
+    })
+    if (status !== 200 || !body || !['open', 'invite', 'closed'].includes(body.registration)) this.fail(status, body)
+    return body
+  }
+
   /** 注册新账号 */
-  async register(username: string, password: string): Promise<AuthResult> {
+  async register(username: string, password: string, inviteCode?: string): Promise<AuthResult> {
     const { status, body } = await this.request<AuthResult>('POST', '/api/auth/register', {
-      body: { username, password },
+      body: { username, password, inviteCode },
     })
     if (status !== 201 || !body) this.fail(status, body)
     return body
