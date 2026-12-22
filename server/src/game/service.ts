@@ -44,6 +44,7 @@ import {
 } from '../../../src/core/systems/actions.ts'
 import type { BattleResult } from '../../../src/core/model/types.ts'
 import { markClaims, pendingMail } from './inbox.ts'
+import { REDEEM_CODES } from './redeem-codes.ts'
 import { rollLadderPeriods } from '../../../src/core/systems/ladder.ts'
 import { computeRelicAdvice } from '../../../src/core/systems/actions.ts'
 import type { RelicAdvice } from '../../../src/core/systems/relic-advice.ts'
@@ -442,7 +443,7 @@ export class GameService {
     const outcome = applyAction<GameActionType>(
       save,
       action as Extract<GameAction, { type: GameActionType }>,
-      { now, rng, randomSeed: serverSeed, mail },
+      { now, rng, randomSeed: serverSeed, mail, redeemCodes: REDEEM_CODES },
     )
 
     // ⑤ 失败：动作没改存档（core 保证先校验后修改），但离线收益要落库

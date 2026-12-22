@@ -623,7 +623,11 @@ const revealTitle = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--c-gold-2);
+}
+
+/* 按钮是浅金底，副标题跟随按钮的深色字，不能用全局的浅色 muted */
+.buy-btn .muted {
+  color: inherit;
 }
 
 .buy-btn .coin {

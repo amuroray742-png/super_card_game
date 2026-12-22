@@ -7,7 +7,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import GuideAckButton from '../components/GuideAckButton.vue'
-import { REBIRTH, REDEEM_CODES } from '../../core/config/economy.ts'
+import { REBIRTH } from '../../core/config/economy.ts'
 import { tierForPoints } from '../../core/systems/arena.ts'
 import { formatRate } from '../utils/format'
 import { useGuideModule } from '../utils/useGuideModule'
@@ -47,11 +47,10 @@ async function doRebirth() {
   if (result) store.notify(`队伍重整完成 · 永久加成 ${formatRate(result.nextPermBoost)}`, 'ok')
 }
 
-/** 兑换码：store 目前没有 redeem 动作，先按配置表发放并记录 */
+/** 兑换码的校验与发放都在服务端，客户端没有码表 */
 async function redeem() {
   const code = codeInput.value.trim().toUpperCase()
   if (!code) return
-  // 兑换码校验与发放由 store 负责（兑换表取自 core 配置）
   if (await store.redeemCode(code)) {
     codeInput.value = ''
   }
@@ -171,7 +170,7 @@ async function redeem() {
       <div v-if="store.save.codes.length" class="code-list">
         <div v-for="c in store.save.codes" :key="c" class="row-between tiny">
           <span class="muted">{{ c }}</span>
-          <span>{{ REDEEM_CODES[c]?.note ?? '已使用' }}</span>
+          <span>已使用</span>
         </div>
       </div>
       <div v-else class="tiny muted" style="margin-top: 8px">尚未使用过兑换码。</div>

@@ -437,3 +437,20 @@ describe('动作接口：协议级失败', () => {
     })
   })
 })
+
+describe('兑换码（码表只在服务端）', () => {
+  it('有效码只发一次奖，停用的内部测试码被拒绝', async () => {
+    const { accessToken } = await signUp('redeemer')
+    await post(accessToken, 'redeem-create', { type: 'save.create' })
+    const first = await post(accessToken, 'redeem-1', { type: 'code.redeem', code: ' sgw-welcome-2026 ' })
+    expect(first.body.ok).toBe(true)
+    const crystals = deserialize(first.body.save!.payload).player.crystals
+    expect(crystals).toBe(START_RESOURCES.crystals + 3_000)
+
+    const again = await post(accessToken, 'redeem-2', { type: 'code.redeem', code: 'SGW-WELCOME-2026' })
+    expect(again.body).toMatchObject({ ok: false, code: 'CODE_USED' })
+    const retired = await post(accessToken, 'redeem-3', { type: 'code.redeem', code: 'SGW-TEST-001' })
+    expect(retired.body).toMatchObject({ ok: false, code: 'CODE_INVALID' })
+    expect(deserialize(retired.body.save!.payload).player.crystals).toBe(crystals)
+  })
+})

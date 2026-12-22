@@ -18,6 +18,7 @@
    > **显式例外**：账号 / 会话类阈值（用户名规则、口令强度、令牌有效期、限流阈值）
    > 放 `src/core/config/account.ts`，前后端与服务端共用同一份。
    > 这类阈值不属于经济数值调参范畴（不进 `npm run balance` 的曲线）。
+   > 兑换码与奖励只放 `server/src/game/redeem-codes.ts`，由服务端注入动作上下文。前端引用的 `src/` 会打进玩家下载的包。
    > **资源命名口径**：`player.crystals` 专指招募用的裂隙结晶。五行技能材料与三档强化石从
    > `save.items` 按道具 ID 读取，单次技能升级报价取 `skillUpCost()`（铁律 #46 / #89）。
    > `player.exp`、`skillStones` 和 `relicStones` 已随 v10 退役，仅用于旧档迁移。

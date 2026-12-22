@@ -24,9 +24,9 @@ import { resourceName } from '../../core/config/resources.ts'
 
 /** 概率公示版本号。规则或概率一变就要 +1 并更新生效日期。 */
 export const RATES_PUBLICATION = {
-  version: 'v1',
+  version: 'v2',
   /** 公示生效日期（YYYY-MM-DD） */
-  effectiveFrom: '2026-11-18',
+  effectiveFrom: '2026-11-20',
 } as const
 
 /**

@@ -5078,7 +5078,7 @@ npx playwright test tests/e2e/partner-bond.spec.ts --repeat-each=3   # 72 passed
 | 竞技反作弊 | 快照异常检测、胜率异常监控、举报处理 | P1（Phase 11 必需） |
 | 实名/防沉迷 | 若接入支付则必需 | P2 |
 
-**首发替代方案**：兑换码改为"内置一次性代码表"（如 `SGW-WELCOME-2026`），纯前端校验，够用于测试期与演示。
+**首发替代方案**：兑换码使用"内置一次性代码表"，码表只在服务端（`server/src/game/redeem-codes.ts`），每账号每码限用一次。
 
 ### 实施修正（2026-11：认证 + 云存档已提前到首发）
 

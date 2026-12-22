@@ -5,6 +5,7 @@
  * 数字必须由 core 的实时值填充（公示 = 实际）。
  */
 import { describe, expect, it } from 'vitest'
+import { BASE_RATES, GACHA } from '../../src/core/config/economy.ts'
 import {
   COMPLIANCE_SECTIONS,
   CONTACT,
@@ -29,6 +30,18 @@ describe('合规文案：结构', () => {
   it('概率公示带版本号与生效日期', () => {
     expect(RATES_PUBLICATION.version).toMatch(/^v\d+$/)
     expect(RATES_PUBLICATION.effectiveFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('概率、保底或折算规则变化时，公示版本必须一起升级', () => {
+    const { PITY_SSR_MAX, SOFT_PITY_START, TEN_PULL_FLOOR, DUPLICATE_SHARDS } = GACHA
+    const rules = JSON.stringify([BASE_RATES, PITY_SSR_MAX, SOFT_PITY_START, TEN_PULL_FLOOR, DUPLICATE_SHARDS])
+    // 这里失败说明规则变了：先升 RATES_PUBLICATION，再更新这组快照
+    expect([RATES_PUBLICATION.version, rules]).toMatchInlineSnapshot(`
+      [
+        "v2",
+        "[{"SSR":0.6,"SR":5.1,"R":24.3,"N":70},90,71,"SR",{"SSR":30,"SR":12,"R":6,"N":3}]",
+      ]
+    `)
   })
 
   it('客服邮箱未配置时给出兜底文案，而不是假地址', () => {

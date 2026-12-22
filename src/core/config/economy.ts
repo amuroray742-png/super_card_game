@@ -1358,20 +1358,6 @@ export const START_ITEMS: Record<ItemId, number> = {
   relicStoneTier3: 0,
 } as const
 
-/** 内置一次性兑换码表（§13 首发替代方案） */
-export const REDEEM_CODES: Record<
-  string,
-  { crystals?: number; silver?: number; items?: Record<ItemId, number>; note: string }
-> = {
-  'SGW-WELCOME-2026': {
-    crystals: 3_000,
-    silver: 100_000,
-    items: { expBookLarge: 10, expBookSmall: 50 } as Record<ItemId, number>,
-    note: '开服体验',
-  },
-  'SGW-TEST-001': { crystals: 600, note: '内部测试' },
-}
-
 // ─────────────────────────── 掉落表（§10.1） ───────────────────────────
 
 /**

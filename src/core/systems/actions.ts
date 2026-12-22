@@ -50,7 +50,6 @@ import { attachments, mailBalance, mailRewards, mailState, validMailRewards, typ
 import {
   DAILY,
   LEVEL,
-  REDEEM_CODES,
   BATTLE,
   IDLE,
   RELIC,
@@ -497,7 +496,16 @@ export interface ActionResultMap {
 
 // ─────────────────────────── 调用上下文 ───────────────────────────
 
+/** 一个兑换码对应的奖励。码表只在服务端，core 只负责校验与发放规则。 */
+export interface RedeemReward {
+  crystals?: number
+  silver?: number
+  items?: RewardBundle['items']
+}
+
 export interface ActionContext {
+  /** 仅由服务端注入的有效兑换码（大写码 → 奖励）。缺省时任何码都无效。 */
+  redeemCodes?: Readonly<Record<string, RedeemReward>>
   /** 仅由服务端从本账号的未领取投递记录加载。 */
   mail?: readonly Letter[]
   /** 当前时间（毫秒）——由调用方注入，core 不读 Date.now() */
@@ -2047,14 +2055,14 @@ function actionClaimTask(
 function actionRedeemCode(
   save: SaveData,
   payload: Extract<GameAction, { type: 'code.redeem' }>,
-  _ctx: ActionContext,
+  ctx: ActionContext,
 ): ActionOutcome<RewardBundle> {
   const key = payload.code.trim().toUpperCase()
   if (!key) return fail(GAME_ERROR_CODES.CODE_INVALID, '兑换码无效')
   if (save.codes.includes(key)) {
     return fail(GAME_ERROR_CODES.CODE_USED, '该兑换码已使用')
   }
-  const def = REDEEM_CODES[key]
+  const def = ctx.redeemCodes?.[key]
   if (!def) {
     return fail(GAME_ERROR_CODES.CODE_INVALID, '兑换码无效')
   }
@@ -2063,7 +2071,7 @@ function actionRedeemCode(
     silver: def.silver,
     items: def.items,
   }
-  applyRewardBundle(save, rewards, _ctx.rng, _ctx.now)
+  applyRewardBundle(save, rewards, ctx.rng, ctx.now)
   save.codes.push(key)
   return ok<RewardBundle>(rewards, '兑换成功')
 }
