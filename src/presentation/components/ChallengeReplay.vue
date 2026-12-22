@@ -33,7 +33,11 @@ import { useRoute } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { STAGES } from '../../core/config/stages.ts'
 import { dungeonStageById } from '../../core/config/dungeons.ts'
-import { resourceIconPath } from '../../core/config/art.ts'
+import ExpeditionTip from './ExpeditionTip.vue'
+import { getRelicMods, RELIC_DEFS } from '../../core/systems/relic.ts'
+import { FIRST_RELIC_STAGE } from '../../core/systems/dungeons.ts'
+import { statName, statText } from '../utils/relic-stat'
+import { resourceIconPath, relicIconPath } from '../../core/config/art.ts'
 import { openingStepOf } from '../../core/systems/tutorial.ts'
 import { formatNumber } from '../utils/format'
 import { rewardLines } from '../utils/reward-text'
@@ -77,6 +81,17 @@ const chapter = computed(() => {
 
 /** 实发奖励行（名称取登记表，铁律 #8） */
 const rewardRows = computed(() => rewardLines(replay.value?.rewards))
+
+// 首件来自本次服务端入库回执，仓库分页或重复定义不会定位到另一件。
+const firstRelic = computed(() => {
+  const item = replay.value?.firstRelic
+  if (!item) return null
+  const def = RELIC_DEFS.get(item.defId)
+  if (!def) return null
+  const stats = getRelicMods(item).slice(0, def.mainStats.length)
+    .map(mod => statName(mod.stat) + ' +' + statText(mod)).join(' · ')
+  return { item, def, stats }
+})
 
 /** 底部「返回」按钮的文案（推征页说「返回推征」，其它页说「返回」） */
 const backLabel = computed(() => (route.path === '/expedition' ? '返回远征' : '返回'))
@@ -278,6 +293,20 @@ async function retry() {
     -->
     <DefeatAssist :active="showDefeatAssist && battleDone" @retry="retry" @close="close" />
 
+    <div v-if="battleDone && firstRelic" class="first-drop" data-testid="first-relic">
+      <img :src="relicIconPath(firstRelic.item.defId)" width="54" height="54" alt="" />
+      <div>
+        <div class="tiny">获得首件遗物 · {{ firstRelic.def.rarity }}</div>
+        <b>{{ firstRelic.def.name }}</b>
+        <div class="tiny">{{ firstRelic.stats }}</div>
+      </div>
+      <RouterLink class="btn btn-primary" data-testid="first-relic-equip"
+        :to="{ name: 'relic', params: { uid: firstRelic.item.uid } }">前往装备</RouterLink>
+    </div>
+    <ExpeditionTip v-else-if="battleDone && replay.kind === 'campaign' && !showDefeatAssist"
+      :defeat="!replay.win" />
+    <ExpeditionTip v-else-if="battleDone && !replay.win && replay.stageId === FIRST_RELIC_STAGE.id" training />
+
     <!-- 底部：回原位 / 接着推进 -->
     <div v-if="!player?.immersive" class="overlay-foot">
       <button class="btn" style="flex: 1" data-testid="challenge-replay-return" @click="close">
@@ -306,6 +335,19 @@ async function retry() {
 </template>
 
 <style scoped>
+.first-drop {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid #836634;
+  background: linear-gradient(110deg, #40321c, var(--c-panel));
+  color: var(--c-gold-2);
+}
+.first-drop b { color: var(--c-text); }
+.first-drop .btn { margin-left: auto; flex-shrink: 0; text-decoration: none; }
+
 .result-wrap {
   margin-top: 10px;
 }

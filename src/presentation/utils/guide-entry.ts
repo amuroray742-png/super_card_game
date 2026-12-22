@@ -1,3 +1,4 @@
+import { FIRST_RELIC_STAGE } from '../../core/systems/dungeons.ts'
 import type { TutorialModuleEntry } from '../../core/config/tutorial.ts'
 
 /**
@@ -48,3 +49,6 @@ export function guideEntryTarget(
       return { name: module.route }
   }
 }
+
+/** 直接定位入门关的挑战按钮，跳过套装与概率表。 */
+export const firstRelicRoute = { path: '/dungeon', query: { kind: 'relic', stage: FIRST_RELIC_STAGE.id } }

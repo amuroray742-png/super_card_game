@@ -10,8 +10,8 @@
  *
  * 现在（L1 一屏化）：
  * 1. **主卡**：当前章节 / 关卡名 / 队伍战力 / 战力条 / 「挑战此关」；
- * 2. **挂机卡**：四通道压成**一行一条**的摘要 + 「全部领取（N 次）」+ 遗物额度；
- * 3. **副本入口行**：三枚 chip。
+ * 2. 可暂缓的成长建议 + 三个带产出说明的资源副本入口；
+ * 3. 挂机通道摘要、目标、次数与「全部领取」。
  *
  * 低频信息全部下沉到**带返回按钮的二级页**（页面深度 ≤ 3 级）：
  * - 本章关卡网格 → `/stages`（新增二级页）；
@@ -24,7 +24,10 @@
  *   界面写的次数只能少写，绝不能多写）。
  */
 import { relicIconPath, resourceIconPath } from '../../core/config/art.ts'
-import { DUNGEON_STAGES } from '../../core/config/dungeons.ts'
+import { FIRST_RELIC_STAGE } from '../../core/systems/dungeons.ts'
+import { canFindFirstRelic, recommendRelic } from '../../core/systems/expedition-guide.ts'
+import { firstRelicRoute } from '../utils/guide-entry'
+import ExpeditionTip from '../components/ExpeditionTip.vue'
 import GameIcon from '../components/GameIcon.vue'
 import { expeditionArt } from '../../core/config/art.ts'
 import { getChapter } from '../../core/config/stages.ts'
@@ -182,9 +185,18 @@ async function claimAll() {
   store.notify(parts.join(' · ') || '挂机结算完成', 'ok')
 }
 
+const dungeons = [
+  { kind: 'relic', icon: relicIconPath(FIRST_RELIC_STAGE.relicPool![0]!), reward: '获得遗物' },
+  { kind: 'skill', icon: resourceIconPath('skillMatWater'), reward: '技能材料' },
+  { kind: 'enhance', icon: resourceIconPath('relicStoneTier1'), reward: '强化石' },
+] as const
+const enabledCount = computed(() => channels.value.filter(ch => ch.enabled).length)
+
 /** 跳到某个副本种类的 tab */
 function gotoDungeon(kind: DungeonKind) {
-  void router.push({ path: '/dungeon', query: { kind } })
+  void router.push(kind === 'relic' && canFindFirstRelic(store.save)
+    ? firstRelicRoute
+    : { path: '/dungeon', query: { kind } })
 }
 
 /**
@@ -239,12 +251,6 @@ async function challenge() {
   // ⚠ **结果提示由 store 统一发**（唯一一份）：章末首胜那句不能被这里再顶掉。
   await store.challengeStage()
 }
-const dungeons = [
-  { kind: 'relic', icon: relicIconPath(DUNGEON_STAGES.find(d => d.relicPool?.length)!.relicPool![0]!), reward: '获得遗物' },
-  { kind: 'skill', icon: resourceIconPath('skillMatWater'), reward: '技能材料' },
-  { kind: 'enhance', icon: resourceIconPath('relicStoneTier1'), reward: '强化石' },
-] as const
-const enabledCount = computed(() => channels.value.filter(ch => ch.enabled).length)
 </script>
 
 <template>
@@ -279,12 +285,14 @@ const enabledCount = computed(() => channels.value.filter(ch => ch.enabled).leng
       </div>
     </section>
 
+    <ExpeditionTip v-if="!store.challengeReplay" />
     <section class="dungeons" aria-label="资源副本">
       <button v-for="d in dungeons" :key="d.kind" class="dungeon" :class="d.kind"
         :data-testid="'dungeon-entry-' + d.kind" @click="gotoDungeon(d.kind)">
         <img :src="d.icon" alt="" width="42" height="42" />
         <b>{{ DUNGEON_LABELS[d.kind] }}</b>
         <span class="tiny">{{ d.reward }}</span>
+        <span v-if="d.kind === 'relic' && recommendRelic(store.save)" class="recommend">推荐</span>
       </button>
     </section>
 

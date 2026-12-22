@@ -37,6 +37,20 @@ const router = useRouter()
 const box = ref<{ top: number; left: number; width: number; height: number; bottom: number } | null>(null)
 /** 目标元素是否找得到（找不到 ⇒ 降级为无高亮的全宽说明卡，§7.5） */
 const found = ref(false)
+/** 已经为哪一组锚点报过「锚点未找到」（同一条只报一次，别在控制台里刷屏） */
+let missingWarned = ''
+/**
+ * **说明卡此刻是否「让点击穿过去」**。
+ *
+ * ⚠ 默认 **false** = 卡片**吃点击**（见模板上的 `is-pass-through` 与
+ *   `.guide-card` 的注释）：卡片是不透明的（`rgba(28, 25, 20, .97)`），
+ *   玩家的手指落在卡面上，**预期是「什么都没发生」**，绝不是「点到了卡底下那个按钮」。
+ *
+ * ⚠ 唯一的例外：卡片**把目标整个盖住**时（目标矮、又正好落在底部那条带上）
+ *   ⇒ 让点击穿过去，否则玩家点不到该点的那一步（死路，铁律 #22）。
+ *   这时框还在目标上，穿过去的点击至少落在框里。
+ */
+const passThrough = ref(false)
 /** 呼吸强度（0..1） */
 const pulse = ref(0.5)
 /** 说明卡元素（用于量高度与算避让） */
@@ -162,6 +176,63 @@ function observe(el: Element | null): void {
 }
 
 /**
+ * **目标此刻是不是「真的看得见」**（没被抽屉 / 遮罩这类别的层压住）。
+ *
+ * ## 为什么必须判这一条（真机首测踩到的）
+ *
+ * 营地名册教学指着「第一名队员卡」，玩家点开**英灵速览抽屉**之后，
+ * 卡牌被抽屉盖住，而高亮框（z 145）比抽屉（z 140）高 ⇒
+ * 框**仍然印在原坐标上**，横穿抽屉里的立绘与文字；
+ * 抽屉内部上下滚动时「目标没动、框也没动」⇒
+ * 玩家看到的是「框没框住卡牌」「滚动时框不跟」。
+ *
+ * ⚠ 正确的语义不是「框跟着抽屉滚」（那是在指一个已经被盖住的东西），
+ *   而是 **§7.5 的降级形态**：指不到就别画框，只留说明卡。
+ *
+ * ## 判定口径
+ *
+ * 在「目标 ∩ 视口」里取几个采样点（中心 + 四角偏内），用 `elementsFromPoint`
+ * 取该点上的层叠栈，**跳过引导层自己**（说明卡是吃点击的，它压住目标是「我们自己盖住」，
+ * 不能据此判定目标不可见），再看第一个外部元素是不是目标本身或其后代。
+ * **命中一个采样点就算看得见** ⇒：
+ *   - 顶部吸顶栏盖住目标的上半截 ⇒ 下半截的点仍然命中目标 ⇒ 照常画框（只是框会压过吸顶栏，
+ *     这是既有形态，不是这次要改的东西）；
+ *   - 抽屉 / 遮罩盖住整块 ⇒ 全部采样点都命中外部元素 ⇒ 不画框。
+ *
+ * ⚠ `elementFromPoint` / `elementsFromPoint` 会自动跳过 `pointer-events: none`
+ *   的元素 ⇒ 装饰层、`.guide-layer` 的外壳都不会误判成「遮挡」。
+ * ⚠ 采样点**中心优先**：绝大多数情况一次命中就返回，别为了边界情形让每次量都付 5 次命中测试。
+ *
+ * @param el 目标元素
+ * @param r 目标当前的视口矩形（调用方已量好，避免重复读布局）
+ */
+function isTargetExposed(el: Element, r: DOMRect): boolean {
+  const left = Math.max(r.left, 0)
+  const right = Math.min(r.right, window.innerWidth)
+  const top = Math.max(r.top, 0)
+  const bottom = Math.min(r.bottom, window.innerHeight)
+  // 整块都在视口外（滚走了）⇒ 没有可见部分，不该画框
+  if (right <= left || bottom <= top) return false
+  const w = right - left
+  const h = bottom - top
+  const samples: readonly (readonly [number, number])[] = [
+    [0.5, 0.5],
+    [0.5, 0.75],
+    [0.5, 0.25],
+    [0.25, 0.5],
+    [0.75, 0.5],
+  ]
+  for (const [fx, fy] of samples) {
+    const x = left + w * fx
+    const y = top + h * fy
+    const stack = document.elementsFromPoint(x, y)
+    const foreign = stack.find((node) => node.closest('.guide-layer') === null)
+    if (foreign && (foreign === el || el.contains(foreign))) return true
+  }
+  return false
+}
+
+/**
  * 量一次目标位置。
  *
  * ⚠ **目标不在可视区时先滚过去**（§7.5）：`scrollIntoView` 会改变滚动位置，
@@ -170,13 +241,14 @@ function observe(el: Element | null): void {
 function measure(scrollFirst = false): void {
   const el = resolveAnchor(anchorIds.value)
   if (!el) {
-    if (found.value) {
-      found.value = false
-      box.value = null
-      if (import.meta.env.DEV) {
-        console.warn(`[guide] 锚点未找到：${anchorIds.value.join(' / ')}（${teaching.value?.title ?? ''}）`)
-      }
+    // ⚠ 只有「锚点根本不存在」才值得报警：目标被抽屉盖住 / 滚出视口是
+    //   正常的降级形态（见 `isTargetExposed`），天天在控制台里刷告警会把真问题淹掉。
+    if (import.meta.env.DEV && missingWarned !== anchorIds.value.join('/')) {
+      missingWarned = anchorIds.value.join('/')
+      console.warn(`[guide] 锚点未找到：${anchorIds.value.join(' / ')}（${teaching.value?.title ?? ''}）`)
     }
+    found.value = false
+    box.value = null
     observe(null)
     layoutCard()
     return
@@ -197,6 +269,14 @@ function measure(scrollFirst = false): void {
     }
   }
   const r = el.getBoundingClientRect()
+  // ⚠ 被抽屉 / 遮罩盖住 ⇒ **不画框**（§7.5 的降级形态，见 `isTargetExposed`）：
+  //   框画在盖住目标的那一层上面，只会让人以为「框错位了」。
+  if (!isTargetExposed(el, r)) {
+    found.value = false
+    box.value = null
+    layoutCard()
+    return
+  }
   found.value = true
   box.value = { top: r.top, left: r.left, width: r.width, height: r.height, bottom: r.bottom }
   // ⚠ **量完就排版**：说明卡的避让依赖「目标的位置」，
@@ -245,6 +325,7 @@ function expandedHeight(card: HTMLElement): number {
 function layoutCard(): void {
   cardLift.value = 0
   compact.value = false
+  passThrough.value = false
   const panel = panelEl.value
   const b = box.value
   if (panel && b) {
@@ -269,6 +350,17 @@ function layoutCard(): void {
         if (lift + actualH <= vh - 8) cardLift.value = lift
       }
     }
+    // ⚠ **卡片是否「整个盖住了目标」**：只有这样才让点击穿过去（见 `passThrough`）。
+    //   用几何算，**不读 `getBoundingClientRect`** —— 抬升有 0.18s 过渡，
+    //   量到的是动画中间态（判错一次就会让卡片在下一次重排时换一个口径）。
+    const top = vh - tabH - 8 - actualH - cardLift.value
+    const bottom = vh - tabH - 8 - cardLift.value
+    const coversFully =
+      b.top >= top - 1 &&
+      b.bottom <= bottom + 1 &&
+      b.left >= 7 &&
+      b.left + b.width <= window.innerWidth - 7
+    passThrough.value = coversFully
   }
   // ⚠ 高度变了 ⇒ 抽屉要重新让位 ⇒ 锚点位置也会变 ⇒ 重量一次
   // ⚠ **最多重排 3 轮**：避让（卡片抬高）与让位（抽屉上移）会互相影响，
@@ -289,8 +381,8 @@ function layoutCard(): void {
  *
  * ⚠ **为什么必须有这一步**（实测踩过的坑）：
  *   说明卡是**贴底**的（z-index 145），抽屉 `.sheet-mask` 也是**贴底**的（z-index 140）
- *   ⇒ 两者**必然重叠**；卡片虽然 `pointer-events: none`，但卡片里的**按钮**是 `auto`
- *   ⇒ **卡片按钮会把抽屉底栏的按钮截走**（trace 实锤：点击落到 `guide-dismiss`，
+ *   ⇒ 两者**必然重叠**；卡片（连同它的按钮）默认吃点击
+ *   ⇒ **卡片会把抽屉底栏的按钮截走**（trace 实锤：点击落到 `guide-dismiss`，
  *   抽屉里的「保存当前编队」「看过了」点不动）。
  *
  * ⚠ **为什么不用「把卡片 z-index 降到 139」**：那样抽屉里的教学（战术偏好 / 背包物资）
@@ -358,25 +450,126 @@ function stopPulse(): void {
 }
 
 /**
+ * **引导层可见期间的兜底重量**（低频，2Hz）。
+ *
+ * ⚠ 它只是**兜底**：抽屉开合这类「目标没动、**盖住它的人变了**」由下面的
+ *   `MutationObserver`（`onDomMutated`）在下一帧就处理了。
+ *   这里保留一个低频轮询，是为了兜住「既不增删节点、也不滚动 / resize」
+ *   却让遮挡关系变了的情形（例如只切 class / 改 `pointer-events` 的浮层）。
+ *
+ * ⚠ 为什么是 2Hz 而不是 rAF：这个量测是纯几何 + 一次命中测试，
+ *   2Hz 的开销可以忽略；而引导层只在教学期间出现（不是常驻进程），
+ *   拿一个常驻 rAF 去换这点实时性才是真正的浪费（对比 `tick` 的注释）。
+ *   `layoutCard()` 的结果是**确定**的（同输入同输出）⇒ 重复量不会抖动。
+ *
+ * ⚠ 声明必须在 `watch(visible)` **之前**（那个 watcher 是 `immediate` 的，
+ *   早于函数体执行 ⇒ 写在后面会撞上 TDZ）。
+ */
+const WATCHDOG_MS = 500
+let watchdog = 0
+
+function startWatchdog(): void {
+  if (watchdog !== 0) return
+  watchdog = window.setInterval(() => measure(false), WATCHDOG_MS)
+}
+
+function stopWatchdog(): void {
+  if (watchdog !== 0) window.clearInterval(watchdog)
+  watchdog = 0
+}
+
+/**
+ * **DOM 结构变化 ⇒ 立刻重量**（抽屉 / 遮罩挂载或卸载的**即时**响应）。
+ *
+ * ⚠ 为什么需要它（真机复验踩到的）：抽屉开合是「目标没动、盖住它的人变了」，
+ *   滚动 / resize / 尺寸变化都不会触发；只靠 `WATCHDOG_MS` 轮询的话，
+ *   框要等 0–500ms 才消失（实测 157ms）⇒ 玩家看到的是「框闪了一下才没」，
+ *   而不是「点开抽屉，框就没了」。抽屉是 `v-if` 挂载 / 卸载节点 ⇒
+ *   `MutationObserver(childList)` 在它挂上 DOM 的那一帧就回调 ⇒
+ *   下一帧 rAF 重量 ⇒ 框与抽屉开合同步（≤1 帧）。
+ *
+ * ⚠ **必须忽略引导层自己的结构变化**：框 / 说明卡 / 摘要行都是 `v-if`，
+ *   它们随 `found` / `cardVisible` 增删节点也是 childList 变更；
+ *   不过滤就会「自己改 DOM ⇒ 又触发自己重量」（虽然结果确定会收敛，
+ *   但白白多跑一轮几何量测）。判据：变更的 target 在 `.guide-layer` 内 ⇒ 不看。
+ *
+ * ⚠ 只观察 `childList`（不观察 attributes）：抽屉开合是节点增删；
+ *   而引导层自己的 `:style` / `:class` 更新都是 attribute 变更，
+ *   不观察它们本身就少了一大类自激源。watchdog 仍保留作兜底
+ *   （例如只切 class 显隐、不增删节点的浮层）。
+ */
+let domObserver: MutationObserver | null = null
+let domRaf = 0
+
+function onDomMutated(records: MutationRecord[]): void {
+  const relevant = records.some((rec) => {
+    const target = rec.target
+    const elem = target instanceof Element ? target : target.parentElement
+    return elem !== null && elem.closest('.guide-layer') === null
+  })
+  if (!relevant || domRaf !== 0) return
+  domRaf = requestAnimationFrame(() => {
+    domRaf = 0
+    if (!visible.value) return
+    measure(false)
+  })
+}
+
+function startDomObserver(): void {
+  if (domObserver) return
+  domObserver = new MutationObserver(onDomMutated)
+  domObserver.observe(document.body, { childList: true, subtree: true })
+}
+
+function stopDomObserver(): void {
+  domObserver?.disconnect()
+  domObserver = null
+  if (domRaf !== 0) cancelAnimationFrame(domRaf)
+  domRaf = 0
+}
+
+/**
  * **辉光只在引导层可见时跑**。
  *
  * ⚠ 引导层是**全局常驻挂载**的（`App.vue`），而 `visible` 在开场结束后
  *   一直是 false ⇒ 若 rAF 循环不跟着停，就是**整个游戏生命周期都在 60fps 空转**
  *   （每帧还写一次 ref ⇒ 触发 Vue 重渲染）⇒ 手机上白烧电、后台更耗。
+ *
+ * ⚠ 兜底重量（`WATCHDOG_MS`）同理：只跟着 `visible` 开关。
  */
 watch(
   visible,
   (on) => {
     if (on && !reduced.value) startPulse()
     else stopPulse()
+    if (on) {
+      startWatchdog()
+      startDomObserver()
+    } else {
+      stopWatchdog()
+      stopDomObserver()
+    }
   },
   { immediate: true },
 )
 
 // ─────────────────────────── 生命周期 ───────────────────────────
 
+/**
+ * **滚动 / 尺寸变化 ⇒ 重量**。
+ *
+ * ⚠ **一帧只量一次**：手机上一次滑动会连发几十个 `scroll` 事件，
+ *   而每次量都要做一次命中测试（`elementsFromPoint`，见 `isTargetExposed`）
+ *   ⇒ 不合并的话滑动会明显掉帧。合并到 rAF 后每帧最多一次。
+ */
+let scrollRaf = 0
+
 function onScroll(): void {
-  measure(false)
+  if (scrollRaf !== 0) return
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0
+    measure(false)
+  })
 }
 
 onMounted(() => {
@@ -393,6 +586,10 @@ onBeforeUnmount(() => {
   observed = null
   document.removeEventListener('scroll', onScroll, { capture: true })
   window.removeEventListener('resize', onScroll)
+  if (scrollRaf !== 0) cancelAnimationFrame(scrollRaf)
+  scrollRaf = 0
+  stopWatchdog()
+  stopDomObserver()
   stopPulse()
   // ⚠ 引导层没了 ⇒ 抽屉必须回到原来的位置（别留一截空占位）
   publishedCardH = -1
@@ -531,7 +728,7 @@ async function skipTeaching(): Promise<void> {
       v-if="cardVisible && teaching"
       ref="cardEl"
       class="guide-card"
-      :class="{ compact }"
+      :class="{ compact, 'is-pass-through': passThrough }"
       :data-compact="compact ? 'true' : 'false'"
       data-testid="guide-card"
       :style="{ transform: `translateY(-${cardLift}px)` }"
@@ -605,6 +802,7 @@ async function skipTeaching(): Promise<void> {
       v-else-if="chipVisible && teaching"
       ref="chipEl"
       class="guide-chip"
+      :class="{ 'is-pass-through': passThrough }"
       :style="{ transform: `translateY(-${cardLift}px)` }"
       data-testid="guide-card-collapsed"
     >
@@ -676,14 +874,23 @@ async function skipTeaching(): Promise<void> {
   background: rgba(28, 25, 20, 0.97);
   box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.45);
   /*
-   * ⚠ **说明卡本身不吃点击**（只有里面的按钮吃）：
-   *   它是贴底的一张卡 ⇒ 盖住页面底部那一块。
-   *   若整张卡都 `pointer-events: auto`，玩家（在自动化里也一样）
-   *   就点不到卡片下面那个按钮 —— 引导层反而成了「挡路的」。
-   *   ⇒ 卡片只负责「看」，按钮才负责「点」（铁律 #29 的「可点性」原则）。
+   * ⚠ **卡片吃点击**（`pointer-events: auto`）—— 真机首测踩到的坑：
+   *   早先整张卡是 `pointer-events: none`，只有按钮吃点击 ⇒
+   *   卡面是不透明的（`rgba(28, 25, 20, .97)`），玩家的手指落在卡面上，
+   *   点击却**穿到卡底下的页面**去了：阵位页点到「空位 4」、图鉴页点到英灵卡、
+   *   速览抽屉开着时点到遮罩（直接把抽屉关掉）。
+   *   ⇒ 视觉（不透明的一张卡）与行为（点什么都没发生）必须一致。
+   *
+   * ⚠ 唯一的例外是 `.is-pass-through`：卡片**整个盖住了目标**时（目标矮、
+   *   又正好落在底部那条带上），穿过去的点击正是玩家该点的那一步
+   *   （否则就是死路，铁律 #22）。由 `layoutCard()` 按几何算，不靠猜。
    */
-  pointer-events: none;
+  pointer-events: auto;
   transition: transform 0.18s ease-out;
+}
+
+.guide-card.is-pass-through {
+  pointer-events: none;
 }
 
 .guide-card button {
@@ -741,7 +948,8 @@ async function skipTeaching(): Promise<void> {
 /*
  * 收起态的摘要行（贴底，与说明卡同一套让位机制）。
  *
- * ⚠ 摘要行自己不吃点击，只有里面的按钮吃 —— 与说明卡同一口径。
+ * ⚠ 摘要行**同样吃点击**（与说明卡同一口径：不透明的一行，点上去就不该穿透），
+ *   只有「整个盖住目标」时才让开（`.is-pass-through`）。
  */
 .guide-chip {
   position: fixed;
@@ -756,8 +964,12 @@ async function skipTeaching(): Promise<void> {
   border: 1px solid rgba(232, 200, 122, 0.45);
   background: rgba(28, 25, 20, 0.97);
   box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.45);
-  pointer-events: none;
+  pointer-events: auto;
   transition: transform 0.18s ease-out;
+}
+
+.guide-chip.is-pass-through {
+  pointer-events: none;
 }
 
 .guide-chip button {

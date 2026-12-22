@@ -194,6 +194,79 @@ test.describe('模块教学 02 · 营地名册', () => {
     await page.getByTestId('temple-filter-open').click()
     await expect(page.getByTestId('temple-filter-sheet')).toBeVisible()
   })
+
+  /**
+   * **说明卡面不许穿透**（2026-12-14 真机首测发现的缺陷）。
+   *
+   * 现象：卡面是不透明的（`rgba(28,25,20,.97)`），手指落在卡面上，
+   *   点击却穿到底下的页面 —— 营地页点到英灵卡（直接弹出速览抽屉）、
+   *   阵位页点到「空位 4」、速览抽屉开着时点到遮罩（把抽屉关了）。
+   *
+   * ⚠ 口径：**视觉与行为必须一致**。卡面看得见 ⇒ 点上去就该什么都不发生；
+   *   唯一例外是卡片把目标整个盖住（`.is-pass-through`，那是死路的解法）。
+   */
+  test('说明卡面上的点击**不穿透**到卡底下的英灵卡', async ({ page }) => {
+    await moduleFixture(page, 'tmTemplePassThrough', (save) => {
+      giveTeam(save, [FIRE_HERO, 'xiangyu'], 30)
+    })
+    await page.goto('/#/temple')
+    await expect(page.getByTestId('guide-card')).toBeVisible()
+    await expectTeaching(page, 'temple_roster')
+
+    // 卡面正文（不是按钮）此刻该命中「引导层自己」，而不是底下的英灵卡
+    const hit = await page.evaluate(() => {
+      const card = document.querySelector('[data-testid="guide-card"]')
+      if (!card) return 'no-card'
+      const r = card.getBoundingClientRect()
+      const el = document.elementFromPoint(r.left + 16, r.top + 10)
+      return el ? (el.closest('.guide-layer') ? 'guide' : 'page') : 'none'
+    })
+    expect(hit, '说明卡面上的点击穿到了页面元素上').toBe('guide')
+
+    // 行为层同样守住：点卡面不该把速览抽屉点开
+    const box = await page.getByTestId('guide-card').boundingBox()
+    expect(box).toBeTruthy()
+    await page.mouse.click(box!.x + 16, box!.y + 10)
+    await page.waitForTimeout(300)
+    await expect(page.getByTestId('temple-peek-sheet')).toHaveCount(0)
+  })
+
+  /**
+   * **目标被抽屉盖住时不许画框**（同一次真机首测发现的缺陷）。
+   *
+   * 现象：点开英灵速览抽屉后，卡牌被抽屉盖住，而高亮框（z 145）比抽屉（z 140）高
+   *   ⇒ 框仍印在原坐标上，横穿抽屉里的立绘与文字；抽屉里上下滚动时框不动，
+   *   玩家看到的是「框没框住卡牌」「滚动时框不跟」。
+   *
+   * ⚠ 正确语义是 §7.5 的降级形态：**指不到就不画框，只留说明卡**；
+   *   抽屉关掉之后框要自己回来（`WATCHDOG_MS` 的兜底重量）。
+   */
+  test('速览抽屉盖住卡牌 ⇒ 不画框；关掉抽屉 ⇒ 框自己回来', async ({ page }) => {
+    await moduleFixture(page, 'tmTempleCovered', (save) => {
+      giveTeam(save, [FIRE_HERO, 'xiangyu'], 30)
+    })
+    await page.goto('/#/temple')
+    await expect(page.getByTestId('guide-highlight')).toBeVisible()
+
+    await page.locator('[data-guide-anchor="temple-hero"]').click()
+    await expect(page.getByTestId('temple-peek-sheet')).toBeVisible()
+
+    // 抽屉盖住了目标 ⇒ 框不该再印在抽屉上（说明卡还在，教学信息不丢）
+    await expect(page.getByTestId('guide-highlight')).toHaveCount(0)
+    await expect(page.getByTestId('guide-card')).toBeVisible()
+
+    // 抽屉内部上下滚动 ⇒ 依旧不画框（目标压根没动，画出来只会错位）
+    await page.evaluate(() => {
+      const sheet = document.querySelector('[data-testid="temple-peek-sheet"]')
+      if (sheet) sheet.scrollTop += 80
+    })
+    await expect(page.getByTestId('guide-highlight')).toHaveCount(0)
+
+    // 关掉抽屉 ⇒ 目标重新露出来 ⇒ 框自己回来（不需要再滑一下页面）
+    await page.getByTestId('temple-peek-close').click()
+    await expect(page.getByTestId('temple-peek-sheet')).toHaveCount(0)
+    await expect(page.getByTestId('guide-highlight')).toBeVisible()
+  })
 })
 
 // ─────────────────────────── 3 · 编队预设 ───────────────────────────
@@ -277,6 +350,13 @@ test.describe('模块教学 06 · 队员训练', () => {
     await page.goto('/#/forge?tab=expBook')
     await expect(page.getByTestId('backpack-feed')).toBeVisible()
     await expectTeaching(page, 'hero_train')
+
+    // ⚠ **先「收起」再操作「换」**（铁律 #94：说明卡吃点击）：
+    //   锚点是「使用训练手册」，说明卡被抬到锚点上方 ⇒ 正好盖住同一面板里的「换」。
+    //   点卡片盖住的东西本来就不该穿透（那是玩家报的缺陷），出路是卡里的「收起」——
+    //   它只折叠卡片、不推进教学，摘要行留在底部；被盖住的控件立刻能点。
+    await page.getByTestId('guide-dismiss').click()
+    await expect(page.getByTestId('guide-card-collapsed')).toBeVisible()
 
     await page.getByTestId('backpack-pick-book-expBookSmall').click()
     await page.getByTestId('backpack-feed-pick-hero').click()

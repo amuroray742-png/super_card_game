@@ -297,6 +297,9 @@ export const useGuideStore = defineStore('guide', () => {
     else hideCard()
   }
 
+  // 稍后再说仅收起当前阶段的建议，不替玩家完成教学。
+  const deferredTip = ref<string | null>(null)
+
   /**
    * 聚焦的模块 id（会话内瞬时；清单点条目时写入）
    *
@@ -334,6 +337,7 @@ export const useGuideStore = defineStore('guide', () => {
     hosted,
     host,
     unhost,
+    deferredTip,
     focusId,
     focus,
     clearFocus,

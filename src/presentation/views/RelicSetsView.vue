@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DUNGEON_LABELS } from '../../core/config/game-terms.ts'
 /**
  * **套装与保底**（L2 二级页，背包页 v14 一屏化）。
  *
@@ -205,7 +206,7 @@ onMounted(() => {
         </div>
       </div>
       <p class="tiny muted" style="margin: 8px 0 0">
-        今日剩余遗物额度 {{ quotaLeft }} 件 · 手动挑战遗物回收不受额度限制
+        今日剩余遗物额度 {{ quotaLeft }} 件 · 手动挑战{{ DUNGEON_LABELS.relic }}不受额度限制
       </p>
     </section>
 

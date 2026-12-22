@@ -51,7 +51,7 @@ import {
   type RelicStoneTierId,
 } from '../../core/config/economy.ts'
 import type { Element } from '../../core/model/types.ts'
-import { dungeonStageUnlocked } from '../../core/systems/dungeons.ts'
+import { dungeonStageUnlocked, dungeonEncounter, FIRST_RELIC_STAGE } from '../../core/systems/dungeons.ts'
 import { RELIC_DEFS, RELIC_SETS, relicDropRates, relicQuotaLeft } from '../../core/systems/relic.ts'
 import { relicIdsBySet } from '../../core/config/relics.ts'
 import { ITEM_DEFS } from '../../core/config/items.ts'
@@ -127,7 +127,10 @@ useGuideModule('dungeon_supply')
  * 命中时该变体的关卡**高亮并滚到视野内**：点「去副本」要真的看到对应关卡，
  * 否则「入口可达」只是 URL 变了（铁律 #27 的反面）。
  */
+const focusIntro = computed(() => kind.value === 'relic' && queryValue('stage') === FIRST_RELIC_STAGE.id &&
+  dungeonEncounter(store.save, FIRST_RELIC_STAGE).introductory)
 const focusVariant = computed(() => {
+  if (focusIntro.value) return FIRST_RELIC_STAGE.variantId
   if (kind.value === 'relic') {
     const setId = queryValue('relic')
     if (!setId) return null
@@ -378,11 +381,18 @@ onMounted(() => {
   void scrollToFocus()
 })
 
-/** 深链命中变体时，把它的关卡滚到视野内（找不到就什么都不做） */
+// 成长提示直达第一个已解锁的材料关。强化副本需等仓库统计返回。
+const suggestedStageId = computed(() =>
+  queryValue('suggest') === '1' && kind.value !== 'relic' ? firstChallengeableStageId.value : null,
+)
+
+/** 优先定位具体挑战按钮，其次定位套装、五行或强化石对应的关卡组。 */
 async function scrollToFocus(): Promise<void> {
-  if (!focusVariant.value) return
+  if (!focusVariant.value && !suggestedStageId.value) return
   await nextTick()
-  const el = document.querySelector<HTMLElement>(`[data-variant="${focusVariant.value}"]`)
+  const el = focusIntro.value || suggestedStageId.value
+    ? document.querySelector<HTMLElement>('[data-intro-challenge], [data-suggested-challenge]')
+    : document.querySelector<HTMLElement>(`[data-variant="${focusVariant.value}"]`)
   try {
     el?.scrollIntoView({ block: 'center' })
   } catch {
@@ -393,7 +403,7 @@ async function scrollToFocus(): Promise<void> {
 // ⚠ 切 tab 时要把**另一个 tab 的定位参数**一起清掉：
 //   `?element` / `?tier` 只对材料副本有意义，`?relic` 只对遗物副本有意义。
 //   留着旧参数会让深链焦点落在别的 tab 上（界面高亮的副本不是玩家点进来的那个）。
-watch([kind, focusVariant], () => {
+watch([kind, focusVariant, focusIntro, suggestedStageId], () => {
   void scrollToFocus()
 })
 
@@ -555,7 +565,10 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
           </div>
 
           <div class="tiny muted" style="margin-top: 3px">
-            门槛 {{ formatPower(stage.powerRequired) }} · 缩放 ×{{ stage.enemyScale.toFixed(2) }}
+            <template v-if="dungeonEncounter(store.save, stage).introductory">
+              <strong class="intro-label">首件优待</strong> · 敌方已削弱，获得遗物后恢复
+            </template>
+            <template v-else>门槛 {{ formatPower(stage.powerRequired) }} · 缩放 ×{{ stage.enemyScale.toFixed(2) }}</template>
           </div>
 
           <div class="row-between tiny" style="margin-top: 3px">
@@ -594,6 +607,7 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
             <button
               class="btn btn-sm btn-primary"
               style="flex: 1"
+              :data-intro-challenge="focusIntro && stage.id === FIRST_RELIC_STAGE.id ? '' : undefined"
               :data-testid="`dungeon-challenge-${stage.id}`"
               :data-guide-anchor="stage.id === firstChallengeableStageId ? `dungeon-challenge-${kind}` : undefined"
               :class="{ 'is-restricted': lockedChallengeLock.restricted.value && !unlockOf(stage).unlocked }"
@@ -688,7 +702,7 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
               data-testid="dungeon-go-relic-dungeon"
               @click="goRelicDungeon"
             >
-              去遗物回收
+              去{{ DUNGEON_LABELS.relic }}
             </button>
           </p>
 
@@ -696,6 +710,7 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
             <button
               class="btn btn-sm btn-primary"
               style="flex: 1"
+              :data-suggested-challenge="stage.id === suggestedStageId ? '' : undefined"
               :data-testid="`dungeon-challenge-${stage.id}`"
               :data-guide-anchor="stage.id === firstChallengeableStageId ? `dungeon-challenge-${kind}` : undefined"
               :class="{ 'is-restricted': lockedChallengeLock.restricted.value && !unlockOf(stage).unlocked }"
@@ -725,17 +740,23 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
     <section class="panel">
       <div class="panel-title"><span>规则</span></div>
       <ul class="rules">
-        <li>副本胜利<b>只</b>发该副本的产出：技能补给发五行材料、强化补给发强化石、<b>遗物回收发遗物实例</b>。</li>
+        <li>副本胜利<b>只</b>发该副本的产出：{{ DUNGEON_LABELS.skill }}发五行材料、{{ DUNGEON_LABELS.enhance }}发强化石、<b>{{ DUNGEON_LABELS.relic }}发遗物实例</b>。</li>
         <li>副本进度与主线记录<b>分开记账</b>，不会推进主线首通。</li>
         <li>技能 / 强化 / 遗物三条副本通道<b>各自独立</b>计量，可与主线同时挂机。</li>
         <li>只有<b>已通关</b>的关卡才能设为挂机通道（挂机永不卡关）。</li>
-        <li>遗物回收按<b>主线通关关卡</b>解锁；遗物挂机通道另有每日额度，手动挑战不受限。</li>
+        <li>{{ DUNGEON_LABELS.relic }}按<b>主线通关关卡</b>解锁；遗物挂机通道另有每日额度，手动挑战不受限。</li>
       </ul>
     </section>
   </div>
 </template>
 
 <style scoped>
+.intro-label { color: var(--c-gold-2); }
+[data-intro-challenge], [data-suggested-challenge] {
+  outline: 2px solid var(--c-gold-2);
+  outline-offset: 3px;
+}
+
 .tabs {
   display: flex;
   gap: 6px;

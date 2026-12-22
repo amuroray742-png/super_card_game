@@ -905,7 +905,7 @@ async function runBattleChargeScenario(
  *
  * 「一屏」这件事**看截图容易漏**：第一屏露出的那几块看着都正常，
  * 被挤到第二屏的内容根本不在视野里 ⇒ 改成**量一次**
- * （内容区溢出量 + 三个关键 CTA 的底边），超了就直接报错。
+ * （内容区溢出量 + 六个关键 CTA 的底边），超了就直接报错。
  *
  * ⚠ **走真实链路**：十连 → 编队 → 手动挑战第 1 关
  *   ⇒ 主线推进了、挂机通道有目标了、战力条与羁绊有内容了，
@@ -917,31 +917,43 @@ async function runExpeditionOneScreenScenario(
   opts: Options,
   outPath: string,
 ): Promise<string> {
-  const base = await setupAccount(context, page, opts)
+  if (opts.stage) {
+    // --stage 指定已通关进度，覆盖连续推图未拿遗物的 5 / 10 / 20 关等状态。
+    const save = buildFormationFixture()
+    save.campaign.clearedStage = Number(opts.stage)
+    save.tutorial = { openingStep: 4, modules: { main_idle: { started: true, done: true } } }
+    const session = await registerSession(opts.api)
+    await importFormationFixture(opts.api, session.accessToken, save)
+    await injectSession(context, opts, session)
+    await page.goto(`${opts.url.replace(/\/$/, '')}/#/expedition`, { waitUntil: 'networkidle' })
+    await page.getByTestId('idle-claim-all').waitFor({ state: 'visible' })
+  } else {
+    const base = await setupAccount(context, page, opts)
 
-  // 编队（满编 6 人：战力条与羁绊都要有内容）
-  await fillFormationSlots(page, base, 6)
+    // 编队（满编 6 人：战力条与羁绊都要有内容）
+    await fillFormationSlots(page, base, 6)
 
-  // 手动挑战第 1 关 ⇒ 主线推进 + 主线挂机通道有了目标
-  await page.goto(`${base}/#/expedition`, { waitUntil: 'networkidle' })
-  await page.getByTestId('campaign-challenge').click()
-  const replay = page.getByTestId('challenge-replay')
-  await replay.waitFor({ state: 'visible', timeout: 30_000 })
-  await page.getByTestId('challenge-replay-close').click()
-  await page.waitForTimeout(600)
+    // 手动挑战第 1 关 ⇒ 主线推进 + 主线挂机通道有了目标
+    await page.goto(`${base}/#/expedition`, { waitUntil: 'networkidle' })
+    await page.getByTestId('campaign-challenge').click()
+    const replay = page.getByTestId('challenge-replay')
+    await replay.waitFor({ state: 'visible', timeout: 30_000 })
+    await page.getByTestId('challenge-replay-close').click()
+    await page.waitForTimeout(600)
+  }
 
-  // 量：内容区有没有纵向滚动 + 三个关键 CTA 在不在首屏
+  // 量：内容区有没有纵向滚动 + 六个关键 CTA 在不在首屏
   const measured = await page.evaluate(() => {
     const body = document.querySelector('.body') as HTMLElement | null
     const overflow = body ? body.scrollHeight - body.clientHeight : -1
-    const ids = ['campaign-challenge', 'idle-claim-all', 'stage-stage-list']
+    const ids = ['campaign-challenge', 'idle-claim-all', 'stage-stage-list', 'dungeon-entry-relic', 'dungeon-entry-skill', 'dungeon-entry-enhance']
     const ctas = ids.map((id) => {
       const el = document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
       if (!el) return { id, bottom: -1, visible: false }
       const r = el.getBoundingClientRect()
       return { id, bottom: Math.round(r.bottom), visible: r.height > 0 }
     })
-    return { overflow, ctas, viewport: window.innerHeight }
+    return { overflow, ctas, viewport: window.innerHeight, bottom: body?.getBoundingClientRect().bottom ?? 0 }
   })
   console.log(`[一屏] 视口 ${measured.viewport}px · 内容区溢出 ${measured.overflow}px`)
   for (const c of measured.ctas) console.log(`[一屏] ${c.id} 底边 ${c.bottom}px`)
@@ -952,8 +964,8 @@ async function runExpeditionOneScreenScenario(
     )
   }
   for (const c of measured.ctas) {
-    if (!c.visible || c.bottom > measured.viewport) {
-      throw new Error(`「${c.id}」不在首屏内（底边 ${c.bottom}px > 视口 ${measured.viewport}px）`)
+    if (!c.visible || c.bottom > measured.bottom) {
+      throw new Error(`「${c.id}」不在首屏内（底边 ${c.bottom}px > 内容区底边 ${measured.bottom}px）`)
     }
   }
 
@@ -3183,7 +3195,7 @@ async function main(): Promise<void> {
     await runCompatScenario(opts)
     return
   }
-  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaShelf || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge || opts.tutorial || opts.stagesOneScreen || opts.chapterRoute || opts.guidePending) && !opts.api) {
+  if ((opts.battle || opts.battleCharge || opts.hero || opts.gachaTicket || opts.gachaShelf || opts.gachaReveal || opts.relic || opts.backpack || opts.daily || opts.ladder || opts.dungeonChallenge || opts.expeditionOneScreen || opts.tutorial || opts.stagesOneScreen || opts.chapterRoute || opts.guidePending) && !opts.api) {
     throw new Error('观战 / 蓄力点 / 英灵详情 / 抽卡券 / 卡包货架 / 开包演出 / 遗物 / 背包 / 每日任务 / 演武场 / 副本挑战 / 新手引导 / 关卡一览余量 / 路线图 / 未完成的教学场景需要 --api <隔离后端地址>（用于注册临时账号）')
   }
 

@@ -109,6 +109,7 @@ import {
 export interface ChallengeReplay {
   /** 挑战类型：主线 / 副本 */
   kind: 'campaign' | 'dungeon'
+  firstRelic?: RelicInstance
   /** 关卡 id（主线为数字，副本为字符串） */
   stageId: number | string
   /** 是否胜利 */
@@ -843,6 +844,7 @@ export const useGameStore = defineStore('game', () => {
     if (!res) return null
     challengeReplay.value = {
       kind: 'dungeon',
+      firstRelic: res.firstRelic,
       stageId: res.stageId,
       win: res.win,
       firstClear: res.firstClear,

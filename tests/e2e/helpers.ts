@@ -725,8 +725,9 @@ export async function buyPackAndCollect(page: Page, packId?: string): Promise<vo
 /**
  * **守住「说明卡不压住它指的那个按钮」**（界面不变量）。
  *
- * ⚠ **为什么要有这条**：引导层的说明卡是**贴底**的，卡里的**按钮**是 `pointer-events: auto`
- *   （卡片本体是 `none`）⇒ 一旦卡片压住目标按钮，点击会被**截走**
+ * ⚠ **为什么要有这条**：引导层的说明卡是**贴底**的，而且**整张卡都吃点击**
+ *   （2026-12-14 真机首测后改的：卡面不透明，点上去不该穿透到底下的按钮）⇒
+ *   一旦卡片压住目标按钮，点击会被**截走**
  *   （Playwright 报「intercepts pointer events」；历史上「遗物回收」那条偶发失败就是这个形状：
  *   **单跑绿、全量跑红**，而原始报错与 trace 已不可查 ⇒ 只能靠这条断言把机制钉住）。
  * ⇒ 这条断言把「点击被截走」当场变成**一条能指到根因的失败**
@@ -734,8 +735,10 @@ export async function buyPackAndCollect(page: Page, packId?: string): Promise<vo
  *   而不是留到全量跑里随机出现、且报错文本指不到根因。
  *
  * ⚠ **量法**：先等排版稳定（连续两帧卡片矩形一致 ⇒ 抬升动画已结束），
- *   再量「卡里按钮」与目标按钮的交集 ——
- *   **只有按钮吃点击**（卡片本体重叠不构成遮挡 ⇒ 不计入）。
+ *   再量「卡片矩形」与目标按钮的交集 —— 卡片本体也吃点击，所以它算遮挡。
+ *   两个例外不算遮挡：
+ *   ① 卡片带 `.is-pass-through`（卡片**整个盖住**目标时的降级形态，点击本就该穿过去）；
+ *   ② 卡片里的**按钮**永远吃点击（穿不穿透都吃）⇒ 这一项无论如何都量。
  *
  * @param targetTestId 目标按钮的 testid（引导层指着、用例要点的那一个）
  */
@@ -769,6 +772,15 @@ export async function expectGuideNotCovering(page: Page, targetTestId: string): 
     let area = 0
     let who = ''
     if (card) {
+      // ① 卡片本体：吃点击（`.is-pass-through` = 整个盖住目标的降级态，点击本就该穿过去）
+      if (!card.classList.contains('is-pass-through')) {
+        const ov = overlap(rectOf(card), tr)
+        if (ov > 0) {
+          area = ov
+          who = 'guide-card'
+        }
+      }
+      // ② 卡片里的按钮：**穿不穿透都吃点击** ⇒ 任何时候都要量
       for (const b of Array.from(card.querySelectorAll('button'))) {
         const ov = overlap(rectOf(b), tr)
         if (ov > area) {
@@ -782,6 +794,6 @@ export async function expectGuideNotCovering(page: Page, targetTestId: string): 
 
   expect(
     res.state,
-    `说明卡的按钮「${res.who}」压住了目标按钮「${targetTestId}」（重叠 ${Math.round(res.area)}px²）⇒ 点击会被截走`,
+    `说明卡（${res.who}）压住了目标按钮「${targetTestId}」（重叠 ${Math.round(res.area)}px²）⇒ 点击会被截走`,
   ).toBe('ok')
 }

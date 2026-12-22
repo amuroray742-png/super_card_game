@@ -39,7 +39,8 @@ import {
 import { RELIC } from '../../core/config/economy.ts'
 import { ITEM_DEFS, type ItemId } from '../../core/config/items.ts'
 import { parseEquipKey } from '../../core/systems/loadout.ts'
-import { formatNumber, formatPercent } from '../utils/format'
+import { formatNumber } from '../utils/format'
+import { statName, statText } from '../utils/relic-stat'
 import { relicTemperRuleHint } from '../utils/relic-hint.ts'
 import { useGuideModule } from '../utils/useGuideModule'
 import { useGuideRestriction } from '../utils/useGuideRestriction'
@@ -204,25 +205,6 @@ const upgradePreview = computed(() => {
   return rows
 })
 
-const STAT_NAMES: Record<string, string> = {
-  atk: '攻击',
-  def: '防御',
-  hp: '生命',
-  spd: '速度',
-  crit: '暴击',
-  cdmg: '暴伤',
-}
-
-function statName(key: string): string {
-  return STAT_NAMES[key] ?? key
-}
-
-function statText(mod: StatMod): string {
-  // ⚠ 百分比走 `formatPercent`（core 的唯一口径），**不就地写 `(v*100).toFixed(1)`**
-  //   ——两处各写一套必然会漂移（铁律 #4 / #8）。
-  return mod.kind === 'pct' ? formatPercent(mod.value) : formatNumber(mod.value)
-}
-
 // ─────────────────────────── 动作 ───────────────────────────
 
 /** 分解二次确认 */
@@ -234,7 +216,8 @@ const pickerOpen = ref(false)
 async function upgrade() {
   const r = relic.value
   if (!r) return
-  await store.upgradeRelic(r.uid)
+  if (!await store.upgradeRelic(r.uid)) return
+  powerNotice.value = ''
   emit('changed')
 }
 
@@ -269,9 +252,16 @@ function emptyCount(heroId: string): number {
   return heroSlots(heroId).filter((r) => r === null).length
 }
 
+const equipping = ref(false)
+const powerNotice = ref('')
+const pickerHeroes = computed(() => {
+  const team = new Set(store.save.team.slots)
+  return [...store.ownedHeroes].sort((a, b) => Number(team.has(b.id)) - Number(team.has(a.id)))
+})
+
 const fits = computed(() => pickerOpen.value && relic.value ? previewRelicFits(store.save, relic.value) : null)
 const options = computed(() => {
-  const rows = store.ownedHeroes.map(hero => ({
+  const rows = pickerHeroes.value.map(hero => ({
     hero, fit: fits.value?.fits.get(hero.id), recommended: fits.value?.recommended === hero.id,
   }))
   return rows.sort((a,b) => Number(b.recommended) - Number(a.recommended))
@@ -279,6 +269,7 @@ const options = computed(() => {
 
 /** 装备到某英灵（占第一个空槽） */
 async function equipTo(heroId: string) {
+  if (equipping.value) return
   const r = relic.value
   if (!r) return
   const slot = firstEmptySlot(heroId)
@@ -286,20 +277,36 @@ async function equipTo(heroId: string) {
     store.notify('该队员的遗物槽已满，请先卸下遗物', 'warn')
     return
   }
-  if (!await store.equip(heroId, slot, r.uid)) return
-  pickerOpen.value = false
-  store.notify('已装备遗物', 'ok')
-  emit('changed')
+  const before = Math.floor(store.teamPower)
+  equipping.value = true
+  try {
+    if (!await store.equip(heroId, slot, r.uid)) return
+    const after = Math.floor(store.teamPower)
+    const delta = after - before
+    powerNotice.value = store.save.team.slots.includes(heroId)
+      ? `装备成功 · 队伍战力 ${before.toLocaleString()} → ${after.toLocaleString()}（${delta > 0 ? '+' : ''}${delta}）`
+      : '装备成功 · 该队员未出战，队伍战力不变'
+    pickerOpen.value = false
+    store.notify(powerNotice.value, 'ok')
+    emit('changed')
+  } finally {
+    equipping.value = false
+  }
 }
 
 /** 从某英灵上卸下 */
 async function unequipFrom(heroId: string) {
-  const r = relic.value
-  if (!r) return
-  if (!await store.unequip(heroId, owner.value?.slot ?? 0)) return
-  pickerOpen.value = false
-  store.notify('已卸下遗物', 'ok')
-  emit('changed')
+  if (equipping.value || !owner.value) return
+  equipping.value = true
+  try {
+    if (!await store.unequip(heroId, owner.value.slot)) return
+    powerNotice.value = ''
+    pickerOpen.value = false
+    store.notify('已卸下遗物', 'ok')
+    emit('changed')
+  } finally {
+    equipping.value = false
+  }
 }
 </script>
 
@@ -320,6 +327,7 @@ async function unequipFrom(heroId: string) {
     <div v-if="store.ownedHeroes.length === 0" class="empty">尚未招募队员</div>
     <button
       v-for="{ hero, fit, recommended } in options"
+      :disabled="equipping"
       :key="hero.id"
       class="picker-row"
       :class="{ suggested: recommended }"
@@ -339,6 +347,7 @@ async function unequipFrom(heroId: string) {
         <div class="row" style="gap: 6px">
           <b>{{ hero.name }}</b>
           <b v-if="recommended" class="tiny" style="color:var(--c-gold-2)" data-testid="relic-best-fit">推荐</b>
+          <span v-if="store.save.team.slots.includes(hero.id)" class="tiny ok-text">出战</span>
           <span class="tiny muted">{{ hero.role }}</span>
           <span class="tiny" :class="`el-${hero.element}`">{{ hero.element }}</span>
         </div>
@@ -375,7 +384,8 @@ async function unequipFrom(heroId: string) {
         <span class="lv-num">+{{ relic.level }}</span>
       </span>
     </div>
-    <p v-if="owner" class="tiny muted" style="margin: 0 0 6px">
+    <p v-if="owner && powerNotice" class="tiny ok-text" data-testid="equip-power" role="status">{{ powerNotice }}</p>
+    <p v-else-if="owner" class="tiny muted" style="margin: 0 0 6px">
       当前装备在该队员身上。
     </p>
 

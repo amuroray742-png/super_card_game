@@ -52,6 +52,7 @@ import { ITEM_BY_ELEMENT } from '../../core/config/items.ts'
 import { DUNGEON_VARIANTS, dungeonDropAmount } from '../../core/config/dungeons.ts'
 import { RELIC, STAR, SKILL, type DungeonDifficultyId, type RelicStoneTierId } from '../../core/config/economy.ts'
 import { resourceIconPath } from '../../core/config/art.ts'
+import { trainingChoice } from '../../core/systems/expedition-guide.ts'
 import { previewFeed, starUpCost } from '../../core/systems/growth.ts'
 import { relicStoneTierForLevel } from '../../core/systems/relic.ts'
 import { formatNumber } from '../utils/format'
@@ -296,6 +297,8 @@ function firstOwnedItemId(
  *   —— 那个元素可能不在当前分类里（玩家看不见）⇒ 指针等于指着空气。
  */
 const backpackItemAnchorId = computed<ItemId | null>(() => {
+  // 从远征前往训练时，先读将要使用的那一本，避免看的是初级，消耗的却是进阶。
+  if (tab.value === 'expBook' && route.query.train && feedAvailable.value > 0) return feedBookId.value
   const list =
     tab.value === 'skillMat'
       ? skillMats.value
@@ -444,7 +447,9 @@ watch(
   tab,
   () => {
     if (tab.value === 'expBook') {
-      feedBookId.value = 'expBookSmall'
+      const choice = route.query.train ? trainingChoice(store.save) : null
+      if (choice) feedHeroId.value = choice.heroId
+      feedBookId.value = choice?.bookId ?? 'expBookSmall'
       feedCount.value = 1
     }
   },
@@ -732,7 +737,7 @@ watch(
             :disabled="!feedPreview || feedPreview.booksUsed <= 0"
             @click="useLock.guard() || doFeed()"
           >
-            使用训练手册
+            使用{{ ITEM_DEFS[feedBookId].name }}
           </button>
           <p v-if="useLock.restricted.value" class="guide-lock-hint">{{ useLock.hint }}</p>
         </template>

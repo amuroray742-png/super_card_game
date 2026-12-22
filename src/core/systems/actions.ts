@@ -71,7 +71,7 @@ import {
   dungeonStageById,
   findDungeonVariant,
 } from '../config/dungeons.ts'
-import { dungeonStageUnlocked, dungeonUnlocked, runDungeonLevel } from './dungeons.ts'
+import { awaitingFirstRelic, dungeonStageUnlocked, dungeonUnlocked, runDungeonLevel } from './dungeons.ts'
 import { grantFirstClearCrystals } from './first-clear.ts'
 import { STAGE_INDEX } from '../config/stages.ts'
 import { runBattle } from './battle.ts'
@@ -321,6 +321,8 @@ export interface CampaignChallengeResult {
  * **副本手动挑战**的结果。
  */
 export interface DungeonChallengeResult {
+  /** 首件入库后的展示快照，只用于结算直达，奖励仍唯一走 rewards。 */
+  firstRelic?: RelicInstance
   /** 副本关卡 id */
   stageId: string
   win: boolean
@@ -1025,6 +1027,7 @@ function actionDungeonChallenge(
   const seed = ctx.rng.nextSeed()
   const { win, battle } = runDungeonLevel(save, stage.id, seed, buildPveContext(save))
 
+  const wasNew = awaitingFirstRelic(save)
   const firstClear = win && save.dungeons.cleared[stage.id] !== true
   const rewards: RewardBundle = {}
   if (win) {
@@ -1048,6 +1051,7 @@ function actionDungeonChallenge(
   }
 
   return ok<DungeonChallengeResult>({
+    ...(wasNew && rewards.relics?.length ? { firstRelic: save.relics[0] } : {}),
     stageId: stage.id,
     win,
     firstClear,

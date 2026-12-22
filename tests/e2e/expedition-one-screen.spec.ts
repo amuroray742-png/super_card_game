@@ -1,5 +1,8 @@
+import { equipRelic } from '../../src/core/systems/loadout.ts'
+import { nextRelicUid } from '../../src/core/systems/relic.ts'
+import { FIRST_RELIC_STAGE } from '../../src/core/systems/dungeons.ts'
 import { test, expect, type Page } from '@playwright/test'
-import { dismissOfflineReport, giveTeam, importFixture, waitForAction } from './helpers'
+import { dismissOfflineReport, dismissReplay, giveTeam, importFixture, markModulesDone, postAction, waitForAction } from './helpers'
 
 /**
  * **推征页「一屏可达」**（AGENTS.md 铁律 #68）。
@@ -10,7 +13,7 @@ import { dismissOfflineReport, giveTeam, importFixture, waitForAction } from './
  * 编队概览），实测约 1490px —— 而 360×640 机型的可视内容区只有 534px，
  * 于是「全部领取」这个每日高频按钮落在**第 2 屏中部**。
  *
- * 现在 L1 是**一屏**：当前关卡主卡 + 挂机四行摘要 + 副本入口行；
+ * 现在 L1 是**一屏**：当前关卡主卡 + 成长建议 + 副本入口行 + 挂机四行摘要；
  * 低频信息下沉到带返回按钮的二级页（页面深度 ≤ 3 级）。
  *
  * ## 为什么用 360×640 这个最窄最矮的视口
@@ -100,7 +103,7 @@ async function measureStagesLayout(page: Page): Promise<StagesLayout | null> {
 }
 
 test.describe('推征页：一屏可达', () => {
-  test('360×640 下 L1 没有纵向滚动，三个关键 CTA 都在首屏内', async ({ page }) => {
+  test('360×640 下 L1 没有纵向滚动，关键操作都在首屏内', async ({ page }) => {
     await importFixture(page, 'onescreen', (save) => {
       giveTeam(save, TEAM, 60)
       save.campaign.clearedStage = 5
@@ -114,11 +117,145 @@ test.describe('推征页：一屏可达', () => {
     const overflow = await bodyOverflow(page)
     expect(overflow, `推征页在 360×640 下出现了 ${overflow}px 的纵向滚动`).toBeLessThanOrEqual(4)
 
-    // ② 三个关键 CTA 必须都在首屏内
-    for (const id of ['campaign-challenge', 'idle-claim-all', 'stage-stage-list']) {
+    // ② 关键操作必须都在首屏内
+    for (const id of ['campaign-challenge', 'idle-claim-all', 'stage-stage-list', 'dungeon-entry-relic', 'dungeon-entry-skill', 'dungeon-entry-enhance', 'tip-go']) {
       await expect(page.getByTestId(id), `${id} 不可见`).toBeVisible()
       expect(await bottomInFirstScreen(page, id), `${id} 落在首屏之外`).toBe(true)
     }
+  })
+
+  test('训练提示选中出战队员与进阶手册，确认使用后再退出提示', async ({ page }) => {
+    await importFixture(page, 'trainhint', save => {
+      giveTeam(save, TEAM, 1)
+      save.campaign.clearedStage = 2
+      markModulesDone(save, ['main_idle'])
+    }, { tutorialDone: false })
+    await page.goto('/#/expedition')
+    await expect(page.getByTestId('expedition-tip')).toHaveAttribute('data-tip', 'train')
+    await page.getByTestId('tip-go').click()
+    await expect(page.getByTestId('backpack-feed')).toContainText('进阶训练手册')
+    const book = page.locator('[data-guide-anchor="backpack-item"]')
+    await expect(book).toContainText('进阶训练手册')
+    await book.click()
+    await waitForAction(page, 'tutorial.ack', { trigger: () => page.getByTestId('guide-ack-backpack_items').click() })
+    await page.getByTestId('backpack-item-info-ok').click()
+    await expect(page.getByTestId('backpack-feed')).toBeEnabled()
+    await waitForAction(page, 'hero.feedBooks', { trigger: () => page.getByTestId('backpack-feed').click() })
+    await page.goto('/#/expedition')
+    await expect(page.getByTestId('campaign-challenge')).toBeVisible()
+    await expect(page.getByTestId('expedition-tip')).toHaveCount(0)
+  })
+
+  test('第 5 关直接进入简易遗窟，领取首件、装备到出战队员并显示实际战力', async ({ page }) => {
+    const { token } = await importFixture(page, 'firstgear', (save) => {
+      giveTeam(save, TEAM, 60)
+      save.campaign.clearedStage = 5
+      save.settings.skipAnim = true
+    }, { tutorialDone: false })
+    await page.goto('/#/expedition')
+    await expect(page.getByTestId('expedition-tip')).toHaveAttribute('data-tip', 'relic')
+    // 未领过挂机收益时，原有挂机教学和新建议同时出现，仍要能操作。
+    await expect(page.getByTestId('guide-card')).toBeVisible()
+    expect(await bodyOverflow(page)).toBe(0)
+    for (const id of ['tip-go', 'campaign-challenge', 'dungeon-entry-relic', 'dungeon-entry-skill', 'dungeon-entry-enhance', 'idle-claim-all']) {
+      await page.getByTestId(id).click({ trial: true, timeout: 3000 })
+    }
+    await page.getByTestId('tip-go').click()
+    const challenge = page.getByTestId(`dungeon-challenge-${FIRST_RELIC_STAGE.id}`)
+    await expect(challenge).toBeInViewport({ ratio: 1 })
+    await expect(challenge).toHaveAttribute('data-intro-challenge', '')
+    const response = await waitForAction(page, 'dungeon.challenge', { trigger: () => challenge.click() })
+    const { firstRelic } = response.result as { firstRelic: { uid: string } }
+    // 重放玩家刚刚发出的挑战，确认结算仍指向同一件，且没有重复入库。
+    const repeated = await postAction(token, response.actionId, { type: 'dungeon.challenge', stageId: FIRST_RELIC_STAGE.id })
+    expect(repeated.replayed).toBe(true)
+    expect(repeated.result).toEqual(response.result)
+    expect(JSON.parse((repeated.save as { payload: string }).payload).relicSeq).toBe(1)
+    await expect(page.getByTestId('first-relic')).toBeVisible()
+    await page.getByTestId('first-relic-equip').click()
+    await expect(page).toHaveURL(new RegExp('/relic/' + firstRelic.uid + '$'))
+    await page.getByTestId('relic-equip').click()
+    await waitForAction(page, 'relic.equip', {
+      trigger: () => page.getByTestId(`relic-picker-hero-${TEAM[0]}`).click(),
+    })
+    await expect(page.getByTestId('equip-power')).toContainText(/战力 .+ → .+/)
+    await page.goto('/#/expedition')
+    await expect(page.getByTestId('dungeon-entry-relic')).toBeVisible()
+    await expect(page.getByTestId('expedition-tip')).toHaveCount(0)
+  })
+
+  for (const [stage, tip] of [[8, 'enhance'], [12, 'skill'], [15, 'sets']] as const) {
+    test(`装备后通关第 ${stage} 关，建议入口直达对应内容`, async ({ page }) => {
+      await importFixture(page, 'geartip', save => {
+        giveTeam(save, TEAM, 60)
+        save.campaign.clearedStage = stage
+        const uid = nextRelicUid(save)
+        save.relics.push({ uid, defId: FIRST_RELIC_STAGE.relicPool![0]!, level: 1, locked: false, subStats: [] })
+        equipRelic(save, TEAM[0], 0, uid)
+      })
+      await page.goto('/#/expedition')
+      await expect(page.getByTestId('expedition-tip')).toHaveAttribute('data-tip', tip)
+      await page.getByTestId('tip-go').click()
+      if (tip === 'sets') {
+        await expect(page.locator('[data-testid^="relic-set-row-"]').first()).toBeVisible()
+      } else {
+        const challenge = page.locator(`[data-guide-anchor="dungeon-challenge-${tip}"]`)
+        await expect(challenge).toBeInViewport({ ratio: 1 })
+        await expect(challenge).toBeEnabled()
+      }
+    })
+  }
+
+  test('连续推关的结算可暂缓提示，不阻塞下一关', async ({ page }) => {
+    await importFixture(page, 'nexttip', save => {
+      giveTeam(save, TEAM, 60)
+      save.campaign.clearedStage = 4
+      save.settings.skipAnim = true
+    })
+    await page.goto('/#/expedition')
+    await page.getByTestId('campaign-challenge').click()
+    const replay = page.getByTestId('challenge-replay')
+    await expect(replay.getByTestId('expedition-tip')).toHaveAttribute('data-tip', 'relic')
+    await replay.getByTestId('tip-later').click()
+    await replay.getByTestId('challenge-next-stage').click()
+    await expect(replay.getByTestId('challenge-next-stage')).toBeVisible()
+    await dismissReplay(page)
+    await expect(page.getByTestId('expedition-tip')).toHaveCount(0)
+    await expect(page.getByTestId('dungeon-entry-relic')).toBeEnabled()
+  })
+
+  test('第 20 关仍未拿遗物，推荐和获取提示保留，窄屏与常用机型都不溢出', async ({ page }) => {
+    await importFixture(page, 'lategear', save => {
+      giveTeam(save, TEAM, 60)
+      save.campaign.clearedStage = 20
+    })
+    await page.goto('/#/expedition')
+    await expect(page.getByTestId('tip-go')).toContainText('获取遗物')
+    await expect(page.getByTestId('dungeon-entry-relic')).toContainText('推荐')
+    for (const [width, height] of [[360, 640], [375, 667], [360, 711], [360, 760], [390, 844], [430, 932]]) {
+      await page.setViewportSize({ width, height })
+      expect(await bodyOverflow(page), `${width}x${height}`).toBe(0)
+      const body = page.locator('.body')
+      expect(await body.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+      for (const id of ['campaign-challenge', 'tip-go', 'dungeon-entry-relic', 'dungeon-entry-skill', 'dungeon-entry-enhance', 'idle-claim-all']) {
+        await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 })
+      }
+    }
+  })
+
+  test('主线战败后仍可直接挑战入门遗窟', async ({ page }) => {
+    await importFixture(page, 'defeatgear', save => {
+      giveTeam(save, [TEAM[0]], 1)
+      save.campaign.clearedStage = 20
+      save.settings.skipAnim = true
+    })
+    await page.goto('/#/expedition')
+    await page.getByTestId('campaign-challenge').click()
+    const replay = page.getByTestId('challenge-replay')
+    await expect(replay.getByTestId('challenge-retry')).toBeVisible()
+    await expect(replay.getByTestId('tip-go')).toContainText('获取遗物')
+    await replay.getByTestId('tip-go').click()
+    await expect(page.getByTestId(`dungeon-challenge-${FIRST_RELIC_STAGE.id}`)).toBeInViewport({ ratio: 1 })
   })
 
   test('通道行点得动：主线 → 选关模式，三个副本 → 副本页', async ({ page }) => {
