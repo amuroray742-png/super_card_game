@@ -36,8 +36,13 @@ test('副本试映按需加载，跟拍与慢放能暂停、快进、回跳，�
   await screen.locator('.track-tick').nth(3).click({ force: true })
   await expect(canvas).toHaveAttribute('data-round', '4')
   await screen.getByTestId('battle-play').click()
-  await page.waitForSelector('.gate-stage canvas[data-slow="true"][data-camera="follow"]', { timeout: 20000 })
-  await screen.getByTestId('battle-play').click()
+  // 慢放窗口很短，看到慢放后再从外部点暂停，慢机器上会错过。在页面同一帧内判定并点击
+  await page.waitForFunction(() => {
+    const stage = document.querySelector('.gate-stage')
+    if (!stage?.querySelector('canvas[data-slow="true"][data-camera="follow"]')) return false
+    stage.querySelector<HTMLElement>('[data-testid="battle-play"]')!.click()
+    return true
+  }, undefined, { timeout: 20000 })
   await expect(canvas).toHaveAttribute('data-slow', 'true')
   const position = await canvas.getAttribute('data-progress')
   await screen.getByText('×4', { exact: true }).click()
