@@ -19,19 +19,21 @@
  *   不能放纯配置层。
  */
 import type { BattleContext, BattleResult, SaveData } from '../model/types.ts'
+import { DUNGEON_LABELS } from '../config/game-terms.ts'
 import { HERO_INDEX } from '../config/heroes/index.ts'
 import { getEnemy } from '../config/enemies.ts'
-import { RELIC, RELIC_DROP, DUNGEON_DIFFICULTY_ORDER, type DungeonDifficultyId } from '../config/economy.ts'
+import { EXPEDITION_GUIDE, RELIC, RELIC_DROP, DUNGEON_DIFFICULTY_ORDER, type DungeonDifficultyId } from '../config/economy.ts'
 import {
   DUNGEON_INDEX,
   dungeonStageById,
+  dungeonStagesOf,
   type DungeonStageDef,
   type DungeonVariant,
   type DungeonVariantId,
 } from '../config/dungeons.ts'
 import { skillLevelCap } from './growth.ts'
 import { runBattle } from './battle.ts'
-import { buildPveContext, buildTeam } from './derive.ts'
+import { buildTeam } from './derive.ts'
 
 /**
  * 解锁判定需要的**仓库事实**（客户端算不出来的那部分）。
@@ -99,7 +101,7 @@ export function dungeonUnlocked(
     return { unlocked: false, reason: '副本配置异常', hintRoute: 'dungeon' }
   }
   if (Object.keys(save.heroes).length === 0) {
-    return { unlocked: false, reason: '还没有队员，无法进入技能补给', hintRoute: 'gacha' }
+    return { unlocked: false, reason: `还没有队员，无法进入${DUNGEON_LABELS.skill}`, hintRoute: 'gacha' }
   }
   let usable = 0
   for (const state of Object.values(save.heroes)) {
@@ -145,6 +147,23 @@ export function suggestLowerDifficulty(
   return DUNGEON_DIFFICULTY_ORDER[idx - 1]
 }
 
+/** 关卡表按难度、变体排列，入口、掉落提示和实战使用同一关。 */
+export const FIRST_RELIC_STAGE = dungeonStagesOf('relic')[0]!
+
+/** 序号随入库单调增加。分解或卸下不会再次触发新人难度。 */
+export function awaitingFirstRelic(save: SaveData): boolean {
+  return save.relicSeq === 0 && save.relics.length === 0
+}
+
+export function dungeonEncounter(save: SaveData, stage: DungeonStageDef) {
+  const introductory = stage.id === FIRST_RELIC_STAGE.id && awaitingFirstRelic(save)
+  const ratio = introductory ? EXPEDITION_GUIDE.FIRST_RELIC_SCALE : 1
+  return {
+    introductory,
+    enemyScale: stage.enemyScale * ratio,
+  }
+}
+
 /** 挑战与试映都按关卡配置的顺序与数量生成敌人。 */
 export function dungeonEnemies(stage: DungeonStageDef) {
   return stage.enemyIds.map(id => getEnemy(id)).filter((e): e is NonNullable<typeof e> => e !== null)
@@ -172,11 +191,10 @@ export function runDungeonLevel(
   const enemies = dungeonEnemies(stage)
   if (enemies.length === 0) return { win: false, battle: null, stage }
 
-  const pve = buildPveContext(save)
   const battle = runBattle({
     allies: team,
     enemies,
-    enemyScale: stage.enemyScale,
+    enemyScale: dungeonEncounter(save, stage).enemyScale,
     ctx: { ...ctx, mode: 'pve', seed },
   })
   return { win: battle.win, battle, stage }

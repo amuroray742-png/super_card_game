@@ -606,6 +606,19 @@ export const IDLE = {
   OFFLINE_SETTLE_THRESHOLD_SEC: 60,
 } as const
 
+/** 远征推荐只决定提示时机，所有副本仍按原条件解锁。 */
+export const EXPEDITION_GUIDE = {
+  TRAIN: 2,
+  RELIC: 5,
+  RECOMMEND: 8,
+  REMIND: 10,
+  ENHANCE: 8,
+  SKILL: 12,
+  SETS: 15,
+  // 仅首次获得前的入门关，500 个新号实战校验，首件入库后恢复原锚点。
+  FIRST_RELIC_SCALE: 0.75,
+} as const
+
 // ─────────────────────────── 遗物副本掉落（遗物的唯一来源） ───────────────────────────
 
 /**
