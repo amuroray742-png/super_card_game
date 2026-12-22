@@ -37,6 +37,7 @@ import { getEnemy } from '../../src/core/config/enemies.ts'
 import { HERO_INDEX } from '../../src/core/config/heroes/index.ts'
 import { ITEM_BY_ELEMENT, type ItemId } from '../../src/core/config/items.ts'
 import { feedBooks, itemsToExp, itemName, materialTotals } from './item-flow.ts'
+import { assertRelicLineAlive, completeAllTutorials } from './tutorial-done.ts'
 import {
   applyChannels,
   challengeDungeonStage,
@@ -815,6 +816,8 @@ function simulateProfile(template: SaveData, profile: TeamProfile): ProfileResul
   const farmToNextLevelHours =
     expPerHeroPerHour > 0 ? gaps.expToNextLevel / expPerHeroPerHour : Number.POSITIVE_INFINITY
 
+  // 首日结束验一次「遗物线没被闸门锁死」（静默偏悲观是本脚本最容易犯的错）
+  assertRelicLineAlive(save, `balance:newplayer · ${profile.label}`)
   return {
     label: profile.label,
     composition: team.map((h) => h.rarity).join('/'),
@@ -861,6 +864,9 @@ for (let a = 0; a < SEED_COUNT; a++) {
   const seed = SEED_BASE + a
   // 每个号都是**全新存档** + 一次新手池十连
   const template = createNewSave(BASE_NOW, seed)
+  // ⚠ **教学前置**：真人必然走完强制引导 ⇒ 模拟里的玩家不该被闸门拦住
+  //   （漏了它 = 遗物装不上 = 首日基线偏悲观，见 `tutorial-done.ts`）
+  completeAllTutorials(template)
   const ctx: ActionContext = { now: BASE_NOW, rng: new Rng(seed), randomSeed: () => seed }
   const pull = applyAction(template, { type: 'gacha.openPack', packId: 'pack_newbie_ten' }, ctx)
   if (!pull.ok) throw new Error(`首抽失败：${pull.message}`)

@@ -42,6 +42,7 @@ import { STAGES, stageEnemyScaleFor, stagePowerRequiredFor } from '../../src/cor
 import { getEnemy } from '../../src/core/config/enemies.ts'
 import { HERO_INDEX } from '../../src/core/config/heroes/index.ts'
 import { referenceTeam } from './reference-build.ts'
+import { assertRelicLineAlive, completeAllTutorials } from './tutorial-done.ts'
 import { judgeRecycle } from './recycle-verdict.ts'
 import { feedBooks, itemsToExp, materialTotals, storedExp } from './item-flow.ts'
 import {
@@ -752,6 +753,9 @@ function diffResources(
  */
 function simulate(): SimulationResult {
   const save = createNewSave(BASE_NOW, SEED)
+  // ⚠ **教学前置**：真人必然走完强制引导 ⇒ 模拟里的玩家不该被闸门拦住。
+  //   漏了这一步的后果见 `tutorial-done.ts`（遗物线整条死掉、掷奖掉三分之一）。
+  completeAllTutorials(save)
   const ctx: ActionContext = {
     now: BASE_NOW,
     rng: new Rng(SEED),
@@ -954,6 +958,8 @@ function simulate(): SimulationResult {
     finalDay = day
   }
 
+  // 模拟结束时验一次「遗物线没被闸门锁死」——静默偏悲观是这个脚本最容易犯的错
+  assertRelicLineAlive(save, 'balance:recalibrate')
   return { days, ladder, ladderDays, clearedAll, finalDay }
 }
 

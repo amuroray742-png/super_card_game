@@ -22,6 +22,7 @@
 | [竞技场先手偏差整改](arena-first-move-fairness.md) | 回合末结算死亡的设计与实施记录，当前样本数据见决策闸门。 |
 | [pvp-sampling.md](pvp-sampling.md) | 合成采样口径，以及真实玩家样本的待实施采集方案。 |
 | [baselines/](baselines/) | [新号数值](baselines/newplayer.json)、[主线重标](baselines/recalibrate.json)、[三队天梯](baselines/ladder.json)、[竞技合成样本](baselines/pvp-sample.json)和 [浏览器引擎兼容记录](baselines/browser-compat.json)。 |
+| [主线节奏对账](pacing-reconciliation-2026-12-14.md) | **2026-12-14 · 已结案（判定 A：维持顺推，不做卡关节拍）**。三个「阶梯」的口径定义（设计阶梯是标定常数，不是玩家目标）；**数值工具被新手引导闸门污染**的实锤与对照实验（教学未完成 ⇒ `relic.autoEquip` 被拒 ⇒ 模拟全程无装备，输出 40 天 / 309 关；标记完成后与 12-02 基线逐字节一致）；修复接入 `tools/balance/tutorial-done.ts` 并复跑四个脚本（均与 12-02 基线一致）；推进速度的真实约束是「每天手动打几关」这一工具假设。 |
 | [2026-11-18 合并验收记录](acceptance-2026-11-18-886b7c8.md) | `main` 提交 `886b7c8` 的权威链路整改、测试修复与验证结果。 |
 
 实现变更时，在 `plan.md` 对应章节追加实施修正，并同步当前实现、路线图和受影响的工程约定。阶段性设计稿中的数据与取舍保留为当时的记录。
