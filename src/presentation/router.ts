@@ -6,6 +6,7 @@ import { useGameStore } from './stores/game'
 import { ACCOUNT_STORAGE_KEYS } from '../core/config/account.ts'
 import { TUTORIAL_OPENING_STEP_INDEX } from '../core/config/tutorial.ts'
 import { openingBlocksBackKey, openingBlocksRoute, openingStepOf } from '../core/systems/tutorial.ts'
+import { reportClientError } from '../platform/client-error.ts'
 import { sessionFlags } from '../platform/storage.ts'
 import { planRouteRecovery, ROUTE_FALLBACK } from './utils/route-recovery.ts'
 
@@ -334,6 +335,7 @@ export function handleRouteError(error: unknown, to?: RouteLocationNormalized | 
 }
 
 router.onError((error, to) => {
+  reportClientError('route', error)
   handleRouteError(error, to)
 })
 

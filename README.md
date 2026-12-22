@@ -39,6 +39,7 @@
 ```bash
 npm run server:dev      # 起后端（默认 127.0.0.1:8787，DB 落在 server/data/app.db）
 npm run server:start    # 启动后端（部署入口）
+npm run metrics         # 试玩指标与近 30 天前端错误（加 -- --stack 看堆栈）
 ```
 
 后端优先读取命令行参数，其次是环境变量和默认值。配置项见 `.env.example`。

@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS saves (
 `
 
 /** 当前表结构版本 */
-const SCHEMA_VERSION = 6
+const SCHEMA_VERSION = 7
 
 export function openDb(path: string): Db {
   if (path !== ':memory:') {
@@ -150,6 +150,28 @@ function migrate(db: Db): void {
       CREATE TABLE registration_invites (
         digest TEXT PRIMARY KEY, expires_at INTEGER NOT NULL
       );
+      PRAGMA user_version = 6;
+      COMMIT;
+    `)
+  }
+  if (row.user_version < 7) {
+    // v7：试玩指标与前端错误。指标随账号注销删除，错误不关联账号。
+    db.exec(`
+      BEGIN IMMEDIATE;
+      CREATE TABLE IF NOT EXISTS player_progress (
+        user_id        INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        started_at     INTEGER NOT NULL,
+        first_win_at   INTEGER,
+        first_relic_at INTEGER,
+        goal_stage_at  INTEGER,
+        next_day_at    INTEGER
+      );
+      CREATE TABLE IF NOT EXISTS client_errors (
+        fingerprint TEXT PRIMARY KEY, kind TEXT NOT NULL, message TEXT NOT NULL,
+        stack TEXT NOT NULL, route TEXT NOT NULL, browser TEXT NOT NULL,
+        count INTEGER NOT NULL, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS client_errors_last ON client_errors(last_at);
       PRAGMA user_version = ${SCHEMA_VERSION};
       COMMIT;
     `)

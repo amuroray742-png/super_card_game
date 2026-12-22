@@ -102,6 +102,9 @@ jobs:
           test "$(curl -sS "${tls[@]}" -o /dev/null -w '%{http_code}' "$origin/admin")" = 404
           test "$(curl -sS "${tls[@]}" -o /dev/null -w '%{http_code}' "$origin/api/admin/overview")" = 404
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/admin/overview)" = 401
+          test "$(curl -sS "${tls[@]}" -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
+            -d '{"kind":"error","message":"ci-probe"}' "$origin/api/client-error")" = 204
+          docker compose exec -T api npm run metrics | grep -q ci-probe
           docker compose exec -T backup node tools/db-schedule.mjs --check
       - if: failure()
         run: docker compose logs --tail 60

@@ -15,6 +15,7 @@ import { registerRelicRoutes } from './routes/relics.ts'
 import { registerAccountRoutes } from './routes/account.ts'
 import { registerHealthRoutes } from './routes/health.ts'
 import { registerAdminRoutes } from './routes/admin.ts'
+import { registerClientErrorRoutes } from './routes/client-error.ts'
 import { registerMailRoutes } from './routes/mail.ts'
 import { registerActionRoutes } from './routes/action.ts'
 import { GameService } from './game/service.ts'
@@ -82,14 +83,15 @@ export function buildApp(options: AppOptions): AppBundle {
       })
     }
     const status = (err as { statusCode?: number }).statusCode
-    if (status === 400) {
-      return reply.code(400).send({ error: ERROR_CODES.INVALID_PAYLOAD, message: '请求格式不正确' })
+    if (status === 400 || status === 413) {
+      return reply.code(status).send({ error: ERROR_CODES.INVALID_PAYLOAD, message: '请求格式不正确' })
     }
     req.log.error(err)
     return reply.code(500).send({ error: ERROR_CODES.INTERNAL, message: '服务器内部错误' })
   })
 
   registerHealthRoutes(app, db)
+  registerClientErrorRoutes(app, db)
   if (!options.publicTest || options.enableAdmin) registerAdminRoutes(app, db)
   registerMailRoutes(app, db, authGuard)
   registerAuthRoutes(app, {

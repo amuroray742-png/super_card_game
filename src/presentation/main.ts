@@ -4,10 +4,16 @@ import { router, retryPendingRoute } from './router'
 import { pinia } from './pinia'
 import { useGameStore } from './stores/game'
 import { isChunkLoadError } from './utils/route-recovery.ts'
+import { reportClientError } from '../platform/client-error.ts'
 import './styles/global.css'
 import './styles/theme.css'
 
 const app = createApp(App)
+// Vue 会截住组件内的异常，window 的 error 事件收不到
+app.config.errorHandler = (error) => {
+  console.error(error)
+  reportClientError('vue', error)
+}
 app.use(pinia)
 app.use(router)
 
@@ -33,6 +39,7 @@ router
     //   这里负责把应用挂上，让外壳（资源条 / 标签栏）与提示可见，
     //   免得兜底信息无处可显示。
     console.error('[router] 初始导航失败', error)
+    reportClientError('route', error)
     app.mount('#app')
     // 非动态导入的错误（守卫抛错等）没有路由级兜底 → 给一句人话，而不是留一片空白
     if (!isChunkLoadError(error)) {

@@ -50,6 +50,7 @@ docker compose exec api npm run invites -- count
 
 - 数量按发码批次控制。每批 1 到 500 个，默认有效期 7 天。每码可成功注册一次，失败回滚，注销不返还。存储中仅保存摘要。每次发码前先核对余量。
 - 暂停新注册时设置 `SGW_REGISTRATION=closed`，运行 `docker compose up -d --no-build --wait api`。已有玩家可登录，未使用的码仍按原时间过期。恢复时改回 `invite` 并重复该命令。需要永久撤销全部剩余码时才执行 `docker compose exec api npm run invites -- revoke-all`。
+- 查看首胜、首件遗物、次日回访和近 30 天前端错误用 `docker compose exec api npm run metrics`，加 `-- --stack` 显示堆栈。指标只含升级到本版本后新建的存档，次日按北京时间计，心跳不算回访。
 - 管理 API 默认未注册。需要发奖时才设置 `SGW_ENABLE_ADMIN=1` 并重新创建 API 容器，执行 `docker compose exec api npm run admin:setup -- operator` 交互初始化。通过 SSH 隧道转发宿主机回环 8081，访问 `http://127.0.0.1:8081/admin`。禁止将这个端口映射到公网。操作说明见[运营邮件](../docs/reward-mail.md)。
 - 分发前说明开放日期、是否删档、数据保留、反馈渠道和关服规则。测试服拒绝旧档和灰盒起始资源覆盖。测试服存档与其他环境不互通。实名、防沉迷、个人信息与发行要求由运营按实际测试范围核实。
 

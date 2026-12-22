@@ -44,6 +44,7 @@ import {
 } from '../../../src/core/systems/actions.ts'
 import type { BattleResult } from '../../../src/core/model/types.ts'
 import { markClaims, pendingMail } from './inbox.ts'
+import { startProgress, trackProgress } from './metrics.ts'
 import { REDEEM_CODES } from './redeem-codes.ts'
 import { rollLadderPeriods } from '../../../src/core/systems/ladder.ts'
 import { computeRelicAdvice } from '../../../src/core/systems/actions.ts'
@@ -249,6 +250,7 @@ export class GameService {
           writeFirstClearFlag: prepared.firstClearCompensated,
         })
       }
+      trackProgress(this.db, userId, save, now)
       return {
         save: publicSnapshot(save),
         offline: offlineForClient(prepared.offline),
@@ -515,7 +517,9 @@ export class GameService {
       //   此时同步遗物行会把仓库里其余几千件当成「已删除」抹掉。
       if (!isHeartbeat) syncRelics(this.db, userId, relicBefore, save.relics)
       if (claiming) markClaims(this.db, userId, (outcome.result as ActionResultMap['mail.claim']).ids, now)
+      if (isCreate) startProgress(this.db, userId, now)
       if (!isHeartbeat) {
+        trackProgress(this.db, userId, save, now)
         writeActionLog(this.db, userId, request.actionId, JSON.stringify(stored), now)
         expireActionResults(this.db, userId, expiresBefore)
       }

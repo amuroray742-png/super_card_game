@@ -2100,6 +2100,11 @@
     > 再用截图确认「看起来对不对」——**别用玩家正在玩的那个 origin**（铁律 #13）。
 
 
+95. **试玩观测只记最少的数据**：
+    - 前端错误一律走 `src/platform/client-error.ts`。服务端按内容归并，不存账号和 IP，条数与保留时间有上限（`core/config/client-error.ts`）。新接的错误通道也要经过 `cleanErrorText` 去掉参数与令牌。
+    - 首胜、首件遗物、次日回访由服务端在 `server/src/game/metrics.ts` 记录，与存档同事务，客户端不上报。只统计 v7 后新建的存档，心跳不算回访。
+    - 新增采集项必须同步改隐私披露（`src/content/compliance/index.ts`）。
+
 ## 数值调参的既定流程
 
 数值改动**只改** `src/core/config/economy.ts`（以及对应的配置表），然后按序执行：
