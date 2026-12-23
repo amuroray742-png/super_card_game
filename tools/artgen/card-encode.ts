@@ -1,20 +1,15 @@
 /**
- * 卡面编码（Phase 8b）。
+ * 卡面编码。
  *
- * 生图产出的是 880×1184 的 JPEG（单张约 350KB），但游戏里卡面最大的展示位是
- * 132×176 CSS px（英灵详情页顶部）。按 4 倍输出宽度即可覆盖 3x 高刷手机的
- * 设备像素，仍留有余量；再高只是白占流量。
+ * 本机出图为 768×1024 PNG，发布为 648×864 WebP。英灵详情页的卡面约 255 CSS px 宽，
+ * 点开大图接近整屏，这个宽度在 2.5 倍屏上仍然清晰，同时控制整包体积。
  *
- * 因此统一走「降分辨率 + WebP」：
- *   880×1184 JPEG（约 350KB）→ 528×704 WebP（约 49KB），整包 25.9MB → 约 3.4MB。
- *
- * 参数集中在这里，`save-results.ts`（生成即落盘）与 `transcode.ts`（存量批量转码）
- * 共用同一个函数，避免两处各写一套编码规则。
+ * `run-local-cards.ts`、`save-results.ts` 与 `transcode.ts` 共用同一个函数。
  */
 import sharp from 'sharp'
 
-/** 输出宽度（px）。高度按原比例，约 704。 */
-export const CARD_WIDTH = 528
+/** 输出宽度（px）。3:4 源图对应高度 864。 */
+export const CARD_WIDTH = 648
 
 /** WebP 有损质量。q82 在 72 张实测中肉眼无损（AI 卡面细节多，再低会糊）。 */
 export const CARD_QUALITY = 82

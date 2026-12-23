@@ -40,6 +40,7 @@
     "art:icons": "tsx tools/artgen/run-local-icons.ts build",
     "art:icons:run": "tsx tools/artgen/run-local-icons.ts run",
     "art:icons:publish": "tsx tools/artgen/run-local-icons.ts publish",
+    "art:cards": "tsx tools/artgen/run-local-cards.ts",
     "art:capture": "tsx tools/capture/screenshot.ts",
     "perf:long-hang": "tsx tools/perf/long-hang.ts",
     "server:dev": "node --watch --no-warnings --env-file-if-exists=.env server/src/index.ts",

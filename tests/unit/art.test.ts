@@ -21,6 +21,8 @@ import {
 import { RELICS } from '../../src/core/config/relics.ts'
 import { HEROES } from '../../src/core/config/heroes/index.ts'
 import { assertResourceIconCoverage } from '../../tools/artgen/icon-prompt.ts'
+import { CARD_DESIGNS } from '../../tools/artgen/card-design.ts'
+import { buildCardPrompt } from '../../tools/artgen/prompt.ts'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -33,6 +35,13 @@ describe('美术路径约定', () => {
     }
   })
 
+  it('卡面统一为 648×864 的 WebP', async () => {
+    for (const { id } of HEROES) {
+      const { format, width, height } = await sharp(join(ROOT, 'public', portraitPath(id))).metadata()
+      expect({ format, width, height }, id).toEqual({ format: 'webp', width: 648, height: 864 })
+    }
+  })
+
   it('英灵：已产出 AI 卡面的走 WebP，其余回落 SVG 占位', () => {
     expect(portraitPath('xiangyu')).toBe('/portraits/xiangyu.webp')
     // 未在 AI_CARD_IDS 里的 id 回落占位头像
@@ -42,6 +51,19 @@ describe('美术路径约定', () => {
   it('敌人：按基础定义 id 取占位头像', () => {
     expect(enemyArtPath('boss_abyss')).toBe('/enemies/boss_abyss.svg')
     expect(enemyArtPath('wanderer')).toBe('/enemies/wanderer.svg')
+  })
+})
+
+describe('卡面设计表', () => {
+  it('与名册一一对应，每位英灵有自己的道具、动作与场景', () => {
+    expect(Object.keys(CARD_DESIGNS).sort()).toEqual(HEROES.map((h) => h.id).sort())
+    for (const field of ['prop', 'action', 'scene'] as const) {
+      expect(new Set(Object.values(CARD_DESIGNS).map((d) => d[field])).size, field).toBe(HEROES.length)
+    }
+  })
+
+  it('提示词不含英灵姓名，避免模型把名字画进图里', () => {
+    for (const { id, name } of HEROES) expect(buildCardPrompt(id), id).not.toContain(name)
   })
 })
 
@@ -104,13 +126,13 @@ describe('头像裁取约定', () => {
   })
 
   it('源区是正方形：边长按图宽算，纵向偏移不越界', () => {
-    // 英灵卡面 3:4（512×682）：头部在图高 8%~32%，取景区必须罩住这一段
+    // 英灵卡面 3:4（648×864）：头部在图高 8%~32%，取景区必须罩住这一段
     const hero = AVATAR_CROP.hero
-    const heroSide = 512 * hero.sizeRatio
-    const heroTop = 682 * hero.topRatio
-    expect(heroTop).toBeLessThan(682 * 0.08)
-    expect(heroTop + heroSide).toBeGreaterThan(682 * 0.32)
-    expect(heroTop + heroSide).toBeLessThanOrEqual(682)
+    const heroSide = 648 * hero.sizeRatio
+    const heroTop = 864 * hero.topRatio
+    expect(heroTop).toBeLessThan(864 * 0.08)
+    expect(heroTop + heroSide).toBeGreaterThan(864 * 0.32)
+    expect(heroTop + heroSide).toBeLessThanOrEqual(864)
 
     // 敌人占位图 512×512：徽记中心在 y=250，底部名字条从 y=424 开始
     const enemy = AVATAR_CROP.enemy

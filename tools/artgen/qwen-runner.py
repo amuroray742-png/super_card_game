@@ -31,6 +31,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
 import torch  # noqa: E402
 from diffusers import QwenImage21Pipeline  # noqa: E402
+from PIL import Image  # noqa: E402
 
 _LOG_FH = None
 
@@ -95,8 +96,29 @@ def main() -> int:
     log(f"pipeline 加载完成，用时 {time.time() - t0:.1f}s")
 
     pipe.enable_sequential_cpu_offload()
-    pipe.vae.enable_tiling()
-    log("已启用 sequential_cpu_offload + vae tiling")
+    # 默认 256 分块会在每块右缘留下淡绿 / 淡紫竖条，所以整张解码；显存不足才退回 512 大块
+    pipe.vae.enable_tiling(
+        tile_sample_min_height=512,
+        tile_sample_min_width=512,
+        tile_sample_stride_height=384,
+        tile_sample_stride_width=384,
+    )
+    decode = pipe.vae.decode
+
+    def decode_whole(*args, **kwargs):
+        torch.cuda.empty_cache()
+        pipe.vae.use_tiling = False
+        try:
+            return decode(*args, **kwargs)
+        except torch.OutOfMemoryError:
+            log("整张解码显存不足，改用 512 分块")
+        finally:
+            pipe.vae.use_tiling = True
+        torch.cuda.empty_cache()
+        return decode(*args, **kwargs)
+
+    pipe.vae.decode = decode_whole
+    log("已启用 sequential_cpu_offload + 整张解码")
 
     ok = 0
     failed = []
@@ -111,6 +133,10 @@ def main() -> int:
         label = f"{idx}/{len(todo)} {it['id']}"
         t1 = time.time()
         try:
+            # 可选参考图：沿用已有立绘的服装与面貌，或在选定的候选图上局部修改
+            extra = {}
+            if it.get("references"):
+                extra["image"] = [Image.open(p).convert("RGB") for p in it["references"]]
             with torch.inference_mode():
                 image = pipe(
                     prompt=it["prompt"],
@@ -118,6 +144,7 @@ def main() -> int:
                     height=height,
                     num_inference_steps=steps,
                     generator=torch.Generator("cpu").manual_seed(seed),
+                    **extra,
                 ).images[0]
             image.save(out)
             ok += 1

@@ -19,7 +19,7 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const OUT = join(ROOT, 'tools/artgen/out')
 const GROUP = Number(process.argv[2] ?? 8)
 
-/** 定位 → 期望气质（与 prompt.ts 的 ROLE_LOOK 对齐，用于校验姿态） */
+/** 定位 → 期望气质（首版卡面的评审口径，现行设计见 card-design.ts） */
 const ROLE_EXPECT: Record<string, string> = {
   猛将: '高大结实的武将体格，持长兵器，披风重甲，气势逼人',
   统帅: '挺拔沉稳的统帅站姿，按剑或执节杖，目光沉静有统御感',

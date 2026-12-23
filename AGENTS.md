@@ -720,14 +720,14 @@
       资源 key 的全集由 `RESOURCE_ICON_KEYS` 定义，**新增资源必须同步出图**，
       否则 `tests/unit/art.test.ts` 的「每个 key 都有图标文件」会直接失败。
     - **提示词唯一**：`tools/artgen/icon-prompt.ts` 是图标提示词的唯一产地，
-      与卡面提示词（`tools/artgen/prompt.ts`）同源同套路：
-      风格锁定段共用 + 排除项共用 + 个体描述按配置表落。
+      由风格锁定段、排除项和按配置表填写的个体描述组成。
       **禁止**在页面组件里自己拼提示词或自己找图。
     - **生图执行者**：本地 qwen-image2.1（`tools/artgen/qwen-runner.py`，
       一次加载权重循环出图，支持续跑），产出 PNG 后由 `run-local-icons.ts publish`
       转 WebP 落到 `public/relics/` 与 `public/resources/`。
-      云端接口（`connector__matrix__generate_image`）是**卡面**的老流水线，
-      图标不再走它。
+    - **英灵卡面同样由本机出图**：72 人的设计只写在 `tools/artgen/card-design.ts`，画风与构图写在
+      `prompt.ts`，经 `npm run art:cards -- build|run|sheet|publish` 发布为 648×864 WebP。
+      选齐 72 人才能发布，避免新旧混用。流程与出图经验见 [卡面图设计规范](artifacts/art-style.md)。
     - **产物即契约**：图标文件必须存在且是有效 WebP（`tests/unit/art.test.ts` 断言
       格式与尺寸），E2E 断言路径形态与「真的加载出来了」。
       新增遗物 → `npm run art:icons` → `npm run art:icons:run` → `npm run art:icons:publish`。
@@ -745,18 +745,10 @@
       `economy.ts` 填充）；抽卡类资源在弹窗里附「前往召唤」按钮——
       **核心循环的入口不能因为改成弹窗就丢掉**（铁律 #10）。
       新增资源必须同时登记名称与描述，否则 `tests/unit/resources.test.ts` 拦下。
-    - **背景必须干净（但要知道这条治不好什么）**：模型对「深色背景」有强烈的
-      加环境元素倾向，**实测 7/7 张全部**在右侧长出一条竖直细条。
-      提示词侧已试过 5 个变体（去「留边」措辞 / 禁左右竖直元素 / 纯黑平面 /
-      深蓝灰平面 / 强化排除项），**全部无效**——这是**模型层面的固有伪影**，
-      不是措辞问题，改提示词不要再指望它能消掉。
-      - **实测量化**：该竖条与背景的平均亮度差仅 ≈ **1.0/255**（极淡）；
-        在 UI 的真实显示尺寸（遗物 44px / 资源 18px）下**完全不可见**
-        （`npx tsx tools/artgen/icon-preview.ts` 可一键出拼版复核）。
-      - **不要改成纯黑背景**：实测纯黑底上这条反而**更明显**（对比度更高）。
-        保留深色径向渐变底。
-      - 提示词里的 `BACKGROUND_BLOCK` 与 `ICON_EXCLUSIONS` 仍保留（能压掉别的
-        环境元素），但**不要把它们当成治竖条的开关**。
+    - **背景竖条来自解码方式**：VAE 按 256 小块解码会在块边缘留下极淡的竖条，改提示词无效。
+      `qwen-runner.py` 已改为整张解码，显存不足时才退回 512 大块。
+      现有遗物与资源图标出自旧解码，竖条与背景只差约 1/255，显示尺寸下看不见，不必为此重出。
+      背景保留深色径向渐变，纯黑底会让这类瑕疵更明显。
     > 教训：图标是玩家识别 60 件遗物与 10 种货币的第一眼信息。
     > 「提示词写得挺细」不等于「图能用」——必须**真的跑一批出来看图**，
     > 而且要看**多张**（只抽一张会漏掉系统性瑕疵：绿条是 7 张全中才暴露的）。
@@ -2239,6 +2231,7 @@ npm run art:placeholder  # 生成占位头像
 npm run art:icons        # 本地 qwen-image2.1 图标任务清单（遗物 60 + 资源 10）
 npm run art:icons:run    # 跑本机出图（一次加载权重，支持续跑；需 qwen-image21 conda 环境）
 npm run art:icons:publish # PNG → WebP，落到 public/relics/ 与 public/resources/
+npm run art:cards -- build # 英灵卡面本机出图（子命令 build / edit / run / sheet / publish）
 npm run art:transcode    # 卡面 JPEG → WebP 转码（体积 25.9MB → 3.9MB）
 npm run art:capture      # 界面截图（必须指向隔离 origin，见铁律 #13）
 npm run perf:long-hang   # 长挂 / 大档压测（12h 离线 + 2h 心跳 + 内存验收，见铁律 #30-#33）
