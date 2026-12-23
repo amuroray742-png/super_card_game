@@ -39,6 +39,7 @@ import {
 } from '../utils/battle-layout.ts'
 import BattleLogPanel from './BattleLogPanel.vue'
 import { ultimateClip } from '../utils/ultimate-clip.ts'
+import { keepScreenAwake } from '../../platform/screen-awake.ts'
 
 const props = defineProps<{
   battle: BattleResult | null
@@ -780,6 +781,10 @@ onMounted(() => {
 })
 
 watch([playing, loading, timeline], schedulePlayback)
+// 只在播放时保持亮屏，暂停、播完或离开后恢复系统自动锁屏
+watch(playing, (active, _, onCleanup) => {
+  if (active) onCleanup(keepScreenAwake())
+}, { immediate: true })
 watch(() => props.sfx, enabled => { if (!enabled) audio.stop() })
 watch([speed, () => props.closeup], draw)
 watch(immersive, async (active, _, onCleanup) => {
