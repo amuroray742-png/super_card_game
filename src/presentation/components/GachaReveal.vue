@@ -190,6 +190,9 @@ function glowStyle(index: number) {
   }
 }
 
+/** 虹彩流动：底图边长是卡面的 6 倍，1.6s 走完 120% 正好平移一整块，循环处不跳色。 */
+const foilFlow = computed(() => `${(((clock.value % 1600) / 1600) * 120).toFixed(2)}%`)
+
 /**
  * foil 镭射卡皮（**终幕大卡专属**）。
  *
@@ -198,9 +201,6 @@ function glowStyle(index: number) {
  * - 闪粉 / 扫光：**氛围**（走墙钟）—— 参考站 `foil-glitter` / `foil-sheen` 同为无限循环。
  */
 function foilSkinStyle(foil: { visible: boolean; wipe: number; bgX: number; bgY: number }) {
-  // 参考站 `foil-flow`：1.6s 走完 300%
-  const cycle = ((clock.value % 1600) + 1600) % 1600
-  const bg = ((cycle / 1600) * 300).toFixed(1)
   // 参考站 `foil-glitter .9s steps(3)`：三档闪烁，中间一档压暗
   const glitterStep = Math.floor((clock.value % 900) / 300)
   const glitter = glitterStep === 1 ? 0.4 : 1
@@ -209,7 +209,7 @@ function foilSkinStyle(foil: { visible: boolean; wipe: number; bgX: number; bgY:
   const sheenX = -60 + 120 * ease.inOutSine(sheenP)
   return {
     opacity: '1',
-    backgroundPosition: `${bg}% ${bg}%`,
+    backgroundPosition: `${foilFlow.value} ${foilFlow.value}`,
     '--wipe': `${foil.wipe.toFixed(2)}%`,
     '--glitter': glitter.toFixed(2),
     '--foil-sheen': `${sheenX.toFixed(1)}%`,
@@ -368,7 +368,7 @@ const burstCardStyle = computed(() => {
     transform: `translate(-50%, calc(-50% + ${dy.toFixed(1)}px)) scale(${scale.toFixed(3)})`,
     opacity: (fadeIn * fadeOut).toFixed(3),
     // 爆点主卡的镭射：虹彩持续流动（氛围）
-    '--foil-x': `${(((clock.value % 1600) / 1600) * 300).toFixed(1)}%`,
+    '--foil-x': foilFlow.value,
   }
 })
 
@@ -1138,6 +1138,25 @@ onBeforeUnmount(() => {
 }
 
 /*
+ * 虹彩底图。渐变指向对角、色带重复两遍，平移一块宽或高都正好相差一个色带周期，
+ * 平铺后没有接缝。换成固定角度或只排一遍色带，流动时卡面上会露出彩色带。
+ */
+.foil-skin,
+.burst-foil {
+  background-image: repeating-linear-gradient(
+    to bottom right,
+    #ff3d7f 0%,
+    #ff9f0a 8.333%,
+    #ffd60a 16.667%,
+    #22d39a 25%,
+    #2f9bff 33.333%,
+    #a855f7 41.667%,
+    #ff3d7f 50%
+  );
+  background-size: 600% 600%;
+}
+
+/*
  * foil 镭射卡皮（**终幕大卡专属** —— 逐字对照参考站 `.card.foil .foil-skin`）。
  *
  * ⚠ 参考站的 foil 是**实心**虹彩蒙皮（`z-index:20`，整块盖住卡面），
@@ -1152,8 +1171,6 @@ onBeforeUnmount(() => {
   border-radius: inherit;
   overflow: hidden;
   pointer-events: none;
-  background: linear-gradient(115deg, #ff3d7f, #ff9f0a, #ffd60a, #22d39a, #2f9bff, #a855f7, #ff3d7f) 0 0 / 300% 300%;
-  background-position: var(--foil-bg, 0%) var(--foil-bg, 0%);
   -webkit-mask-image: linear-gradient(
     180deg,
     transparent calc(var(--wipe, -6%) - 6%),
@@ -1254,7 +1271,6 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: 3;
   pointer-events: none;
-  background: linear-gradient(115deg, #ff3d7f, #ff9f0a, #ffd60a, #22d39a, #2f9bff, #a855f7, #ff3d7f) 0 0 / 300% 300%;
   background-position: var(--foil-x, 0%) var(--foil-x, 0%);
   mix-blend-mode: screen;
   opacity: 0.34;
