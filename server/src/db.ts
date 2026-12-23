@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS saves (
 `
 
 /** 当前表结构版本 */
-const SCHEMA_VERSION = 7
+const SCHEMA_VERSION = 8
 
 export function openDb(path: string): Db {
   if (path !== ':memory:') {
@@ -172,6 +172,19 @@ function migrate(db: Db): void {
         count INTEGER NOT NULL, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS client_errors_last ON client_errors(last_at);
+      PRAGMA user_version = 7;
+      COMMIT;
+    `)
+  }
+  if (row.user_version < 8) {
+    // v8：营地经营指标，随账号注销删除
+    db.exec(`
+      BEGIN IMMEDIATE;
+      CREATE TABLE IF NOT EXISTS camp_progress (
+        user_id   INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        opened_at INTEGER NOT NULL,
+        goal_at   INTEGER
+      );
       PRAGMA user_version = ${SCHEMA_VERSION};
       COMMIT;
     `)

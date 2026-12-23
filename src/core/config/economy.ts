@@ -1329,6 +1329,51 @@ export const DAILY = {
   ] as readonly DailyReward[],
 } as const
 
+// ─────────────────────────── 营地经营 ───────────────────────────
+
+/**
+ * 营地经营数值（设计稿 `artifacts/camp-design.md`）。
+ *
+ * `npm run validate:config` 保证无人派驻时，一天的产量也够做 5 份最费料的委托。
+ * 升级节奏由 `npm run balance:camp` 模拟。
+ */
+export const CAMP = {
+  /** 通关本章后开放 */
+  UNLOCK_CHAPTER: 1,
+  /** 产出最多累计的时长，也是加工一次能排满的时长 */
+  STORE_HOURS: 24,
+  /** 原料累计这么久才亮红点。产出每隔几分钟就有，一有就提示等于常亮 */
+  ALERT_HOURS: 8,
+  MAX_LEVEL: 10,
+  /** 每升 1 级，基础产量或工时增加的百分比 */
+  LEVEL_OUTPUT_PCT: 20,
+  /** 第 1、2、3 个岗位开放的建筑等级 */
+  POST_LEVELS: [1, 2, 4],
+  /** 每名派驻队员的产量加成（百分比） */
+  POST_BONUS_PCT: { main: 30, sub: 20, other: 10 },
+  /** 三档外观各自的起始等级 */
+  LOOK_LEVELS: [1, 4, 8],
+  /** 升级所需物资 = 本表 × 当前等级 */
+  UPGRADE_GOODS: { campGrain: 50, campWood: 40 },
+  /** 升级银两折合主线挂机小时数，从首次升级到最后一次线性增加 */
+  UPGRADE_SILVER_HOURS: [0.5, 1],
+
+  ORDERS_PER_DAY: 4,
+  ORDER_BACKLOG: 12,
+  SWAPS_PER_DAY: 2,
+  /** 每份委托的裂隙结晶，每周前若干份有效 */
+  ORDER_CRYSTALS: 35,
+  WEEKLY_CRYSTAL_ORDERS: 20,
+  /** 超额委托的银两，折合主线挂机小时数 */
+  EXTRA_SILVER_HOURS: 0.1,
+  /** 超额委托每天只有前几份给训练手册，合计不超过当日挂机经验的这个比例 */
+  EXTRA_BOOK_ORDERS_PER_DAY: 4,
+  EXTRA_EXP_RATIO: 0.05,
+
+  /** 开放时随补给车送到的物资 */
+  START_GOODS: { campGrain: 140, campWood: 90, campRation: 10, campHotMeal: 4 },
+} as const
+
 // ─────────────────────────── 初始资源 ───────────────────────────
 
 /**

@@ -21,6 +21,19 @@ export const AI_CARD_EXT = '.webp'
 export const MAIL_BANNER = '/mail-pigeon.webp'
 export const CAMP_ART = '/expedition-pass.webp'
 
+/** 聚落全景与叠加在上面的建筑、陈设，由 `npm run art:camp` 产出 */
+export const CAMP_SCENE_ART = '/camp/settlement.webp'
+export function campBuildingArt(buildingId: string, look: number): string {
+  return `/camp/${buildingId}_${look}.webp`
+}
+export function campDecorArt(decorId: string): string {
+  return `/camp/${decorId}.webp`
+}
+/** 居民头像，以其剧情陈设的 id 命名 */
+export function campResidentArt(decorId: string): string {
+  return `/camp/resident_${decorId}.webp`
+}
+
 /** 像素战场资源。基础帧序为待机、蓄势、出手、受击，按行优先排列。 */
 export const GATE_ART = {
   arena: '/battle/arena.webp',
@@ -538,6 +551,10 @@ export const RESOURCE_ICON_KEYS = [
   'relicStoneTier1',
   'relicStoneTier2',
   'relicStoneTier3',
+  'campGrain',
+  'campWood',
+  'campRation',
+  'campHotMeal',
 ] as const
 
 /** 资源 key 类型 */

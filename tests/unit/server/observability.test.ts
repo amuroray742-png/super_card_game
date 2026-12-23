@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildApp, type AppBundle } from '../../../server/src/app.ts'
+import { openDb } from '../../../server/src/db.ts'
 import { recentClientErrors, saveClientError } from '../../../server/src/client-errors.ts'
 import { progressReport, RELIC_GOAL_STAGE, startProgress, trackProgress } from '../../../server/src/game/metrics.ts'
 import { CLIENT_ERROR } from '../../../src/core/config/client-error.ts'
@@ -7,6 +11,22 @@ import { createNewSave } from '../../../src/core/save/schema.ts'
 import type { RelicInstance } from '../../../src/core/model/types.ts'
 import { AccountError } from '../../../src/platform/account.ts'
 import { describeClientError } from '../../../src/platform/client-error.ts'
+
+/** 上一版的数据库升级后要补上营地指标表，否则所有动作都会失败 */
+it('v7 数据库升级后有营地指标表', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'daidan-v7-'))
+  const path = join(dir, 'app.db')
+  const old = openDb(path)
+  old.exec('DROP TABLE camp_progress; PRAGMA user_version = 7;')
+  old.close()
+  const db = openDb(path)
+  try {
+    expect(db.prepare('SELECT COUNT(*) AS n FROM camp_progress').get()!.n).toBe(0)
+  } finally {
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 const DAY = 24 * 60 * 60 * 1000
 /** 北京时间 2026-12-01 23:00，再过一小时就是次日 */
@@ -93,6 +113,8 @@ describe('试玩指标', () => {
       firstRelic: { hit: 2, total: 2 },
       relicBeforeGoal: { hit: 1, total: 2 },
       nextDay: { hit: 0, total: 0 },
+      campOrders: { hit: 0, total: 0 },
+      campReserves: null,
     })
   })
 
@@ -106,6 +128,28 @@ describe('试玩指标', () => {
     }
     expect(progressReport(bundle.db, START + 2 * 60 * 60_000).nextDay.total).toBe(0)
     expect(progressReport(bundle.db, START + 2 * DAY).nextDay).toEqual({ hit: 1, total: 3 })
+  })
+
+  it('营地：7 天内交付够 5 份才算达成，派驻只数没有出战的队员', async () => {
+    const day = (n: number) => START + n * DAY
+    const camp = (delivered: number) => {
+      const save = at(31)
+      save.camp.openedAt = START
+      save.camp.delivered = delivered
+      save.camp.buildings.farm.posts = ['libing', 'likui', null]
+      save.team.slots[0] = 'libing'
+      return save
+    }
+    for (const [i, reach] of [6, 8].entries()) {
+      const id = (await signUp(`camp_${i}`)).user.id
+      trackProgress(bundle.db, id, camp(0), START)
+      trackProgress(bundle.db, id, camp(5), day(reach))
+      trackProgress(bundle.db, id, camp(9), day(30))
+      bundle.db.prepare('INSERT INTO saves(user_id, payload, saved_at, updated_at) VALUES (?, ?, 0, 0)').run(id, JSON.stringify(camp(9)))
+    }
+    expect(progressReport(bundle.db, day(6)).campOrders.total).toBe(0)
+    expect(progressReport(bundle.db, day(30)).campOrders).toEqual({ hit: 1, total: 2 })
+    expect(progressReport(bundle.db, day(30)).campReserves).toBe(1)
   })
 
   it('走真实接口：建档才开始统计，心跳不算回访，注销一并删除', async () => {

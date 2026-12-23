@@ -39,6 +39,7 @@ import { deserializePublicSave } from '../../core/save/serialize.ts'
 import { storage } from '../../platform/storage.ts'
 import { newActionId, newChallengeId, randomSeed } from '../../platform/random.ts'
 import { systemClock } from '../../core/time.ts'
+import { campAlert as campNeedsVisit, rollCamp } from '../../core/systems/camp.ts'
 import { HEROES, HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { STAGES, getStage } from '../../core/config/stages.ts'
 import { computeBondState, isTeamEmpty } from '../../core/systems/team.ts'
@@ -82,6 +83,7 @@ import '../../core/config/relics.ts'
 import '../../core/config/enemies.ts'
 import {
   type ActionResultMap,
+  type CampActionType,
   type CampaignChallengeResult,
   type GameAction,
   type GameActionType,
@@ -141,6 +143,7 @@ export const useGameStore = defineStore('game', () => {
    *   要改存档，一律走 `runAction`。
    */
   const save = ref<SaveData>(createNewSave(clock.now()))
+  const campTime = ref(clock.now())
 
   /**
    * 离线模式：服务端不可达。
@@ -333,6 +336,7 @@ export const useGameStore = defineStore('game', () => {
     //   （core 的 `idlePendingRolls` 内部按 `relicQuotaLeft(save, now)` 取上限），
     //   少传一个参数就等于把「今天还能领多少件遗物」算错（铁律 #62：界面只能少写）。
     //   时间一律取**注入时钟**（铁律 #12：禁止 `Date.now()`）。
+    campTime.value = clock.now()
     idlePending.value = idlePendingRolls(next, clock.now())
     // 回放倍速跟随服务端设置（设置本身也是服务端权威的）
     battleSpeed.value = next.settings.speed ?? 1
@@ -770,6 +774,7 @@ export const useGameStore = defineStore('game', () => {
   function heartbeat(): Promise<HeartbeatResult | null> {
     if (!loaded.value || offline.value || !useAccountStore().isAuthenticated) return Promise.resolve(null)
     if (heartbeatTask) return heartbeatTask
+    campTime.value = clock.now()
     const task = runAction({ type: 'idle.heartbeat' }).then((res) => {
       // ⚠ 心跳回执带**各通道待结算次数**（服务端账本的真相）——
       //   客户端镜像拿不到（心跳不回传存档主体），界面只能靠这个数显示。
@@ -790,6 +795,31 @@ export const useGameStore = defineStore('game', () => {
    */
   async function tickIdle() {
     return runAction({ type: 'idle.tick' })
+  }
+
+  // ─────────────────────────── 营地经营 ───────────────────────────
+
+  /**
+   * 营地此刻的样子：在镜像副本上跑服务端用的同一个推进函数，所以显示与实发一致。
+   * 时刻随心跳和存档回包更新，存档本身不改。
+   */
+  const camp = computed(() => {
+    const preview = JSON.parse(JSON.stringify(save.value.camp)) as SaveData['camp']
+    rollCamp(preview, campTime.value)
+    return preview
+  })
+  const campAlert = computed(() => campNeedsVisit({ ...save.value, camp: camp.value }))
+
+  /** 营地动作是否在途。不用全局 busy：心跳也会置它，按钮会每几秒闪一次 */
+  const campBusy = ref(false)
+  async function campAction<T extends CampActionType>(action: Extract<GameAction, { type: T }>) {
+    if (campBusy.value) return null
+    campBusy.value = true
+    try {
+      return await runAction<T>(action)
+    } finally {
+      campBusy.value = false
+    }
   }
 
   /** 离线结算（服务端在入口自动补算，这里取回明细） */
@@ -1570,6 +1600,10 @@ export const useGameStore = defineStore('game', () => {
     reset,
     notify,
     heartbeat,
+    camp,
+    campAlert,
+    campBusy,
+    campAction,
     tickIdle,
     claimOffline,
     setIdleChannel,

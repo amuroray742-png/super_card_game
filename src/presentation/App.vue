@@ -20,6 +20,7 @@ import {
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from './stores/game'
 import { useAccountStore } from './stores/account'
+import { campUnlocked } from '../core/systems/camp.ts'
 import { openingAllowedRoutes, openingStepOf } from '../core/systems/tutorial.ts'
 import { formatNumber } from './utils/format'
 import { rewardLines } from './utils/reward-text'
@@ -75,7 +76,8 @@ function onTab(tab: { key: string; to: string }) {
     store.notify('先完成当前的引导步骤', 'warn')
     return
   }
-  void router.push(tab.to)
+  // 聚落开放后，「营地」直接进聚落
+  void router.push(tab.key === 'temple' && campUnlocked(store.save) ? '/camp' : tab.to)
 }
 
 /** 未登录 → 裸布局（无资源条、无标签栏） */
@@ -326,6 +328,7 @@ function goBackBare() {
         >
           <GameIcon :name="t.key" :size="23" />
           <span>{{ t.label }}</span>
+          <i v-if="t.key === 'temple' && store.campAlert" class="alert-dot" data-testid="camp-dot" aria-label="聚落有事可做" />
         </button>
       </nav>
     </template>

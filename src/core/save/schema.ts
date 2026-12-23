@@ -31,9 +31,10 @@ import { makeRelicUid, parseLegacyRelicUid, RELIC_DEFS, RELIC_SETS } from '../sy
 import { renameRetiredHeroes } from './hero-aliases.ts'
 import { emptyLadderSquads } from '../config/ladder.ts'
 import { deriveTutorialState } from '../systems/tutorial.ts'
+import { emptyCamp, normalizeCamp } from '../systems/camp.ts'
 import '../config/relics.ts'
 
-export const SAVE_VERSION = 15
+export const SAVE_VERSION = 16
 
 export type Migration = (save: SaveData) => SaveData
 
@@ -384,6 +385,11 @@ export const MIGRATIONS: Record<number, Migration> = {
     save.tutorial = deriveTutorialState(save)
     return save
   },
+  // v15 → v16：营地经营。通关第 1 章的玩家首次进入聚落时才开放
+  15: (save) => {
+    save.camp = emptyCamp()
+    return save
+  },
 }
 
 /** 战术偏好容错（存档 v13 起；非法枚举值一律丢弃）。 */
@@ -512,6 +518,7 @@ export function createNewSave(now: number, seed = 0): SaveData {
     // ⚠ 新手引导状态（存档 v15）：开场从第 1 步「发出求援」起，
     //   20 条模块教学全部待触发（新建档没有任何「已做过」的凭证）。
     tutorial: { openingStep: 1, modules: {} },
+    camp: emptyCamp(),
   }
   // ⚠ 教学状态由**现状推导**得出（而不是手写常量）⇒ 新建档与迁移档走同一份口径，
   //   不会出现「两条路径算出不同结果」的分叉。
@@ -863,6 +870,7 @@ export function normalizeSave(raw: unknown): SaveData {
     // ⚠ 新手引导状态（v15）：逐字段兜底 + 丢弃未知模块 id。
     //   旧档没有这个字段 ⇒ 走 base 的默认值；随后由 `MIGRATIONS[14]` 按现状重算。
     tutorial: normalizeTutorial(save.tutorial),
+    camp: normalizeCamp(save.camp, save.heroes ?? {}),
   }
 
   // 旧档缺周期时按最后存档活动时间归属，保留已有计数；后续载入不再改写。

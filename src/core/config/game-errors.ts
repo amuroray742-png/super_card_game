@@ -109,6 +109,10 @@ export const GAME_ERROR_CODES = {
    *   深链 / 旧客户端 / 脚本都能绕过界面）⇒ 这一层必须真的拒收。
    */
   TUTORIAL_RESTRICTED: 'TUTORIAL_RESTRICTED',
+  /** 聚落还没开放 */
+  CAMP_LOCKED: 'CAMP_LOCKED',
+  /** 营地操作不成立：没有可收的产出、队列已满、派驻不合法等 */
+  CAMP_INVALID: 'CAMP_INVALID',
 } as const
 
 export type GameErrorCode = (typeof GAME_ERROR_CODES)[keyof typeof GAME_ERROR_CODES]
@@ -158,6 +162,8 @@ export const GAME_ERROR_MESSAGES: Record<GameErrorCode, string> = {
   LEGACY_ALREADY_ALLOCATED: '旧档权益已经分配过了',
   TUTORIAL_ACK_INVALID: '该教学当前不可确认',
   TUTORIAL_RESTRICTED: '先完成这一步的引导',
+  CAMP_LOCKED: '通关第 1 章后开放聚落',
+  CAMP_INVALID: '营地状态已变化，请重试',
 }
 
 /** 是否属于「已知的动作错误码」 */

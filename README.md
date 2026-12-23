@@ -26,7 +26,7 @@
 ## 账号与云存档
 
 - **强制登录才能进游戏**。未登录可访问登录页与公开合规页。
-- **后端**在 `server/`，接口覆盖账号认证、权威存档、游戏动作、遗物仓库查询和健康检查。当前存档格式为 v15。
+- **后端**在 `server/`，接口覆盖账号认证、权威存档、游戏动作、遗物仓库查询和健康检查。当前存档格式为 v16。
 - **安全**：口令 scrypt 加盐哈希；access token 为 HS256 JWT（15 分钟），refresh token 只存 sha256 且刷新即轮换；
   用户不存在与口令错误返回同一错误码（防账号枚举）；同一「用户名 + IP」失败 5 次后限流。
 - **同步**通过 `GET /api/save` 拉取权威进度，游戏动作经 `POST /api/action` 提交。服务端按账号串行执行，将动作结果与幂等记录一并落库。成功业务动作可在 24 小时内重放结果，超期仍按动作 ID 防重。镜像试炼也会用最近一次结算的挑战号防止重复计分。
@@ -39,7 +39,7 @@
 ```bash
 npm run server:dev      # 起后端（默认 127.0.0.1:8787，DB 落在 server/data/app.db）
 npm run server:start    # 启动后端（部署入口）
-npm run metrics         # 试玩指标与近 30 天前端错误（加 -- --stack 看堆栈）
+npm run metrics         # 试玩指标、营地参与情况与近 30 天前端错误（加 -- --stack 看堆栈）
 ```
 
 后端优先读取命令行参数，其次是环境变量和默认值。配置项见 `.env.example`。
@@ -90,6 +90,7 @@ npm run balance          # 数值模拟：难度曲线 vs 养成曲线
 npm run balance:battle   # 实战战斗模拟：逐章 BOSS 通关率 + 实战卡关点
 npm run balance:report   # 投放回收表
 npm run balance:newplayer # 新号抽卡、首日进度与卡点
+npm run balance:camp     # 营地经营的结晶、升级与收支节奏
 npm run balance:ladder   # PvE 三队天梯的逐梯队通关率
 npm run balance:pvp      # 归一化竞技的合成样本与公平性判据
 npm run validate:config  # 配置完整性校验

@@ -1037,6 +1037,7 @@ export type TutorialEventType =
   | 'arena.settled'
   | 'ladder.squadsSaved'
   | 'rebirth.explained'
+  | 'camp.delivered'
   /** 评审 §14 · B8：玩家明确表示「这条教学不用教我」⇒ 教学被跳过（并记为完成） */
   | 'tutorial.skipped'
 
@@ -1068,6 +1069,7 @@ export type TutorialEvent =
   | { type: 'arena.settled' }
   | { type: 'ladder.squadsSaved' }
   | { type: 'rebirth.explained' }
+  | { type: 'camp.delivered' }
   /**
    * **跳过事件**（评审 §14 · B8）。
    *
@@ -1075,6 +1077,56 @@ export type TutorialEvent =
    *   跳过「营地名册」不会连带完成图鉴 / 背包 / 重整（否则一次跳过清掉四条）。
    */
   | { type: 'tutorial.skipped'; moduleId: string }
+
+/** 营地物资（只在营地内使用，不进背包） */
+export type CampGoodId = 'campGrain' | 'campWood' | 'campRation' | 'campHotMeal'
+
+/** 营地建筑 */
+export type CampBuildingId = 'farm' | 'woodlot' | 'kitchen'
+
+export interface CampBuildingState {
+  level: number
+  /** 派驻队员，长度固定为岗位上限，未开放的岗位恒为 null */
+  posts: (string | null)[]
+  /** 产出结算到的时刻 */
+  measuredAt: number
+  /** 原料建筑：待收产量。加工建筑：队首当前一份的进度。整数，单位见 systems/camp.ts */
+  progress: number
+  /** 原料建筑：自上次收取起已累计的时长 */
+  filledMs: number
+  /** 加工队列 */
+  queue: { recipeId: CampGoodId; count: number }[]
+  /** 加工完成待收的成品，单位为百分之一份 */
+  ready: Partial<Record<CampGoodId, number>>
+}
+
+export interface CampOrder {
+  id: number
+  templateId: string
+}
+
+export interface CampState {
+  /** 开放时刻，0 = 尚未开放 */
+  openedAt: number
+  /** 委托抽取的种子，与招募等序列无关，随存档公开 */
+  seed: number
+  goods: Record<CampGoodId, number>
+  buildings: Record<CampBuildingId, CampBuildingState>
+  orders: CampOrder[]
+  /** 已生成的委托总数，也是最近一份委托的编号 */
+  orderSeq: number
+  /** 委托、更换次数和超额手册上次刷新的自然日 */
+  day: number
+  swapsUsed: number
+  extraToday: number
+  /** 结晶额度所属的自然周 */
+  week: number
+  weekDelivered: number
+  /** 累计交付数 */
+  delivered: number
+  /** 已完成的剧情委托 */
+  stories: string[]
+}
 
 export interface SaveData {
   version: number
@@ -1287,6 +1339,8 @@ export interface SaveData {
    *   完成状态是**账号级**的，不随每日 / 每周 / 赛季 / 队伍重整清除。
    */
   tutorial: TutorialState
+  /** 营地经营（存档 v16 起）。规则见 core/systems/camp.ts，队伍重整不重置 */
+  camp: CampState
 }
 
 /**

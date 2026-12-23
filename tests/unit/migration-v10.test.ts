@@ -108,7 +108,7 @@ describe('v9 → v10 迁移', () => {
     //   战斗重设计 v13（战术偏好入存档）
     //   竞技幂等 v14（arena.lastChallenge 入存档）
     //   新手引导 v15（save.tutorial 入存档）
-    expect(SAVE_VERSION).toBe(15)
+    expect(SAVE_VERSION).toBe(16)
   })
 
   it('normalizeSave 保留原始版本号（迁移由 migrate 负责，不由规范化负责）', () => {

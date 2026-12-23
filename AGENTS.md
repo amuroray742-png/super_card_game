@@ -2096,6 +2096,12 @@
     - 前端错误一律走 `src/platform/client-error.ts`。服务端按内容归并，不存账号和 IP，条数与保留时间有上限（`core/config/client-error.ts`）。新接的错误通道也要经过 `cleanErrorText` 去掉参数与令牌。
     - 首胜、首件遗物、次日回访由服务端在 `server/src/game/metrics.ts` 记录，与存档同事务，客户端不上报。只统计 v7 后新建的存档，心跳不算回访。
     - 新增采集项必须同步改隐私披露（`src/content/compliance/index.ts`）。
+96. **营地经营的状态只由时间和规则推出**：
+    - 生产、每日委托和每周额度都由 `core/systems/camp.ts` 的 `rollCamp(camp, now)` 推进，没有定时任务。分批推进与一次推进必须逐位相同，进度全程用整数。
+    - 日期与周次只认更晚的，时钟回拨不多发。委托由种子和序号决定，客户端在镜像副本上跑同一个函数，显示的就是服务端会给的。
+    - 新增营地动作一律套 `campAction`，它先推进、失败时还原。改产量、岗位或等级前必须先推进，否则会改写已经过去的时间。
+    - 物资只在营地用。结晶只从委托来，每周上限 700。新增建筑、委托或居民只加 `core/config/camp.ts`，改数值后跑 `npm run balance:camp`。
+    - 全景的空地坐标写在 `CampView.vue` 的 `SPOTS`，换全景图要一起改。
 
 ## 数值调参的既定流程
 
@@ -2108,6 +2114,7 @@ npm run balance:recalibrate # 难度曲线重标定：外生设计阶梯 + 真�
 npm run balance:report   # 投放回收表：速度口径下逐章回收比 + 累计净额（必须全程 ≥0）
 npm run balance:newplayer # 新号基线：真实新手资源下的首抽 / 首日成长 / 卡点 / 十连节奏
 npm run balance:ladder   # 三队天梯：逐层逐梯队实战通关率 + 三队养成成本 + 推进节奏
+npm run balance:camp     # 营地经营：每周结晶、升级节奏与收支
 npm run balance:pvp      # 竞技对局样本：养成隔离 + 胜率偏差 + 先手偏差（合成样本）
 npm run validate:config  # 配置自洽性
 npm test                 # 单测（含十项 PvP 隔离断言）
@@ -2232,6 +2239,7 @@ npm run art:icons        # 本地 qwen-image2.1 图标任务清单（遗物 60 +
 npm run art:icons:run    # 跑本机出图（一次加载权重，支持续跑；需 qwen-image21 conda 环境）
 npm run art:icons:publish # PNG → WebP，落到 public/relics/ 与 public/resources/
 npm run art:cards -- build # 英灵卡面本机出图（子命令 build / edit / run / sheet / publish）
+npm run art:camp -- build # 聚落全景、建筑与居民图（子命令 build / run / publish）
 npm run art:transcode    # 卡面 JPEG → WebP 转码（体积 25.9MB → 3.9MB）
 npm run art:capture      # 界面截图（必须指向隔离 origin，见铁律 #13）
 npm run perf:long-hang   # 长挂 / 大档压测（12h 离线 + 2h 心跳 + 内存验收，见铁律 #30-#33）

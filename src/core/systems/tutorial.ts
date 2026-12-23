@@ -299,6 +299,7 @@ const MODULE_TRIGGERS: Record<
   arena_mirror: (s) => hasTeam(s),
   ladder: (s) => Object.keys(s.heroes).length > 0,
   rebirth: (s) => previewRebirth(s).eligible,
+  camp: (s) => (s.camp?.openedAt ?? 0) > 0,
 }
 
 // ─────────────────────────── 状态代理（迁移 / 导入用） ───────────────────────────
@@ -333,6 +334,7 @@ const MODULE_COMPLETE_BY: Partial<Record<TutorialModuleId, (save: SaveData) => b
   arena_mirror: (s) => s.arena.lastChallenge !== null,
   ladder: (s) => s.arena.ladder.squads.some((row) => row.some((id) => id !== null)),
   rebirth: (s) => s.player.rebirthCount > 0,
+  camp: (s) => (s.camp?.delivered ?? 0) > 0,
 }
 
 /** 是否通关过该种类的任一副本关卡 */
@@ -769,6 +771,8 @@ export function eventForAction(
       return { type: 'arena.settled' }
     case 'arena.ladderSaveSquads':
       return { type: 'ladder.squadsSaved' }
+    case 'camp.deliver':
+      return { type: 'camp.delivered' }
     default:
       return null
   }

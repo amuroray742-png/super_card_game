@@ -30,6 +30,8 @@ import { TEAM_SIZE } from '../../core/systems/team.ts'
 import { heroRuntime, heroPower } from '../utils/hero-view.ts'
 import { formatPower } from '../utils/format.ts'
 import GameIcon from '../components/GameIcon.vue'
+import CampTabs from '../components/CampTabs.vue'
+import { campUnlocked } from '../../core/systems/camp.ts'
 import {
   DEFAULT_TEMPLE_FILTERS,
   activeFilterCount,
@@ -51,6 +53,7 @@ const store = useGameStore()
 const route = useRoute()
 const router = useRouter()
 const guide = useGuideStore()
+const settled = computed(() => campUnlocked(store.save))
 
 // ⚠ 「营地名册」教学由**营地页承载**（入口路由 `temple`）。
 useGuideModule('temple_roster')
@@ -227,8 +230,9 @@ onMounted(() => {
     <div class="sticky-top">
       <!-- 概览行：收藏进度 + 每日入口 + 召唤入口（核心循环入口不许只剩纯文案） -->
       <div class="temple-overview">
-        <div class="roster-label">
-        <h1>营地名册</h1>
+        <div class="roster-label" :class="{ settled }">
+        <CampTabs v-if="settled" active="temple" />
+        <h1 v-else>营地名册</h1>
         <span class="temple-count" data-testid="temple-owned-count">
           {{ ownedCount }}<span class="muted"> / {{ totalCount }}</span>
         </span>
@@ -400,6 +404,16 @@ onMounted(() => {
 .temple-gacha {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+/** 有切换控件时，收藏数移到它下面，给右侧按钮留位置 */
+.roster-label.settled .temple-count {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.roster-label.settled .temple-bar {
+  display: none;
 }
 
 /** 名字 + 星级同行（名字过长时省略，星级不被挤掉） */

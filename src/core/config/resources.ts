@@ -86,6 +86,10 @@ export const RESOURCE_DEFS: Record<ResourceIconKey, ResourceDef> = {
     name: '竞技材料',
     desc: '竞技场历史产出（**已停止新增**）。旧余额保留为只读记录，不再发放也不再消耗。',
   },
+  campGrain: { name: '粮食', desc: '农圃产出。用于做干粮和热食、交付委托、升级营地建筑。只在营地内使用。' },
+  campWood: { name: '木材', desc: '林场产出。用于灶房生火、交付委托、升级营地建筑。只在营地内使用。' },
+  campRation: { name: '干粮', desc: '灶房用粮食和木材做成，用于交付委托。只在营地内使用。' },
+  campHotMeal: { name: '热食', desc: '灶房用粮食和木材做成，比干粮更费料费时，用于交付委托。只在营地内使用。' },
 }
 
 /**

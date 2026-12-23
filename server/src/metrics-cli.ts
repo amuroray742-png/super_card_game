@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { loadConfig } from './config.ts'
 import { recentClientErrors } from './client-errors.ts'
 import { openDb } from './db.ts'
-import { progressReport, RELIC_GOAL_STAGE, type Ratio } from './game/metrics.ts'
+import { CAMP_GOAL_DAYS, CAMP_GOAL_ORDERS, progressReport, RELIC_GOAL_STAGE, type Ratio } from './game/metrics.ts'
 
 /** 只显示最常见的几条，完整堆栈加 --stack */
 const ERROR_LIMIT = 10
@@ -20,6 +20,8 @@ try {
   show('拿到首件遗物', report.firstRelic)
   show(`打到第 ${RELIC_GOAL_STAGE} 关前已有遗物`, report.relicBeforeGoal)
   show('次日回访（按北京时间，次日已结束的玩家）', report.nextDay)
+  show(`聚落开放 ${CAMP_GOAL_DAYS} 天内交付 ${CAMP_GOAL_ORDERS} 份委托`, report.campOrders)
+  console.log(`  平均派驻的非出战队员  ${report.campReserves === null ? '暂无样本' : `${report.campReserves.toFixed(1)} 人`}`)
 
   const errors = recentClientErrors(db, now, ERROR_LIMIT)
   console.log(`\n近 30 天前端错误：${errors.length ? `次数最多的 ${errors.length} 种` : '没有记录'}`)

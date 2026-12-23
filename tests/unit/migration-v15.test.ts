@@ -44,8 +44,8 @@ function withHero(save: SaveData): SaveData {
 
 describe('v14 → v15 迁移', () => {
   it('存档版本升到 15', () => {
-    expect(SAVE_VERSION).toBe(15)
-    expect(migrate(legacyV14Save()).version).toBe(15)
+    expect(SAVE_VERSION).toBe(16)
+    expect(migrate(legacyV14Save()).version).toBe(16)
   })
 
   it('全新旧档 ⇒ 从「发出求援」接续（步骤 1）', () => {
@@ -125,7 +125,7 @@ describe('v14 → v15 迁移', () => {
     expect(normalizeSave(raw).tutorial.openingStep).toBe(1)
   })
 
-  it('新号建档的教学状态：开场第 1 步，18 条模块全部未完成', () => {
+  it('新号建档的教学状态：开场第 1 步，19 条模块全部未完成', () => {
     const save = createNewSave(NOW, 7)
     expect(save.tutorial.openingStep).toBe(1)
     expect(Object.keys(save.tutorial.modules)).toHaveLength(TUTORIAL_MODULE_IDS.length)

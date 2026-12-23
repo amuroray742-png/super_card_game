@@ -3,7 +3,7 @@
  *
  * ## 这张表是什么
  *
- * 开场任务「荒原之息」三步 + 18 条分模块强制引导的**纯数据**：
+ * 开场任务「荒原之息」三步 + 19 条分模块强制引导的**纯数据**：
  * 展示名、叙事引子、功能说明、锚点、入口路由、受限项、完成事件。
  *
  * ⚠ **数据驱动**（AGENTS.md 铁律 #3）：新增一条模块教学只加这张表，
@@ -99,6 +99,15 @@ export const ACTION_RESTRICTION_POLICY = {
   'arena.ladderChallenge': 'restrictable',
   // ── 与教学无关的常规操作：永不受限 ──
   'relic.lock': 'never',
+  'camp.open': 'never',
+  'camp.collect': 'never',
+  'camp.deliver': 'never',
+  'camp.swapOrder': 'never',
+  'camp.craft': 'never',
+  'camp.clearQueue': 'never',
+  'camp.assign': 'never',
+  'camp.upgrade': 'never',
+  'camp.story': 'never',
 } as const satisfies Record<GameActionType, 'restrictable' | 'never'>
 
 /**
@@ -161,6 +170,7 @@ export const TUTORIAL_MODULE_IDS = [
   'arena_mirror',
   'ladder',
   'rebirth',
+  'camp',
 ] as const
 
 export type TutorialModuleId = (typeof TUTORIAL_MODULE_IDS)[number]
@@ -281,7 +291,7 @@ export interface TutorialModuleDef {
 }
 
 /**
- * 18 条分模块强制引导。
+ * 19 条分模块强制引导。
  *
  * ⚠ 顺序 = `plan.md` §分模块强制引导 表里的顺序，不要随意调整（文档与实现要对得上）。
  */
@@ -524,6 +534,18 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
     ack: { target: 'none', event: 'rebirth.explained' },
     // ⚠ 评审 §14 · B8：纯查看型教学可跳过（保留「实际重整」的锁）
     skippable: true,
+    restrictionPending: false,
+  },
+  {
+    id: 'camp',
+    title: '聚落委托',
+    narrative: '水到了，活也多了。先看看谁家等着用东西。',
+    instruction: '打开「委托」，交付一份物资已够的委托。灶房可以把粮食做成干粮和热食。',
+    anchors: ['camp-deliver-one', 'camp-orders-open'],
+    route: 'camp',
+    completeOn: ['camp.delivered'],
+    restricted: [],
+    restrictedUi: [],
     restrictionPending: false,
   },
 ]

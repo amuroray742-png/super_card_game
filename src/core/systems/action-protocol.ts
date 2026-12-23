@@ -25,14 +25,16 @@ import { positiveId } from './mail.ts'
  */
 import type { GameAction, GameActionType, ActionResultMap, IdleActionResult } from './actions.ts'
 import { SAVE_IMPORT } from '../config/save-import.ts'
-import { LADDER, RELIC, RELIC_STONE_TIER_IDS, type RelicStoneTierId } from '../config/economy.ts'
+import { CAMP, LADDER, RELIC, RELIC_STONE_TIER_IDS, type RelicStoneTierId } from '../config/economy.ts'
 import { isExpBook, type ItemId } from '../config/items.ts'
 import type { GameErrorCode } from '../config/game-errors.ts'
-import type { Element, IdleChannelKind, Rarity, TacticPrefs } from '../model/types.ts'
+import type { CampBuildingId, Element, IdleChannelKind, Rarity, TacticPrefs } from '../model/types.ts'
 import { ELEMENTS, RARITY_ORDER } from '../model/types.ts'
 import type { BattleResult } from '../model/types.ts'
 import { IDLE_CHANNEL_KINDS } from './idle.ts'
 import { TEAM_SIZE } from './team.ts'
+import { CAMP_BUILDINGS, CAMP_BUILDING_INDEX, CAMP_RECIPES, CAMP_RECIPE_INDEX } from '../config/camp.ts'
+import type { CampJob, CampPosts } from './camp.ts'
 
 /** 动作请求体（客户端 → 服务端） */
 export interface ActionRequest {
@@ -105,6 +107,10 @@ function str(raw: unknown): string | null {
 
 function int(raw: unknown): number | null {
   return typeof raw === 'number' && Number.isInteger(raw) ? raw : null
+}
+
+function campBuildingId(raw: unknown): CampBuildingId | null {
+  return typeof raw === 'string' && CAMP_BUILDING_INDEX.has(raw) ? (raw as CampBuildingId) : null
 }
 
 function nullableStr(raw: unknown): string | null | undefined {
@@ -514,6 +520,51 @@ export function parseGameAction(raw: unknown): GameAction | null {
       if (!payload || payload.length > SAVE_IMPORT.MAX_ENCODED_CHARS) return null
       // legacy = 存量旧档迁移（服务端据此记账号标记，防止旧档被迁给第二个账号）
       return { type: 'save.import', payload, legacy: raw.legacy === true }
+    }
+    case 'camp.open':
+    case 'camp.collect':
+      return { type }
+    case 'camp.deliver': {
+      const orderIds = raw.orderIds
+      if (!Array.isArray(orderIds) || orderIds.length === 0 || orderIds.length > CAMP.ORDER_BACKLOG) return null
+      if (!orderIds.every((id) => int(id) !== null)) return null
+      return { type, orderIds }
+    }
+    case 'camp.swapOrder': {
+      const orderId = int(raw.orderId)
+      return orderId === null ? null : { type, orderId }
+    }
+    case 'camp.craft': {
+      const buildingId = campBuildingId(raw.buildingId)
+      if (!buildingId || !Array.isArray(raw.jobs) || raw.jobs.length === 0 || raw.jobs.length > CAMP_RECIPES.length) return null
+      const jobs: CampJob[] = []
+      for (const job of raw.jobs) {
+        const recipe = isRecord(job) ? CAMP_RECIPE_INDEX.get(String(job.recipeId)) : undefined
+        const count = isRecord(job) ? int(job.count) : null
+        if (!recipe || count === null || count < 1 || count > 9999) return null
+        jobs.push({ recipeId: recipe.id, count })
+      }
+      return { type, buildingId, jobs }
+    }
+    case 'camp.clearQueue':
+    case 'camp.upgrade': {
+      const buildingId = campBuildingId(raw.buildingId)
+      return buildingId ? { type, buildingId } : null
+    }
+    case 'camp.assign': {
+      if (!isRecord(raw.posts)) return null
+      const posts = {} as CampPosts
+      for (const { id } of CAMP_BUILDINGS) {
+        const row = raw.posts[id]
+        if (!Array.isArray(row) || row.length !== CAMP.POST_LEVELS.length) return null
+        if (!row.every((v) => v === null || (typeof v === 'string' && v.length > 0 && v.length <= 64))) return null
+        posts[id] = row
+      }
+      return { type, posts }
+    }
+    case 'camp.story': {
+      const storyId = str(raw.storyId)
+      return storyId && storyId.length <= 64 ? { type, storyId } : null
     }
     case 'tutorial.ack': {
       const moduleId = str(raw.moduleId)

@@ -26,9 +26,19 @@ import { ENEMY_INDEX, getEnemy } from '../src/core/config/enemies.ts'
 import { PARTNERS } from '../src/core/config/partners.ts'
 import { BONDS } from '../src/core/config/bonds.ts'
 import {
+  CAMP_BUILDINGS,
+  CAMP_ORDERS,
+  CAMP_ORDER_INDEX,
+  CAMP_RECIPES,
+  CAMP_SKILLS,
+  CAMP_STORIES,
+  HERO_CAMP_SKILLS,
+} from '../src/core/config/camp.ts'
+import {
   ARENA,
   BASE_RATES,
   BATTLE,
+  CAMP,
   DAILY,
   DUNGEON,
   DUNGEON_DIFFICULTIES,
@@ -724,6 +734,47 @@ if (dailyIdleExp > 0) {
         + `超过 ${(TASK_EXP_BUDGET_RATIO * 100).toFixed(1)}% 上限`,
     )
   }
+}
+
+// ─────────────────────────── 营地经营 ───────────────────────────
+
+/** 设计稿的产能底线：无人派驻时，一天的基础产量够做这么多份委托 */
+const CAMP_ORDERS_PER_BASE_DAY = 5
+
+if (CAMP_ORDERS.length <= CAMP.ORDER_BACKLOG) err('C/NUM', '委托条目数必须多于积压上限，否则抽不出不重复的委托')
+if (CAMP_ORDERS.length !== CAMP_ORDER_INDEX.size) err('A/ID', '委托 id 重复')
+for (const order of CAMP_ORDERS) {
+  const raw: Record<string, number> = { ...order.need }
+  const work: Record<string, number> = {}
+  for (const recipe of CAMP_RECIPES) {
+    const n = order.need[recipe.id] ?? 0
+    delete raw[recipe.id]
+    for (const [id, each] of Object.entries(recipe.cost)) raw[id] = (raw[id] ?? 0) + n * each
+    work[recipe.buildingId] = (work[recipe.buildingId] ?? 0) + n * recipe.work
+  }
+  for (const building of CAMP_BUILDINGS) {
+    const used = building.kind === 'raw' ? raw[building.good] : work[building.id]
+    if (building.kind === 'raw') delete raw[building.good]
+    if ((used ?? 0) * CAMP_ORDERS_PER_BASE_DAY > building.perDay) {
+      err('D/BAL', `委托「${order.title}」每份占用${building.name} ${used}，基础日产量 ${building.perDay} 不够做 ${CAMP_ORDERS_PER_BASE_DAY} 份`)
+    }
+  }
+  if (Object.keys(raw).length > 0) err('B/REF', `委托「${order.title}」需要没有建筑产出的物资 ${Object.keys(raw).join(', ')}`)
+}
+for (const hero of HEROES) {
+  const skills = HERO_CAMP_SKILLS[hero.id]
+  if (!skills) err('B/REF', `队员「${hero.name}」没有登记营地专长`)
+  else if (skills[0] === skills[1] || !skills.every((s) => CAMP_SKILLS.includes(s))) err('B/REF', `队员「${hero.name}」的营地专长无效`)
+}
+for (const id of Object.keys(HERO_CAMP_SKILLS)) {
+  if (!HEROES.some((h) => h.id === id)) err('B/REF', `营地专长表含不存在的队员 ${id}`)
+}
+for (const story of CAMP_STORIES) {
+  if (HEROES.some((h) => h.name === story.resident.name)) err('E/ECONOMY', `营地居民「${story.resident.name}」与队员重名`)
+}
+if (CAMP.ORDER_CRYSTALS * CAMP.WEEKLY_CRYSTAL_ORDERS > 700) err('D/BAL', '营地每周裂隙结晶超过 700')
+if (dailyIdleExp > 0 && taskDailyExp / dailyIdleExp + CAMP.EXTRA_EXP_RATIO > TASK_EXP_BUDGET_RATIO) {
+  err('D/BAL', '任务与营地的日投放经验合计超过每日挂机经验的三分之一')
 }
 
 // ─────────────────────────── G. 三队天梯（P2-2） ───────────────────────────

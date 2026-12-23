@@ -35,6 +35,9 @@ from PIL import Image  # noqa: E402
 
 _LOG_FH = None
 
+# 输出被重定向时，Windows 默认编码写不了中文
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 
 def log(msg: str) -> None:
     line = f"[{time.strftime('%H:%M:%S')}] {msg}"

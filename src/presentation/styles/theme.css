@@ -227,3 +227,19 @@ body {
     transition: none;
   }
 }
+
+/* 「有事可做」红点，挂在按钮右上角 */
+.alert-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e8604a;
+  box-shadow: 0 0 0 2px #101820;
+}
+.shell .tabs .alert-dot {
+  top: 6px;
+  right: calc(50% - 18px);
+}

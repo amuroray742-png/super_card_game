@@ -25,6 +25,7 @@ import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { HERO_INDEX } from '../../core/config/heroes/index.ts'
+import { HERO_CAMP_SKILLS } from '../../core/config/camp.ts'
 import { slotKind } from '../../core/systems/team.ts'
 import { heroExpProgress, heroFinalStats, heroPower, heroRuntime } from '../utils/hero-view.ts'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock.ts'
@@ -85,6 +86,8 @@ const skillRows = computed(() => {
     level: s.skillLevels[i] ?? 0,
   }))
 })
+
+const campSkills = computed(() => HERO_CAMP_SKILLS[props.heroId])
 
 /** 编队位置（真实槽位号；不在队里 ⇒ null） */
 const slotIndex = computed(() => store.save.team.slots.indexOf(props.heroId))
@@ -178,6 +181,12 @@ function goDetail() {
             <span>{{ s.name }}</span>
             <span class="muted">Lv{{ s.level }}</span>
           </div>
+        </div>
+
+        <!-- 营地专长 -->
+        <div v-if="campSkills" class="peek-block row-between tiny" data-testid="temple-peek-camp">
+          <span class="muted">营地专长</span>
+          <span>{{ campSkills.join('、') }}</span>
         </div>
 
         <!-- 编队位置 -->

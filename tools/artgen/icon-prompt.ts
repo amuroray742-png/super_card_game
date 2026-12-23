@@ -320,6 +320,11 @@ export interface ResourceIconSpec {
 }
 
 export const RESOURCE_ICONS: readonly ResourceIconSpec[] = [
+  // ── 营地物资 ──
+  { key: 'campGrain', subject: '一只敞口的粗麻布粮袋，袋口卷边，里面盛满金黄饱满的谷粒，袋口斜插两束麦穗', tone: '麦穗金黄与麻布浅褐，明亮温暖' },
+  { key: 'campWood', subject: '一捆用粗麻绳扎紧的圆木段，锯开的截面朝前，露出清晰的年轮和浅色木芯，树皮粗糙', tone: '截面浅黄褐与树皮暖棕，截面明亮' },
+  { key: 'campRation', subject: '三块叠放的圆形烤面饼，表面焦黄带烙痕和芝麻，用一根细麻绳十字捆好，下面垫一小块粗布', tone: '焦黄与浅麦色，明亮温暖' },
+  { key: 'campHotMeal', subject: '一只粗陶大碗，盛着满满的热粟米饭和炖菜，几片青菜和萝卜清晰可见，碗口升起淡淡白色热气', tone: '赭石陶碗、米黄与青绿，食物明亮' },
   {
     key: 'silver',
     subject:

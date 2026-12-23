@@ -87,7 +87,7 @@ function makeCtx(save: SaveData) {
 // ─────────────────────────── 推导 ───────────────────────────
 
 describe('教程状态 · 推导（deriveTutorialState）', () => {
-  it('新号：开场停在第 1 步「发出求援」，18 条模块全部未完成', () => {
+  it('新号：开场停在第 1 步「发出求援」，19 条模块全部未完成', () => {
     const save = makeSave()
     const state = deriveTutorialState(save)
     expect(state.openingStep).toBe(1)
@@ -616,7 +616,7 @@ describe('模块 id 合并 · 三条副本教学 ⇒ 一条「补给线」', () 
     expect(ids).not.toContain('dungeon_relic')
     expect(ids).not.toContain('dungeon_enhance')
     // ⚠ 条目数跟着少两条（20 → 18）：少 2 次打断、少 2 个角标
-    expect(TUTORIAL_MODULES).toHaveLength(18)
+    expect(TUTORIAL_MODULES).toHaveLength(19)
   })
 
   /**

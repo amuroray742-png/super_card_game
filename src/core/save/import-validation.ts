@@ -5,12 +5,14 @@ import { HERO_INDEX } from '../config/heroes/index.ts'
 import { RELIC_INDEX } from '../config/relics.ts'
 import { POOLS } from '../config/pools.ts'
 import { STAGES } from '../config/stages.ts'
-import { BATTLE, LEVEL, STAR, SKILL, RELIC, REBIRTH, GACHA } from '../config/economy.ts'
+import { BATTLE, CAMP, LEVEL, STAR, SKILL, RELIC, REBIRTH, GACHA } from '../config/economy.ts'
 import { ITEM_IDS } from '../config/items.ts'
 import { DUNGEON_INDEX, DUNGEON_STAGE_INDEX } from '../config/dungeons.ts'
 import { IDLE_CHANNEL_KINDS } from '../systems/idle.ts'
 import { deriveTutorialState, normalizeImportedTutorialState } from '../systems/tutorial.ts'
 import { parseEquipKey } from '../systems/loadout.ts'
+import { campUnlocked, rebaseCamp } from '../systems/camp.ts'
+import { CAMP_BUILDING_INDEX, CAMP_GOOD_IDS } from '../config/camp.ts'
 import { emptyLadderSquads } from '../config/ladder.ts'
 import { dayIndex, arenaWeekIndex } from '../time.ts'
 
@@ -87,6 +89,19 @@ function validateRawDungeonCleared(raw: Record<string, any>): void {
   }
 }
 
+/** 导入路径的**原始**营地校验：归一化会把越界的等级和物资修成合法值，所以要先查 */
+function validateRawCamp(raw: Record<string, any>): void {
+  const camp = raw.camp
+  if (camp === undefined) return
+  requireValid(record(camp) && integer(camp.openedAt) && record(camp.goods) && record(camp.buildings))
+  for (const [id, n] of Object.entries(camp.goods)) {
+    requireValid((CAMP_GOOD_IDS as readonly string[]).includes(id) && integer(n))
+  }
+  for (const [id, building] of Object.entries(camp.buildings)) {
+    requireValid(CAMP_BUILDING_INDEX.has(id) && record(building) && integer(building.level, 1, CAMP.MAX_LEVEL))
+  }
+}
+
 function requireValid(ok: unknown): asserts ok {
   if (!ok) throw new Error('Invalid legacy save')
 }
@@ -128,6 +143,7 @@ export function validateImportedSave(text: string, now: number, seed: () => numb
   validateRawChannelTargets(raw)
   validateRawDungeonCleared(raw)
   validateRawRelicPity(raw)
+  validateRawCamp(raw)
   const save = normalizeSave(raw)
   // ⚠ **实施修正（资源/背包版本 v10）**：导入路径**必须**走迁移。
   //   `normalizeSave` 保留原始版本号（它曾把版本改写成当前版本 →
@@ -308,6 +324,9 @@ export function validateImportedSave(text: string, now: number, seed: () => numb
   //   所以把「已发放首通结晶的关卡数」直接对齐到导入的高水位——
   //   否则下一次结算会把导入进度当成「本次首通」再发一遍（凭空几千万结晶）。
   save.campaign.creditedStages = save.campaign.clearedStage
+  // 营地：保留等级、物资、派驻和剧情，产出、委托与周额度从导入时刻重新开始
+  requireValid(save.camp.openedAt === 0 || campUnlocked(save))
+  rebaseCamp(save.camp, now, seed())
   // ⚠ **新手引导状态（存档 v15）**：
   //   ① **开场步骤**一律按导入后的现状**重新推导**（有主线首胜的导入档直接进游戏，
   //      有编队 / 招募成果的从首个未完成步骤接续）—— 开场步骤有**硬凭证**（存档现状），

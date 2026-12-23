@@ -30,6 +30,7 @@ import { resourceName } from '../config/resources.ts'
 import type {
   ArenaMatch,
   ArenaLoadout,
+  CampBuildingId,
   BattleContext,
   BattleResult,
   Element,
@@ -48,6 +49,7 @@ import { stageEncounter } from '../config/stages.ts'
 import { GAME_ERROR_CODES, GAME_ERROR_MESSAGES, type GameErrorCode } from '../config/game-errors.ts'
 import { attachments, mailBalance, mailRewards, mailState, validMailRewards, type Letter, type MailReceipt } from './mail.ts'
 import {
+  CAMP,
   DAILY,
   LEVEL,
   BATTLE,
@@ -157,6 +159,29 @@ import { LADDER } from '../config/economy.ts'
 import { performRebirth, previewRebirth, type RebirthPreview } from './rebirth.ts'
 import { buildArenaSnapshot, buildHeroRuntime, buildTeam, buildPveContext } from './derive.ts'
 import { applyTeamSlots } from './team.ts'
+import { CAMP_BUILDING_INDEX, CAMP_GOOD_IDS, CAMP_RECIPE_INDEX, type CampGoods } from '../config/camp.ts'
+import {
+  applyCampPosts,
+  applyCampUpgrade,
+  campUnlocked,
+  campUpgradeCost,
+  clearQueue,
+  collectCamp,
+  completeStory,
+  currentStory,
+  deliverOrders,
+  enqueueJobs,
+  freeWork,
+  hasGoods,
+  jobsCost,
+  openCamp,
+  ordersNeed,
+  rollCamp,
+  swapOrder,
+  validCampPosts,
+  type CampJob,
+  type CampPosts,
+} from './camp.ts'
 import { validateImportedSave } from '../save/import-validation.ts'
 import { createNewSave, normalizeSave } from '../save/schema.ts'
 
@@ -232,6 +257,15 @@ export type GameAction =
   | { type: 'mail.claimAll' }
   | { type: 'code.redeem'; code: string }
   | { type: 'legacy.allocateMaterials'; skillElement: Element; relicTier: RelicStoneTierId }
+  | { type: 'camp.open' }
+  | { type: 'camp.collect' }
+  | { type: 'camp.deliver'; orderIds: number[] }
+  | { type: 'camp.swapOrder'; orderId: number }
+  | { type: 'camp.craft'; buildingId: CampBuildingId; jobs: CampJob[] }
+  | { type: 'camp.clearQueue'; buildingId: CampBuildingId }
+  | { type: 'camp.assign'; posts: CampPosts }
+  | { type: 'camp.upgrade'; buildingId: CampBuildingId }
+  | { type: 'camp.story'; storyId: string }
   | { type: 'save.create' }
   | { type: 'save.reset' }
   | { type: 'save.import'; payload: string; legacy?: boolean }
@@ -488,6 +522,15 @@ export interface ActionResultMap {
   'mail.claimAll': MailReceipt
   'code.redeem': RewardBundle
   'legacy.allocateMaterials': { items: Partial<Record<ItemId, number>> }
+  'camp.open': true
+  'camp.collect': CampGoods
+  'camp.deliver': RewardBundle
+  'camp.swapOrder': true
+  'camp.craft': true
+  'camp.clearQueue': CampGoods
+  'camp.assign': true
+  'camp.upgrade': { level: number }
+  'camp.story': CampGoods
   'save.create': true
   'save.reset': true
   'save.import': true
@@ -502,6 +545,8 @@ export interface RedeemReward {
   silver?: number
   items?: RewardBundle['items']
 }
+
+export type CampActionType = Extract<GameActionType, `camp.${string}`>
 
 export interface ActionContext {
   /** 仅由服务端注入的有效兑换码（大写码 → 奖励）。缺省时任何码都无效。 */
@@ -2217,6 +2262,40 @@ export type ActionHandler<K extends GameActionType> = (
  * 用映射表而不是 switch：类型可以精确到「某个动作 ↔ 它的结果类型」，
  * 少一层 `as` 强转，新增动作也不会漏掉某个分支（漏了就编译不过）。
  */
+// ─────────────────────────── 营地经营 ───────────────────────────
+
+function campGoodsText(goods: CampGoods): string {
+  return CAMP_GOOD_IDS.filter((id) => goods[id]).map((id) => `${resourceName(id)} ×${goods[id]}`).join('、')
+}
+
+/** 首次进入聚落时开放营地 */
+function actionCampOpen(
+  save: SaveData,
+  _payload: Extract<GameAction, { type: 'camp.open' }>,
+  ctx: ActionContext,
+): ActionOutcome<true> {
+  if (!campUnlocked(save)) return fail(GAME_ERROR_CODES.CAMP_LOCKED, GAME_ERROR_MESSAGES.CAMP_LOCKED)
+  if (save.camp.openedAt > 0) return fail(GAME_ERROR_CODES.CAMP_INVALID, '聚落已经开放了')
+  openCamp(save.camp, ctx.now, ctx.randomSeed())
+  return ok<true>(true)
+}
+
+/**
+ * 营地动作的共同外壳：先把营地推进到当前时刻，再执行。
+ * 推进在副本上做，动作失败时原样放回，存档不变。
+ */
+function campAction<K extends GameActionType>(run: ActionHandler<K>): ActionHandler<K> {
+  return (save, payload, ctx) => {
+    if (save.camp.openedAt === 0) return fail(GAME_ERROR_CODES.CAMP_LOCKED, GAME_ERROR_MESSAGES.CAMP_LOCKED)
+    const before = save.camp
+    save.camp = structuredClone(before)
+    rollCamp(save.camp, ctx.now)
+    const outcome = run(save, payload, ctx)
+    if (!outcome.ok) save.camp = before
+    return outcome
+  }
+}
+
 const HANDLERS: { [K in GameActionType]: ActionHandler<K> } = {
   'gacha.openPack': actionOpenPack,
   'idle.tick': actionIdleTick,
@@ -2267,6 +2346,72 @@ const HANDLERS: { [K in GameActionType]: ActionHandler<K> } = {
   'mail.claimAll': actionClaimMail,
   'code.redeem': actionRedeemCode,
   'legacy.allocateMaterials': actionAllocateMaterials,
+  'camp.open': actionCampOpen,
+  'camp.collect': campAction((save) => {
+    const got = collectCamp(save.camp)
+    if (Object.keys(got).length === 0) return fail(GAME_ERROR_CODES.CAMP_INVALID, '还没有可收的物资')
+    return ok(got, `收取 ${campGoodsText(got)}`)
+  }),
+  'camp.deliver': campAction((save, { orderIds }, ctx) => {
+    const ids = [...new Set(orderIds)]
+    if (!ids.every((id) => save.camp.orders.some((o) => o.id === id))) {
+      return fail(GAME_ERROR_CODES.NOT_FOUND, '这份委托已经交付或更换过了')
+    }
+    if (!hasGoods(save.camp.goods, ordersNeed(save.camp, ids))) {
+      return fail(GAME_ERROR_CODES.INSUFFICIENT_FUNDS, '物资不足')
+    }
+    const rewards = deliverOrders(save, ids)
+    applyRewardBundle(save, rewards, ctx.rng, ctx.now)
+    return ok(rewards, `已交付 ${ids.length} 份委托`)
+  }),
+  'camp.swapOrder': campAction((save, { orderId }) => {
+    const index = save.camp.orders.findIndex((o) => o.id === orderId)
+    if (index < 0) return fail(GAME_ERROR_CODES.NOT_FOUND, '这份委托已经交付或更换过了')
+    if (save.camp.swapsUsed >= CAMP.SWAPS_PER_DAY) return fail(GAME_ERROR_CODES.CAMP_INVALID, '今天的更换次数用完了')
+    swapOrder(save.camp, index)
+    return ok<true>(true, '已换成另一份委托')
+  }),
+  'camp.craft': campAction((save, { buildingId, jobs }) => {
+    const def = CAMP_BUILDING_INDEX.get(buildingId)
+    if (!def || !jobs.every((job) => CAMP_RECIPE_INDEX.get(job.recipeId)?.buildingId === buildingId)) {
+      return fail(GAME_ERROR_CODES.NOT_FOUND, '这里做不了这种物资')
+    }
+    const work = jobs.reduce((sum, job) => sum + job.count * CAMP_RECIPE_INDEX.get(job.recipeId)!.work, 0)
+    if (work > freeWork(def, save.camp.buildings[buildingId])) {
+      return fail(GAME_ERROR_CODES.CAMP_INVALID, `最多排满 ${CAMP.STORE_HOURS} 小时`)
+    }
+    if (!hasGoods(save.camp.goods, jobsCost(jobs))) return fail(GAME_ERROR_CODES.INSUFFICIENT_FUNDS, '原料不足')
+    enqueueJobs(save.camp, buildingId, jobs)
+    return ok<true>(true, '已安排加工')
+  }),
+  'camp.clearQueue': campAction((save, { buildingId }) => {
+    if (!CAMP_BUILDING_INDEX.has(buildingId)) return fail(GAME_ERROR_CODES.NOT_FOUND, '建筑不存在')
+    const refund = clearQueue(save.camp, buildingId)
+    if (Object.keys(refund).length === 0) return fail(GAME_ERROR_CODES.CAMP_INVALID, '没有还未开工的加工')
+    return ok(refund, `退回 ${campGoodsText(refund)}`)
+  }),
+  'camp.assign': campAction((save, { posts }) => {
+    if (!validCampPosts(save, posts)) return fail(GAME_ERROR_CODES.CAMP_INVALID, '派驻安排无效，请重试')
+    applyCampPosts(save.camp, posts)
+    return ok<true>(true, '派驻已更新')
+  }),
+  'camp.upgrade': campAction((save, { buildingId }) => {
+    const def = CAMP_BUILDING_INDEX.get(buildingId)
+    if (!def) return fail(GAME_ERROR_CODES.NOT_FOUND, '建筑不存在')
+    const cost = campUpgradeCost(save, buildingId)
+    if (!cost) return fail(GAME_ERROR_CODES.CAMP_INVALID, `${def.name}已满级`)
+    if (!hasGoods(save.camp.goods, cost.goods)) return fail(GAME_ERROR_CODES.INSUFFICIENT_FUNDS, '物资不足')
+    if (save.player.silver < cost.silver) return fail(GAME_ERROR_CODES.INSUFFICIENT_FUNDS, '银两不足')
+    const level = applyCampUpgrade(save, buildingId, cost)
+    return ok({ level }, `${def.name}升到 ${level} 级`)
+  }),
+  'camp.story': campAction((save, { storyId }) => {
+    const story = currentStory(save)
+    if (!story || story.id !== storyId) return fail(GAME_ERROR_CODES.NOT_FOUND, '这份委托已经完成了')
+    if (!hasGoods(save.camp.goods, story.need)) return fail(GAME_ERROR_CODES.INSUFFICIENT_FUNDS, '物资不足')
+    completeStory(save.camp, story)
+    return ok(story.reward, `获得 ${campGoodsText(story.reward)}`)
+  }),
   'save.create': actionCreate,
   'save.reset': actionReset,
   'save.import': actionImport,

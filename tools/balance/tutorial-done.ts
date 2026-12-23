@@ -30,7 +30,7 @@ import { TUTORIAL_MODULES } from '../../src/core/config/tutorial.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
 
 /**
- * 把 18 条模块教学全部标记为已完成（开场进度一并置为「已结束」）。
+ * 把 19 条模块教学全部标记为已完成（开场进度一并置为「已结束」）。
  *
  * ⚠ 必须在 `createNewSave()` **之后、任何业务动作之前**调用：
  *   动作一跑就可能触发模块（触发谓词是状态谓词，例如「有遗物 ∧ 有队员」），
