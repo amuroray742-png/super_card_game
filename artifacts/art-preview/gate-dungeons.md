@@ -62,7 +62,7 @@
 | 6 | [妇好](../../public/portraits/fuhao.webp) | [bronze](../../public/battle/victory/bronze.webp) | Row 3: female warrior in bronze gold armor and black cape with high bun, sweeping bronze battle axe. |
 | 6 | [蔡文姬](../../public/portraits/caiwenji.webp) | [elegy](../../public/battle/victory/elegy.webp) | Row 4: woman with long flowing black hair and white robes playing a brown huqin, pale blue silk. |
 | 7 | [班昭](../../public/portraits/banzhao.webp) | [annals](../../public/battle/victory/annals.webp) | Row 1: woman with high bun in royal blue robes and white sleeves, opens long scroll. |
-| 7 | [曹大家](../../public/portraits/caodajia.webp) | [academy](../../public/battle/victory/academy.webp) | Row 2: woman with emerald gold flowing robes and elaborate bun, jade books. |
+| 7 | [宣文君](../../public/portraits/xuanwenjun.webp) | [academy](../../public/battle/victory/academy.webp) | Row 2: woman with emerald gold flowing robes and elaborate bun, jade books. |
 | 7 | [冼夫人](../../public/portraits/xianfuren.webp) | [jade](../../public/battle/victory/jade.webp) | Row 3: woman general in green armor and emerald hood, red plume, raises short sword to rally. |
 | 7 | [陶渊明](../../public/portraits/taoyuanming.webp) | [harvest](../../public/battle/victory/harvest.webp) | Row 4: man with black head scarf, white robes carrying a cup and golden chrysanthemums. |
 | 8 | [郑和](../../public/portraits/zhenghe.webp) | [sails](../../public/battle/victory/sails.webp) | Row 1: admiral in dark blue robe and tall black cap, raises folded nautical map in spray. |

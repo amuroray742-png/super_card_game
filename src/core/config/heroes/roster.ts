@@ -48,6 +48,16 @@ export interface RosterEntry {
   accent: string
 }
 
+/**
+ * 已更换的英灵 id → 现行 id。
+ *
+ * 读档时统一折算（`save/hero-aliases.ts`），队员的养成、碎片、编队与遗物都会保留。
+ * 「曹大家」就是班昭本人的尊称，不能与班昭并列，已换成宣文君。
+ */
+export const HERO_ID_ALIASES: Readonly<Record<string, string>> = {
+  caodajia: 'xuanwenjun',
+}
+
 export const ROSTER: readonly RosterEntry[] = [
   // ─────────── SSR（12） ───────────
   {
@@ -512,11 +522,11 @@ export const ROSTER: readonly RosterEntry[] = [
     brief: '西汉宫女，出嫁匈奴呼韩邪单于，事见《汉书·匈奴传》。',
   },
   {
-    id: 'caodajia', name: '曹大家', pinyin: 'cáodàjiā', era: '东汉', region: '中国',
+    id: 'xuanwenjun', name: '宣文君', pinyin: 'xuānwénjūn', era: '十六国', region: '中国',
     rarity: 'N', role: '谋士', element: '木', tier: 1,
-    ultimate: '授书宫中', ultimateDesc: '以学者为诸贵人师',
+    ultimate: '隔幔授经', ultimateDesc: '隔绛纱幔讲授《周官》',
     ultimateEffect: 'buff', accent: '#52BE80',
-    brief: '东汉班昭之姊曹氏，通经史，马融曾受其业。',
+    brief: '前秦学者宋氏，家传《周官》音义，年八十在家隔绛纱幔授业，听讲学生一百二十人，号宣文君。',
   },
   {
     id: 'xianfuren', name: '冼夫人', pinyin: 'xiǎnfūrén', era: '隋唐', region: '中国',

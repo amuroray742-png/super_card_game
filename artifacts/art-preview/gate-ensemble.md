@@ -37,7 +37,7 @@
 | 23 | N · [妇好](../../public/portraits/fuhao.webp) | 妇好将军 | 6 · [立绘](../../public/battle/skills/bronze.webp) / [施法](../../public/battle/skills/bronze-cast.webp) | 6 · [bronze](../../public/battle/skills/bronze-stance.webp) |
 | 24 | N · [蔡文姬](../../public/portraits/caiwenji.webp) | 悲愤成辞 | 6 · [立绘](../../public/battle/skills/elegy.webp) / [施法](../../public/battle/skills/elegy-cast.webp) | 6 · [elegy](../../public/battle/skills/elegy-stance.webp) |
 | 25 | N · [班昭](../../public/portraits/banzhao.webp) | 续修汉书 | 7 · [立绘](../../public/battle/skills/annals.webp) / [施法](../../public/battle/skills/annals-cast.webp) | 7 · [annals](../../public/battle/skills/annals-stance.webp) |
-| 26 | N · [曹大家](../../public/portraits/caodajia.webp) | 授书宫中 | 7 · [立绘](../../public/battle/skills/academy.webp) / [施法](../../public/battle/skills/academy-cast.webp) | 7 · [academy](../../public/battle/skills/academy-stance.webp) |
+| 26 | N · [宣文君](../../public/portraits/xuanwenjun.webp) | 隔幔授经 | 7 · [立绘](../../public/battle/skills/academy.webp) / [施法](../../public/battle/skills/academy-cast.webp) | 7 · [academy](../../public/battle/skills/academy-stance.webp) |
 | 27 | N · [冼夫人](../../public/portraits/xianfuren.webp) | 抚蛮安民 | 7 · [立绘](../../public/battle/skills/jade.webp) / [施法](../../public/battle/skills/jade-cast.webp) | 7 · [jade](../../public/battle/skills/jade-stance.webp) |
 | 28 | N · [陶渊明](../../public/portraits/taoyuanming.webp) | 归园田居 | 8 · [立绘](../../public/battle/skills/harvest.webp) / [施法](../../public/battle/skills/harvest-cast.webp) | 7 · [harvest](../../public/battle/skills/harvest-stance.webp) |
 | 29 | N · [郑和](../../public/portraits/zhenghe.webp) | 下西洋 | 8 · [立绘](../../public/battle/skills/sails.webp) / [施法](../../public/battle/skills/sails-cast.webp) | 8 · [sails](../../public/battle/skills/sails-stance.webp) |
@@ -148,7 +148,7 @@ Adapt the first FOUR supplied original game card illustrations into a hand-pixel
 | 23 | 妇好 | female warrior in bronze gold armor and black cape with high bun, sweeping bronze battle axe. |
 | 24 | 蔡文姬 | woman with long flowing black hair and white robes playing a brown huqin, pale blue silk. |
 | 25 | 班昭 | woman with high bun in royal blue robes and white sleeves, opens long scroll. |
-| 26 | 曹大家 | woman with emerald gold flowing robes and elaborate bun, jade books. |
+| 26 | 宣文君 | woman with emerald gold flowing robes and elaborate bun, jade books. |
 | 27 | 冼夫人 | woman general in green armor and emerald hood, red plume, raises short sword to rally. |
 | 28 | 陶渊明 | man with black head scarf, white robes carrying a cup and golden chrysanthemums. |
 | 29 | 郑和 | admiral in dark blue robe and tall black cap, raises folded nautical map in spray. |

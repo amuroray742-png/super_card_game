@@ -28,6 +28,7 @@ import { resolveTutorialModuleId } from '../config/tutorial.ts'
 import { arenaWeekIndex } from '../time.ts'
 import { Rng, hashSeed } from '../rng.ts'
 import { makeRelicUid, parseLegacyRelicUid, RELIC_DEFS, RELIC_SETS } from '../systems/relic.ts'
+import { renameRetiredHeroes } from './hero-aliases.ts'
 import { emptyLadderSquads } from '../config/ladder.ts'
 import { deriveTutorialState } from '../systems/tutorial.ts'
 import '../config/relics.ts'
@@ -774,7 +775,8 @@ function normalizeDungeonCleared(raw: unknown): Record<string, true> {
 export function normalizeSave(raw: unknown): SaveData {
   const base = createNewSave(Date.now())
   if (!raw || typeof raw !== 'object') return base
-  const save = raw as Partial<SaveData>
+  // 已更换的英灵先换成现行 id，后面的归一化与迁移只会看到现行名册
+  const save = renameRetiredHeroes(raw as Partial<SaveData>)
   // 挂机计量水位的兜底：旧档没有通道结构 ⇒ 用 `lastTickAt` 顶上
   const fallbackMeasuredAt =
     Number.isFinite(save.lastTickAt) ? (save.lastTickAt as number) : base.lastTickAt

@@ -146,7 +146,7 @@ const SIGNATURES: Record<string, [string, ...SkillEffect[]]> = {
   xuanzang: ['同列祛疾', heal('endangered'), special('cleanse', 'allyColumn')],
   banzhao: ['续书承志', special('extend', 'ally'), heal('ally')],
   wangzhaojun: ['抚弦安后', shield('rearAllies'), heal('ally')],
-  caodajia: ['授书护持', shield('controlled'), heal('controlled')],
+  xuanwenjun: ['授书护持', shield('controlled'), heal('controlled')],
 }
 
 function effectText(effect: SkillEffect): string {

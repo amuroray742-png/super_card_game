@@ -76,7 +76,7 @@ const PAIRS: Record<PartnerRule, Pair[]> = {
   aid: [
     ['fanli', 'xianfuren'],
     ['xuanzang', 'banzhao'],
-    ['wangzhaojun', 'caodajia'],
+    ['wangzhaojun', 'xuanwenjun'],
   ],
 }
 export interface PartnerDef extends BondDef {

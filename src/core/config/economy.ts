@@ -410,7 +410,7 @@ export const BATTLE = {
     { key: 'decree', ids: ['fankuai', 'fuhao', 'mengtian', 'yuanchonghuan', 'likui', 'shangyang'] },
     { key: 'jade', ids: ['mayuan', 'libing', 'xianfuren', 'suqin', 'fanli', 'zhenghe'] },
     { key: 'lotus', ids: ['xuanzang', 'banzhao', 'lishizhen', 'zhangheng', 'bisheng', 'cailun'] },
-    { key: 'verse', ids: ['xuxiake', 'caodajia', 'caiwenji', 'libai', 'taoyuanming', 'xiangyu'] },
+    { key: 'verse', ids: ['xuxiake', 'xuanwenjun', 'caiwenji', 'libai', 'taoyuanming', 'xiangyu'] },
   ],
   /** 首领试映沿用第一队名单，独立设置能看全机制与退场的试映练度。 */
   GATE_BOSS_DEMOS: [
