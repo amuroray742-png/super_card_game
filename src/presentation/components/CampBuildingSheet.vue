@@ -7,7 +7,7 @@ import { HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { RESOURCE_DEFS } from '../../core/config/resources.ts'
 import type { CampBuildingId } from '../../core/model/types.ts'
 import {
-  autoCampPosts, campBonusPct, campMatch, campPerDay, campPosts, campReady, campUpgradeCost,
+  autoCampPosts, campBonusPct, campLook, campMatch, campPerDay, campPosts, campReady, campUpgradeCost,
   freeWork, hasGoods, jobsCost, postCount, queueMs, recipesOf, suggestJobs, type CampPosts,
 } from '../../core/systems/camp.ts'
 import { useGameStore } from '../stores/game'
@@ -16,7 +16,7 @@ import { formatNumber } from '../utils/format'
 import CampGoods from './CampGoods.vue'
 
 const props = defineProps<{ buildingId: CampBuildingId }>()
-const emit = defineEmits<{ (e: 'close'): void }>()
+const emit = defineEmits<{ (e: 'close'): void; (e: 'upgraded', id: CampBuildingId): void }>()
 const store = useGameStore()
 const camp = computed(() => store.camp)
 const def = computed(() => CAMP_BUILDING_INDEX.get(props.buildingId)!)
@@ -24,7 +24,7 @@ const state = computed(() => camp.value.buildings[props.buildingId])
 const bonus = computed(() => campBonusPct(def.value, state.value.posts))
 const ready = computed(() => campReady(def.value, state.value))
 const perDay = computed(() => campPerDay(def.value, state.value))
-const one = (n: number) => formatNumber(Math.round(n))
+const one = (n: number) => formatNumber(Math.floor(n))
 
 function hours(ms: number): string {
   const minutes = Math.ceil(ms / 60_000)
@@ -41,6 +41,12 @@ const canUpgrade = computed(() => cost.value !== null
   && hasGoods(camp.value.goods, cost.value.goods) && store.save.player.silver >= cost.value.silver)
 const nextPerDay = computed(() => campPerDay(def.value, { ...state.value, level: state.value.level + 1 }))
 const newPost = computed(() => postCount(state.value.level + 1) > postCount(state.value.level))
+
+/** 再升几级换外观，已是最高档为 0 */
+const toNextLook = computed(() => (CAMP.LOOK_LEVELS[campLook(state.value.level)] ?? state.value.level) - state.value.level)
+async function upgrade() {
+  if (await store.campAction({ type: 'camp.upgrade', buildingId: props.buildingId })) emit('upgraded', props.buildingId)
+}
 
 // ── 加工 ──
 const recipes = computed(() => def.value.kind === 'workshop' ? recipesOf(props.buildingId) : [])
@@ -159,12 +165,12 @@ onBeforeUnmount(unlockBodyScroll)
           <template v-if="cost">
             <div class="grow">
               <div class="tiny">
-                下一级 {{ def.kind === 'raw' ? '每天产出' : '每天工时' }} {{ one(perDay) }} → {{ one(nextPerDay) }}{{ newPost ? '，多一个岗位' : '' }}
+                下一级 {{ def.kind === 'raw' ? '每天产出' : '每天工时' }} {{ one(perDay) }} → {{ one(nextPerDay) }}{{ newPost ? '，多一个岗位' : '' }}{{ toNextLook === 1 ? '，换新外观' : toNextLook > 1 ? `，再升 ${toNextLook} 级换新外观` : '' }}
               </div>
               <CampGoods :goods="cost.goods" :have="camp.goods" />
               <span class="silver" :class="{ short: store.save.player.silver < cost.silver }">{{ RESOURCE_DEFS.silver.name }} {{ formatNumber(cost.silver) }}</span>
             </div>
-            <button class="btn btn-primary" data-testid="camp-upgrade" :disabled="store.campBusy || !canUpgrade" @click="store.campAction({ type: 'camp.upgrade', buildingId })">升级</button>
+            <button class="btn btn-primary" data-testid="camp-upgrade" :disabled="store.campBusy || !canUpgrade" @click="upgrade">升级</button>
           </template>
           <span v-else class="muted">已满级</span>
         </div>

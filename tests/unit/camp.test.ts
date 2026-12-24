@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { campBuildingArt, campCityArt, campDecorLayer } from '../../src/core/config/art.ts'
 import { CAMP_BUILDINGS, CAMP_BUILDING_INDEX, CAMP_ORDER_INDEX, CAMP_STORIES } from '../../src/core/config/camp.ts'
 import { CAMP } from '../../src/core/config/economy.ts'
 import { HEROES } from '../../src/core/config/heroes/index.ts'
@@ -12,6 +14,8 @@ import { applyAction, type ActionContext, type GameAction } from '../../src/core
 import {
   autoCampPosts,
   campAlert,
+  campCityLook,
+  campCityProgress,
   campMatch,
   campPerDay,
   campPosts,
@@ -409,5 +413,31 @@ describe('节奏目标', () => {
     for (let chapter = 1; chapter <= 10; chapter++) {
       expect(simulateCamp({ ...base, days: 21, chapter }).maxDailyExp).toBeLessThanOrEqual(chapterDailyExp(chapter) * 0.05)
     }
+  })
+})
+
+describe('山城外观', () => {
+  it('看平均等级换档，进度从 0 到 100', () => {
+    const { camp } = setup().save
+    const set = (...levels: number[]) => CAMP_BUILDINGS.forEach((b, i) => { camp.buildings[b.id].level = levels[i] })
+    set(1, 1, 1)
+    expect([campCityLook(camp), campCityProgress(camp)]).toEqual([1, { pct: 0, toNext: 9 }])
+    set(3, 4, 4)
+    expect([campCityLook(camp), campCityProgress(camp).toNext]).toEqual([1, 1])
+    set(10, 1, 1)
+    expect(campCityLook(camp)).toBe(2)
+    set(8, 8, 8)
+    expect([campCityLook(camp), campCityProgress(camp).toNext]).toEqual([3, 0])
+    set(CAMP.MAX_LEVEL, CAMP.MAX_LEVEL, CAMP.MAX_LEVEL)
+    expect(campCityProgress(camp).pct).toBe(100)
+  })
+
+  it('每一档外观的图层都已发布', () => {
+    for (let look = 1; look <= CAMP.LOOK_LEVELS.length; look++) {
+      for (const path of [campCityArt(look), ...CAMP_BUILDINGS.map((b) => campBuildingArt(b.id, look))]) {
+        expect(existsSync(`public${path}`), path).toBe(true)
+      }
+    }
+    for (const s of CAMP_STORIES) expect(existsSync(`public${campDecorLayer(s.decor.id)}`)).toBe(true)
   })
 })

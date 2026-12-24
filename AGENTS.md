@@ -2101,7 +2101,7 @@
     - 日期与周次只认更晚的，时钟回拨不多发。委托由种子和序号决定，客户端在镜像副本上跑同一个函数，显示的就是服务端会给的。
     - 新增营地动作一律套 `campAction`，它先推进、失败时还原。改产量、岗位或等级前必须先推进，否则会改写已经过去的时间。
     - 物资只在营地用。结晶只从委托来，每周上限 700。新增建筑、委托或居民只加 `core/config/camp.ts`，改数值后跑 `npm run balance:camp`。
-    - 全景的空地坐标写在 `CampView.vue` 的 `SPOTS`，换全景图要一起改。
+    - 主城画面是山城底图加等大透明图层，三档外观由 `CAMP.LOOK_LEVELS` 决定，山城看全部建筑的平均等级。点按区写在 `CampScene.vue` 的 `ZONES`，切层区域写在 `camp-art.ts`，换底图要一起改。
 
 ## 数值调参的既定流程
 
@@ -2239,7 +2239,7 @@ npm run art:icons        # 本地 qwen-image2.1 图标任务清单（遗物 60 +
 npm run art:icons:run    # 跑本机出图（一次加载权重，支持续跑；需 qwen-image21 conda 环境）
 npm run art:icons:publish # PNG → WebP，落到 public/relics/ 与 public/resources/
 npm run art:cards -- build # 英灵卡面本机出图（子命令 build / edit / run / sheet / publish）
-npm run art:camp -- build # 聚落全景、建筑与居民图（子命令 build / run / publish）
+npm run art:camp -- build # 聚落山城、建筑图层与居民图（子命令 build / run / publish）
 npm run art:transcode    # 卡面 JPEG → WebP 转码（体积 25.9MB → 3.9MB）
 npm run art:capture      # 界面截图（必须指向隔离 origin，见铁律 #13）
 npm run perf:long-hang   # 长挂 / 大档压测（12h 离线 + 2h 心跳 + 内存验收，见铁律 #30-#33）

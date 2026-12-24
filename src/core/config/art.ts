@@ -21,13 +21,20 @@ export const AI_CARD_EXT = '.webp'
 export const MAIL_BANNER = '/mail-pigeon.webp'
 export const CAMP_ART = '/expedition-pass.webp'
 
-/** 聚落全景与叠加在上面的建筑、陈设，由 `npm run art:camp` 产出 */
-export const CAMP_SCENE_ART = '/camp/settlement.webp'
+/** 聚落山城，与叠在上面的等大透明图层（建筑、陈设），由 `npm run art:camp` 产出 */
+export function campCityArt(look: number): string {
+  return `/camp/city_${look}.webp`
+}
 export function campBuildingArt(buildingId: string, look: number): string {
   return `/camp/${buildingId}_${look}.webp`
 }
+/** 陈设的单独图标，用在剧情完成弹窗 */
 export function campDecorArt(decorId: string): string {
   return `/camp/${decorId}.webp`
+}
+/** 陈设在聚落里的图层 */
+export function campDecorLayer(decorId: string): string {
+  return `/camp/${decorId}_layer.webp`
 }
 /** 居民头像，以其剧情陈设的 id 命名 */
 export function campResidentArt(decorId: string): string {

@@ -176,6 +176,21 @@ export function campLook(level: number): number {
   return CAMP.LOOK_LEVELS.filter((need) => level >= need).length
 }
 
+const totalLevel = (camp: CampState) => CAMP_BUILDINGS.reduce((sum, { id }) => sum + camp.buildings[id].level, 0)
+
+/** 山城与石环的外观档位，看全部建筑的平均等级 */
+export function campCityLook(camp: CampState): number {
+  return campLook(Math.floor(totalLevel(camp) / CAMP_BUILDINGS.length))
+}
+
+/** 石环修复进度（百分比）。`toNext` 是山城换下一档外观还差的总等级，已是最高档时为 0 */
+export function campCityProgress(camp: CampState): { pct: number; toNext: number } {
+  const n = CAMP_BUILDINGS.length
+  const total = totalLevel(camp)
+  const next = CAMP.LOOK_LEVELS[campCityLook(camp)]
+  return { pct: Math.floor((total - n) / (n * (CAMP.MAX_LEVEL - 1)) * 100), toNext: next ? next * n - total : 0 }
+}
+
 export type CampMatch = 'main' | 'sub' | 'other'
 
 /** 这名队员的专长与建筑是否对口 */

@@ -74,13 +74,16 @@ test('整屏不滚动，建筑、收取、交付都在首屏内', async ({ page 
   for (const img of await page.getByTestId('camp-scene').locator('img').all()) {
     await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
   }
-  // 委托预览不出现半行
-  const list = (await page.locator('.orders-list').boundingBox())!
-  const rows = await page.locator('.orders-row').all()
-  for (const row of rows) {
-    const box = (await row.boundingBox())!
-    if (box.x < list.x + list.width) expect(box.y + box.height).toBeLessThanOrEqual(list.y + list.height + 1)
-  }
+  // 名牌不被裁掉，也不互相压住
+  const plates = await Promise.all((await page.locator('.scene .plate').all()).map(async (p) => (await p.boundingBox())!))
+  expect(plates).toHaveLength(4)
+  const scene = (await page.getByTestId('camp-scene').boundingBox())!
+  plates.forEach((a, n) => {
+    expect(a.y + a.height).toBeLessThanOrEqual(scene.y + scene.height)
+    for (const b of plates.slice(n + 1)) {
+      expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true)
+    }
+  })
 })
 
 test('一键交付、加工、派驻、升级、更换，结果都落到服务端', async ({ page }) => {
@@ -112,6 +115,49 @@ test('一键交付、加工、派驻、升级、更换，结果都落到服务�
   const posted = Object.values(save.camp.buildings).flatMap((b) => b.posts).filter(Boolean)
   expect(posted.length).toBeGreaterThanOrEqual(3)
   expect(new Set(posted).size).toBe(posted.length)
+})
+
+test('升到换外观的等级：抽屉收起，演建成动画，山城跟着换貌', async ({ page }) => {
+  const { token } = await importFixture(page, 'campbuild', (s) => {
+    opened(s)
+    s.camp.buildings.farm.level = 3
+    s.camp.buildings.woodlot.level = 4
+    s.camp.buildings.kitchen.level = 4
+  })
+  await page.goto('/#/camp')
+  const layer = (name: string) => page.getByTestId('camp-scene').locator(`img[src$="/${name}.webp"]`)
+  await expect(layer('farm_1')).toHaveCount(1)
+  await expect(layer('city_1')).toHaveCount(1)
+  await page.getByTestId('camp-building-farm').click()
+  await expect(page.getByTestId('camp-building-sheet')).toContainText('换新外观')
+  await page.getByTestId('camp-upgrade').click()
+  await expect(page.getByTestId('camp-building-sheet')).toHaveCount(0)
+  await expect(page.locator('.banner')).toContainText('农圃落成')
+  await expect(page.locator('.banner')).toContainText('山城换新貌')
+  await expect(page.getByTestId('camp-build-play')).toHaveCount(0)
+  await expect(layer('farm_2')).toHaveCount(1)
+  await expect(layer('farm_1')).toHaveCount(0)
+  await expect(layer('city_2')).toHaveCount(1)
+  expect((await serverSave(page, token)).camp.buildings.farm.level).toBe(4)
+
+  // 没换外观的升级留在抽屉里
+  await page.getByTestId('camp-building-farm').click()
+  await page.getByTestId('camp-upgrade').click()
+  await expect(page.getByTestId('camp-building-sheet')).toContainText('农圃 5 级')
+  await expect(page.getByTestId('camp-build-play')).toHaveCount(0)
+})
+
+test('建成动画可以点击跳过', async ({ page }) => {
+  await importFixture(page, 'campskip', (s) => {
+    opened(s)
+    s.camp.buildings.kitchen.level = 3
+  })
+  await page.goto('/#/camp')
+  await page.getByTestId('camp-building-kitchen').click()
+  await page.getByTestId('camp-upgrade').click()
+  await page.getByTestId('camp-build-play').click()
+  await expect(page.getByTestId('camp-build-play')).toHaveCount(0)
+  await expect(page.getByTestId('camp-building-kitchen')).toContainText('4级')
 })
 
 test('剧情委托完成后全景里多出水车，刷新后还在', async ({ page }) => {

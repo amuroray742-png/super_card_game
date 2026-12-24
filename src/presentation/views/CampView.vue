@@ -1,34 +1,23 @@
 <script setup lang="ts">
 /**
  * 聚落：收取、交付、加工、派驻、升级都从这一屏出发，整页不滚动。
- * 建筑叠在全景的三块空地上，坐标按全景图（960×800）的百分比写。
+ * 主城画面与建成动画在 `CampScene`。
  */
 import { computed, ref, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
-import {
-  CAMP_BUILDINGS, CAMP_OPENING, CAMP_ORDER_INDEX, CAMP_STORIES, type CampStoryDef,
-} from '../../core/config/camp.ts'
+import { CAMP_BUILDINGS, CAMP_OPENING, CAMP_ORDER_INDEX, CAMP_STORIES, type CampStoryDef } from '../../core/config/camp.ts'
 import { CAMP } from '../../core/config/economy.ts'
-import { CAMP_SCENE_ART, campBuildingArt, campDecorArt, campResidentArt } from '../../core/config/art.ts'
-import { HERO_INDEX } from '../../core/config/heroes/index.ts'
+import { campDecorArt, campResidentArt } from '../../core/config/art.ts'
 import type { CampBuildingId } from '../../core/model/types.ts'
-import { campLook, campReady, campUnlocked, currentStory, deliverableOrders, hasGoods } from '../../core/systems/camp.ts'
+import { campReady, campUnlocked, currentStory, deliverableOrders } from '../../core/systems/camp.ts'
 import { useGameStore } from '../stores/game'
 import { useGuideModule } from '../utils/useGuideModule'
 import { rewardText } from '../utils/reward-text.ts'
 import CampBuildingSheet from '../components/CampBuildingSheet.vue'
 import CampGoods from '../components/CampGoods.vue'
 import CampOrdersSheet from '../components/CampOrdersSheet.vue'
+import CampScene from '../components/CampScene.vue'
 import CampTabs from '../components/CampTabs.vue'
-
-const SPOTS: Record<CampBuildingId, { x: number; y: number; w: number }> = {
-  farm: { x: 34, y: 34, w: 35 },
-  woodlot: { x: 79, y: 49, w: 34 },
-  kitchen: { x: 47, y: 74, w: 33 },
-}
-const DECOR_SPOTS: Record<string, { x: number; y: number; w: number }> = {
-  waterwheel: { x: 61, y: 32, w: 15 },
-}
 
 const store = useGameStore()
 const router = useRouter()
@@ -40,33 +29,25 @@ watchEffect(() => {
   if (store.loaded && !campUnlocked(store.save)) void router.replace('/temple')
 })
 
-const buildings = computed(() => CAMP_BUILDINGS.map((def) => {
-  const state = camp.value.buildings[def.id]
-  const ready = campReady(def, state)
-  const idle = def.kind === 'workshop' && state.queue.length === 0
-  return {
-    def, level: state.level, ready, spot: SPOTS[def.id],
-    art: campBuildingArt(def.id, campLook(state.level)),
-    status: def.kind === 'raw' && state.filledMs >= CAMP.STORE_HOURS * 3_600_000 ? '已攒满' : idle ? '空闲' : '',
-    crew: state.posts.flatMap((id) => HERO_INDEX.get(id ?? '') ?? []),
-  }
-}))
-const decors = computed(() => CAMP_STORIES.filter((s) => camp.value.stories.includes(s.id)).map((s) => ({
-  ...s.decor, art: campDecorArt(s.decor.id), spot: DECOR_SPOTS[s.decor.id],
-})))
-const place = (s: { x: number; y: number; w: number }) => ({ left: `${s.x}%`, top: `${s.y}%`, width: `${s.w}%` })
-
-const canCollect = computed(() => buildings.value.some((b) => Object.keys(b.ready).length > 0))
+const canCollect = computed(() => CAMP_BUILDINGS.some((def) => Object.keys(campReady(def, camp.value.buildings[def.id])).length > 0))
 const deliverable = computed(() => deliverableOrders(camp.value))
-const orders = computed(() => camp.value.orders.map((o) => {
-  const def = CAMP_ORDER_INDEX.get(o.templateId)!
-  return { id: o.id, def, enough: hasGoods(camp.value.goods, def.need) }
-}))
 const story = computed(() => currentStory(store.save))
+/** 委托条上只露一份：剧情优先，其次是能交的 */
+const preview = computed(() => {
+  if (story.value) return `${story.value.resident.name}：${story.value.title}`
+  const order = camp.value.orders.find((o) => deliverable.value.includes(o.id)) ?? camp.value.orders[0]
+  return order ? CAMP_ORDER_INDEX.get(order.templateId)!.title : '都交完了，明天零点会有新的'
+})
 const weekPct = computed(() => camp.value.weekDelivered / CAMP.WEEKLY_CRYSTAL_ORDERS * 100)
 
 const sheet = ref<CampBuildingId | 'orders' | null>(null)
 const doneStory = ref<CampStoryDef | null>(null)
+const scene = ref<InstanceType<typeof CampScene> | null>(null)
+
+/** 换了外观就收起抽屉看建成动画，没换就留在抽屉里接着升 */
+function upgraded(id: CampBuildingId) {
+  if (scene.value?.celebrate(id)) sheet.value = null
+}
 
 function collect() {
   void store.campAction({ type: 'camp.collect' })
@@ -84,37 +65,21 @@ async function finishStory(s: CampStoryDef) {
 
 <template>
   <div class="page town">
-    <header class="town-head">
-      <CampTabs active="camp" />
-      <div class="week" data-testid="camp-week" :title="`每周前 ${CAMP.WEEKLY_CRYSTAL_ORDERS} 份委托给裂隙结晶，周一零点重置`">
-        <span>本周结晶 <b>{{ camp.weekDelivered * CAMP.ORDER_CRYSTALS }}</b>/{{ CAMP.WEEKLY_CRYSTAL_ORDERS * CAMP.ORDER_CRYSTALS }}</span>
-        <div class="bar"><i :style="{ width: `${weekPct}%` }" /></div>
-      </div>
-    </header>
-
-    <div class="scene" data-testid="camp-scene">
-      <img :src="CAMP_SCENE_ART" class="scene-bg" alt="渠水流过的聚落" width="960" height="800" />
-      <img v-for="d in decors" :key="d.id" :src="d.art" :alt="d.name" class="decor" :style="place(d.spot)" :data-testid="`camp-decor-${d.id}`" />
-      <button
-        v-for="b in buildings" :key="b.def.id" class="building" :style="place(b.spot)"
-        :data-testid="`camp-building-${b.def.id}`" @click="sheet = b.def.id"
-      >
-        <Transition name="rise" mode="out-in"><img :key="b.art" :src="b.art" alt="" class="building-art" /></Transition>
-        <span class="plate">{{ b.def.name }} <small>{{ b.level }}级</small><em v-if="b.status" class="status">{{ b.status }}</em></span>
-        <span v-if="Object.keys(b.ready).length" class="ready"><CampGoods :goods="b.ready" /></span>
-        <span v-if="b.crew.length" class="crew"><img v-for="h in b.crew" :key="h.id" :src="h.portrait" :alt="h.name" /></span>
-      </button>
+    <div class="view">
+      <CampScene ref="scene" :camp="camp" class="view-scene" @open="sheet = $event" />
+      <header class="town-head">
+        <CampTabs active="camp" />
+        <div class="week" data-testid="camp-week" :title="`每周前 ${CAMP.WEEKLY_CRYSTAL_ORDERS} 份委托给裂隙结晶，周一零点重置`">
+          <span>本周结晶 <b>{{ camp.weekDelivered * CAMP.ORDER_CRYSTALS }}</b>/{{ CAMP.WEEKLY_CRYSTAL_ORDERS * CAMP.ORDER_CRYSTALS }}</span>
+          <div class="bar"><i :style="{ width: `${weekPct}%` }" /></div>
+        </div>
+      </header>
     </div>
 
     <div class="stock" data-testid="camp-stock"><CampGoods :goods="camp.goods" /></div>
 
     <button class="orders" data-testid="camp-orders-open" data-guide-anchor="camp-orders-open" @click="sheet = 'orders'">
-      <span class="orders-title">委托 {{ orders.length }}/{{ CAMP.ORDER_BACKLOG }}<small>查看全部 ›</small></span>
-      <span class="orders-list">
-        <span v-if="story" class="orders-row story"><span class="orders-name"><b>{{ story.resident.name }}：{{ story.title }}</b><small>{{ story.ask }}</small></span><CampGoods :goods="story.need" :have="camp.goods" /></span>
-        <span v-for="o in orders" :key="o.id" class="orders-row"><span class="orders-name">{{ o.def.title }}<small>{{ o.def.text }}</small></span><CampGoods :goods="o.def.need" :have="camp.goods" /></span>
-        <span v-if="!story && orders.length === 0" class="orders-row muted">都交完了，明天零点会有新的</span>
-      </span>
+      <b>委托 {{ camp.orders.length }}/{{ CAMP.ORDER_BACKLOG }}</b><span class="orders-preview">{{ preview }}</span><small>查看全部 ›</small>
     </button>
 
     <footer class="town-acts">
@@ -125,7 +90,7 @@ async function finishStory(s: CampStoryDef) {
     </footer>
 
     <CampOrdersSheet v-if="sheet === 'orders'" @close="sheet = null" @deliver="deliver" @story="finishStory" />
-    <CampBuildingSheet v-else-if="sheet" :building-id="sheet" @close="sheet = null" />
+    <CampBuildingSheet v-else-if="sheet" :building-id="sheet" @close="sheet = null" @upgraded="upgraded" />
 
     <div v-if="store.loaded && !opened && campUnlocked(store.save)" class="mask">
       <div class="dialog tale" data-testid="camp-opening">
@@ -158,15 +123,32 @@ async function finishStory(s: CampStoryDef) {
   overflow: hidden;
   background: #0d161d;
 }
+.view {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.view-scene {
+  position: absolute;
+  inset: 0;
+}
 .town-head {
+  position: absolute;
+  inset: 0 0 auto;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
-  padding: 5px 10px;
+  padding: 8px 10px;
+  pointer-events: none;
+}
+.town-head > * {
+  pointer-events: auto;
 }
 .week {
-  flex: 0 1 168px;
+  flex: 0 1 118px;
+  padding: 3px 8px 5px;
+  border-radius: 6px;
+  background: #101b24cc;
   font-size: 12px;
   color: #d9d2c0;
   text-align: right;
@@ -175,97 +157,7 @@ async function finishStory(s: CampStoryDef) {
   color: #ffdc9c;
 }
 .week .bar {
-  margin-top: 4px;
-}
-.scene {
-  position: relative;
-  flex: none;
-  width: 100%;
-  aspect-ratio: 960 / 800;
-  overflow: hidden;
-}
-.scene-bg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.decor,
-.building {
-  position: absolute;
-  transform: translate(-50%, -50%);
-}
-.decor {
-  pointer-events: none;
-}
-.building {
-  display: flex;
-  align-items: flex-end;
-  aspect-ratio: 5 / 4;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #fff1ce;
-}
-.building-art {
-  display: block;
-  width: 100%;
-  filter: drop-shadow(0 6px 5px #0a0d0f88);
-}
-.building:active .building-art {
-  transform: scale(0.97);
-}
-.plate {
-  position: absolute;
-  left: 50%;
-  bottom: -9px;
-  transform: translateX(-50%);
-  padding: 1px 8px;
-  border: 1px solid #94754c;
-  border-radius: 4px;
-  background: #101b24eb;
-  font: 700 13px/18px var(--display-font);
-  white-space: nowrap;
-}
-.plate small {
-  font-weight: 400;
-  color: #e4c98f;
-}
-.status {
-  margin: 0 -4px 0 5px;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: #973d24;
-  font: 11px/14px sans-serif;
-}
-.ready {
-  position: absolute;
-  left: 50%;
-  top: -4px;
-  transform: translateX(-50%);
-  padding: 1px 6px;
-  border-radius: 9px;
-  background: #101b24d9;
-  font-size: 11px;
-  white-space: nowrap;
-}
-.ready :deep(.camp-goods) {
-  flex-wrap: nowrap;
-  font-size: 12px;
-}
-.crew {
-  position: absolute;
-  right: -2px;
-  bottom: 12px;
-  display: flex;
-}
-.crew img {
-  width: 21px;
-  height: 21px;
-  margin-left: -6px;
-  border-radius: 50%;
-  border: 1px solid #e2bd7c;
-  object-fit: cover;
-  object-position: 50% 8%;
+  margin-top: 3px;
 }
 .stock {
   padding: 5px 12px;
@@ -278,67 +170,30 @@ async function finishStory(s: CampStoryDef) {
   flex-wrap: nowrap;
 }
 .orders {
-  flex: 1 1 0;
-  min-height: 0;
   display: flex;
-  flex-direction: column;
-  padding: 5px 12px 0;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 12px;
   border: 0;
   background: none;
   color: inherit;
+  font-size: 13px;
   text-align: left;
+  white-space: nowrap;
 }
-.orders-title {
-  display: flex;
-  justify-content: space-between;
+.orders b {
   color: #f2d49c;
   font: 700 14px/20px var(--display-font);
 }
-.orders-title small {
-  color: var(--c-text-dim);
-}
-/* 放不下的行会折到看不见的下一列，不会露出半行 */
-.orders-list {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-flow: column wrap;
-  overflow: hidden;
-}
-.orders-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  height: 27px;
-  border-bottom: 1px solid #2a363d;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.orders-name {
+.orders-preview {
+  flex: 1;
   min-width: 0;
-}
-.orders-name small {
-  display: none;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.orders small {
   color: var(--c-text-dim);
-}
-.orders-row :deep(.camp-goods) {
-  flex: none;
-}
-/* 高屏放得下说明 */
-@media (min-height: 760px) {
-  .orders-row {
-    height: 46px;
-  }
-  .orders-name small {
-    display: block;
-  }
-}
-.orders-row.story b {
-  color: #ffdc9c;
 }
 .town-acts {
   display: grid;
@@ -368,17 +223,5 @@ async function finishStory(s: CampStoryDef) {
 }
 .tale .btn {
   margin-top: 8px;
-}
-.rise-enter-active {
-  transition: transform 0.45s cubic-bezier(0.2, 1.5, 0.4, 1), opacity 0.2s;
-}
-.rise-enter-from {
-  transform: translateY(12px) scale(0.86);
-  opacity: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .rise-enter-active {
-    transition: none;
-  }
 }
 </style>
