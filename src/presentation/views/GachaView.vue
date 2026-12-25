@@ -17,7 +17,7 @@ import { POOLS, resolvePoolHeroIds } from '../../core/config/pools.ts'
 import { packSubtitle, packTitle, visibleShelves } from '../../core/config/packs.ts'
 import { GACHA } from '../../core/config/economy.ts'
 import { packCost, resolvePackPayment } from '../../core/systems/gacha.ts'
-import { unlockAudio } from '../utils/gacha-audio.ts'
+import { setSoundEnabled, unlockAudio } from '../utils/gacha-audio.ts'
 import type { RevealItem } from '../utils/gacha-reveal.ts'
 import type { PackDef } from '../../core/model/types.ts'
 import GachaReveal from '../components/GachaReveal.vue'
@@ -170,6 +170,7 @@ const guaranteeTriggered = ref(false)
 
 async function openPack(pack: PackDef) {
   // 音频上下文必须在**用户手势**内解锁（移动端自动播放策略）
+  setSoundEnabled(store.save.settings.sfx)
   unlockAudio()
   const summary = await store.openPack(pack.id)
   // 余额不足 / 存档冲突时 store 已给出提示，这里直接中止

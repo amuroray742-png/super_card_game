@@ -284,9 +284,9 @@
       凡是要结算的用例都要调 `tests/e2e/helpers.ts` 的 `skipGachaReveal(page)`
       （点右上「跳过」进结算），否则会一直等到超时。
       演出本身的用例则断言「停住 → 点击 → 继续」。
-    - **音效一律 WebAudio 合成**（`presentation/utils/gacha-audio.ts`，零素材零依赖）：
+    - **抽卡音效一律 WebAudio 合成**（`presentation/utils/gacha-audio.ts`，零素材零依赖。战斗音频用素材文件，见铁律 #97）：
       蓄力嗡鸣 / 翻牌轻响 / SR 铃音 / SSR 轰鸣。**不得引入任何语音或配音素材**
-      （§1.3 红线针对的是「配音」，音效必须是纯合成音）。
+      （§1.3 红线针对的是「配音」）。播放前按「音效」开关调用 `setSoundEnabled`。
       音频上下文必须在**用户手势**内解锁（移动端自动播放策略），失败则静默降级。
     - 演出节奏常量（`REVEAL_TIMING` 等）属**表现层**，放 `gacha-reveal.ts`，
       **不进 `core/config/economy.ts`**（同铁律 #20）。
@@ -2102,6 +2102,11 @@
     - 新增营地动作一律套 `campAction`，它先推进、失败时还原。改产量、岗位或等级前必须先推进，否则会改写已经过去的时间。
     - 物资只在营地用。结晶只从委托来，每周上限 700。新增建筑、委托或居民只加 `core/config/camp.ts`，改数值后跑 `npm run balance:camp`。
     - 主城画面是山城底图加等大透明图层，三档外观由 `CAMP.LOOK_LEVELS` 决定，山城看全部建筑的平均等级。点按区写在 `CampScene.vue` 的 `ZONES`，切层区域写在 `camp-art.ts`，换底图要一起改。
+97. **战斗音频用文件素材，来源必须可查，不得有人声**：
+    - 选曲和武器对应的声音写在 `core/config/audio.ts`，音效位置表 `audio-sprite.ts` 由 `tools/audiogen/publish.py` 生成，不手改。素材只用 CC0 或可商用许可，来源记在 `artifacts/audio-credits.md`。`public/audio` 合计不超过 4 MB。
+    - 响什么由 `gate-audio.ts` 的 `soundCues()` 决定，它是纯函数，只取正常播放经过的区间，暂停、跳转和跳过不补播。4 倍速以上只留带 `heavy` 的重音。怎么响由 `battle-sound.ts` 负责，所有声音经过总限幅，素材没到位就静音，不让战斗等待。
+    - 音乐和音效两个开关存在账号里（`settings.music` / `settings.sfx`），旧档缺音乐开关时沿用音效的选择。战斗画面的静音按钮只影响当前设备。
+    - 音乐按原速播放，胜负分出时停下接短曲。连续战斗用同一首时从停下的位置接着放。
 
 ## 数值调参的既定流程
 
@@ -2240,6 +2245,7 @@ npm run art:icons:run    # 跑本机出图（一次加载权重，支持续跑�
 npm run art:icons:publish # PNG → WebP，落到 public/relics/ 与 public/resources/
 npm run art:cards -- build # 英灵卡面本机出图（子命令 build / edit / run / sheet / publish）
 npm run art:camp -- build # 聚落山城、建筑图层与居民图（子命令 build / run / publish）
+# 战斗音频：tools/audiogen/ 下四个脚本，用法见 artifacts/audio-credits.md
 npm run art:transcode    # 卡面 JPEG → WebP 转码（体积 25.9MB → 3.9MB）
 npm run art:capture      # 界面截图（必须指向隔离 origin，见铁律 #13）
 npm run perf:long-hang   # 长挂 / 大档压测（12h 离线 + 2h 心跳 + 内存验收，见铁律 #30-#33）

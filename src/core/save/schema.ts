@@ -504,7 +504,7 @@ export function createNewSave(now: number, seed = 0): SaveData {
     relicDaily: { date: '', count: 0 },
     dungeons: { cleared: {} },
     codes: [],
-    settings: { speed: 1, sfx: true, skipAnim: false },
+    settings: { speed: 1, sfx: true, music: true, skipAnim: false },
     stats: { firstStartAt: now, totalPulls: 0, totalPower: 0 },
     arena: emptyArena(now),
     daily: {
@@ -843,7 +843,8 @@ export function normalizeSave(raw: unknown): SaveData {
     dungeons: {
       cleared: normalizeDungeonCleared(save.dungeons?.cleared),
     },
-    settings: { ...base.settings, ...(save.settings ?? {}) },
+    // 音乐开关上线前的存档沿用音效的选择，关了声音的玩家不会突然听到音乐
+    settings: { ...base.settings, music: save.settings?.sfx ?? true, ...(save.settings ?? {}) },
     stats: { ...base.stats, ...(save.stats ?? {}) },
     arena: {
       ...base.arena,

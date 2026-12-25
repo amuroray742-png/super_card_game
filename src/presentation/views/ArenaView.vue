@@ -7,7 +7,7 @@ import { resourceName } from '../../core/config/resources.ts'
 import { computed, ref, nextTick, shallowRef } from 'vue'
 import DuelReplay from '../components/DuelReplay.vue'
 import DuelMvp from '../components/DuelMvp.vue'
-import { unlockBattleSound } from '../utils/gate-audio'
+import { unlockBattleSound } from '../utils/battle-sound'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { tierForPoints } from '../../core/systems/arena.ts'
@@ -57,7 +57,7 @@ function reveal() {
   nextTick(() => summary.value?.scrollIntoView({block:'nearest'}))
 }
 function replay() {
-  unlockBattleSound(store.save.settings.sfx)
+  unlockBattleSound(store.save.settings)
   playing.value = true
 }
 
@@ -119,7 +119,7 @@ async function runMatch() {
   }
   // 对局与结算由服务端一次完成（原子），这里拿回结果回显
   challenging.value = true
-  unlockBattleSound(store.save.settings.sfx)
+  unlockBattleSound(store.save.settings)
   try {
     const result = await store.runArenaMatch()
     if (!result) return

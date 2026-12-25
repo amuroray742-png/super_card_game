@@ -21,7 +21,7 @@ import { CHAPTERS, STAGES, stageEncounter } from '../../core/config/stages.ts'
 import { BOARD_SLOTS, COLUMNS } from '../../core/systems/battle-grid.ts'
 import { DROP_TABLES } from '../../core/config/economy.ts'
 import { resourceIconPath, hasGateScene } from '../../core/config/art.ts'
-import { unlockBattleSound } from '../utils/gate-audio'
+import { unlockBattleSound } from '../utils/battle-sound'
 import { runBattle } from '../../core/systems/battle.ts'
 import { buildPveContext } from '../../core/systems/derive.ts'
 import { previewDanger } from '../../core/systems/formation-preview.ts'
@@ -91,7 +91,7 @@ function previewBattle() {
   }
   const list = enemies.value
   if (list.length === 0) return
-  if (hasGateScene(props.stageId)) unlockBattleSound(store.save.settings.sfx)
+  if (hasGateScene(props.stageId)) unlockBattleSound(store.save.settings)
   preview.value = runBattle({
     allies: store.team,
     enemies: list,
@@ -270,6 +270,7 @@ async function setIdleTarget() {
             :stage-id="stage.id"
             :closeup="store.save.settings.closeup"
             :sfx="store.save.settings.sfx"
+            :music="store.save.settings.music"
             @close="preview = null"
             @restarted="previewFinished = false"
             :skip-anim="store.save.settings.skipAnim"

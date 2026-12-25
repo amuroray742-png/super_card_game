@@ -9,13 +9,16 @@ export async function captureGateSound(page: Page, outPath: string) {
     // 在二维分层模式下地形和人物共用一张画布，视频与音轨共用浏览器媒体时钟。
     Object.defineProperty(navigator, 'deviceMemory', { value: 2 })
     const connect = AudioNode.prototype.connect
+    // 总线在解锁时就接到输出，那时画布还没出现。先记下，等画布出现后的第一次发声再开录。
+    let out: AudioNode | undefined
     AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
       const destination = args[0]
       const canvas = document.querySelector<HTMLCanvasElement>('.gate-stage canvas.battle-canvas')
-      if (canvas && destination === this.context.destination && this.context instanceof AudioContext) {
+      if (destination === this.context.destination && this.context instanceof AudioContext) out = this
+      if (canvas && out && out.context === this.context) {
         AudioNode.prototype.connect = connect
-        const track = this.context.createMediaStreamDestination()
-        this.connect(track)
+        const track = (out.context as AudioContext).createMediaStreamDestination()
+        out.connect(track)
         const stream = canvas.captureStream(30)
         stream.addTrack(track.stream.getAudioTracks()[0])
         const recorder = new MediaRecorder(stream, {

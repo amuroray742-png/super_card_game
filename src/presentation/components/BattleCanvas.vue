@@ -16,7 +16,10 @@ import { ref, watch, computed, onMounted, onBeforeUnmount, nextTick, shallowRef,
 import type { BattleResult, BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
 import { BATTLE } from '../../core/config/economy.ts'
 import { advanceGateTime, canShowGate } from '../utils/gate-director'
-import { GateAudio, unlockBattleSound } from '../utils/gate-audio'
+import { GateAudio, outcomeAt } from '../utils/gate-audio'
+import { battleMuted, playMusic, stopMusic, toggleBattleMuted, unlockBattleSound } from '../utils/battle-sound'
+import { bgmTrack } from '../../core/config/audio.ts'
+import GameIcon from './GameIcon.vue'
 import { prepareGate, limitedMemory } from '../utils/gate-scene'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock'
 import { portraitPath, enemyArtPath, AVATAR_CROP, duelField } from '../../core/config/art.ts'
@@ -59,6 +62,7 @@ const props = defineProps<{
   /** 名册里的单人试映只播放这一段。 */
   previewActor?: string
   sfx?: boolean
+  music?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -565,7 +569,9 @@ function step(ts: number) {
     ? advanceGateTime(scene.plan, from, dt, props.closeup ?? 'first', speed.value)
     : Math.min(total, from + dt * speed.value)
   if (clip.value) timeMs.value = Math.min(timeMs.value, total)
-  if (scene && props.sfx) audio.play(scene.plan, from, timeMs.value, speed.value, !!props.battle?.win, props.closeup ?? 'first')
+  if (scene && canMute.value && !battleMuted.value) {
+    audio.play(scene.plan, from, timeMs.value, speed.value, !!props.battle?.win, props.sfx)
+  }
   if (timeMs.value >= total) {
     playing.value = false
     emit('finished')
@@ -629,7 +635,7 @@ function loadBattle() {
 function replay() {
   if (!timeline.value) return
   audio.stop()
-  if (gate.value) unlockBattleSound(!!props.sfx)
+  if (gate.value) unlockBattleSound(props)
   // 自动跳过时不下载图集，玩家主动重播再按需加载。
   if (gate.value && !scene && !loading.value) {
     loading.value = true
@@ -652,7 +658,7 @@ function pause() {
 function togglePlay() {
   if (playing.value) return pause()
   if (!timeline.value || timeMs.value >= timeline.value.duration) return replay()
-  if (gate.value) unlockBattleSound(!!props.sfx)
+  if (gate.value) unlockBattleSound(props)
   lastTs = 0
   playing.value = true
 }
@@ -700,6 +706,18 @@ function showOutro() {
   playing.value = true
   draw()
 }
+
+const canMute = computed(() => !!props.sfx || !!props.music)
+function toggleMuted() {
+  toggleBattleMuted()
+  unlockBattleSound(props)
+}
+/** 分出胜负前播放。单人招式试映只有音效，自动跳过的战斗不会进入播放状态。 */
+const track = computed(() =>
+  props.music && !battleMuted.value && playing.value && timeline.value && !props.previewActor && timeMs.value < outcomeAt(timeline.value)
+    ? bgmTrack(props.stageId)
+    : undefined,
+)
 
 const progressRatio = computed(() => {
   const tl = timeline.value
@@ -778,6 +796,7 @@ onMounted(() => {
   draw()
   schedulePlayback()
   window.addEventListener('resize', handleResize)
+  document.addEventListener('visibilitychange', handleVisibility)
 })
 
 watch([playing, loading, timeline], schedulePlayback)
@@ -785,7 +804,8 @@ watch([playing, loading, timeline], schedulePlayback)
 watch(playing, (active, _, onCleanup) => {
   if (active) onCleanup(keepScreenAwake())
 }, { immediate: true })
-watch(() => props.sfx, enabled => { if (!enabled) audio.stop() })
+watch(() => props.sfx && !battleMuted.value, enabled => { if (!enabled) audio.stop() })
+watch(track, name => { if (name) void playMusic(name, audio); else stopMusic(audio) }, { immediate: true })
 watch([speed, () => props.closeup], draw)
 watch(immersive, async (active, _, onCleanup) => {
   if (active) {
@@ -798,6 +818,11 @@ watch(immersive, async (active, _, onCleanup) => {
   if (gate.value && !active) canvas.value?.closest('.battle-box')?.scrollIntoView({ block:'start' })
 }, { immediate: true })
 
+/** 切到后台时停在原处，回来接着播 */
+function handleVisibility() {
+  lastTs = 0
+}
+
 /** 窗口尺寸变化：改画布尺寸会清空画布，必须重绘 */
 function handleResize() {
   resize()
@@ -808,8 +833,10 @@ onBeforeUnmount(() => {
   mounted = false
   scene?.dispose()
   audio.stop()
+  stopMusic(audio)
   cancelAnimationFrame(raf)
   window.removeEventListener('resize', handleResize)
+  document.removeEventListener('visibilitychange', handleVisibility)
 })
 </script>
 
@@ -838,6 +865,14 @@ onBeforeUnmount(() => {
         <span class="duel-title">{{ squadNumber ? `天梯 · 第${squadNumber}队` : duelThemes[timeline.duel.field].title }}</span>
         <button v-if="timeMs < timeline.duel.outro" :disabled="loading" data-testid="duel-outro" @click="showOutro">看收尾</button>
       </template>
+      <button
+        v-if="canMute"
+        class="mute"
+        data-testid="battle-mute"
+        :aria-label="battleMuted ? '打开声音' : '静音'"
+        :aria-pressed="battleMuted"
+        @click="toggleMuted"
+      ><GameIcon :name="battleMuted ? 'mute' : 'sound'" :size="18" /></button>
       <button @click="emit('close')" :data-testid="inChallenge ? 'challenge-replay-close' : 'gate-close'">收起</button>
     </div>
     <div v-if="loading && immersive" class="gate-loading">进入战场</div>
@@ -991,6 +1026,8 @@ onBeforeUnmount(() => {
 .gate-head { position: absolute; inset: 8px 8px auto; display: flex; justify-content: space-between; align-items: start; }
 .gate-head .duel-title { margin-inline: auto; border: none; color: #ffdc89; background: #161528a8; }
 .gate-head [data-testid="duel-outro"] { margin-right: 5px; }
+.gate-head .mute { margin: 0 6px 0 auto; padding: 5px 8px; line-height: 0; }
+.gate-head .duel-title ~ .mute { margin-left: 0; }
 .gate-head span, .gate-head button {
   background: #1c171ddb;
   border: 1px solid #c29d66;

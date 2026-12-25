@@ -247,6 +247,7 @@ async function retry() {
         :stage-id="campaignStageId ?? replay.stageId"
         :closeup="store.save.settings.closeup"
         :sfx="store.save.settings.sfx"
+        :music="store.save.settings.music"
         @finished="finishBattle"
         @restarted="finished = false"
         @close="close"

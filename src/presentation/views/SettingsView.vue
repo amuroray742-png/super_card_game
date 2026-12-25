@@ -18,7 +18,7 @@ import { getHero } from '../../core/config/heroes/index.ts'
 import { CLOSEUP_MODES, type CloseupMode, type BattleResult } from '../../core/model/types.ts'
 import { DUNGEON_DEMOS, previewDuel, previewDungeonGate, previewGate, type GateDemoTeam } from '../../core/systems/gate-preview.ts'
 import { LADDER_TIERS } from '../../core/config/ladder.ts'
-import { unlockBattleSound } from '../utils/gate-audio'
+import { unlockBattleSound } from '../utils/battle-sound'
 import BattleCanvas from '../components/BattleCanvas.vue'
 import BattleResultPanel from '../components/BattleResultPanel.vue'
 import pkg from '../../../package.json'
@@ -55,7 +55,7 @@ const showcaseTeams = showcases.map(({ key, test, ids, featured }, i) => ({
 const sample = ref<{ stage: number | string; battle: BattleResult; showcase?: GateDemoTeam | 'dungeon' | 'duel' }>()
 const trialTier = ref(0)
 function playDuel(field: 'arena' | 'ladder') {
-  unlockBattleSound(settings.value.sfx)
+  unlockBattleSound(settings.value)
   sampleDone.value = false
   showcaseSpeed.value = 1
   sample.value = { stage: field, battle: previewDuel(field, store.nextBattleSeed(), trialTier.value), showcase: 'duel' }
@@ -64,14 +64,14 @@ const showcaseSpeed = ref(1)
 const fromOpening = ref(false)
 const sampleDone = ref(false)
 function playSample(stage: number, team?: GateDemoTeam) {
-  unlockBattleSound(settings.value.sfx)
+  unlockBattleSound(settings.value)
   sampleDone.value = false
   showcaseSpeed.value = 1
   sample.value = { stage, battle: previewGate(stage, store.nextBattleSeed(), team), showcase: team }
 }
 
 function playDungeon(stage: string) {
-  unlockBattleSound(settings.value.sfx)
+  unlockBattleSound(settings.value)
   sampleDone.value = false
   showcaseSpeed.value = 1
   sample.value = { stage, battle: previewDungeonGate(stage, store.nextBattleSeed()), showcase: 'dungeon' }
@@ -89,6 +89,10 @@ function setSpeed(v: number) {
 
 function toggleSfx() {
   void store.updateSettings({ sfx: !store.save.settings.sfx })
+}
+
+function toggleMusic() {
+  void store.updateSettings({ music: !store.save.settings.music })
 }
 
 function toggleSkipAnim() {
@@ -245,10 +249,19 @@ async function doReset() {
       </div>
 
       <div class="row-between setting-row">
+        <span>音乐</span>
+        <button class="switch" :class="{ on: settings.music }" data-testid="settings-music" @click="toggleMusic">
+          {{ settings.music ? '开' : '关' }}
+        </button>
+      </div>
+      <div class="row-between setting-row">
         <span>音效</span>
-        <button class="switch" :class="{ on: settings.sfx }" @click="toggleSfx">
+        <button class="switch" :class="{ on: settings.sfx }" data-testid="settings-sfx" @click="toggleSfx">
           {{ settings.sfx ? '开' : '关' }}
         </button>
+      </div>
+      <div class="tiny muted" style="margin-top: -4px">
+        音乐在战斗中播放。音效包括战斗和召唤。战斗画面右上角的喇叭只静音当前设备。
       </div>
       <div class="row-between setting-row">
         <span>跳过演出</span>
@@ -331,7 +344,7 @@ async function doReset() {
         <BattleCanvas :battle="sample.battle" :stage-id="sample.stage"
           :start-at-ultimate="!!sample.showcase && showcases.some(team => team.key === sample?.showcase) && !fromOpening" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
           :closeup="sample.showcase === 'boss' ? 'off' : sample.showcase ? 'all' : settings.closeup"
-          :sfx="settings.sfx" @close="sample = undefined"
+          :sfx="settings.sfx" :music="settings.music" @close="sample = undefined"
           @finished="sampleDone = true" @restarted="sampleDone = false" @speed-change="setSampleSpeed" />
         <BattleResultPanel v-if="sampleDone" :battle="sample.battle" :duel="sample.showcase === 'duel'" />
       </template>

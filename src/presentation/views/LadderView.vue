@@ -14,7 +14,7 @@ import { resourceName } from '../../core/config/resources.ts'
 import { computed, ref, watch, nextTick, shallowRef } from 'vue'
 import DuelReplay from '../components/DuelReplay.vue'
 import DuelMvp from '../components/DuelMvp.vue'
-import { unlockBattleSound } from '../utils/gate-audio'
+import { unlockBattleSound } from '../utils/battle-sound'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { LADDER_TIERS } from '../../core/config/ladder.ts'
@@ -142,13 +142,13 @@ function reveal() {
 }
 
 function replay(index: number) {
-  unlockBattleSound(store.save.settings.sfx)
+  unlockBattleSound(store.save.settings)
   playing.value = result.value?.squads.filter(s => s.index === index && s.result.log.length) ?? []
 }
 
 async function challenge() {
   if (challenging.value || settled.value) return
-  unlockBattleSound(store.save.settings.sfx)
+  unlockBattleSound(store.save.settings)
   challenging.value = true
   const res = await store.runLadderChallenge()
   challenging.value = false

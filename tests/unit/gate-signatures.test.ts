@@ -1,5 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
-import { GateAudio, unlockBattleSound } from '../../src/presentation/utils/gate-audio.ts'
+import { describe, expect, it } from 'vitest'
 import sharp from 'sharp'
 import { createHash } from 'node:crypto'
 import { HEROES } from '../../src/core/config/heroes/index.ts'
@@ -138,70 +137,6 @@ describe('全员终结技', () => {
       2,
       undefined,
     ])
-  })
-
-  it('合成音只在正向跨过命中时播放，连击音阶上行，暴击与终结技保留各自重音', () => {
-    const starts: number[] = []
-    const disconnect = vi.fn()
-    const node = { connect: () => node, disconnect, start() {}, stop() {} }
-    const param = {
-      setValueAtTime: (hz: number) => starts.push(hz),
-      linearRampToValueAtTime() {},
-      exponentialRampToValueAtTime() {},
-    }
-    class TestContext {
-      state = 'running'
-      sampleRate = 100
-      currentTime = 1
-      createGain() {
-        return { ...node, gain: { ...param, setValueAtTime() {} } }
-      }
-      createOscillator() {
-        return { ...node, frequency: param }
-      }
-      createBuffer() {
-        return { getChannelData: () => new Float32Array(200) }
-      }
-      createBufferSource() {
-        return { ...node }
-      }
-      createBiquadFilter() {
-        return { ...node, frequency: {} }
-      }
-    }
-    vi.stubGlobal('AudioContext', TestContext)
-    try {
-      unlockBattleSound(true)
-      const audio = new GateAudio()
-      const plan = sample('voyage')
-      const fleet = plan.ultimates.find((c) => c.ultimate.motion === 'fleet')!
-      const [one, two, three] = fleet.responses!
-      const play = (at: number, speed = 1, step = 1) => {
-        starts.length = 0
-        audio.play(plan, at, at + step, speed, true, 'off')
-        return [...starts]
-      }
-      expect(play(one.at)).toContain(110)
-      expect(play(three.at)[0]).toBeGreaterThan(play(two.at)[0])
-      expect(play(three.at, 4)).toEqual([])
-      expect(play(two.at, 1, 0)).toEqual([])
-      expect(play(two.at, 1, -1)).toEqual([])
-      const crit = [...plan.contacts.values()].find((h) => h.kind === 'crit')!
-      expect(play(crit.at)).toContain(2190)
-      const ambush = sample('ambush')
-      const at = ambush.duets[0].at
-      starts.length = 0
-      audio.play(ambush, at, at + 1, 1, true, 'all')
-      expect(starts.slice(-3)).toEqual([196, 294, 392])
-      starts.length = 0
-      audio.play(ambush, at, at + 1, 4, true, 'all')
-      audio.play(ambush, at + 1, at, 1, true, 'all')
-      expect(starts).toEqual([])
-      audio.stop()
-      expect(disconnect).toHaveBeenCalledOnce()
-    } finally {
-      vi.unstubAllGlobals()
-    }
   })
 
   it('普通技能触发自身追击时仍保留第二道弹道', () => {

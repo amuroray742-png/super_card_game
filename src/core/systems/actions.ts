@@ -1126,7 +1126,7 @@ function actionDungeonChallenge(
  */
 
 /**
- * 更新播放设置（倍速 / 音效 / 跳过演出）。
+ * 更新播放设置（倍速 / 音乐 / 音效 / 跳过演出）。
  *
  * 这些设置存在存档里，服务端权威后同样要经服务端落库，
  * 否则下一次响应会把本地改动覆盖掉。
@@ -1145,6 +1145,7 @@ function actionSettingsUpdate(
     s.speed = payload.speed
   }
   if (payload.sfx !== undefined) s.sfx = payload.sfx
+  if (payload.music !== undefined) s.music = payload.music
   if (payload.skipAnim !== undefined) s.skipAnim = payload.skipAnim
   if (payload.closeup !== undefined) s.closeup = payload.closeup
   return ok<true>(true)

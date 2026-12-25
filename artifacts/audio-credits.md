@@ -1,0 +1,27 @@
+# 战斗音频来源与许可
+
+战斗音乐和音效由下列素材加工或生成，都可商用，不含人声。成品在 [public/audio](../public/audio/)，共 3.16 MB。
+
+| 成品 | 来源 | 许可 |
+|---|---|---|
+| 刀剑、枪、钝器、弓箭的出手和命中，格挡、破盾 | OpenGameArt，StarNinjas，[20 Sword Sound Effects (Attacks and Clashes)](https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes) | CC0 |
+| 同上，补充布料、金属和木质声 | OpenGameArt，Kenney，[50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | CC0 |
+| 五行、治疗、蓄力、首领、短旋律单音、胜负短曲 | [make_sfx.py](../tools/audiogen/make_sfx.py) 合成 | 自制 |
+| 三首音乐 | 本机 [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) 生成，纯器乐。模型 `ACE-Music/Ace-Step1.5`，版本 `19671f4` | 代码和模型为 MIT |
+
+三首音乐由试听选定：
+
+| 场景 | 候选 | 种子 | 循环长度 |
+|---|---|---|---|
+| 主线普通关与副本 | `battle-c2` | 3313 | 81.2 秒 |
+| 主线章末首领 | `boss-c3` | 4421 | 64.0 秒 |
+| 竞技场与天梯 | `duel-a1` | 2207 | 75.4 秒 |
+
+## 重新生成
+
+原始素材、模型和未压缩成品放在仓库外的实验目录，用环境变量 `SGW_AUDIO_LAB` 指定。用其中 ACE-Step 的 Python 环境依次运行：
+
+1. [gen_bgm.py](../tools/audiogen/gen_bgm.py) 生成候选音乐。
+2. [loop_bgm.py](../tools/audiogen/loop_bgm.py) 选出循环段，统一响度到 −16 LUFS。
+3. [make_sfx.py](../tools/audiogen/make_sfx.py) 生成音效。
+4. [publish.py](../tools/audiogen/publish.py) 压缩到 `public/audio`，并写出[音效位置表](../src/core/config/audio-sprite.ts)。换曲只改其中的 `CHOSEN`。

@@ -146,6 +146,8 @@ export const ACCOUNT_STORAGE_KEYS = {
   ROUTE_CHUNK_RETRY: 'sgw.routeChunkRetry',
   /** 路由 chunk 拉取失败时**想去**的路由（重载后自动重试到这里） */
   ROUTE_CHUNK_TARGET: 'sgw.routeChunkTarget',
+  /** 战斗画面上的静音按钮，只影响当前设备 */
+  BATTLE_MUTED: 'sgw.battleMuted',
 } as const
 
 /** 账号槽位名：每账号一个（存档归属由账号决定，不写进存档本体） */

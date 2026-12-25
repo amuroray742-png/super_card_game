@@ -23,6 +23,8 @@ const paths = {
   expand: 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',
   play: 'M6 3l14 9-14 9z',
   close: 'M5 5l14 14M19 5 5 19',
+  sound: 'M3 9h4l6-5v16l-6-5H3zM16 9q3 3 0 6M18 5q7 7 0 14',
+  mute: 'M3 9h4l6-5v16l-6-5H3zM16 9l6 6M22 9l-6 6',
   star: 'M12 1l3 7 8 .8-6 5.4 1.8 8L12 18l-6.8 4.2L7 14.2 1 8.8 9 8z',
   bond: 'M10 7l3-3a5 5 0 0 1 7 7l-3 3M14 17l-3 3a5 5 0 0 1-7-7l3-3m1 6 8-8',
 }

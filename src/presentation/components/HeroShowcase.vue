@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game.ts'
 import { previewHeroUltimate } from '../../core/systems/gate-preview.ts'
-import { unlockBattleSound } from '../utils/gate-audio.ts'
+import { unlockBattleSound } from '../utils/battle-sound.ts'
 import { formatNumber } from '../utils/format.ts'
 import { getRealm } from '../../core/systems/stats.ts'
 import { STAR } from '../../core/config/economy.ts'
@@ -45,7 +45,7 @@ function swipe(e: TouchEvent) {
   if (Math.abs(dx) > 55 && Math.abs(dx) > 2 * Math.abs(dy)) move(dx < 0 ? 1 : -1)
 }
 function play() {
-  unlockBattleSound(store.save.settings.sfx)
+  unlockBattleSound(store.save.settings)
   sample.value = previewHeroUltimate(props.hero.id, store.nextBattleSeed())
   if (!sample.value) store.notify('本次演练未触发终结技，请重新试映', 'warn')
 }

@@ -5,17 +5,17 @@ import { clamp, glow, projectile, ring, TAU } from './gate-effects.ts'
 
 type Point = { x: number; y: number }
 type Pen = CanvasRenderingContext2D
-// 飞行时间、发射后坐力、音效起止频率。枪矢直接出手，药瓶、木鸟走高弧线。
+// 飞行时间、发射后坐力。枪矢直接出手，药瓶、木鸟走高弧线。
 const launches = {
-  arrow: [138, 0.055, 1100, 290],
-  gear: [158, 0.06, 380, 845],
-  bird: [174, 0.025, 680, 1320],
-  vial: [167, 0.026, 910, 1380],
-  arc: [114, 0.075, 1370, 122],
-  pistol: [86, 0.13, 220, 38],
-  music: [155, 0.024, 784, 740],
-  fan: [135, 0.03, 256, 612],
-  seal: [145, 0.038, 335, 660],
+  arrow: [138, 0.055],
+  gear: [158, 0.06],
+  bird: [174, 0.025],
+  vial: [167, 0.026],
+  arc: [114, 0.075],
+  pistol: [86, 0.13],
+  music: [155, 0.024],
+  fan: [135, 0.03],
+  seal: [145, 0.038],
 } as const
 export type Missile = keyof typeof launches
 export function missile(kind: GateWeapon | undefined, e: BattleLogEntry) {
@@ -36,7 +36,7 @@ export function weaponShot(cast: Cast) {
         at: launchAt(kind, cast.at, ev.at),
         hit: ev.at,
         target: ev.entry.targetId,
-        tones: launches[kind],
+        recoil: launches[kind][1],
       }
   }
 }
@@ -46,7 +46,7 @@ export function shotPose(shot: NonNullable<ReturnType<typeof weaponShot>>, cast:
   const recoil = clamp((t - shot.at) / Math.max(1, Math.min(265, cast.end - shot.at)))
   const bow = shot.kind === 'arrow'
   const frame = lead < 0.34 ? 0 : lead < (bow ? 0.64 : 1) ? 1 : (bow ? lead < 1 : recoil < 0.34) ? 2 : 3
-  const push = Math.sin(Math.PI * recoil ** 0.6) * shot.tones[1]
+  const push = Math.sin(Math.PI * recoil ** 0.6) * shot.recoil
   const advance = 0.07 * lead ** 2 * (1 - recoil) - push
   return {
     frame,

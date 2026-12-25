@@ -89,7 +89,7 @@ import {
   type GameActionType,
 } from '../../core/systems/actions.ts'
 import { chapterEndToast } from '../../core/systems/chapter-nodes.ts'
-import { unlockBattleSound } from '../utils/gate-audio.ts'
+import { unlockBattleSound } from '../utils/battle-sound.ts'
 import { hasGateScene } from '../../core/config/art.ts'
 import type { ActionResponse, SaveSnapshot } from '../../core/systems/action-protocol.ts'
 import type { RelicPage, RelicStats } from '../../platform/account.ts'
@@ -852,7 +852,7 @@ export const useGameStore = defineStore('game', () => {
    *   表现层各页面不再各发一遍 —— 否则章末首胜的提示句会被后发的那条覆盖掉。
    */
   async function challengeStage(stageId?: number) {
-    if (hasGateScene(stageId ?? nextChallengeStage.value.id)) unlockBattleSound(save.value.settings.sfx)
+    if (hasGateScene(stageId ?? nextChallengeStage.value.id)) unlockBattleSound(save.value.settings)
     const res = await runAction({ type: 'campaign.challenge', ...(stageId !== undefined ? { stageId } : {}) })
     if (!res) return null
     challengeReplay.value = {
@@ -869,7 +869,7 @@ export const useGameStore = defineStore('game', () => {
 
   /** **手动挑战副本关卡**（打赢一次即通关） */
   async function challengeDungeon(stageId: string) {
-    if (hasGateScene(stageId)) unlockBattleSound(save.value.settings.sfx)
+    if (hasGateScene(stageId)) unlockBattleSound(save.value.settings)
     const res = await runAction({ type: 'dungeon.challenge', stageId })
     if (!res) return null
     challengeReplay.value = {

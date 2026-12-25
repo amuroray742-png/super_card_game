@@ -31,6 +31,7 @@ function next() {
           :battle="round.result"
           :squad-number="field === 'ladder' ? round.index + 1 : undefined"
           :sfx="store.save.settings.sfx"
+          :music="store.save.settings.music"
           :closeup="store.save.settings.closeup"
           :speed="store.battleSpeed"
           @speed-change="store.updateSettings({ speed: $event })"

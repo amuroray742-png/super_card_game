@@ -1300,7 +1300,7 @@ export interface SaveData {
     cleared: Record<string, true>
   }
   codes: string[]
-  settings: { speed: number; sfx: boolean; skipAnim: boolean; closeup?: CloseupMode }
+  settings: { speed: number; sfx: boolean; music: boolean; skipAnim: boolean; closeup?: CloseupMode }
   stats: { firstStartAt: number; totalPulls: number; totalPower: number }
   /** 竞技场（Phase 11；首发仅为 PVE 天梯段位数据） */
   arena: {

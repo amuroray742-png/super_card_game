@@ -11,8 +11,8 @@ location ^~ /assets/ {
     try_files $uri =404;
 }
 
-# 文件名没有内容哈希，保留条件请求，避免版本更新后继续读到上个版本的图。
-location ~* \.(svg|png|webp|jpg|jpeg|gif|ico)$ {
+# 文件名没有内容哈希，保留条件请求，避免版本更新后继续读到上个版本的图或音频。
+location ~* \.(svg|png|webp|jpg|jpeg|gif|ico|mp3)$ {
     add_header Cache-Control "public, no-cache";
     try_files $uri =404;
 }

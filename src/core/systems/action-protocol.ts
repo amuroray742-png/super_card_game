@@ -321,6 +321,10 @@ export function parseGameAction(raw: unknown): GameAction | null {
         if (typeof raw.sfx !== 'boolean') return null
         out.sfx = raw.sfx
       }
+      if (raw.music !== undefined) {
+        if (typeof raw.music !== 'boolean') return null
+        out.music = raw.music
+      }
       if (raw.skipAnim !== undefined) {
         if (typeof raw.skipAnim !== 'boolean') return null
         out.skipAnim = raw.skipAnim

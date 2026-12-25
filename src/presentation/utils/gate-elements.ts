@@ -256,10 +256,3 @@ export function conditionPulse(c: Pen, kind: BattleCondition, pos: Point, age: n
   }
   c.restore()
 }
-export const elementSound: Record<Element, readonly [number, number]> = {
-  金: [1864, 1370],
-  木: [296, 538],
-  水: [710, 1104],
-  火: [174, 49],
-  土: [89, 31],
-}
