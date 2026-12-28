@@ -1,10 +1,10 @@
 /**
- * 战斗音频引擎：解锁、加载、音乐循环、压低和总限幅。
- * 只在进入战斗时按需下载。素材没到位或浏览器不支持时静音，战斗照常播放。
+ * 游戏音频引擎：解锁、加载、音乐循环、压低和总限幅。
+ * 素材按需下载。没到位或浏览器不支持时静音，不影响操作和战斗。
  */
 import { ref } from 'vue'
-import { bgmPath, SFX_PATH, type BgmTrack, type SfxName } from '../../core/config/audio.ts'
-import { BGM_LOOP, SFX_MARK, SFX_SPRITE } from '../../core/config/audio-sprite.ts'
+import { bgmPath, SFX_PATH, UI_SFX_PATH, type BgmTrack, type SfxName, type UiSound } from '../../core/config/audio.ts'
+import { BGM_LOOP, SFX_MARK, SFX_SPRITE, UI_SPRITE } from '../../core/config/audio-sprite.ts'
 import { ACCOUNT_STORAGE_KEYS } from '../../core/config/account.ts'
 import { storage } from '../../platform/storage.ts'
 
@@ -20,14 +20,23 @@ interface Engine {
   duck: GainNode
 }
 let engine: Engine | undefined
-let sprite: { buffer: AudioBuffer; shift: number } | undefined
-let spriteLoading: Promise<void> | undefined
+interface Sheet {
+  path: string
+  ready?: { buffer: AudioBuffer; shift: number }
+  loading?: Promise<void>
+}
+const battleSheet: Sheet = { path: SFX_PATH }
+const uiSheet: Sheet = { path: UI_SFX_PATH }
 /** 解码后的音乐占内存较大，只留最近一首。 */
 let song: { track: BgmTrack; buffer: Promise<AudioBuffer | undefined> } | undefined
 let playing: { track: BgmTrack; source: AudioBufferSourceNode; fade: GainNode; at: number; from: number } | undefined
-let owner: object | undefined
-/** 连续挑战时，同一首音乐从上次停下的位置接着放。 */
-let rest: { track: BgmTrack; position: number } | undefined
+/** 占用音乐的战斗画面。没有曲目表示这场战斗此刻要安静，不回落到界面音乐。 */
+let holder: { by: object; track?: BgmTrack } | undefined
+/** 当前页面的背景音乐，没有战斗占用时播放。 */
+let ambient: BgmTrack | undefined
+let resumeTimer: ReturnType<typeof setTimeout> | undefined
+/** 每首音乐上次停下的位置，下次接着放。 */
+const rest = new Map<BgmTrack, number>()
 
 /** 战斗画面上的静音按钮，只影响当前设备，不改账号里的两个开关。 */
 export const battleMuted = ref(false)
@@ -68,16 +77,27 @@ function createEngine(): Engine {
   return { ctx, sfx, duck }
 }
 
-/** 移动端只在点击挑战、试映或播放按钮的同步调用栈中解锁。 */
-export function unlockBattleSound(settings: { sfx?: boolean; music?: boolean }) {
-  if (battleMuted.value || (!settings.sfx && !settings.music) || typeof AudioContext === 'undefined') return
+function unlock(settings: { sfx?: boolean; music?: boolean }, sheet: Sheet) {
+  if ((!settings.sfx && !settings.music) || typeof AudioContext === 'undefined') return
   try {
     engine ??= createEngine()
     wake()
-    loadSprite()
+    if (settings.sfx || sheet === battleSheet) loadSheet(sheet)
+    // 加载失败过的音乐在下一次点击时重试
+    if (!holder && resumeTimer === undefined) void syncMusic()
   } catch {
     /* 静音降级 */
   }
+}
+
+/** 移动端只在点击挑战、试映或播放按钮的同步调用栈中解锁。 */
+export function unlockBattleSound(settings: { sfx?: boolean; music?: boolean }) {
+  if (!battleMuted.value) unlock(settings, battleSheet)
+}
+
+/** 在任意一次点击的同步调用栈中解锁界面声音。 */
+export function unlockUiSound(settings: { sfx?: boolean; music?: boolean }) {
+  unlock(settings, uiSheet)
 }
 
 async function load(path: string) {
@@ -86,34 +106,46 @@ async function load(path: string) {
   return engine!.ctx.decodeAudioData(await res.arrayBuffer())
 }
 
-function loadSprite() {
-  if (sprite) return
-  spriteLoading ??= load(SFX_PATH).then(
+function loadSheet(sheet: Sheet) {
+  if (sheet.ready) return
+  sheet.loading ??= load(sheet.path).then(
     buffer => {
       // 各浏览器解码时去掉的编码补白不同，用开头的脉冲对齐。
       const head = buffer.getChannelData(0).subarray(0, Math.round(SFX_MARK * 2.5 * buffer.sampleRate))
       let peak = 0
       for (let i = 1; i < head.length; i++) if (Math.abs(head[i]) > Math.abs(head[peak])) peak = i
-      sprite = { buffer, shift: peak / buffer.sampleRate - SFX_MARK }
+      sheet.ready = { buffer, shift: peak / buffer.sampleRate - SFX_MARK }
     },
-    () => { spriteLoading = undefined }, // 下一场再试
+    () => { sheet.loading = undefined }, // 下次解锁再试
   )
 }
 
 /** 可以出声时返回上下文和音效总线。素材还没到位时返回空，不等待。 */
 export function soundOutput() {
-  if (!engine || !sprite || engine.ctx.state !== 'running') return
+  if (!engine || !battleSheet.ready || engine.ctx.state !== 'running') return
   return { ctx: engine.ctx, bus: engine.sfx }
 }
 
-export function spriteSource(name: SfxName, variant: number, rate: number) {
-  const { ctx } = engine!
-  const clips = SFX_SPRITE[name]
-  const [at, seconds] = clips[variant % clips.length]
-  const source = ctx.createBufferSource()
-  source.buffer = sprite!.buffer
+function clip(sheet: Sheet, [at, seconds]: readonly [number, number], rate: number) {
+  const source = engine!.ctx.createBufferSource()
+  const { buffer, shift } = sheet.ready!
+  source.buffer = buffer
   source.playbackRate.value = rate
-  return { source, start: (when: number) => source.start(when, Math.max(0, at + sprite!.shift), seconds) }
+  return { source, start: (when: number) => source.start(when, Math.max(0, at + shift), seconds) }
+}
+
+export function spriteSource(name: SfxName, variant: number, rate: number) {
+  const clips = SFX_SPRITE[name]
+  return clip(battleSheet, clips[variant % clips.length], rate)
+}
+
+/** 播放一个界面音效。返回是否真的出声。 */
+export function playUiClip(name: UiSound) {
+  if (!engine || !uiSheet.ready || engine.ctx.state !== 'running') return false
+  const { source, start } = clip(uiSheet, UI_SPRITE[name][0], 1)
+  source.connect(engine.sfx)
+  start(0)
+  return true
 }
 
 /** 循环段内的播放位置（秒）。 */
@@ -125,17 +157,24 @@ function halt(seconds: number) {
   if (!playing || !engine) return
   const { track, source, fade, at, from } = playing
   const now = engine.ctx.currentTime
-  rest = { track, position: loopPosition(from, Math.max(0, now - at), BGM_LOOP[track]) }
+  rest.set(track, loopPosition(from, Math.max(0, now - at), BGM_LOOP[track]))
   fade.gain.setTargetAtTime(0, now, seconds / 4)
   source.stop(now + seconds)
   playing = undefined
 }
 
-/** 音乐始终按原速播放。by 标记使用者，旧画面卸载时不会停掉新画面的音乐。 */
-export async function playMusic(track: BgmTrack, by: object) {
-  owner = by
-  if (!engine || playing?.track === track) return
-  halt(0.3)
+/** 此刻该放的曲目。战斗优先于页面音乐。 */
+const wantedTrack = () => (holder ? holder.track : ambient)
+
+/** 让正在播放的音乐与该放的曲目一致。音乐始终按原速播放。 */
+async function syncMusic() {
+  clearTimeout(resumeTimer)
+  resumeTimer = undefined
+  if (!engine) return
+  const track = wantedTrack()
+  if (playing?.track === track) return
+  halt(track ? 0.3 : 0.5)
+  if (!track) return
   if (song?.track !== track) song = { track, buffer: load(bgmPath(track)).catch(() => undefined) }
   const wanted = song
   const buffer = await wanted.buffer
@@ -143,10 +182,10 @@ export async function playMusic(track: BgmTrack, by: object) {
     if (song === wanted) song = undefined
     return
   }
-  if (owner !== by || song !== wanted || playing || !engine) return
+  if (wantedTrack() !== track || song !== wanted || playing) return
   const { ctx, duck } = engine
   const loop = BGM_LOOP[track]
-  const from = rest?.track === track ? rest.position : 0
+  const from = rest.get(track) ?? 0
   const source = ctx.createBufferSource()
   source.buffer = buffer
   source.loop = true
@@ -163,17 +202,48 @@ export async function playMusic(track: BgmTrack, by: object) {
   playing = { track, source, fade, at, from }
 }
 
-export function stopMusic(by: object) {
-  if (owner !== by) return
-  owner = undefined
-  halt(0.5)
+/** by 标记使用者，旧画面卸载时不会停掉新画面的音乐。 */
+export function playMusic(track: BgmTrack, by: object) {
+  holder = { by, track }
+  void syncMusic()
 }
 
-/** 终结技特写、首领狂暴、破盾时短暂压低音乐。 */
-export function duckMusic() {
+/** 战斗开始播放时占住音乐。没有曲目的场次（静音、单人试映）也不放页面音乐。 */
+export function holdMusic(by: object) {
+  if (holder?.by === by) return
+  holder = { by }
+  void syncMusic()
+}
+
+/** 停下战斗音乐，仍然占住，胜负短曲和结算期间保持安静。 */
+export function stopMusic(by: object) {
+  if (holder?.by !== by) return
+  holder = { by }
+  void syncMusic()
+}
+
+/** 离开战斗后等一会儿再放页面音乐，连着打下一场时不会冒出半秒。 */
+const RESUME_DELAY = 900
+export function releaseMusic(by: object) {
+  if (holder?.by !== by) return
+  holder = undefined
+  halt(0.5)
+  clearTimeout(resumeTimer)
+  resumeTimer = setTimeout(() => void syncMusic(), RESUME_DELAY)
+}
+
+/** 设定页面背景音乐，不传则停下。 */
+export function setAmbientMusic(track?: BgmTrack) {
+  if (ambient === track) return
+  ambient = track
+  if (!holder && resumeTimer === undefined) void syncMusic()
+}
+
+/** 终结技特写、首领狂暴、破盾和传说登场时短暂压低音乐。 */
+export function duckMusic(seconds = DUCK_SECONDS) {
   if (!engine) return
   const { ctx, duck } = engine
   duck.gain.cancelScheduledValues(ctx.currentTime)
   duck.gain.setTargetAtTime(DUCK_TO, ctx.currentTime, 0.05)
-  duck.gain.setTargetAtTime(1, ctx.currentTime + DUCK_SECONDS, 0.25)
+  duck.gain.setTargetAtTime(1, ctx.currentTime + seconds, 0.25)
 }

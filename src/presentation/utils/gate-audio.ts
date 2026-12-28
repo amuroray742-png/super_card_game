@@ -209,6 +209,8 @@ export function soundCues(plan: GatePlan, from: number, to: number, speed: numbe
     } else if (e.kind === 'heal' && e.amount > 0) add('heal', 0.7, { pan })
     else if (e.kind === 'shield' && e.amount > 0) add('shield', 0.8, { pan })
     else if (e.kind === 'buff') add('buff', 0.6, { pan })
+    else if (e.kind === 'debuff') add('weaken', 0.8, { pan })
+    else if (e.kind === 'followup') add('chase', 0.9, { pan })
   }
 
   const end = outcomeAt(tl)

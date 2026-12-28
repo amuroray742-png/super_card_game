@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { bgmPath, bgmTrack, SFX_PATH } from '../../src/core/config/audio.ts'
-import { BGM_LOOP, SFX_SPRITE } from '../../src/core/config/audio-sprite.ts'
+import { actionSound, ambientTrack, bgmPath, bgmTrack, SFX_PATH, UI_SFX_PATH } from '../../src/core/config/audio.ts'
+import { BGM_LOOP, SFX_SPRITE, UI_SPRITE } from '../../src/core/config/audio-sprite.ts'
 import { GATE_SHOWCASE_STAGE } from '../../src/core/config/art.ts'
 import { DUNGEON_STAGES } from '../../src/core/config/dungeons.ts'
 import { STAGES } from '../../src/core/config/stages.ts'
@@ -15,6 +15,7 @@ import { gateTimeline } from '../../src/presentation/utils/battle-timeline.ts'
 import { directGate, type GatePlan } from '../../src/presentation/utils/gate-director.ts'
 import { outcomeAt, soundCues } from '../../src/presentation/utils/gate-audio.ts'
 import { loopPosition } from '../../src/presentation/utils/battle-sound.ts'
+import { clickSound } from '../../src/presentation/utils/ui-sound.ts'
 
 const sample = (team: GateDemoTeam) => directGate(gateTimeline(previewGate(GATE_SHOWCASE_STAGE, 1, team)))
 const names = (plan: GatePlan, at: number, speed = 1) => soundCues(plan, at, at + 1, speed, true).map(c => c.name)
@@ -28,16 +29,16 @@ function whole(plan: GatePlan, speed: number, win = true) {
 }
 
 describe('战斗音频', () => {
-  it('素材齐全，总大小不超过 4 MB', () => {
-    for (const path of [SFX_PATH, ...(Object.keys(BGM_LOOP) as (keyof typeof BGM_LOOP)[]).map(bgmPath)]) {
+  it('素材齐全，总大小不超过 6 MB', () => {
+    for (const path of [SFX_PATH, UI_SFX_PATH, ...(Object.keys(BGM_LOOP) as (keyof typeof BGM_LOOP)[]).map(bgmPath)]) {
       expect(existsSync('public' + path), path).toBe(true)
     }
     const bytes = readdirSync('public/audio').reduce((sum, f) => sum + statSync('public/audio/' + f).size, 0)
-    expect(bytes).toBeLessThan(4 * 1024 * 1024)
+    expect(bytes).toBeLessThan(6 * 1024 * 1024)
   })
 
-  it('音效合集的片段互不重叠', () => {
-    const clips = Object.values(SFX_SPRITE).flat().sort((a, b) => a[0] - b[0])
+  it.each([['战斗', SFX_SPRITE], ['界面', UI_SPRITE]])('%s音效合集的片段互不重叠', (_, sheet) => {
+    const clips = Object.values(sheet).flat().sort((a, b) => a[0] - b[0])
     clips.slice(1).forEach(([at], i) => expect(at).toBeGreaterThan(clips[i][0] + clips[i][1]))
   })
 
@@ -66,6 +67,19 @@ describe('战斗音频', () => {
     expect(soundCues(plan, crit.at + 1, crit.at, 1, true)).toEqual([])
     const ambush = sample('ambush')
     expect(names(ambush, ambush.duets[0].at)).toContain('bond')
+  })
+
+  it('削弱和追击有各自的声音', () => {
+    const heard = new Map<string, boolean>()
+    for (const stage of [31, 62, 93, 124, 155]) for (const team of ['voyage', 'ambush', undefined] as const) {
+      const plan = directGate(gateTimeline(previewGate(stage, 1, team)))
+      for (const { at, entry } of plan.tl.events) {
+        if (entry.kind !== 'debuff' && entry.kind !== 'followup') continue
+        if (entry.bond || entry.condition) continue
+        heard.set(entry.kind, (heard.get(entry.kind) ?? true) && names(plan, at).includes(entry.kind === 'debuff' ? 'weaken' : 'chase'))
+      }
+    }
+    expect(Object.fromEntries(heard)).toEqual({ debuff: true, followup: true })
   })
 
   it('连击逐段升调', () => {
@@ -100,6 +114,32 @@ describe('战斗音频', () => {
       expect(stingers.map(c => c.name)).toEqual([win ? 'win' : 'lose'])
       expect(outcomeAt(plan.tl)).toBeLessThanOrEqual(plan.tl.duration)
     }
+  })
+})
+
+describe('界面声音', () => {
+  it('招募页单独一首，其余页面共用', () => {
+    expect(['gacha', 'gacha-pool', 'expedition', 'camp', undefined].map(ambientTrack)).toEqual(['gacha', 'gacha', 'lobby', 'lobby', 'lobby'])
+  })
+
+  it('养成由轻到重，没有产出时不出声', () => {
+    const fed = { applied: 1, booksUsed: 1, expRemaining: 0, blockedByRealm: false }
+    expect(actionSound('hero.feedBooks', { ...fed, levelsGained: 2 })).toBe('levelup')
+    expect(actionSound('hero.feedBooks', { ...fed, levelsGained: 0 })).toBeUndefined()
+    expect(actionSound('hero.upgradeStar', undefined)).toBe('starup')
+    expect(actionSound('hero.breakRealm', undefined)).toBe('breakthrough')
+    expect(actionSound('idle.tick', { channels: [], rolls: 0 })).toBeUndefined()
+    expect(actionSound('idle.tick', { channels: [], rolls: 3 })).toBe('claimbig')
+    expect(actionSound('idle.heartbeat', undefined)).toBeUndefined()
+  })
+
+  it('一次点击只出一个声音', () => {
+    const none = { button: false, tab: false, navigated: false, opened: false }
+    expect(clickSound(none)).toBeUndefined()
+    expect(clickSound({ ...none, button: true })).toBe('tap')
+    expect(clickSound({ ...none, button: true, tab: true })).toBe('tab')
+    expect(clickSound({ ...none, opened: true })).toBe('open')
+    expect(clickSound({ button: true, tab: false, navigated: true, opened: true })).toBe('tab')
   })
 })
 

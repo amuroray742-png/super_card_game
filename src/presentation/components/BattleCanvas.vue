@@ -17,7 +17,7 @@ import type { BattleResult, BattleUnitRosterEntry, CloseupMode } from '../../cor
 import { BATTLE } from '../../core/config/economy.ts'
 import { advanceGateTime, canShowGate } from '../utils/gate-director'
 import { GateAudio, outcomeAt } from '../utils/gate-audio'
-import { battleMuted, playMusic, stopMusic, toggleBattleMuted, unlockBattleSound } from '../utils/battle-sound'
+import { battleMuted, holdMusic, playMusic, releaseMusic, stopMusic, toggleBattleMuted, unlockBattleSound } from '../utils/battle-sound'
 import { bgmTrack } from '../../core/config/audio.ts'
 import GameIcon from './GameIcon.vue'
 import { prepareGate, limitedMemory } from '../utils/gate-scene'
@@ -805,6 +805,8 @@ watch(playing, (active, _, onCleanup) => {
   if (active) onCleanup(keepScreenAwake())
 }, { immediate: true })
 watch(() => props.sfx && !battleMuted.value, enabled => { if (!enabled) audio.stop() })
+// 开始播放后占住音乐，直到离开战斗画面。自动跳过的战斗不打断页面音乐
+watch(playing, active => { if (active) holdMusic(audio) }, { immediate: true })
 watch(track, name => { if (name) void playMusic(name, audio); else stopMusic(audio) }, { immediate: true })
 watch([speed, () => props.closeup], draw)
 watch(immersive, async (active, _, onCleanup) => {
@@ -833,7 +835,7 @@ onBeforeUnmount(() => {
   mounted = false
   scene?.dispose()
   audio.stop()
-  stopMusic(audio)
+  releaseMusic(audio)
   cancelAnimationFrame(raf)
   window.removeEventListener('resize', handleResize)
   document.removeEventListener('visibilitychange', handleVisibility)

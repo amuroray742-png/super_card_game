@@ -46,6 +46,7 @@ import {
   type RevealState,
 } from '../utils/gacha-reveal.ts'
 import { playRevealSound } from '../utils/gacha-audio.ts'
+import { duckMusic } from '../utils/battle-sound.ts'
 
 /** 卡包外观（配色 + 徽记来自 core 的 `PACK_ART`，表现层不自取） */
 export interface PackSkin {
@@ -506,7 +507,10 @@ function fireSounds(cur: RevealState, jumped: boolean): void {
     if (cur.phase === 'tear') playRevealSound('tear')
     else if (cur.phase === 'pillar') playRevealSound('pillar')
     else if (cur.phase === 'flash') playRevealSound('flash')
-    else if (cur.phase === 'burst') playRevealSound('burst')
+    else if (cur.phase === 'burst') {
+      playRevealSound('burst')
+      duckMusic(3)
+    }
   }
 
   // SSR 终幕：foil 镭射卡皮**套上**的那一下（事实，由 `t` 推导 ⇒ 边沿检测）

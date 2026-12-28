@@ -2102,10 +2102,12 @@
     - 新增营地动作一律套 `campAction`，它先推进、失败时还原。改产量、岗位或等级前必须先推进，否则会改写已经过去的时间。
     - 物资只在营地用。结晶只从委托来，每周上限 700。新增建筑、委托或居民只加 `core/config/camp.ts`，改数值后跑 `npm run balance:camp`。
     - 主城画面是山城底图加等大透明图层，三档外观由 `CAMP.LOOK_LEVELS` 决定，山城看全部建筑的平均等级。点按区写在 `CampScene.vue` 的 `ZONES`，切层区域写在 `camp-art.ts`，换底图要一起改。
-97. **战斗音频用文件素材，来源必须可查，不得有人声**：
-    - 选曲和武器对应的声音写在 `core/config/audio.ts`，音效位置表 `audio-sprite.ts` 由 `tools/audiogen/publish.py` 生成，不手改。素材只用 CC0 或可商用许可，来源记在 `artifacts/audio-credits.md`。`public/audio` 合计不超过 4 MB。
+97. **音乐和音效用文件素材，来源必须可查，不得有人声**：
+    - 选曲和武器对应的声音写在 `core/config/audio.ts`，音效位置表 `audio-sprite.ts` 由 `tools/audiogen/publish.py` 生成，不手改。素材只用 CC0 或可商用许可，来源记在 `artifacts/audio-credits.md`。`public/audio` 合计不超过 6 MB。
     - 响什么由 `gate-audio.ts` 的 `soundCues()` 决定，它是纯函数，只取正常播放经过的区间，暂停、跳转和跳过不补播。4 倍速以上只留带 `heavy` 的重音。怎么响由 `battle-sound.ts` 负责，所有声音经过总限幅，素材没到位就静音，不让战斗等待。
-    - 音乐和音效两个开关存在账号里（`settings.music` / `settings.sfx`），旧档缺音乐开关时沿用音效的选择。战斗画面的静音按钮只影响当前设备。
+    - 界面音效由 `ui-sound.ts` 的全局点击监听统一判断，页面里不逐个接。养成和领取按动作类型在 `actionSound()` 登记，只在服务端返回成功后播放。
+    - 页面音乐由 `App.vue` 按路由设定，战斗开始播放时占住音乐，离开战斗画面才还回来。
+    - 音乐和音效两个开关存在账号里（`settings.music` / `settings.sfx`），旧档缺音乐开关时沿用音效的选择。战斗画面的静音按钮只影响当前设备上的战斗。
     - 音乐按原速播放，胜负分出时停下接短曲。连续战斗用同一首时从停下的位置接着放。
 
 ## 数值调参的既定流程

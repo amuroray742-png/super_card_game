@@ -3,7 +3,7 @@
 /** 对位脉冲在合集里的时刻（秒） */
 export const SFX_MARK = 0.1
 
-/** 每种音效的变体：[起点秒, 时长秒] */
+/** 战斗音效的变体：[起点秒, 时长秒] */
 export const SFX_SPRITE = {
   'rel-blade': [[0.3, 0.3336], [2.7059, 0.2396], [4.7921, 0.3496]],
   'rel-pole': [[0.7136, 0.5762], [3.0255, 0.3516], [5.2217, 0.4955]],
@@ -38,11 +38,29 @@ export const SFX_SPRITE = {
   'note-bell': [[41.6601, 1.002]],
   'win': [[42.7422, 3.2191]],
   'lose': [[46.0413, 3.2386]],
+  'weaken': [[49.36, 0.7431]],
+  'chase': [[50.1831, 0.2853]],
+} as const satisfies Record<string, readonly (readonly [number, number])[]>
+
+/** 界面音效，单独一个小文件 */
+export const UI_SPRITE = {
+  'tap': [[0.3, 0.0485]],
+  'tab': [[0.4285, 0.2644]],
+  'open': [[0.7729, 0.1578]],
+  'deny': [[1.0108, 0.2198]],
+  'levelup': [[1.3105, 0.9749]],
+  'enhance': [[2.3654, 0.7637]],
+  'starup': [[3.2091, 1.7648]],
+  'breakthrough': [[5.054, 2.4579]],
+  'claim': [[7.5919, 0.6605]],
+  'claimbig': [[8.3324, 1.5548]],
 } as const satisfies Record<string, readonly (readonly [number, number])[]>
 
 /** 循环段长度（秒）。文件前后各多录了一小段循环内容，编码补白不影响接缝。 */
 export const BGM_LOOP = {
   battle: 81.18088,
-  boss: 64.0,
+  boss: 64,
   duel: 75.42858,
+  lobby: 71.99996,
+  gacha: 36.57133,
 } as const

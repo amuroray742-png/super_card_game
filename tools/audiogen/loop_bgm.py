@@ -40,9 +40,11 @@ for f in sorted(glob.glob('bgm-raw/*.flac')):
     best = max(np.arange(meta['bpm'] * .94, meta['bpm'] * 1.06, .05), key=lambda b: sum(np.dot(on[:-k], on[k:]) / (len(on) - k) for k in [int(round(60 / b * q * fps)) for q in (4, 8, 16)]))
     bar = 240 / best; G = F - F.mean(0); W = int(2.0 * fps); rms = np.sqrt(np.maximum(uniform_filter1d(m ** 2, sr), 0))[::hop]
     med = np.median(rms); cands = []; E2 = np.concatenate([[0], np.cumsum((G ** 2).sum(1))]); lowc = np.concatenate([[0], np.cumsum(rms < med * .35)])
-    for bars in range(32, 49, 4):
+    # 主界面和召唤较慢、较短
+    calm = {'lobby': (56, 88), 'gacha': (32, 60)}.get(name.split('-')[0])
+    for bars in range(12, 41, 4) if calm else range(32, 49, 4):
         L0 = bars * bar
-        if not 60 <= L0 <= 88: continue
+        if not (calm or (60, 88))[0] <= L0 <= (calm or (60, 88))[1]: continue
         starts = (np.arange(4, len(m) / sr - L0 - 5, bar / 4) * fps).astype(int); h = W // 2
         for d in range(-4, 5):
             lag = int(round(L0 * fps)) + d; ok = starts[starts + lag + h < len(G)]

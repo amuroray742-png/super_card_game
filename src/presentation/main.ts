@@ -4,6 +4,7 @@ import { router, retryPendingRoute } from './router'
 import { pinia } from './pinia'
 import { useGameStore } from './stores/game'
 import { isChunkLoadError } from './utils/route-recovery.ts'
+import { installUiSound } from './utils/ui-sound.ts'
 import { reportClientError } from '../platform/client-error.ts'
 import './styles/global.css'
 import './styles/theme.css'
@@ -15,6 +16,7 @@ app.config.errorHandler = (error) => {
   reportClientError('vue', error)
 }
 app.use(pinia)
+installUiSound(router)
 app.use(router)
 
 // 等待初始路由解析完成后再挂载：否则 App 的 onMounted 里读到的 route 仍是

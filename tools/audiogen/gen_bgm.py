@@ -1,4 +1,4 @@
-"""ACE-Step 候选生成：3 首 × 3 种配器方向 × 2 个种子。可续跑。"""
+"""ACE-Step 候选生成：每首三种配器方向 × 四个种子。可续跑，可在参数里指定候选名。"""
 import os, sys, json, shutil, time
 LAB = os.environ.get('SGW_AUDIO_LAB', r'C:\Users\wepie\sgw-audio-lab')
 ROOT = os.path.join(LAB, 'ACE-Step-1.5')
@@ -7,6 +7,7 @@ from acestep.handler import AceStepHandler
 from acestep.inference import GenerationParams, GenerationConfig, generate_music
 OUT = os.path.join(os.path.dirname(ROOT), 'bgm-raw'); os.makedirs(OUT, exist_ok=True)
 BASE = 'instrumental video game battle music, no vocals, seamless steady groove, consistent energy, clean mix'
+CALM = 'instrumental video game background music, no vocals, seamless steady loop, consistent energy, gentle dynamics, clean warm mix'
 JOBS = {
  'battle': (132, 'D minor', {
    'a': 'cinematic hybrid, big taiko drums, driving low string ostinato, pipa plucks, determined and adventurous',
@@ -20,6 +21,14 @@ JOBS = {
    'a': 'arena duel, tight taiko and woodblock rhythm, sharp pipa riffs, staccato strings, competitive and focused',
    'b': 'arena duel, energetic hybrid drums, plucked shamisen-like lute, pulsing synth bass, stylish and confident',
    'c': 'arena duel, martial snare and big drums, bold brass stabs, driving cellos, ceremonial and proud'}),
+ 'lobby': (80, 'D minor', {
+   'a': 'calm travelling camp at dusk, warm guzheng and xiao flute, soft hand drum, mellow strings, quiet hope after hardship',
+   'b': 'laid back post-apocalyptic folk, fingerpicked acoustic guitar with pipa, light shaker, soft upright bass, campfire warmth',
+   'c': 'spacious ambient fusion, gentle felt piano, distant dizi flute, soft analog synth pads, slow brushed percussion, waiting for dawn'}),
+ 'gacha': (104, 'D minor', {
+   'a': 'mysterious ritual anticipation, shimmering bells, pipa tremolo, soft taiko pulse, rising strings, sense of wonder',
+   'b': 'elegant fortune reveal, sparkling guzheng arpeggios, light percussion, plucked strings and celesta, bright and expectant',
+   'c': 'cosmic summoning, pulsing synth arpeggio, airy pads, chimes, deep steady drums, magical and stylish'}),
 }
 h = AceStepHandler()
 msg, ok = h.initialize_service(project_root=ROOT, config_path='acestep-v15-turbo', device='cuda', offload_to_cpu=True, offload_dit_to_cpu=True)
@@ -33,7 +42,7 @@ for track, (bpm, key, styles) in JOBS.items():
       dst = os.path.join(OUT, name + '.flac')
       if os.path.exists(dst) or (only and name not in only): continue
       t = time.time()
-      p = GenerationParams(caption=f'{style}, {BASE}', lyrics='[Instrumental]', instrumental=True, bpm=bpm, keyscale=key,
+      p = GenerationParams(caption=f'{style}, {CALM if track in ('lobby', 'gacha') else BASE}', lyrics='[Instrumental]', instrumental=True, bpm=bpm, keyscale=key,
         timesignature='4', duration=110, inference_steps=8, shift=3.0, seed=seed, thinking=False,
         use_cot_metas=False, use_cot_caption=False, use_cot_language=False)
       r = generate_music(h, None, p, GenerationConfig(batch_size=1, use_random_seed=False, seeds=[seed], audio_format='flac'), save_dir=OUT + '/tmp')

@@ -18,7 +18,7 @@ import { getHero } from '../../core/config/heroes/index.ts'
 import { CLOSEUP_MODES, type CloseupMode, type BattleResult } from '../../core/model/types.ts'
 import { DUNGEON_DEMOS, previewDuel, previewDungeonGate, previewGate, type GateDemoTeam } from '../../core/systems/gate-preview.ts'
 import { LADDER_TIERS } from '../../core/config/ladder.ts'
-import { unlockBattleSound } from '../utils/battle-sound'
+import { unlockBattleSound, unlockUiSound } from '../utils/battle-sound'
 import BattleCanvas from '../components/BattleCanvas.vue'
 import BattleResultPanel from '../components/BattleResultPanel.vue'
 import pkg from '../../../package.json'
@@ -88,10 +88,13 @@ function setSpeed(v: number) {
 }
 
 function toggleSfx() {
+  // 两项都关着时还没有启用声音，要在点击当下解锁
+  unlockUiSound({ sfx: !settings.value.sfx })
   void store.updateSettings({ sfx: !store.save.settings.sfx })
 }
 
 function toggleMusic() {
+  unlockUiSound({ music: !settings.value.music })
   void store.updateSettings({ music: !store.save.settings.music })
 }
 
@@ -261,7 +264,7 @@ async function doReset() {
         </button>
       </div>
       <div class="tiny muted" style="margin-top: -4px">
-        音乐在战斗中播放。音效包括战斗和召唤。战斗画面右上角的喇叭只静音当前设备。
+        音乐包括页面、召唤和战斗。音效包括界面操作、召唤和战斗。战斗画面右上角的喇叭只静音这台设备上的战斗。
       </div>
       <div class="row-between setting-row">
         <span>跳过演出</span>

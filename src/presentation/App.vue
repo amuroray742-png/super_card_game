@@ -24,6 +24,9 @@ import { campUnlocked } from '../core/systems/camp.ts'
 import { openingAllowedRoutes, openingStepOf } from '../core/systems/tutorial.ts'
 import { formatNumber } from './utils/format'
 import { rewardLines } from './utils/reward-text'
+import { ambientTrack } from '../core/config/audio.ts'
+import { setAmbientMusic } from './utils/battle-sound.ts'
+import { playDenied, playUi, setUiSoundSettings } from './utils/ui-sound.ts'
 import { richParts } from '../content/compliance/index.ts'
 import ChallengeReplay from './components/ChallengeReplay.vue'
 import GuideOverlay from './components/GuideOverlay.vue'
@@ -149,6 +152,19 @@ const offlineChannels = computed(() =>
     lines: rewardLines(ch.rewards),
   })),
 )
+
+/** 登录并载入存档后才有背景音乐和界面音效 */
+const soundReady = computed(() => account.isAuthenticated && store.loaded)
+watch(() => soundReady.value && store.save.settings.music ? ambientTrack(route.name) : undefined, setAmbientMusic, { immediate: true })
+watch(() => {
+  const { sfx, music } = store.save.settings
+  return soundReady.value ? { sfx, music } : undefined
+}, setUiSoundSettings, { immediate: true })
+watch(() => store.toast, toast => { if (toast?.kind === 'warn') playDenied() })
+function acceptOffline() {
+  store.offlineReport = null
+  playUi('claimbig')
+}
 
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null
 function stopHeartbeat() {
@@ -360,7 +376,7 @@ function goBackBare() {
             <b>+{{ formatNumber(r.value) }}</b>
           </div>
         </div>
-        <button class="btn btn-primary btn-block" style="margin-top: 12px" @click="store.offlineReport = null">
+        <button class="btn btn-primary btn-block" style="margin-top: 12px" @click="acceptOffline">
           收下
         </button>
       </div>

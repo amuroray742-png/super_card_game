@@ -90,6 +90,7 @@ import {
 } from '../../core/systems/actions.ts'
 import { chapterEndToast } from '../../core/systems/chapter-nodes.ts'
 import { unlockBattleSound } from '../utils/battle-sound.ts'
+import { playActionSound } from '../utils/ui-sound.ts'
 import { hasGateScene } from '../../core/config/art.ts'
 import type { ActionResponse, SaveSnapshot } from '../../core/systems/action-protocol.ts'
 import type { RelicPage, RelicStats } from '../../platform/account.ts'
@@ -409,6 +410,7 @@ export const useGameStore = defineStore('game', () => {
         }
         if (response.message && action.type !== 'arena.ladderChallenge') notify(response.message, response.messageKind ?? 'ok')
         const result = response.result as ActionResultMap[T] | undefined
+        playActionSound(action.type as T, result)
         // ⚠ **战斗回放一次性回传**（设计稿 §3.7）：服务端在落库前把它从结果里
         //   摘出来放进响应的 `replay` 字段（`BattleResult.log` 太大，不能进幂等日志）。
         //   客户端在这里把它接回结果的 `battle` 字段 ⇒ 表现层统一从 `res.battle` 取回放，
