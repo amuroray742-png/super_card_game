@@ -5,7 +5,7 @@
  */
 import HeroShowcase from '../components/HeroShowcase.vue'
 import HeroPartner from '../components/HeroPartner.vue'
-import PartnerBondLine from '../components/PartnerBondLine.vue'
+import BondLine from '../components/BondLine.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
@@ -1021,7 +1021,7 @@ const skillDungeon = computed(() => {
       <!-- 羁绊 -->
       <section class="panel" data-part="bonds">
         <div class="panel-title"><span>羁绊 · 主线搭档</span></div>
-        <PartnerBondLine v-if="heroBond" :bond="heroBond" />
+        <BondLine v-if="heroBond" :bond="heroBond" />
         <p class="tiny muted">两人同时上阵且存活时可联动，每回合至多一次。竞技场不生效。</p>
       </section>
 

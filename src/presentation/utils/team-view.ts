@@ -24,7 +24,10 @@ import {
   TEAM_SIZE,
   type BondState,
 } from '../../core/systems/team.ts'
-import type { Rarity, SaveData } from '../../core/model/types.ts'
+import { ARENA_CAPS } from '../../core/config/economy.ts'
+import { formatPercent } from '../../core/utils/format.ts'
+import { statName } from './relic-stat.ts'
+import type { BondCondition, BondDef, Rarity, SaveData } from '../../core/model/types.ts'
 
 // ─────────────────────────── 羁绊进度 ───────────────────────────
 
@@ -47,7 +50,25 @@ export interface BondProgress {
   need: number
   /** 还差几个（0 = 已激活） */
   missing: number
+  /** 「还差几个」的完整说法（差的是人还是五行，按条件写） */
+  missingText: string
   active: boolean
+}
+
+/** 条件要的是什么（量词在内） */
+function bondUnit(cond: BondCondition): string {
+  switch (cond.type) {
+    case 'pair':
+      return '位上阵'
+    case 'role':
+      return '名' + cond.role
+    case 'element':
+      return '名' + cond.element + '属性队员'
+    case 'distinctElements':
+      return '种五行'
+    case 'rarity':
+      return '名队员'
+  }
 }
 
 /**
@@ -59,6 +80,7 @@ export interface BondProgress {
 export function bondProgressList(states: BondState[]): BondProgress[] {
   return states.map((s) => {
     const need = s.bond.condition.count
+    const missing = Math.max(0, need - s.count)
     return {
       id: s.bond.id,
       name: s.bond.name,
@@ -66,10 +88,42 @@ export function bondProgressList(states: BondState[]): BondProgress[] {
       effects: s.bond.effects.map((e) => e.desc),
       count: s.count,
       need,
-      missing: Math.max(0, need - s.count),
+      missing,
+      missingText: `还差 ${missing} ${bondUnit(s.bond.condition)}`,
       active: s.active,
     }
   })
+}
+
+/**
+ * 一条竞技羁绊在对局里**实际**给的属性加成。
+ *
+ * 由 `mods` 乘竞技系数算出，不用配置里的 `desc`：那里写的是折算前的数字。
+ * `extra`（异常伤害、治疗、冷却）战斗没有读取，不列出来。
+ */
+export function arenaBondEffects(bond: BondDef): string[] {
+  const out: string[] = []
+  const byValue = new Map<number, string[]>()
+  for (const mod of bond.effects.flatMap((e) => e.mods)) {
+    // 暴击率是在原值上乘，写成「+6%」会被当成多 6 个百分点
+    if (mod.stat === 'crit') out.push(`全队暴击率 ×${+(1 + mod.value * ARENA_CAPS.BOND_SCALE).toFixed(3)}`)
+    else byValue.set(mod.value, [...(byValue.get(mod.value) ?? []), statName(mod.stat)])
+  }
+  for (const [value, names] of byValue) {
+    out.push(`全队${names.join('、')} +${formatPercent(value * ARENA_CAPS.BOND_SCALE)}`)
+  }
+  return out
+}
+
+/** 竞技羁绊进度。没有任何实际加成的羁绊不列，免得让人白凑。 */
+export function arenaBondProgressList(states: BondState[]): BondProgress[] {
+  return bondProgressList(states)
+    .map((b, i) => ({
+      ...b,
+      desc: `编入 ${b.need} ${bondUnit(states[i].bond.condition)}`,
+      effects: arenaBondEffects(states[i].bond),
+    }))
+    .filter((b) => b.effects.length > 0)
 }
 
 /**

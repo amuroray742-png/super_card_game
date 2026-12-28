@@ -7,6 +7,7 @@ import { resourceName } from '../../core/config/resources.ts'
 import { computed, ref, nextTick, shallowRef } from 'vue'
 import DuelReplay from '../components/DuelReplay.vue'
 import DuelMvp from '../components/DuelMvp.vue'
+import TeamBondSheet from '../components/TeamBondSheet.vue'
 import { unlockBattleSound } from '../utils/battle-sound'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
@@ -15,6 +16,7 @@ import { ARENA_CAPS } from '../../core/config/economy.ts'
 import { HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { RELIC_SETS } from '../../core/systems/relic.ts'
 import { formatNumber } from '../utils/format'
+import { arenaBondProgressList, nearestBond } from '../utils/team-view.ts'
 import { useGuideModule } from '../utils/useGuideModule'
 import { useGuideRestriction } from '../utils/useGuideRestriction'
 import type { ArenaMatch } from '../../core/model/types.ts'
@@ -47,6 +49,12 @@ const tier = computed(() => tierForPoints(arena.value.tierPoints))
 
 /** 铭文槽位（上限由 core 配置决定） */
 const runeSlots = computed(() => loadout.value.runes.length)
+
+/** 当前阵容的竞技羁绊：已激活的直接列出，未激活的只提最近一条，其余进抽屉 */
+const bonds = computed(() => arenaBondProgressList(store.arenaBondStates))
+const activeBonds = computed(() => bonds.value.filter((b) => b.active))
+const nearest = computed(() => nearestBond(bonds.value))
+const bondOpen = ref(false)
 
 /** 对战结果 */
 const match = shallowRef<ArenaMatch | null>(null)
@@ -245,6 +253,18 @@ function setName(ids: (string | null)[] | undefined): string {
             {{ loadout.stars[i] }}★ · 技能 {{ loadout.skills[i]?.join('/') }} · 套装 {{ setName(loadout.relicSets[i]) }}
           </span>
         </div>
+        <div class="arena-bonds" data-testid="arena-bonds">
+          <div class="row-between">
+            <b>羁绊 · 已激活 {{ activeBonds.length }} / {{ bonds.length }}</b>
+            <button class="chip-sm" data-testid="arena-bond-open" @click="bondOpen = true">全部羁绊 ›</button>
+          </div>
+          <div v-for="b in activeBonds" :key="b.id" class="tiny" data-testid="arena-bond-active">
+            <span class="tag tag-sr">{{ b.name }}</span> {{ b.effects.join('，') }}
+          </div>
+          <div v-if="nearest" class="tiny muted" data-testid="arena-bond-nearest">
+            离激活最近：<b class="gold">{{ nearest.name }}</b> · {{ nearest.missingText }}
+          </div>
+        </div>
         <p class="tiny muted" style="margin: 8px 0 0">匹配后快照即冻结，换阵需重新发起挑战。</p>
       </div>
     </section>
@@ -316,6 +336,8 @@ function setName(ids: (string | null)[] | undefined): string {
       </div>
       <button v-if="match.result.log.length" class="btn btn-block" data-testid="arena-replay" @click="replay">重播本场</button>
     </section>
+
+    <TeamBondSheet v-if="bondOpen" arena @close="bondOpen = false" />
   </div>
 </template>
 
@@ -357,5 +379,11 @@ function setName(ids: (string | null)[] | undefined): string {
 
 .snap-row:last-child {
   border-bottom: none;
+}
+
+.arena-bonds {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
 }
 </style>

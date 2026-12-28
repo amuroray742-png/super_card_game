@@ -163,3 +163,41 @@ test.describe('竞技结算幂等', () => {
     expect(after.arena.pvpPoints, '连点保护窗口内的第二次点击不应重复计分').toBe(mid.arena.pvpPoints)
   })
 })
+
+test.describe('竞技羁绊显示', () => {
+  test('写明已激活和还差几人，换阵后跟着变，不列不起作用的效果', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    // 4 名猛将加 2 名谋士，五行俱全
+    await importFixture(page, 'arbond', (save) => {
+      giveTeam(save, ['xiangyu', 'libai', 'alexander', 'yuefei', 'turing', 'xuanwenjun'])
+    })
+    await page.goto('/#/arena')
+    const box = page.getByTestId('arena-bonds')
+    await expect(box).toContainText('已激活 3 / 11')
+    const active = page.getByTestId('arena-bond-active')
+    await expect(active).toHaveCount(3)
+    await expect(active.filter({ hasText: '百战之师' })).toContainText('全队攻击 +9.0%')
+    await expect(page.getByTestId('arena-bond-nearest')).toContainText('还差 1 名')
+    expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+
+    await page.getByTestId('arena-bond-open').click()
+    const sheet = page.getByTestId('team-bond-sheet')
+    await expect(sheet.getByTestId('bond-line')).toHaveCount(11)
+    await expect(sheet.getByTestId('team-bond-progress-hundred_warriors')).toHaveText('已激活')
+    await expect(sheet.getByTestId('team-bond-progress-strategy')).toHaveText('2 / 3')
+    await expect(sheet).toContainText('还差 1 名谋士')
+    await expect(sheet).not.toContainText(/奇械百工|冷却|治疗|异常/)
+    await page.getByTestId('team-bond-close').click()
+    await expect(sheet).toHaveCount(0)
+
+    // 撤下一名猛将，百战之师与众志成城一起失效
+    await page.goto('/#/formation')
+    await page.getByTestId('formation-slot-0').click()
+    await page.getByTestId('team-picker-clear-slot').click()
+    await page.goto('/#/arena')
+    await expect(active.filter({ hasText: '百战之师' })).toHaveCount(0)
+    await expect(active.filter({ hasText: '众志成城' })).toHaveCount(0)
+    await page.getByTestId('arena-bond-open').click()
+    await expect(sheet).toContainText('还差 1 名猛将')
+  })
+})

@@ -180,7 +180,7 @@ test.describe('英灵详情的主线搭档', () => {
       const panel = page.locator('[data-part="bonds"]')
       await expect(panel.getByTestId('team-bond-progress-' + c.pair)).toHaveText(c.tag)
       // 每位英灵只有一条搭档，不再混入竞技场的职业、五行羁绊
-      await expect(panel.getByTestId('partner-bond')).toHaveCount(1)
+      await expect(panel.getByTestId('bond-line')).toHaveCount(1)
       await expect(panel).toContainText(c.name)
       await expect(panel).toContainText(c.partner)
       if (c.tag === '已激活') await expect(panel).not.toContainText('还差')

@@ -719,6 +719,8 @@ export const useGameStore = defineStore('game', () => {
 
   const teamPower = computed(() => buildTeamPower(save.value))
   const bondStates = computed(() => computeBondState(team.value))
+  /** 竞技场用的是另一张羁绊表（按职业、五行凑人数），不能拿主线的状态去比对 */
+  const arenaBondStates = computed(() => computeBondState(team.value, 'arena'))
   const teamEmpty = computed(() => isTeamEmpty(save.value.team.slots))
 
   /**
@@ -1571,6 +1573,7 @@ export const useGameStore = defineStore('game', () => {
     teamPower,
     teamEmpty,
     bondStates,
+    arenaBondStates,
     dailyStatus,
     currentStage,
     clearedStage,

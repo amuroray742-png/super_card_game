@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 阵位页的**羁绊抽屉**（阵位页交互优化 v16）。
+ * 阵位页的**羁绊抽屉**（阵位页交互优化 v16），竞技场页传 `arena` 改列竞技羁绊。
  *
  * ## 为什么收进抽屉
  *
@@ -19,16 +19,21 @@
  */
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useGameStore } from '../stores/game'
-import { bondProgressList, sortBondProgress } from '../utils/team-view.ts'
+import { arenaBondProgressList, bondProgressList, sortBondProgress } from '../utils/team-view.ts'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock.ts'
-import PartnerBondLine from './PartnerBondLine.vue'
+import BondLine from './BondLine.vue'
 
+const props = defineProps<{ arena?: boolean }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const store = useGameStore()
 
 /** 羁绊进度（已激活排前面，其余按「还差得少的」排前面） */
-const list = computed(() => sortBondProgress(bondProgressList(store.bondStates)))
+const list = computed(() =>
+  sortBondProgress(
+    props.arena ? arenaBondProgressList(store.arenaBondStates) : bondProgressList(store.bondStates),
+  ),
+)
 
 /** 已激活数 */
 const activeCount = computed(() => list.value.filter((b) => b.active).length)
@@ -41,17 +46,18 @@ onBeforeUnmount(() => unlockBodyScroll())
   <div class="sheet-mask" @click.self="emit('close')">
     <div class="sheet-col" data-testid="team-bond-sheet">
       <div class="panel-title">
-        <span>羁绊 · 已激活 {{ activeCount }} / {{ list.length }}</span>
+        <span>{{ arena ? '竞技羁绊' : '羁绊' }} · 已激活 {{ activeCount }} / {{ list.length }}</span>
         <button class="btn btn-sm btn-ghost" data-testid="team-bond-close" @click="emit('close')">
           关闭
         </button>
       </div>
 
       <div class="sheet-body">
-        <p class="tiny muted">指定两人同时上阵且存活时可联动，每对每回合至多一次。</p>
+        <p v-if="arena" class="tiny muted">只在竞技场生效。数值是对局里的实际加成。</p>
+        <p v-else class="tiny muted">指定两人同时上阵且存活时可联动，每对每回合至多一次。</p>
         <div v-if="list.length === 0" class="empty">暂无羁绊</div>
 
-        <PartnerBondLine v-for="b in list" :key="b.id" :bond="b" />
+        <BondLine v-for="b in list" :key="b.id" :bond="b" />
       </div>
 
       <!-- 底栏：主操作固定在这里（不会被内容顶出可视区） -->
