@@ -47,6 +47,10 @@ test('挑战时播放音乐和音效，暂停停下，静音按钮只管本机�
   const files = audioFiles(page)
   await importFixture(page, 'battlesound', save => giveTeam(save, TEAM, 60))
   await page.goto('/#/expedition')
+  // 导入前置存档会经过招募页，那里会提前下载音效，刷新后重新统计
+  files.length = 0
+  await page.reload()
+  await expect(page.getByTestId('campaign-challenge')).toBeVisible()
   expect(files).toEqual([])
   await page.getByTestId('campaign-challenge').click()
   await expect.poll(async () => tracks(await read())).toEqual(['battle'])
