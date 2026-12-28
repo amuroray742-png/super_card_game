@@ -336,6 +336,11 @@ test.describe('抽卡演出（分级演出）', () => {
     // 十连 = 10 张卡
     await expect(page.getByTestId('gacha-reveal-card')).toHaveCount(10)
 
+    // 演出中点一下只快进，不会直接跳到结算
+    await page.waitForTimeout(400)
+    await reveal.click({ position: { x: 12, y: 12 } })
+    await expect(page.locator('.dialog')).toHaveCount(0)
+
     // 新手保底 → 首个十连必出 1 位 SSR → 一定有全屏爆点
     const burst = page.getByTestId('gacha-burst')
     await expect(burst).toBeVisible({ timeout: 15000 })

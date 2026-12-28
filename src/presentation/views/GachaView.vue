@@ -9,7 +9,7 @@
  *
  * 概率公示绑定**当前选中的卡池**（公示 = 实际，与抽卡执行同源）。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { useGuideStore } from '../stores/guide'
@@ -17,7 +17,7 @@ import { POOLS, resolvePoolHeroIds } from '../../core/config/pools.ts'
 import { packSubtitle, packTitle, visibleShelves } from '../../core/config/packs.ts'
 import { GACHA } from '../../core/config/economy.ts'
 import { packCost, resolvePackPayment } from '../../core/systems/gacha.ts'
-import { setSoundEnabled, unlockAudio } from '../utils/gacha-audio.ts'
+import { unlockGachaSound } from '../utils/battle-sound.ts'
 import type { RevealItem } from '../utils/gacha-reveal.ts'
 import type { PackDef } from '../../core/model/types.ts'
 import GachaReveal from '../components/GachaReveal.vue'
@@ -168,16 +168,17 @@ watch(
 /** 本次是否触发新手保底（演出结束后再提示，避免盖住演出） */
 const guaranteeTriggered = ref(false)
 
+onMounted(() => unlockGachaSound(store.save.settings))
+
 async function openPack(pack: PackDef) {
   // 音频上下文必须在**用户手势**内解锁（移动端自动播放策略）
-  setSoundEnabled(store.save.settings.sfx)
-  unlockAudio()
+  unlockGachaSound(store.save.settings)
   const summary = await store.openPack(pack.id)
   // 余额不足 / 存档冲突时 store 已给出提示，这里直接中止
   if (!summary) return
   result.value = summary
   guaranteeTriggered.value = summary.guaranteedTriggered
-  // 先播演出（卡包待机 → 撕封 → 光柱 → 光爆 → 逐张翻牌 → SSR 仪式），演完再出结算
+  // 先播演出，演完再出结算
   revealPack.value = pack
   revealItems.value = summary.items
 }
@@ -434,6 +435,7 @@ const revealTitle = computed(() => {
       :title="revealTitle"
       :skin="revealSkin"
       :count="revealPack?.count"
+      :sound="store.save.settings.sfx"
       @finished="onRevealFinished"
     />
 

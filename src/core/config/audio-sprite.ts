@@ -56,6 +56,26 @@ export const UI_SPRITE = {
   'claimbig': [[8.3324, 1.5548]],
 } as const satisfies Record<string, readonly (readonly [number, number])[]>
 
+/** 开包音效，进入招募页时加载 */
+export const GACHA_SPRITE = {
+  'charge': [[0.3, 1.3529]],
+  'tear': [[1.7329, 0.5593]],
+  'open': [[2.3722, 1.4767]],
+  'open-sr': [[3.9289, 1.7955]],
+  'open-ssr': [[5.8044, 2.4771]],
+  'deal': [[8.3615, 0.1245]],
+  'flip': [[8.5659, 0.17]],
+  'note': [[8.8159, 1.0058]],
+  'sr': [[9.9017, 1.9641]],
+  'omen': [[11.9458, 1.3693]],
+  'ssr': [[13.3951, 3.0405]],
+  'wipe': [[16.5157, 1.88]],
+  'name': [[18.4757, 2.5006]],
+  'back': [[21.0563, 0.5966]],
+  'finish': [[21.7329, 2.088]],
+  'skip': [[23.901, 0.2029]],
+} as const satisfies Record<string, readonly (readonly [number, number])[]>
+
 /** 循环段长度（秒）。文件前后各多录了一小段循环内容，编码补白不影响接缝。 */
 export const BGM_LOOP = {
   battle: 81.18088,

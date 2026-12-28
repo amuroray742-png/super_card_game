@@ -262,7 +262,7 @@ npm run art:capture -- --gate --stage 310 --boss result --record --viewport 360x
 1. **素材。** 以[现有角色造型](../tools/artgen/prompt.ts)和[名册](../src/core/config/heroes/roster.ts)为依据，AI 辅助探索，逐帧校正像素轮廓、脚底锚点与动作。场景分开制作地形、闸门、残垣、植被、雾与光影。角色、特效、文字分别绘制，概念图只供参考。美术资源路径与裁切参数集中在[美术配置](../src/core/config/art.ts)。
 2. **渲染。** 样板按需加载 Three.js，以 WebGL 2 绘制远景、透视地面和动态光照，Canvas 2D 绘制角色、特效和界面。低性能设备使用多层动态像素场景。只加载参战名册所需的图集。
 3. **回放数据。** [战斗引擎](../src/core/systems/battle.ts)在[战斗日志](../src/core/model/types.ts)中提供技能标识与类别、起盾、吸收量、剩余盾量和破盾状态。全额吸收与溢出伤害分别呈现。旧回放缺字段时使用通用动作。
-4. **时间与声音。** 同一行动的多个效果共用起势，保持日志次序。位移、帧号、运镜、特写资格、血条、蓄力与可见战报均由时间推导。声音只在正常向前播放跨过事件时触发。沿用[合成音效的手势解锁方式](../src/presentation/utils/gacha-audio.ts)，解锁失败仍可观战。
+4. **时间与声音。** 同一行动的多个效果共用起势，保持日志次序。位移、帧号、运镜、特写资格、血条、蓄力与可见战报均由时间推导。声音只在正常向前播放跨过事件时触发。由[音频引擎](../src/presentation/utils/battle-sound.ts)在点击时解锁，解锁失败仍可观战。
 5. **交互。** [挑战覆盖层](../src/presentation/components/ChallengeReplay.vue)和[战斗预览](../src/presentation/components/StageDetailModal.vue)共用演出。同步检查[主线通知](../src/presentation/stores/game.ts)和[副本通知](../src/presentation/views/DungeonView.vue)，防止开播即揭晓。保存特写偏好时沿用服务端设置动作，旧档缺省按首次完整处理。
 
 十章 310 关、42 个副本关卡、竞技镜像、天梯 8 层 24 支梯队和 72 名队员均已接入。以下六人名单仅用于复测。挂机维持原有流程。

@@ -443,8 +443,8 @@ async function runGachaShelfScenario(
  * - `tear`  ：封口撕开 + 卡包飞出
  * - `flash` ：序幕白光爆
  * - `cards` ：逐张翻牌（落定后微摆）
- * - `foil`  ：SSR 终幕 · 主卡**裹着镭射卡皮**登场（实心虹彩，卡面还没露出来）
- * - （主图） ：SSR 终幕 · 卡皮擦除完毕，**卡面完全露出**（大字 + 金边主卡）
+ * - `foil`  ：传说队员裹着金箔登场，卡面还没露出来
+ * - （主图） ：金箔揭开，卡面完全露出
  * - `hold`  ：停住等玩家点击
  *
  * ⚠ **按演出阶段取帧，不按墙钟**：
@@ -452,7 +452,7 @@ async function runGachaShelfScenario(
  *   累加 `waitForTimeout` 会越抓越偏 ⇒ 之前「撕封」帧实际抓到的是光爆。
  *   演出阶段是**事实**（`projectReveal(t).phase`），已暴露成根节点的 `data-phase`，
  *   按它取帧才稳。
- *   foil 两帧按元素出现/消失取（`.foil-skin`），同理。
+ *   foil 两帧按元素出现/消失取（`.foil`），同理。
  *
  * 新手保底让**首个十连包必出 1 位 SSR**，所以这条链路一定有全屏爆点可拍。
  */
@@ -467,7 +467,7 @@ async function runGachaRevealScenario(
   await page.goto(`${base}/#/gacha`, { waitUntil: 'networkidle' })
 
   // ⚠ **在点开之前**就把阶段记录器装上：
-  //   序幕的几个阶段只有 520~620ms，晚一步装就永远错过。
+  //   序幕的几个阶段最短只有 170ms，晚一步装就永远错过。
   //   `data-phase` 是 `projectReveal(t).phase` 的事实投影（铁律 #20）。
   // ⚠ 回调里**不能定义具名函数**（`const f = () => {}`）——
   //   esbuild 的 keepNames 会把它改写成 `__name(f, "f")`，而浏览器里没有 `__name`
@@ -517,14 +517,12 @@ async function runGachaRevealScenario(
   await page.waitForTimeout(900)
   await page.screenshot({ path: outPath.replace(/\.png$/, '-cards.png') })
 
-  // 全屏爆点：SSR 落在这批里，等它自己出现
-  await page.locator('.burst-card').waitFor({ state: 'visible', timeout: 25000 })
-  // ⑤ 主卡裹着镭射卡皮登场（foil 蒙皮出现 = 卡皮真的套上了）
-  await page.locator('.foil-skin').waitFor({ state: 'visible', timeout: 25000 })
+  // ⑤ 传说队员裹着金箔登场
+  await page.locator('.foil').waitFor({ state: 'visible', timeout: 25000 })
   await page.waitForTimeout(280)
   await page.screenshot({ path: outPath.replace(/\.png$/, '-foil.png') })
-  // ⑥ 卡皮擦除完毕 ⇒ 卡面完全露出（大字 + 金边主卡）
-  await page.locator('.foil-skin').waitFor({ state: 'detached', timeout: 25000 })
+  // ⑥ 金箔揭开，卡面完全露出
+  await page.locator('.foil').waitFor({ state: 'detached', timeout: 25000 })
   await page.waitForTimeout(140)
   await page.screenshot({ path: outPath })
 

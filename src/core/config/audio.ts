@@ -1,15 +1,17 @@
 /** 游戏音频的素材路径、选曲和选音规则。来源与许可见 artifacts/audio-credits.md。 */
 import { duelField, GATE_SHOWCASE_STAGE, type BattleStageId, type GateSprite, type GateWeapon } from './art.ts'
-import type { BGM_LOOP, SFX_SPRITE, UI_SPRITE } from './audio-sprite.ts'
+import type { BGM_LOOP, GACHA_SPRITE, SFX_SPRITE, UI_SPRITE } from './audio-sprite.ts'
 import type { ActionResultMap, GameActionType } from '../systems/actions.ts'
 
 export type SfxName = keyof typeof SFX_SPRITE
 export type UiSound = keyof typeof UI_SPRITE
+export type GachaSound = keyof typeof GACHA_SPRITE
 export type BgmTrack = keyof typeof BGM_LOOP
 export type StrikeSound = 'blade' | 'pole' | 'bow' | 'blunt' | 'magic'
 
 export const SFX_PATH = '/audio/battle-sfx.mp3'
 export const UI_SFX_PATH = '/audio/ui-sfx.mp3'
+export const GACHA_SFX_PATH = '/audio/gacha-sfx.mp3'
 export function bgmPath(track: BgmTrack) {
   return `/audio/bgm-${track}.mp3`
 }

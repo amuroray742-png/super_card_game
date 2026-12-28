@@ -3,8 +3,8 @@
  * 素材按需下载。没到位或浏览器不支持时静音，不影响操作和战斗。
  */
 import { ref } from 'vue'
-import { bgmPath, SFX_PATH, UI_SFX_PATH, type BgmTrack, type SfxName, type UiSound } from '../../core/config/audio.ts'
-import { BGM_LOOP, SFX_MARK, SFX_SPRITE, UI_SPRITE } from '../../core/config/audio-sprite.ts'
+import { bgmPath, GACHA_SFX_PATH, SFX_PATH, UI_SFX_PATH, type BgmTrack, type GachaSound, type SfxName, type UiSound } from '../../core/config/audio.ts'
+import { BGM_LOOP, GACHA_SPRITE, SFX_MARK, SFX_SPRITE, UI_SPRITE } from '../../core/config/audio-sprite.ts'
 import { ACCOUNT_STORAGE_KEYS } from '../../core/config/account.ts'
 import { storage } from '../../platform/storage.ts'
 
@@ -27,6 +27,7 @@ interface Sheet {
 }
 const battleSheet: Sheet = { path: SFX_PATH }
 const uiSheet: Sheet = { path: UI_SFX_PATH }
+const gachaSheet: Sheet = { path: GACHA_SFX_PATH }
 /** 解码后的音乐占内存较大，只留最近一首。 */
 let song: { track: BgmTrack; buffer: Promise<AudioBuffer | undefined> } | undefined
 let playing: { track: BgmTrack; source: AudioBufferSourceNode; fade: GainNode; at: number; from: number } | undefined
@@ -100,6 +101,11 @@ export function unlockUiSound(settings: { sfx?: boolean; music?: boolean }) {
   unlock(settings, uiSheet)
 }
 
+/** 点进招募页和点购买时调用，提前下载开包音效。 */
+export function unlockGachaSound(settings: { sfx?: boolean; music?: boolean }) {
+  unlock(settings, gachaSheet)
+}
+
 async function load(path: string) {
   const res = await fetch(path)
   if (!res.ok) throw new Error(`${res.status} ${path}`)
@@ -146,6 +152,22 @@ export function playUiClip(name: UiSound) {
   source.connect(engine.sfx)
   start(0)
   return true
+}
+
+/** 播放一个开包音效，返回停止函数。 */
+export function playGachaClip(name: GachaSound, gain = 1, rate = 1) {
+  if (!engine || !gachaSheet.ready || engine.ctx.state !== 'running') return
+  const { ctx, sfx } = engine
+  const { source, start } = clip(gachaSheet, GACHA_SPRITE[name][0], rate)
+  const volume = ctx.createGain()
+  volume.gain.value = gain
+  source.connect(volume).connect(sfx)
+  source.onended = () => volume.disconnect()
+  start(0)
+  return () => {
+    volume.gain.setTargetAtTime(0, ctx.currentTime, 0.04)
+    source.stop(ctx.currentTime + 0.25)
+  }
 }
 
 /** 循环段内的播放位置（秒）。 */

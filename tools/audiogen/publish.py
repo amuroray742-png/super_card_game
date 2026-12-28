@@ -27,6 +27,8 @@ game = [(re.sub(r'-\d$', '', i['name']), 'sfx-game/' + i['name']) for i in json.
 ts = ['/** 由 tools/audiogen/publish.py 生成，不要手改。 */', '', '/** 对位脉冲在合集里的时刻（秒） */', f'export const SFX_MARK = {MARK}', '',
       '/** 战斗音效的变体：[起点秒, 时长秒] */', 'export const SFX_SPRITE = {'] + sprite(game + extra(CHOSEN_BATTLE), 'battle-sfx.mp3')
 ts += ['/** 界面音效，单独一个小文件 */', 'export const UI_SPRITE = {'] + sprite(extra(CHOSEN_UI), 'ui-sfx.mp3')
+gacha = [(i['name'], 'sfx-gacha/' + i['name']) for i in json.load(open(os.path.join(LAB, 'sfx-gacha', 'index.json'), encoding='utf8'))]
+ts += ['/** 开包音效，进入招募页时加载 */', 'export const GACHA_SPRITE = {'] + sprite(gacha, 'gacha-sfx.mp3')
 ts += ['/** 循环段长度（秒）。文件前后各多录了一小段循环内容，编码补白不影响接缝。 */', 'export const BGM_LOOP = {']
 ts += [f"  {k}: {round(loops[n]['loop'], 5)}," for k, n in CHOSEN.items()] + ['} as const', '']
 open(os.path.join(ROOT, 'src', 'core', 'config', 'audio-sprite.ts'), 'w', encoding='utf8', newline='\n').write('\n'.join(ts))

@@ -2024,67 +2024,7 @@ Phase 11 玩法本身**依然不启动** —— 剩下的硬阻塞是「真实�
 >    （每个卡池一张封面卡，卡下是该池的可用规格与价格）；
 >    概率公示与保底进度绑定**当前选中的卡池**（公示 = 实际）。
 >
-> **实施修正（2026-12-01，参考站式开包演出）**：开包演出按
-> [100bcards.com](https://100bcards.com/) 的视觉语言重做，
-> 但**不照抄它的实现**（它全靠 CSS `@keyframes`，而本工程禁止用 CSS animation
-> 承载演出事实——CSS animation 优先级高于行内样式，会把行内淡出顶掉，
-> 见铁律 #23）。参考站只作为**视觉语言参考**，逐条翻译成 JS 计算的 transform/opacity：
->
-> 1. **序幕**：卡包封面立体待机（微摆 + 扫光）→ 封口撕开 + 卡包飞出
->    → 光柱升起 → 光爆 + 放射光束 + 星屑。
-> 2. **逐张翻牌**：一次只翻一张，入场姿势按卡序轮换 **5 种**
->    （`rise-in` / `soft-flip` / `float-spin` / `bloom-spin` / `nova-spin`）；
->    每张**落定后持续微摆 + 扫光**（不再是静止的网格图）。
-> 3. **SSR 吃满参考站 UR 规格**：**foil 镭射卡皮**（虹彩渐变 + 遮罩擦除）
->    + 全屏大字 + 震屏 + 粒子，**停住等点击**（沿用原有闸门机制）。
-> 4. **分级仪式**：N/R 安静翻开 + 静态微光；SR 光束 + 呼吸光环 + 星屑
->    + 稀有度上行音阶；SSR 上述全套。
-> 5. **音效**：新增 4 个 WebAudio 合成音（撕封 / 镭射 / 稀有度上行音阶 /
->    蓄力重音），零素材零配音；原有蓄力/翻牌/光晕/爆点/跳过音保留。
-> 6. **卡阵容器保留**（5×2，`gacha-reveal-card` 仍是 10 个），
->    「先演后结算」与既有 E2E 语义不变。
->
-> 守护：`tests/unit/gacha-pack.test.ts` + `tests/unit/gacha-reveal.test.ts`
-> + `tools/validate-config.ts` 的 B2 段；视觉验收走
-> `tools/capture/screenshot.ts --gacha-shelf` 与 `--gacha-reveal`（七帧，见 §7.8.4）。
->
-> **实施修正（2026-12-01，foil 口径对齐参考站）**：落地后复查参考站的实际实现，
-> 发现原先「每张卡入场都套 foil」的读法**与参考站相反**，已改：
->
-> 1. 参考站的 `.foil-skin` 元素**只在 tier=4（UR）的卡上生成**
->    （`reveal && p.tier === 4 ? '<div class="foil-skin">' : ''`），
->    且 `.foil-skin { display: none }` 默认隐藏 —— **卡阵里逐张翻的牌从不加 `.foil`**。
-> 2. foil 是**终幕专属**：`.foil`（套上实心虹彩蒙皮，`z-index:20`，整块盖住卡面）
->    → 停留 → `.dissolve`（`mask` + `--wipe` 从 **-6% 擦到 106%**，
->    `@keyframes foil-wipe`）→ 卡面完全露出 → 落定。
-> 3. 本工程据此改为：**SSR 终幕大卡裹着镭射卡皮登场 → 停留 → 擦除 → 卡面露出 → 落定**，
->    时刻记在 `RevealEvent.foilOnAt / foilDissolveAt / foilEndAt`，
->    **闸门点移到 foil 落定之后**（停住时卡面已经完全露出来）。
->    卡阵里逐张翻的牌**不再有 foil**。
-> 4. 早先实现把实心蒙皮套到**卡阵每张卡**上 ⇒ 画面上出现「一块块整虹彩方块」，
->    卡面完全看不见 —— 观感与参考站相反（已修）。
-> 5. 镭射音的触发点随之改为 **foil 套上的那一帧**（`burst.foil.visible` 边沿），
->    不再是「卡片入场」。
-> 6. 截图场景随之改为**按元素取帧**（`.foil-skin` 出现 / 消失），
->    不靠墙钟猜时间（终幕节奏是时间轴推导出来的，猜时间迟早对不上）。
->
-> 参考站取证（逐字摘录，供后续比对）：
->
-> ```css
-> .foil-skin{display:none}
-> .card.foil .foil-skin{display:block;position:absolute;inset:0;z-index:20;border-radius:inherit;overflow:hidden;
->   background:linear-gradient(115deg,#ff3d7f,#ff9f0a,#ffd60a,#22d39a,#2f9bff,#a855f7,#ff3d7f) 0 0/300% 300%;animation:foil-flow 1.6s linear infinite}
-> .card.foil .foil-skin:before{...mix-blend-mode:screen}          /* 闪粉 */
-> .card.foil .foil-skin i{position:absolute;inset:-50%;background:linear-gradient(105deg,transparent 40%,#ffffffd0 50%,transparent 60%);animation:foil-sheen 1.3s ease-in-out infinite}
-> .card.dissolve .foil-skin{mask:linear-gradient(180deg,transparent calc(var(--wipe) - 6%),#000 calc(var(--wipe) + 6%));animation:foil-flow 1.6s linear infinite,foil-wipe 1.3s linear forwards}
-> @keyframes foil-wipe{0%{--wipe:-6%}100%{--wipe:106%}}
-> ```
->
-> ```js
-> at(4000,()=>{card.classList.add('foil');present();});      // 裹着卡皮登场
-> at(5100,()=>{sfx('urShimmer');card.classList.add('dissolve'); /* shed 粒子 */});
-> at(6400,()=>{sfx('urLand');card.classList.remove('foil','dissolve');});
-> ```
+> 开包演出的现行规范见 [§7.8](#78-开包演出规范)。
 
 > **实施修正（抽卡演出落地）**：§1.3 的「不做演出动画」在**抽卡页局部放开**
 > （战斗表现仍是数值型轻演出，见 §6.3），并按分级演出实现：
@@ -2096,10 +2036,7 @@ Phase 11 玩法本身**依然不启动** —— 剩下的硬阻塞是「真实�
 >    `presentation/utils/gacha-reveal.ts` 的 `planReveal()` 排事件表，
 >    `projectReveal(t)` 推导画面，组件只维护一个时间量 `t`。
 >    跳过 = 直接设 `t` 到末尾；模块零 DOM 依赖，可单测（18 例）。
-> 3. **音效为 WebAudio 合成**（`gacha-audio.ts`，零素材零依赖）：
->    蓄力嗡鸣 / 翻牌轻响 / SR 铃音 / SSR 轰鸣。
->    **不含任何语音或配音素材**（红线只禁配音，音效是纯合成音）。
->    音频上下文在用户手势内解锁，失败静默降级。
+> 3. **音效**：不含任何语音或配音素材，在用户点击时解锁，失败静默降级。
 > 4. **演出事实来自 core**：`store.openPack()` 返回完整名册 `items`
 >    （英灵 id / 稀有度 / 是否新获得），表现层只画不推导。
 > 5. **先演后结算**：演完才出结算弹窗（避免弹窗盖住演出）；
@@ -2237,59 +2174,23 @@ Phase 11 玩法本身**依然不启动** —— 剩下的硬阻塞是「真实�
 | `tests/e2e/smoke.spec.ts` | 买卡包 → 演出 → 结算 → 扣费；新手保底；结晶耗尽被拒（余额不扣成负数） |
 | 视觉 | `tools/capture/screenshot.ts --gacha-shelf` / `--gacha-reveal` |
 
-### 7.8 SSR 终幕规范（foil 镭射 → 卡面露出 → 停住等点击）
+### 7.8 开包演出规范
 
-> **实施修正（2026-12-01）**：SSR 是本工程最高档（不引入 UR 第五档），
-> 按用户拍板「吃满参考站 UR 规格」实现。终幕的**演出事实全部由 `projectReveal(t)` 推导**
-> （铁律 #20 / #23），组件只维护 `t`（演出轴）、`clock`（墙钟，只驱动氛围）、
-> `waiting`（闸门闩锁布尔）三个量。
+2026-12-28 重做。时间轴、时长和音效表都在 [gacha-reveal.ts](../src/presentation/utils/gacha-reveal.ts)，画面由时刻推导（铁律 #23 / #85）。
 
-#### 7.8.1 终幕时刻表（`RevealEvent`，单位 ms）
-
-| 时刻 | 字段 | 含义 |
+| 阶段 | 画面 | 声音 |
 |---|---|---|
-| `fxAt`（= `entryEndAt`） | `fxAt` | 爆点起点：光束 + 大字砸下 + 粒子爆炸 + 震屏 |
-| `fxAt + 240` | `foilOnAt` | **foil 镭射卡皮套上**（实心虹彩蒙皮，整块盖住卡面） |
-| `fxAt + 1000` | `foilDissolveAt` | 开始**擦除**（`--wipe` 从 **-6%** 线性擦到 **106%**） |
-| `fxAt + 1720` | `foilEndAt` | 擦除完成 ⇒ **卡面完全露出** |
-| `fxAt + 1860` | `fxEndAt` | **闸门点**：时间轴冻结，画面停住等玩家点击 |
-| 闸门后 + 340 | `releaseEndAt` | 点击放行后的收束（淡出），再翻下一张 |
+| 蓄力 | 卡包越抖越急，光点吸入，后半段封口漏光。白、蓝、金预告整包最高稀有度 | 上行铺底 |
+| 撕包、光爆 | 裂口从左划到右，封口条掀飞，光从包口喷出 | 撕裂声，开包重音按最高稀有度分三档 |
+| 发牌 | 卡背从包口飞到卡位，十连排成 3、4、3 | 逐张轻响 |
+| 翻牌 | 一次翻一张。史诗翻得慢，带蓝色光环和火花 | 翻牌声配五声音阶，越翻越高。史诗另有和弦 |
+| 传说登场 | 其余卡变暗，卡背震动漏光，飞到中央亮相，金箔揭开，姓名落下后停住 | 滚鼓、重击、揭箔、落名 |
+| 收尾 | 大卡缩回卡位，整排扫一道光，再出结算 | 短句收束 |
 
-> 常量在 `presentation/utils/gacha-reveal.ts` 的 `REVEAL_TIMING`：
-> `BURST_FOIL_DELAY_MS / BURST_FOIL_HOLD_MS / BURST_FOIL_WIPE_MS / BURST_LAND_MS / RELEASE_MS`。
-> **闸门点必须在 foil 落定之后** ⇒ 停住时玩家看到的是**已经露出来的卡面**
-> （谁 · 什么稀有度 · 是不是新获得），否则高潮反而看不清。
-
-#### 7.8.2 三条铁律
-
-1. **foil 是终幕专属，卡阵里的牌不套**：参考站 `.foil-skin` 只在 tier=4 的卡上生成，
-   `.foil-skin{display:none}` 默认隐藏，卡阵那张张翻的牌只加 `reveal-N` 类。
-   早先实现把实心蒙皮套到**卡阵每张卡**上 ⇒ 画面出现「一块块整虹彩方块」，
-   卡面完全看不见 —— 观感与参考站**相反**（已修）。
-2. **主卡在 foil 套上前不露卡面**（`burst.cardOn`）：foil 套上之前主卡 `opacity: 0`，
-   套上的那一帧才出现 —— 对应参考站 `present()` 与 `.foil` 同时发生。
-3. **闸门闩锁仍只是一个布尔**：`waiting` 由「`t` 是否精确落在闸门点」推出，
-   不是独立的状态量；停住期间画面**不自动结束**，玩家不点就一直停着。
-
-#### 7.8.3 氛围 vs 事实
-
-| | 走什么 | 内容 |
-|---|---|---|
-| **事实** | 演出轴 `t` | foil 套上 / 擦除位置 / 主卡登场 / 全屏大字 / 震屏 / 粒子 / 闸门 / 阶段推进 |
-| **氛围** | 墙钟 `clock` | 虹彩流动（`foil-flow` 1.6s 循环）、闪粉（`foil-glitter` 0.9s 三档）、扫光（`foil-sheen` 1.3s）、落定后的卡片微摆与呼吸 |
-
-⚠ **禁止用 CSS `animation` 承载演出事实** —— CSS animation 的优先级高于行内样式，
-会把行内的 `opacity` 淡出顶掉（铁律 #23 记过的坑）。参考站的 `@keyframes` 只作
-**视觉语言参考**，逐条翻译成 JS 计算的 transform/opacity。
-
-#### 7.8.4 截图取帧口径
-
-演出阶段是**事实**（`projectReveal(t).phase`），已暴露成根节点的 `data-phase`。
-截图脚本在**点开之前**就装 `MutationObserver` 记录阶段历史，再按「某阶段**出现过**」取帧 ——
-序幕那几个阶段只有 520~620ms，晚一步装就永远错过；
-而累加 `waitForTimeout` 会越抓越偏（曾把「撕封」帧抓成光爆帧）。
-foil 两帧按 `.foil-skin` **出现 / 消失**取。参考站取证（逐字）与对照见 §7.6 的
-「foil 口径对齐参考站」修正块。
+- 传说队员亮相前，卡位上只露卡背。
+- 点画面快进到下一个看点，停住时点击继续。右上「跳过」直接进结算。
+- 没有传说的十连约 7 秒。系统开启「减少动态效果」时直接出结算。
+- 截图脚本按根节点的 `data-phase` 取帧，不按墙钟。金箔两帧按 `.foil` 出现和消失取。
 
 ---
 
