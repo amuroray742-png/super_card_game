@@ -20,6 +20,7 @@ import {
 import { planLeap, type Leap } from './gate-melee.ts'
 import { duetAt, fullDuet, planArrival, planDuets, type PartnerCue } from './gate-ensemble.ts'
 import { planBoss, type BossPlan, type summonRanks } from './gate-boss.ts'
+import { planBlasts } from './gate-detonate.ts'
 
 export function canShowGate(stage: BattleStageId | undefined, roster: BattleUnitRosterEntry[]) {
   return hasGateScene(stage) && roster.length > 0 && roster.every((unit) => !!gateSprite(unit))
@@ -177,6 +178,7 @@ export function directGate(tl: BattleTimeline) {
     strikes: [...contacts.values()],
     arrival,
     duets,
+    blasts: planBlasts(tl),
     pace: planPace(ultimates, contacts, duets, arrival, boss),
   }
 }
@@ -197,14 +199,15 @@ function planContacts(tl: BattleTimeline, casts: Cast[]) {
   let action: number | undefined
   let round: number | undefined
   for (const ev of tl.events) {
-    if (!damaging(ev)) continue
     const e = ev.entry
+    // 引爆打在护盾上照样有重击的手感，只是不计入连击
+    if (!damaging(ev) && !(e.detonate && e.absorbed)) continue
     const actor = roster.get(e.actorId)
     const target = roster.get(e.targetId)
     if (!actor || !target) continue
-    const kind = e.bossCue === 'thorns' ? 'thorns' : e.crit ? 'crit' : heavy.has(ev) ? 'heavy' : 'normal'
+    const kind = e.bossCue === 'thorns' ? 'thorns' : e.crit ? 'crit' : heavy.has(ev) || e.detonate ? 'heavy' : 'normal'
     let combo = 1
-    if (actor.side === 'ally' && target.side === 'enemy' && kind !== 'thorns' && e.actionId !== undefined) {
+    if (actor.side === 'ally' && target.side === 'enemy' && kind !== 'thorns' && !e.absorbed && e.actionId !== undefined) {
       if (round !== e.round || action !== e.actionId) counts.clear()
       action = e.actionId
       round = e.round
@@ -218,6 +221,7 @@ function planContacts(tl: BattleTimeline, casts: Cast[]) {
       kind,
       combo,
       finisher: (actor.side === 'ally' || actor.mirror === true) && heavy.has(ev),
+      ...(e.detonate ? { blast: true } : {}),
     })
   }
   return hits
@@ -230,6 +234,8 @@ export interface Contact {
   kind: 'normal' | 'heavy' | 'crit' | 'thorns'
   combo: number
   finisher: boolean
+  /** 引爆流派状态的重击 */
+  blast?: boolean
 }
 
 // 在起跳前的 40ms 里展开立绘，战报仍只有一个时钟。命中窗口略微放慢，留出余光。
@@ -272,9 +278,9 @@ function planPace(
       { at: focus - 140, end: Math.min(cast.end, focus + 150), factor: 1.8, cast },
     ]
   })
-  // 将暴击后的 12ms 展开成 84ms。与首领阶段互斥的伤害事件共享同一条时间轴。
+  // 将暴击和引爆后的 12ms 展开成 84ms。与首领阶段互斥的伤害事件共享同一条时间轴。
   const pauses = [...contacts.values()]
-    .filter((c) => c.kind === 'crit')
+    .filter((c) => c.kind === 'crit' || c.blast)
     .map((c) => ({ at: c.at, end: c.at + 12, factor: 7 }))
   const cues = [...(boss?.cues ?? []), ...pauses, ...(arrival ? [arrival] : [])]
   const points = [...new Set([...shots, ...cues, ...duets].flatMap((w) => [w.at, w.end]))].sort(

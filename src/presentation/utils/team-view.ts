@@ -16,7 +16,9 @@
  * ⚠ 本文件在 `presentation/` 层，**允许**碰存档结构（铁律 #1 的零 DOM 约束
  *   只管 `src/core/`）；但它**不碰 DOM**。
  */
-import { HERO_INDEX } from '../../core/config/heroes/index.ts'
+import { HEROES, HERO_INDEX } from '../../core/config/heroes/index.ts'
+import { ARCHETYPES } from '../../core/config/archetypes.ts'
+import { heroArchetypes, type TeamArchetype } from '../../core/systems/archetype.ts'
 import {
   FRONT_SLOTS,
   preferredSlotForRole,
@@ -27,7 +29,7 @@ import {
 import { ARENA_CAPS } from '../../core/config/economy.ts'
 import { formatPercent } from '../../core/utils/format.ts'
 import { statName } from './relic-stat.ts'
-import type { BondCondition, BondDef, Rarity, SaveData } from '../../core/model/types.ts'
+import type { ArchetypeId, BondCondition, BondDef, HeroDef, Rarity, SaveData } from '../../core/model/types.ts'
 
 // ─────────────────────────── 羁绊进度 ───────────────────────────
 
@@ -148,6 +150,60 @@ export function sortBondProgress(list: BondProgress[]): BondProgress[] {
     if (a.missing !== b.missing) return a.missing - b.missing
     return a.name.localeCompare(b.name)
   })
+}
+
+// ─────────────────────────── 流派 ───────────────────────────
+
+export type ArchetypeRole = 'maker' | 'user'
+export interface ArchetypeMember {
+  id: string
+  name: string
+  state: 'team' | 'owned' | 'missing'
+}
+
+/** 某个流派某一侧的全部队员，已上阵的在前，其次已持有。 */
+export function archetypeMembers(save: SaveData, id: ArchetypeId, role: ArchetypeRole): ArchetypeMember[] {
+  const side = role === 'maker' ? 'makes' : 'uses'
+  const order = { team: 0, owned: 1, missing: 2 }
+  return HEROES.filter((h) => heroArchetypes(h)[side].includes(id))
+    .map((h): ArchetypeMember => ({
+      id: h.id,
+      name: h.name,
+      state: save.team.slots.includes(h.id) ? 'team' : save.heroes[h.id] ? 'owned' : 'missing',
+    }))
+    .sort((a, b) => order[a.state] - order[b.state])
+}
+
+/** 选人列表里的分工标签 */
+export function archetypeTags(heroId: string): string[] {
+  const hero = HERO_INDEX.get(heroId)
+  if (!hero) return []
+  const { makes, uses } = heroArchetypes(hero)
+  return [...makes.map((id) => ARCHETYPES[id].name + '制造'), ...uses.map((id) => ARCHETYPES[id].name + '利用')]
+}
+
+export function archetypeNeed(team: TeamArchetype): string {
+  if (team.formed) return '已成型'
+  return team.need === 'user' ? '还差利用者' : team.need === 'maker' ? '还差制造者' : '未组'
+}
+
+const names = (heroes: { name: string }[], max = 3) =>
+  heroes.slice(0, max).map((h) => h.name).join('、') + (heroes.length > max ? '等' : '')
+
+/** 阵位页那一行：已成哪一套，或者差哪种人、手上谁能补。 */
+export function archetypeHint(save: SaveData, [best]: TeamArchetype[]): { title: string; detail: string } {
+  const flow = best.name + '流'
+  if (best.formed) {
+    const of = (ids: string[]) => names(ids.map((id) => HERO_INDEX.get(id) as HeroDef))
+    return { title: '已成' + flow, detail: `${of(best.makers)}制造，${of(best.users)}引爆` }
+  }
+  if (!best.need) return { title: '还没有流派', detail: `${flow}要一名制造者和一名利用者` }
+  const pool = archetypeMembers(save, best.id, best.need)
+  const owned = pool.filter((m) => m.state === 'owned')
+  return {
+    title: `${flow}还差一名${best.need === 'user' ? '利用者' : '制造者'}`,
+    detail: owned.length ? `可以换上${names(owned)}` : `可以招募${names(pool)}`,
+  }
 }
 
 // ─────────────────────────── 槽位行 ───────────────────────────

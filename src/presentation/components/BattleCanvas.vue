@@ -289,6 +289,8 @@ function draw() {
       else delete el.dataset.combo
       if (frame.bond) el.dataset.bond = frame.bond
       else delete el.dataset.bond
+      if (frame.blast) el.dataset.blast = frame.blast
+      else delete el.dataset.blast
       if (frame.duo) el.dataset.duo = 'true'
       else delete el.dataset.duo
       if (frame.boss) {
@@ -520,6 +522,14 @@ function drawFloats(c: CanvasRenderingContext2D, effects: BattleEffect[]) {
       color = '#e8c87a'
       size = 19
       text = `暴击 ${Math.round(e.value)}`
+    } else if (e.kind === 'float-blast') {
+      color = '#ff9c8c'
+      size = 21
+      text = `引爆 ${Math.round(e.value)}`
+    } else if (e.kind === 'float-blast-absorb') {
+      color = '#9fd8f0'
+      size = 21
+      text = `引爆 · 吸收 ${Math.round(e.value)}`
     } else if (e.kind === 'float-damage') {
       color = '#f0e6d2'
     } else if (e.kind === 'float-heal') {

@@ -5,6 +5,8 @@
  */
 import HeroShowcase from '../components/HeroShowcase.vue'
 import HeroPartner from '../components/HeroPartner.vue'
+import ArchetypeLine from '../components/ArchetypeLine.vue'
+import { heroArchetypes } from '../../core/systems/archetype.ts'
 import BondLine from '../components/BondLine.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -99,6 +101,7 @@ onBeforeUnmount(() => scroller?.removeEventListener('scroll', syncSection))
 
 const heroId = computed(() => String(route.params.id ?? ''))
 const def = computed(() => HERO_INDEX.get(heroId.value) ?? null)
+const archetypes = computed(() => (def.value ? heroArchetypes(def.value) : { makes: [], uses: [] }))
 const state = computed(() => store.save.heroes[heroId.value] ?? null)
 const owned = computed(() => !!state.value)
 const availableSections = computed(() => owned.value ? sections : {stats:sections.stats, skills:sections.skills, relics:sections.relics, bonds:sections.bonds})
@@ -824,6 +827,8 @@ const skillDungeon = computed(() => {
       <!-- 技能 -->
       <section class="panel" data-part="skills" data-testid="hero-skills">
         <div class="panel-title"><span>技能</span></div>
+        <ArchetypeLine v-for="id in archetypes.makes" :id="id" :key="id" hero="maker" />
+        <ArchetypeLine v-for="id in archetypes.uses" :id="id" :key="id" hero="user" />
         <HeroPartner :hero-id="def.id" />
         <div v-for="(skill, i) in def.skills" :key="skill.id" class="skill">
           <div class="row-between">

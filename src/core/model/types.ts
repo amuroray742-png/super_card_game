@@ -99,6 +99,9 @@ export type SkillEffect =
   | { type: 'control'; kind: 'stun' | 'silence'; turns: number; target: SkillTarget }
   | { type: 'dot'; kind: 'poison' | 'burn'; ratio: number; turns: number; target: SkillTarget }
 
+/** 流派：队友制造状态，另一人引爆 */
+export type ArchetypeId = 'designate'
+
 export interface SkillDef {
   id: string
   name: string
@@ -219,6 +222,8 @@ export interface HeroDef {
    *   所以原型卡必须逐张声明（设计稿 §4）。
    */
   trait?: TraitDef
+  /** 能引爆哪些流派的状态 */
+  detonates?: ArchetypeId[]
   /** 个人面板偏向（相对档位基准的倍率），用于界面展示「面板倾向」 */
   panel?: HeroPanelBias
   relicAffinity: string[]
@@ -603,6 +608,10 @@ export interface BattleUnit {
   guardedBySkill?: boolean
   suppressNextHit?: boolean
   denyNextGuard?: boolean
+  /** 能引爆哪些流派的状态。竞技不启用 */
+  detonates?: ArchetypeId[]
+  /** 上次引爆的回合。每人每回合最多一次 */
+  detonatedAt?: number
   commandReady?: boolean
   lockedColumn?: number
   windUpCount?: number
@@ -666,7 +675,7 @@ export interface BattleBeneficiary {
   unit: 'point' | 'percent'
 }
 
-export type BattleCondition = NonNullable<StatusEffect['controlKind'] | StatusEffect['dotKind']> | 'mark'
+export type BattleCondition = NonNullable<StatusEffect['controlKind'] | StatusEffect['dotKind']> | 'mark' | 'designate'
 export interface BattleLogEntry {
   round: number
   kind: BattleLogKind
@@ -718,6 +727,8 @@ export interface BattleLogEntry {
   /** 这一击/支援结算后的真实盾量，含溢出伤害时的吸收。 */
   shieldState?: { remaining: number; absorbed?: number; raised?: boolean; broken?: boolean }
   bond?: { name: string; initiator: string; partner: string }
+  /** 引爆流派状态。宣告条目与随后那一击都带，maker 是制造状态的人 */
+  detonate?: { archetype: ArchetypeId; maker: string }
   impact?: { scope: SkillTarget; intended: string[]; actual: string[]; slots: number[] }
   telegraph?: { scope: SkillTarget; executeAtRound: number; column?: number }
 }

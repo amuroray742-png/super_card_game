@@ -2079,6 +2079,10 @@
     - 页面音乐由 `App.vue` 按路由设定，战斗开始播放时占住音乐，离开战斗画面才还回来。
     - 音乐和音效两个开关存在账号里（`settings.music` / `settings.sfx`），旧档缺音乐开关时沿用音效的选择。战斗画面的静音按钮只影响当前设备上的战斗。
     - 音乐按原速播放，胜负分出时停下接短曲。连续战斗用同一首时从停下的位置接着放。
+98. **流派只加配置，引爆由引擎统一处理**：
+    - 流派写在 `core/config/archetypes.ts`，制造者按战技效果判定，只有利用者列名单。同一人不能在同一流派里既制造又利用，由 `validate:config` 检查。
+    - 引爆规则只在 `core/systems/archetype.ts`：每人每回合一次，消耗别人留下的状态，竞技场不生效。演出、战报和结算都读战报条目的 `detonate`，表现层不自行判断。
+    - 改制造者招式或引爆倍率后跑 `npm run balance:archetype`。改招会让设置页的试映队伍和搭档端到端用例换一种打法，要重新挑等级。
 
 ## 数值调参的既定流程
 
@@ -2092,6 +2096,7 @@ npm run balance:report   # 投放回收表：速度口径下逐章回收比 + �
 npm run balance:newplayer # 新号基线：真实新手资源下的首抽 / 首日成长 / 卡点 / 十连节奏
 npm run balance:ladder   # 三队天梯：逐层逐梯队实战通关率 + 三队养成成本 + 推进节奏
 npm run balance:camp     # 营地经营：每周结晶、升级节奏与收支
+npm run balance:archetype # 流派强度：完整一套、三人核心与纯输出队对比
 npm run balance:pvp      # 竞技对局样本：养成隔离 + 胜率偏差 + 先手偏差（合成样本）
 npm run validate:config  # 配置自洽性
 npm test                 # 单测（含十项 PvP 隔离断言）

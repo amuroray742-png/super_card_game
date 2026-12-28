@@ -10,7 +10,7 @@ export function kick(hit: Contact | undefined, t: number, speed: number) {
   if (!hit || speed > 2 || hit.kind === 'thorns') return { x: 0, y: 0, push: 0 }
   const u = clamp((t - hit.at) / 155)
   const power =
-    hit.kind === 'crit' ? 5 : hit.finisher ? 4.2 : hit.kind === 'heavy' ? 3.4 : hit.combo > 1 ? 2 : 0.65
+    hit.kind === 'crit' || hit.blast ? 5 : hit.finisher ? 4.2 : hit.kind === 'heavy' ? 3.4 : hit.combo > 1 ? 2 : 0.65
   const impulse = power * (1 - u) ** 2
   const direction = hit.target.side === 'enemy' ? -1 : 1
   return {

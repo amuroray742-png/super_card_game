@@ -21,6 +21,7 @@ import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useGameStore } from '../stores/game'
 import { arenaBondProgressList, bondProgressList, sortBondProgress } from '../utils/team-view.ts'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock.ts'
+import ArchetypeLine from './ArchetypeLine.vue'
 import BondLine from './BondLine.vue'
 
 const props = defineProps<{ arena?: boolean }>()
@@ -54,7 +55,10 @@ onBeforeUnmount(() => unlockBodyScroll())
 
       <div class="sheet-body">
         <p v-if="arena" class="tiny muted">只在竞技场生效。数值是对局里的实际加成。</p>
-        <p v-else class="tiny muted">指定两人同时上阵且存活时可联动，每对每回合至多一次。</p>
+        <template v-else>
+          <ArchetypeLine v-for="a in store.archetypes" :id="a.id" :key="a.id" :team="a" />
+        </template>
+        <p v-if="!arena" class="tiny muted">指定两人同时上阵且存活时可联动，每对每回合至多一次。</p>
         <div v-if="list.length === 0" class="empty">暂无羁绊</div>
 
         <BondLine v-for="b in list" :key="b.id" :bond="b" />

@@ -133,6 +133,10 @@ export interface BattleState {
 export type BattleEffectKind =
   | 'float-damage'
   | 'float-crit'
+  /** 引爆流派状态的重击，单独显示 */
+  | 'float-blast'
+  /** 引爆的重击被护盾全部吸收 */
+  | 'float-blast-absorb'
   | 'float-absorb'
   | 'float-heal'
   | 'float-shield'
@@ -393,8 +397,9 @@ function indexEffects(events: TimelineEvent[]) {
           at: ev.at, duration: HIT_FLASH_MS, progress: 0,
         })
         // 护盾吸收和生命损失必须分开，避免同窗支援/伤害被合并。
-        const merged = floats.find(
-          (f) => f.targetId === e.targetId && (f.kind === 'float-absorb') === !!e.absorbed &&
+        const blast = !!e.detonate
+        const merged = !blast && floats.find(
+          (f) => f.targetId === e.targetId && f.kind !== 'float-blast' && f.kind !== 'float-blast-absorb' && (f.kind === 'float-absorb') === !!e.absorbed &&
             ev.at - f.at <= FLOAT_MERGE_MS,
         )
         if (merged) {
@@ -404,7 +409,7 @@ function indexEffects(events: TimelineEvent[]) {
           break
         }
         const effect: BattleEffect = {
-          kind: e.absorbed ? 'float-absorb' : e.crit ? 'float-crit' : 'float-damage',
+          kind: blast ? (e.absorbed ? 'float-blast-absorb' : 'float-blast') : e.absorbed ? 'float-absorb' : e.crit ? 'float-crit' : 'float-damage',
           targetId: e.targetId,
           actorId: e.actorId,
           value: e.amount,

@@ -59,6 +59,7 @@ import { comboLabel, strike } from './gate-impact.ts'
 import { conditionBadges, conditionPulse, elementalImpact, groundTrace, tracesAt } from './gate-elements.ts'
 import { bossBackdrop, bossFront, bossTitle, collapse, thunderHit } from './gate-boss-effects.ts'
 import { drawCutin } from './gate-cutin.ts'
+import { blastAt, drawBlast } from './gate-detonate.ts'
 import { ensemblePose, duetAt, fullDuet } from './gate-ensemble.ts'
 import { drawDuet, landing, partnerTrails } from './gate-partner-effects.ts'
 import { ultimateChannel, ultimateImpact } from './gate-ultimate.ts'
@@ -242,6 +243,7 @@ export async function prepareGate(
     const victory = win ? victoryAt(tl, t) : undefined
     const chief = bossMoment(plan.boss, state, t)
     const duet = duetAt(plan.duets, t)
+    const blast = blastAt(plan.blasts, t)
     const fast = speed > 2
     const phase = duelPhase(plan, t, fast)
     if (phase?.kind === 'mvp') {
@@ -697,7 +699,8 @@ export async function prepareGate(
       const origin = byId(owner.id)!
       const heavy = !!cast.entry.charge?.spent
       for (const hit of cast.ultimate?.effects ?? cast.targets) {
-        if (leap?.hit === hit || cast.entry.bossCue === 'release') continue
+        // 引爆有自己的轨迹，不再补一发飞行物
+        if (leap?.hit === hit || cast.entry.bossCue === 'release' || hit.entry.detonate) continue
         const target = byId(hit.entry.targetId)
         if (!target) continue
         const bolt = missile(cast.weapon?.kind, hit.entry)
@@ -785,6 +788,7 @@ export async function prepareGate(
         strike(c, hit, dest, t, fast)
       }
     }
+    if (blast) drawBlast(c, blast, t, centers, positions.get(blast.target.id)!.size, fast)
     c.restore()
     for (const { entry: e, at } of recent) {
       const dest = byId(e.targetId)
@@ -918,6 +922,10 @@ export async function prepareGate(
             ? ['吸收 ', '#b0edff']
             : e.kind === 'float-crit'
               ? ['暴击 ', '#ffe278']
+              : e.kind === 'float-blast'
+              ? ['引爆 ', '#ffb0a0']
+              : e.kind === 'float-blast-absorb'
+              ? ['引爆 · 吸收 ', '#b0edff']
               : e.kind === 'float-shield'
                 ? ['盾 ', '#89d9ff']
                 : ['−', '#fff6e9']
@@ -930,8 +938,9 @@ export async function prepareGate(
       const bossFloat = e.targetId === plan.boss?.actor.id
       const floatX = bossFloat && !ranks?.flanks ? anchor.x - w * 0.248 : anchor.x
       const text = prefix + Math.round(e.value)
+      const blastFloat = e.kind === 'float-blast' || e.kind === 'float-blast-absorb'
       const fontSize =
-        e.kind === 'float-crit' ? 21 + (fast ? 0 : Math.round(5 * (1 - clamp(e.progress * 6)))) : 15
+        blastFloat || e.kind === 'float-crit' ? (blastFloat ? 24 : 21) + (fast ? 0 : Math.round(5 * (1 - clamp(e.progress * 6)))) : 15
       const size = Math.min(fontSize, Math.floor((w * (bossFloat ? 0.5 : 0.4)) / text.length))
       const margin = size * text.length * 0.5 + 4
       c.save()
@@ -940,7 +949,12 @@ export async function prepareGate(
       c.restore()
     }
     if (combo && intro === undefined && chief?.phase !== 'fall') comboLabel(c, combo, t, w, h, fast)
-    const bond = recent.find((ev) => ev.entry.bond && (!cast || ev.at >= cast.at))?.entry.bond
+    const link = recent.find(
+      ({ entry: e, at }) => (e.bond || (e.detonate && e.kind === 'tactic')) && (!cast || at >= cast.at),
+    )
+    const caption = link?.entry.bond
+      ? '羁绊 · ' + link.entry.bond.name
+      : link && plan.blasts.find((b) => b.at === link.at)?.caption
     const line =
       (chief?.phase === 'summon' ||
       chief?.phase === 'regen' ||
@@ -950,8 +964,8 @@ export async function prepareGate(
         ? chief.cue?.event.entry.text
         : undefined) ??
       warning?.text ??
-      (bond
-        ? '羁绊 · ' + bond.name
+      (caption
+        ? caption
         : cast?.entry.skill && owner
           ? (field ? (owner.side === 'ally' ? '我方  ' : duelThemes[field].foe + '  ') : '') +
             owner.name +
@@ -1009,6 +1023,7 @@ export async function prepareGate(
       conditions: units.flatMap((u) => state.units[u.id].conditions ?? []).join(' '),
       combo: combo?.combo,
       bond: duet?.cue.name,
+      blast: blast?.archetype,
       duo: pairShot && duet && duet.p < 0.76,
     }
   }

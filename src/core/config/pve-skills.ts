@@ -1,7 +1,9 @@
 import type { SkillDef, SkillEffect, SkillTarget } from '../model/types.ts'
 import { chargeHintOf } from '../utils/charge.ts'
-import { PVE_TACTICS as P } from './economy.ts'
+import { ARCHETYPE, PVE_TACTICS as P } from './economy.ts'
+import { ARCHETYPE_LIST } from './archetypes.ts'
 import { PARTNERS } from './partners.ts'
+import { normalDesc } from './skills.ts'
 
 export const TARGET_NAMES: Record<SkillTarget, string> = {
   alternatingColumn: '同列轮换的一位友方',
@@ -87,7 +89,7 @@ const SIGNATURES: Record<string, [string, ...SkillEffect[]]> = {
   sunbin: ['减灶诱敌', mark('flank'), weaken('flank')],
   lijing: ['夜袭后阵', hit('rear'), weaken('rear', 'atk')],
   banchao: ['探明后阵', mark('rear'), hit('rear')],
-  zuchongzhi: ['密率校准', mark('exposed'), hit('exposed')],
+  zuchongzhi: ['密率校准', hit('exposed')],
   zhangheng: ['候风观象', mark('charging'), hit('charging')],
   galileo: ['远镜定标', mark('rear')],
   huangzhong: ['穿杨远射', hit('enemy')],
@@ -114,7 +116,7 @@ const SIGNATURES: Record<string, [string, ...SkillEffect[]]> = {
   weiqing: ['正面压阵', weaken('enemy', 'atk'), hit()],
   huoqingbing: ['轻骑绝后', hit('openLane'), hit('rear')],
   alexander: ['楔阵破盾', hit('shielded'), shield('self')],
-  chengjisihan: ['骑射穿阵', hit('rear'), mark('rear')],
+  chengjisihan: ['骑射火矢', hit('rear'), dot('rear', 'burn')],
   zhaoyun: ['回马护卫', special('coverWounded', 'self'), shield('endangered'), hit()],
   mayuan: ['逐空长驱', hit('openLane')],
   zhugeliang: ['八阵扰敌', weaken('allEnemies')],
@@ -122,13 +124,13 @@ const SIGNATURES: Record<string, [string, ...SkillEffect[]]> = {
   sugeliadi: ['诘问起势', stun('charging')],
   aristotle: ['观势设防', shield('threatened'), boost('threatened')],
   hanfei: ['执法禁令', stun('charging'), weaken('charging')],
-  direnjie: ['识破奇袭', mark('sniper'), shield('sniped')],
+  direnjie: ['识破奇袭', shield('sniped'), hit('sniper')],
   libing: ['分水布堰', shield('otherColumn'), shield('self')],
   archimedes: ['杠杆支撑', shield('frontAllies'), hit()],
   newton: ['引力牵制', weaken('charging', 'atk'), hit('charging')],
   curie: ['辐流溯源', dot('charging')],
-  zhenghe: ['护航同列', shield('allyColumn'), special('cover', 'self')],
-  xuxiake: ['踏勘险路', shield('pressuredColumn')],
+  zhenghe: ['船队炮击', hit(), special('cover', 'self')],
+  xuxiake: ['踏勘险路', mark('enemy'), hit()],
   caesar: ['前列推进', boost('frontAllies'), hit()],
   octave: ['轮替执盾', shield('frontUnshielded'), boost('frontAllies')],
   shangyang: ['主攻令', mark('enemy'), boost('allyColumn')],
@@ -190,8 +192,13 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
   const definition = SIGNATURES[id]
   if (!definition) throw new Error('缺少队员 PvE 战技配置：' + id)
   const [name, ...signature] = definition
+  const power = ARCHETYPE_LIST.some((a) => signature.some(a.madeBy)) ? ARCHETYPE.MAKER_DAMAGE : 1
   return original.map((base) => {
-    if (base.kind === 'normal') return base
+    if (base.kind === 'normal') {
+      if (power === 1) return base
+      const ratio = base.ratio * power
+      return { ...base, ratio, desc: normalDesc(ratio) + chargeHintOf(base.kind) }
+    }
     const ultimate = base.kind === 'ultimate'
     const effects = signature.map((effect): SkillEffect => {
       if (effect.type === 'damage') {
@@ -199,7 +206,7 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
         const hits = signature.filter((e) => e.type === 'damage').length
         return {
           ...effect,
-          ratio: ((ultimate ? P.finisher : P.strike) * (area ? P.columnRatio : 1)) / hits,
+          ratio: ((ultimate ? P.finisher : P.strike) * (area ? P.columnRatio : 1) * power) / hits,
         }
       }
       if ('ratio' in effect) return { ...effect, ratio: effect.ratio * (ultimate ? P.supportUltimate : 1) }
@@ -207,7 +214,7 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
       return { ...effect }
     })
     if (ultimate && effects.every((e) => e.type === 'designate' || e.type === 'control')) {
-      effects.push({ type: 'damage', target: effects[0].target, ratio: P.finisher })
+      effects.push({ type: 'damage', target: effects[0].target, ratio: P.finisher * power })
     }
     // 保留原型的打断、全队救护与炮阵释放窗口。
     if (
@@ -224,7 +231,7 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
       base.effects.some((e) => e.type === 'damage') &&
       !effects.some((e) => e.type === 'damage')
     )
-      effects.push({ type: 'damage', target: 'allEnemies', ratio: P.finisher * P.columnRatio })
+      effects.push({ type: 'damage', target: 'allEnemies', ratio: P.finisher * P.columnRatio * power })
     return {
       ...base,
       perEffectRatio: true,

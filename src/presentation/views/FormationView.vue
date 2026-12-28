@@ -32,6 +32,7 @@ import { expeditionArt } from '../../core/config/art.ts'
 import { FRONT_SLOTS, TEAM_SIZE } from '../../core/systems/team.ts'
 import { planAutoTeam } from '../../core/systems/derive.ts'
 import {
+  archetypeHint,
   bondProgressList,
   filledSlotCount,
   formationSlotRows,
@@ -73,6 +74,7 @@ const teamCount = computed(() => filledSlotCount(store.save))
 const bondProgress = computed(() => bondProgressList(store.bondStates))
 const activeBonds = computed(() => bondProgress.value.filter((b) => b.active).length)
 const nearest = computed(() => nearestBond(bondProgress.value))
+const archetype = computed(() => archetypeHint(store.save, store.archetypes))
 
 /** 自动编队方案（core 纯函数） */
 const autoPlan = computed(() => planAutoTeam(store.save))
@@ -179,6 +181,15 @@ async function applyAuto(): Promise<void> {
         前往远征
       </button>
     </div>
+
+    <button
+      v-if="store.ownedHeroes.length > 0"
+      class="tiny formation-hint formation-archetype"
+      data-testid="formation-archetype-hint"
+      @click="bondOpen = true"
+    >
+      <b>{{ archetype.title }}</b> <span class="muted">{{ archetype.detail }} ›</span>
+    </button>
 
     <!-- 羁绊提示：离激活最近的那条（铁律 #27：养成规则必须在玩家眼前） -->
     <div
@@ -305,5 +316,6 @@ async function applyAuto(): Promise<void> {
 
 <style scoped src="../styles/formation.css"></style>
 <style scoped>
+.formation-archetype { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--c-gold-2); }
 .formation-slot.guarded { outline: 2px solid var(--c-gold-2); outline-offset: -2px; }
 </style>

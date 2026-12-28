@@ -1,0 +1,96 @@
+/** 流派强度的公共口径，报表与 tests/unit/archetype-balance.test.ts 共用。 */
+import { HEROES, HERO_INDEX } from '../../src/core/config/heroes/index.ts'
+import { ARCHETYPE_LIST } from '../../src/core/config/archetypes.ts'
+import { STAGES, stageEncounter } from '../../src/core/config/stages.ts'
+import { Rng } from '../../src/core/rng.ts'
+import { heroArchetypes } from '../../src/core/systems/archetype.ts'
+import { runBattle } from '../../src/core/systems/battle.ts'
+import { generateRelic, makeRelicUid } from '../../src/core/systems/relic.ts'
+import { preferredSlotForRole } from '../../src/core/systems/team.ts'
+import type { ArchetypeId, HeroRuntime } from '../../src/core/model/types.ts'
+import { referenceGearAt } from './reference-build.ts'
+import '../../src/core/config/relics.ts'
+
+/** 新号靠 SR 与 R 就该凑得出，所以只用这两档比 */
+const COMMON = HEROES.filter((h) => h.rarity === 'SR' || h.rarity === 'R')
+const HEALERS = ['nangdengel', 'huatuo']
+const DEALERS = COMMON.filter(
+  (h) => (h.role === '猛将' || h.role === '器者') && heroArchetypes(h).makes.length === 0
+    && h.skills.some((s) => s.kind === 'battle' && s.effects.some((e) => e.type === 'damage')),
+).map((h) => h.id)
+
+export const BOSS_STAGES = STAGES.filter((s) => s.isBoss)
+
+function hero(id: string, level: number, slot: number): HeroRuntime {
+  const def = HERO_INDEX.get(id)!
+  const [star, skill, relic] = referenceGearAt(level)
+  // 词条固定，只比阵容
+  const rng = new Rng(777)
+  const relics = Array.from({ length: 6 }, (_, i) =>
+    generateRelic(`${def.relicAffinity[0]}_${(i % 5) + 1}`, rng, relic, makeRelicUid(i + 1)))
+  return {
+    def, relics, slot,
+    state: { id, level, exp: 0, star, skillLevels: [skill, skill, skill], shards: 0, coreAwakened: star >= 4, obtainedAt: 0 },
+  }
+}
+
+export function deploy(ids: readonly string[], level: number): HeroRuntime[] {
+  const front = ids.filter((id) => preferredSlotForRole(HERO_INDEX.get(id)!.role) === 'front')
+  const back = ids.filter((id) => !front.includes(id))
+  while (front.length > 3) back.push(front.pop()!)
+  while (back.length > 3) front.push(back.pop()!)
+  return [...front.map((id, i) => hero(id, level, i)), ...back.map((id, i) => hero(id, level, 3 + i))]
+}
+
+/** 各首领关能扛住的最大敌方倍率的对数，十章平均。两队之差就是强度差。 */
+export function bossCeiling(ids: readonly string[], seeds = 3, steps = 6): number {
+  let sum = 0
+  for (const stage of BOSS_STAGES) {
+    const allies = deploy(ids, stage.chapter * 24)
+    const encounter = stageEncounter(stage)
+    let lo = Math.log(0.15)
+    let hi = Math.log(8)
+    for (let i = 0; i < steps; i++) {
+      const mid = (lo + hi) / 2
+      let wins = 0
+      for (let s = 0; s < seeds; s++) {
+        const ctx = { mode: 'pve' as const, seed: 1000 + s * 131 + i }
+        if (runBattle({ allies, ...encounter, enemyScale: stage.enemyScale * Math.exp(mid), ctx }).win) wins++
+      }
+      if (wins * 2 >= seeds) lo = mid
+      else hi = mid
+    }
+    sum += (lo + hi) / 2
+  }
+  return sum / BOSS_STAGES.length
+}
+
+const MEMBERS = new Map(
+  ARCHETYPE_LIST.map((a) => [a.id, {
+    makers: COMMON.filter((h) => heroArchetypes(h).makes.includes(a.id)).map((h) => h.id),
+    users: COMMON.filter((h) => heroArchetypes(h).uses.includes(a.id)).map((h) => h.id),
+  }]),
+)
+
+/** 抽一队：一名医者，指定人数的制造者与利用者，其余补输出。人数为 0 就是五名输出。 */
+export function sampleTeams(id: ArchetypeId, makers: number, users: number, count: number): string[][] {
+  const rng = new Rng(21)
+  const pool = MEMBERS.get(id)!
+  const others = DEALERS.filter((h) => !pool.users.includes(h))
+  return Array.from({ length: count }, () => {
+    const team = new Set<string>()
+    const add = (from: readonly string[], n: number) => {
+      const size = team.size + n
+      while (team.size < size) team.add(from[Math.floor(rng.next() * from.length)])
+    }
+    add(HEALERS, 1)
+    add(pool.makers, makers)
+    add(pool.users, users)
+    add(makers + users ? others : DEALERS, 6 - team.size)
+    return [...team]
+  })
+}
+
+export function averageCeiling(teams: readonly string[][], seeds?: number, steps?: number): number {
+  return teams.reduce((sum, team) => sum + bossCeiling(team, seeds, steps), 0) / teams.length
+}

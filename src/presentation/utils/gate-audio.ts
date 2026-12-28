@@ -28,6 +28,7 @@ const elementSounds: Record<Element, SfxName> = {
 }
 const conditionSounds: Record<BattleCondition, [SfxName, number]> = {
   stun: ['el-metal', 0.7], silence: ['el-water', 0.7], poison: ['el-wood', 0.75], burn: ['el-fire', 1], mark: ['el-metal', 1.25],
+  designate: ['el-metal', 1.5],
 }
 /** 各英灵终结技的短旋律。低音用鼓，中音用拨弦，高音用钟。 */
 const phrases: Record<GateStyle | GateTechnique, number[]> = {
@@ -193,12 +194,20 @@ export function soundCues(plan: GatePlan, from: number, to: number, speed: numbe
       if (contact.kind === 'crit') add('crit', 1, { heavy, pan: -pan })
       if (contact.finisher) add('ult-impact', 1, { heavy })
       else if (contact.kind === 'heavy') add('ult-impact', 0.7, { heavy })
+      if (contact.blast) {
+        add('el-fire', 1, { heavy, rate: 0.8, pan })
+        add('crit', 0.8, { heavy, duck: true, rate: 0.75 })
+      }
       if (contact.combo > 1) add('note-pluck', 0.6, { rate: step, pan })
     }
     if (e.shieldState?.broken) add('shield-break', 1, { heavy: true, duck: true, pan })
     else if (e.absorbed || e.immuneElement) add('shield', 0.8, { rate: e.immuneElement ? 1.25 : 1, pan })
 
     if (e.bond) add('bond', 0.9)
+    else if (e.detonate && e.kind === 'tactic') {
+      // 锁定声越来越急，接下一条的重击
+      for (let i = 0; i < 3; i++) add('el-metal', 0.6 + i * 0.15, { rate: 1.3 + i * 0.25, delay: (i * 0.09) / speed, pan })
+    }
     else if (e.kind === 'death') add('kill', 1, { heavy: true, pan })
     else if (e.kind === 'interrupt') add('interrupt', 1, { pan })
     else if (e.kind === 'telegraph') add('telegraph', 1)

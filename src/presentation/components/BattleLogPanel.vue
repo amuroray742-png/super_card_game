@@ -149,7 +149,7 @@ watch(
       <template v-for="(e, i) in visibleEntries" :key="i">
         <!-- 回合分隔 -->
         <div v-if="e.kind === 'round'" class="log-round">第 {{ e.round }} 回合</div>
-        <div v-else class="log-line" :data-action="e.actionId" :class="[`k-${e.kind}`, { linked: e.bond }]">
+        <div v-else class="log-line" :data-action="e.actionId" :class="[`k-${e.kind}`, { linked: e.bond, blast: e.detonate }]">
           <!--
             施法条目可展开：展开后看到「这次施法给了谁、给了多少」。
             ⚠ 明细来自 core 的 `beneficiaries`，表现层不自己算（铁律 #16）。
@@ -203,6 +203,7 @@ watch(
 
 <style scoped>
 .log-line.linked { border-left: 2px solid var(--c-gold-2); padding-left: 6px; color: var(--c-gold-2); }
+.log-line.blast { border-left: 2px solid #ff6f91; padding-left: 6px; color: #ffb7c6; }
 .log-panel {
   border-top: 1px solid var(--c-line);
   background: var(--c-bg-2);

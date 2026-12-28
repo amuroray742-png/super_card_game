@@ -93,6 +93,10 @@ export function buildSkills(role: Role, effect: UltimateEffect, tier: Tier, ulti
   return [normal, battle, ultimate].map(withChargeHint)
 }
 
+export function normalDesc(ratio: number): string {
+  return `普通攻击，造成约 ${Math.round(ratio * 100)}% 攻击力的伤害。`
+}
+
 function buildNormal(role: Role, p: number): SkillDef {
   const config: Record<Role, { name: string; ratio: number }> = {
     猛将: { name: '挥击', ratio: 1.0 },
@@ -106,7 +110,7 @@ function buildNormal(role: Role, p: number): SkillDef {
     id: 'normal',
     name: c.name,
     kind: 'normal',
-    desc: `普通攻击，造成约 ${Math.round(c.ratio * 100 * p)}% 攻击力的伤害。`,
+    desc: normalDesc(c.ratio * p),
     ratio: c.ratio * p,
     target: 'enemy',
     effects: [damage(c.ratio, 'enemy')],

@@ -383,13 +383,13 @@ export const BATTLE = {
   /** 仅用于设置页简易副本试映。正式挑战的队伍和难度不受影响。 */
   GATE_DUNGEON_LEVEL: {
     skillGold: 14,
-    skillWood: 21,
-    skillWater: 19,
+    skillWood: 19,
+    skillWater: 17,
     skillFire: 24,
     skillEarth: 31,
     enhanceTier1: 37,
     enhanceTier2: 124,
-    enhanceTier3: 186,
+    enhanceTier3: 182,
     relicZhanTan: 15,
     relicJiYing: 18,
     relicJianBi: 29,
@@ -415,14 +415,14 @@ export const BATTLE = {
   /** 首领试映沿用第一队名单，独立设置能看全机制与退场的试映练度。 */
   GATE_BOSS_DEMOS: [
     { chapter: 1, level: 73, star: 3 },
-    { chapter: 2, level: 96, star: 3 },
-    { chapter: 3, level: 130, star: 3 },
-    { chapter: 4, level: 162, star: 2 },
+    { chapter: 2, level: 88, star: 3 },
+    { chapter: 3, level: 124, star: 3 },
+    { chapter: 4, level: 158, star: 2 },
     { chapter: 5, level: 190, star: 2 },
-    { chapter: 6, level: 220, star: 2 },
+    { chapter: 6, level: 212, star: 2 },
     { chapter: 7, level: 230, star: 3 },
     // 织梦者第四回合末才召唤。沉渊试映补齐技能与适配套装，避免裸装长战。
-    { chapter: 8, level: 238, star: STAR.MAX },
+    { chapter: 8, level: 228, star: STAR.MAX },
     { chapter: 9, level: LEVEL.MAX, star: STAR.MAX, gear: { skill: SKILL.MAX_LEVEL, relic: RELIC.OVER_SEGMENT_START } },
     { chapter: 10, level: LEVEL.MAX, star: STAR.MAX, gear: { skill: SKILL.MAX_LEVEL, relic: RELIC.MAX_LEVEL } },
   ],
@@ -1526,6 +1526,14 @@ export const DROP_TABLES: Record<string, DropTableDef> = (() => {
   }
   return tables
 })()
+
+/** 流派数值。改动后跑 `npm run balance:archetype`。 */
+export const ARCHETYPE = {
+  /** 制造者自身伤害的倍数。制造状态的人出手轻，不补就不如多带一名输出 */
+  MAKER_DAMAGE: 1.5,
+  /** 引爆标定的重击倍率 */
+  DESIGNATE_RATIO: 5,
+} as const
 
 /** PvE 个人战技、终结技与搭档效果的标定参数。 */
 export const PVE_TACTICS = {

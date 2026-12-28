@@ -43,6 +43,7 @@ import { campAlert as campNeedsVisit, rollCamp } from '../../core/systems/camp.t
 import { HEROES, HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { STAGES, getStage } from '../../core/config/stages.ts'
 import { computeBondState, isTeamEmpty } from '../../core/systems/team.ts'
+import { teamArchetypes } from '../../core/systems/archetype.ts'
 import { type HeartbeatResult, type IdleActionResult } from '../../core/systems/actions.ts'
 import { idlePendingRolls, type ChannelSettlement } from '../../core/systems/idle.ts'
 import { getEquippedRelics, equippedOwnerMap, RELIC_SLOT_COUNT } from '../../core/systems/loadout.ts'
@@ -719,6 +720,8 @@ export const useGameStore = defineStore('game', () => {
 
   const teamPower = computed(() => buildTeamPower(save.value))
   const bondStates = computed(() => computeBondState(team.value))
+  /** 当前队伍的流派进度 */
+  const archetypes = computed(() => teamArchetypes(team.value.map((h) => h.def)))
   /** 竞技场用的是另一张羁绊表（按职业、五行凑人数），不能拿主线的状态去比对 */
   const arenaBondStates = computed(() => computeBondState(team.value, 'arena'))
   const teamEmpty = computed(() => isTeamEmpty(save.value.team.slots))
@@ -1573,6 +1576,7 @@ export const useGameStore = defineStore('game', () => {
     teamPower,
     teamEmpty,
     bondStates,
+    archetypes,
     arenaBondStates,
     dailyStatus,
     currentStage,

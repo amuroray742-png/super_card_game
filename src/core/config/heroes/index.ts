@@ -9,6 +9,7 @@ import { ROSTER, type RosterEntry, type Tier } from './roster.ts'
 import { buildPassives, buildSkills } from '../skills.ts'
 import { buildPveSkills } from '../pve-skills.ts'
 import { getHeroTrait } from '../traits.ts'
+import { archetypesUsedBy } from '../archetypes.ts'
 import { getHeroPanel } from './panels.ts'
 import { TIER_PROFILES, type TierProfile } from './tiers.ts'
 import { portraitPath } from '../art.ts'
@@ -106,6 +107,7 @@ function buildHero(entry: RosterEntry): HeroDef {
     arenaSkills,
     passives: buildPassives(entry.role, entry.tier),
     trait: getHeroTrait(entry.id),
+    detonates: archetypesUsedBy(entry.id),
     panel: getHeroPanel(entry.id),
     relicAffinity: relicAffinity(entry.role),
     bio: getBio(entry.id),

@@ -37,6 +37,7 @@ import type {
 } from '../model/types.ts'
 import { ARENA_CAPS, BATTLE, ELEMENT_BEATS } from '../config/economy.ts'
 import { BattlePartners, cleanse, tacticalHighlight } from './partner-battle.ts'
+import { detonationTarget, takeDetonation } from './archetype.ts'
 import { BOARD_SLOTS, COLUMNS, enemyPositions, gridTargets, living, singleOffensive, threatenedUnits } from './battle-grid.ts'
 import { TARGET_NAMES } from '../config/pve-skills.ts'
 import { PVE_TACTICS as P } from '../config/economy.ts'
@@ -147,6 +148,7 @@ export function buildAllyUnits(heroes: HeroRuntime[], ctx: BattleContext): Battl
         skillUnlocked(s, hero.state.star, hero.state.level, ctx.mode),
       ),
       trait: hero.def.trait,
+      ...(ctx.mode === 'arena' ? {} : { detonates: hero.def.detonates }),
       charge: 0,
       chargeMax: BATTLE.ULTIMATE_CHARGE_MAX,
       chargingSkillIndex: -1,
@@ -289,7 +291,7 @@ export function simulateBattle(
     if (entry.kind === 'skill') { actionId++; inAction = true }
     // 竞技不启用搭档联动，仍需按行动关联镜像双方的出手与落点。
     if (inAction) entry.actionId = actionId
-    if (entry.condition || entry.bond || entry.skillStatus === 'cleanse' || entry.kind === 'death') {
+    if (entry.condition || entry.bond || entry.detonate || entry.skillStatus === 'cleanse' || entry.kind === 'death') {
       const target = all.find((u) => u.id === entry.targetId)
       if (target) changed.add(target)
     }
@@ -297,7 +299,7 @@ export function simulateBattle(
       const before = reported.get(unit.id) ?? []
       const active: BattleCondition[] = []
       if (unit.alive) for (const s of unit.statuses) {
-        const kind = s.kind === 'mark' ? 'mark' : s.kind === 'control' ? s.controlKind : s.kind === 'dot' ? s.dotKind : undefined
+        const kind = s.kind === 'mark' || s.kind === 'designate' ? s.kind : s.kind === 'control' ? s.controlKind : s.kind === 'dot' ? s.dotKind : undefined
         if (kind && !active.includes(kind)) active.push(kind)
       }
       if (before.length === active.length && before.every((kind, i) => active[i] === kind)) continue
@@ -995,6 +997,7 @@ function performSkill(
     applyEffect(effect, source, all, strength, ctx, rng, hooks, {
       beneficiaries,
       cast: entry,
+      skillPower: 1 + skillEffectPct(source.skillLevels[skillIndex] ?? 1),
       scaleEffects: skill.perEffectRatio ?? false,
       state,
       env,
@@ -1065,12 +1068,43 @@ function holdReason(unit: BattleUnit, all: BattleUnit[]): string | null {
 }
 
 interface EffectOptions {
+  /** 出手技能的等级加成，引爆的重击一起吃 */
+  skillPower: number
   scaleEffects: boolean
   cast: BattleLogEntry
   beneficiaries: NonNullable<BattleLogEntry['beneficiaries']>
   state: ActionState
   env: TraitEnv
   forcedTarget?: BattleUnit
+}
+
+/** 命中带队友状态的敌人时引爆：消耗状态，追加一次重击。 */
+function detonate(
+  source: BattleUnit,
+  target: BattleUnit,
+  all: BattleUnit[],
+  power: number,
+  ctx: BattleContext,
+  rng: Rng,
+  hooks: EffectHooks,
+) {
+  const taken = takeDetonation(source, target, hooks.round)
+  if (!taken) return
+  const { archetype, maker } = taken
+  const tag = { archetype: archetype.id, maker }
+  hooks.push({
+    round: hooks.round,
+    kind: 'tactic',
+    actorId: source.id,
+    targetId: target.id,
+    amount: 0,
+    detonate: tag,
+    text: `${source.name}引爆${all.find((u) => u.id === maker)?.name ?? '队友'}的${archetype.name}，重击${target.name}`,
+  })
+  dealDamage(source, target, archetype.ratio * power, ctx, rng, {
+    ...hooks,
+    push: (e) => hooks.push(e.kind === 'damage' && e.targetId === target.id ? { ...e, detonate: tag } : e),
+  })
 }
 
 function intercept(all: BattleUnit[], attacker: BattleUnit, target: BattleUnit, hooks: EffectHooks): BattleUnit {
@@ -1105,7 +1139,9 @@ function applyEffect(
   hooks: EffectHooks,
   options: EffectOptions,
 ) {
-  const aimed = effect.type === 'damage' && singleOffensive(effect.target) ? hooks.partners?.aim(source,options.env) : undefined
+  const aimed = effect.type === 'damage' && singleOffensive(effect.target)
+    ? hooks.partners?.aim(source,options.env) ?? detonationTarget(source,all,hooks.round)
+    : undefined
   const forced = aimed ?? (singleOffensive(effect.target) ? options.forcedTarget : undefined)
   const targets = selectTargets(effect, source, all, forced, ctx)
   const actual: BattleUnit[] = []
@@ -1120,6 +1156,7 @@ function applyEffect(
           dmgTarget.lastAttackerId = source.id
           if (outcome.shieldBroken) dmgTarget.lostShieldAt = hooks.round
           if (source.alive) hooks.partners?.hit(source,dmgTarget,outcome,options.env)
+          detonate(source,dmgTarget,all,options.skillPower,ctx,rng,hooks)
         }
         if (!source.alive) break
         afterDirectDamage(source, dmgTarget, ratio, outcome, options.env, options.state, {
@@ -1320,6 +1357,7 @@ function applyEffect(
         }
         hooks.push({
           round: hooks.round, kind: 'tactic', actorId: source.id, targetId: target.id,
+          ...(effect.type === 'designate' ? { condition: 'designate' as const } : {}),
           skillStatus: effect.type, amount: 0, text: target.name + detail,
         })
         break

@@ -70,7 +70,7 @@ describe('终结技特写', () => {
   })
 
   it('空目标终结技只收势，不给已退场敌人补命中或插入空特写', () => {
-    const plan = play(30)
+    const plan = play(124)
     const empty = plan.casts.filter((c) => c.entry.charge?.spent && !c.targets.length)
     expect(empty.length).toBeGreaterThan(0)
     expect(empty.every((c) => !fullCut(c, 'all', 1) && !c.ultimate)).toBe(true)

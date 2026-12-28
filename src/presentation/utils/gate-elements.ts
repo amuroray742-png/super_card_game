@@ -190,6 +190,7 @@ const conditions = {
   poison: ['毒', '#b6f36f'],
   burn: ['燃', '#ff925e'],
   mark: ['墨', '#9dd3ff'],
+  designate: ['标', '#ff6f91'],
 } as const satisfies Record<BattleCondition, readonly [string, string]>
 /** 状态徽记独立于命中及掉血。名册的盾条、姓名与蓄力点下方不占空间。 */
 export function conditionBadges(
@@ -247,6 +248,14 @@ export function conditionPulse(c: Pen, kind: BattleCondition, pos: Point, age: n
       c.fillRect(x, y, 4, 8)
     }
     if (kind === 'poison') ring(c, x, y, 3 + (i % 3), 3 + (i % 3), tint, 2)
+    // 准星由外向内收拢，落在被标定的敌人身上
+    if (kind === 'designate' && i < 4) {
+      c.rotate(TAU / 4)
+      c.fillStyle = tint
+      const r = 34 - 16 * Math.min(1, p * 2)
+      c.fillRect(r, -1, 11, 3)
+      if (i === 0) ring(c, 0, 0, r, r, tint, 2)
+    }
     if (kind === 'mark') {
       c.fillStyle = '#151832'
       c.fillRect(x, y, 9, 10)

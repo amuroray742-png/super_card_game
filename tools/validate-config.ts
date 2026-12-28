@@ -24,6 +24,8 @@ import { STAGES, stageMonotonicityIssues } from '../src/core/config/stages.ts'
 import { RELIC_DEFS, RELIC_SETS } from '../src/core/systems/relic.ts'
 import { ENEMY_INDEX, getEnemy } from '../src/core/config/enemies.ts'
 import { PARTNERS } from '../src/core/config/partners.ts'
+import { ARCHETYPE_LIST } from '../src/core/config/archetypes.ts'
+import { heroArchetypes } from '../src/core/systems/archetype.ts'
 import { BONDS } from '../src/core/config/bonds.ts'
 import {
   CAMP_BUILDINGS,
@@ -131,6 +133,17 @@ checkUnique('PvE 搭档', PARTNERS.map(p => p.id))
 const members = PARTNERS.flatMap(p => p.members)
 checkUnique('搭档成员',members)
 if (members.length !== HEROES.length || HEROES.some(h => !members.includes(h.id))) err('B/REF','搭档表必须逐人覆盖名册')
+for (const a of ARCHETYPE_LIST) {
+  checkUnique(`${a.name}利用者`, [...a.users])
+  for (const id of a.users) {
+    const hero = HEROES.find(h => h.id === id)
+    if (!hero) err('B/REF', `${a.name}的利用者 ${id} 不在名册中`)
+    else if (heroArchetypes(hero).makes.includes(a.id)) err('B/REF', `${hero.name}不能既制造又利用${a.name}`)
+  }
+  const common = HEROES.filter(h => h.rarity !== 'SSR').map(heroArchetypes)
+  if (!common.some(h => h.makes.includes(a.id)) || !common.some(h => h.uses.includes(a.id)))
+    err('B/REF', `${a.name}要能只用 SR 及以下凑齐`)
+}
 checkUnique('敌人', [...ENEMY_DEFS.keys()])
 checkUnique('BOSS', [...BOSS_DEFS.keys()])
 checkUnique('关卡', STAGES.map((s) => String(s.id)))

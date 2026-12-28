@@ -25,6 +25,7 @@
     "balance:recalibrate:dungeon": "tsx tools/balance/recalibrate-dungeon.ts",
     "balance:camp": "tsx tools/balance/camp.ts",
     "balance:ladder": "tsx tools/balance/ladder.ts",
+    "balance:archetype": "tsx tools/balance/archetype.ts",
     "balance:pvp": "tsx tools/balance/pvp-sample.ts",
     "validate:config": "tsx tools/validate-config.ts",
     "h4:serve": "tsx tools/h4/serve.ts",

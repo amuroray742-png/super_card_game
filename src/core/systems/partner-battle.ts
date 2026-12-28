@@ -1,6 +1,7 @@
 import type { BattleLogEntry, BattleUnit, StatusEffect } from '../model/types.ts'
 import { PARTNER_BY_HERO, type PartnerDef, type PartnerRule } from '../config/partners.ts'
 import { PVE_TACTICS as P } from '../config/economy.ts'
+import { formatNumber } from '../utils/format.ts'
 import { living, lowestHealth } from './battle-grid.ts'
 import type { DamageOutcome, TraitEnv } from './traits.ts'
 
@@ -208,6 +209,12 @@ export function cleanse(unit: BattleUnit, poisonOnly = false) {
 }
 
 export function tacticalHighlight(log: BattleLogEntry[], units: BattleUnit[]): string | undefined {
+  const blasts = log.filter((e) => e.detonate && e.kind === 'damage')
+  if (blasts.length) {
+    // 打在护盾上的也算，全额吸收时 amount 就是吸收量
+    const total = blasts.reduce((sum, e) => sum + e.amount + (e.absorbed ? 0 : (e.shieldState?.absorbed ?? 0)), 0)
+    return `引爆 ${blasts.length} 次，共打出 ${formatNumber(total)} 点伤害`
+  }
   const bond = log.find((e) => e.bond)
   if (bond) return bond.text
   const guard = log.find((e) => e.kind === 'guard')

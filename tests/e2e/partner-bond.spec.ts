@@ -300,7 +300,8 @@ const CASES: readonly BondCase[] = [
       { id: 'libai', slot: 2 },
     ],
     stage: 1,
-    level: 60,
+    // 只有张衡会标定，等级再高第一回合就打完了，轮不到祖冲之循标
+    level: 20,
     effect: ({ replay, bond, index }) => {
       // 后果：发起者**循标**打在被标定的目标上（紧跟着羁绊条目的那条伤害）
       const hit = firstEntryBy(replay.log, index, bond.bond!.initiator)
