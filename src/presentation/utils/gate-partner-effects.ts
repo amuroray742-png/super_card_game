@@ -1,5 +1,5 @@
 import { GATE_ULTIMATE_ART } from '../../core/config/art.ts'
-import type { PartnerRule } from '../../core/config/partners.ts'
+import type { PartnerMotif } from '../../core/config/partners.ts'
 import type { PartnerCue } from './gate-ensemble.ts'
 import { clamp, glow, label, ring, TAU } from './gate-effects.ts'
 import { accents, ray } from './gate-ultimate.ts'
@@ -7,7 +7,7 @@ import { accents, ray } from './gate-ultimate.ts'
 type Pen = CanvasRenderingContext2D
 type Point = { x: number; y: number }
 
-const ink: Record<PartnerRule, string> = {
+const ink: Record<PartnerMotif, string> = {
   break: '#ff9654',
   encircle: '#ffce53',
   sight: '#77eaff',
@@ -48,7 +48,7 @@ export function partnerTrails(
 ) {
   const target = centers.get(cue.target.id)
   if (!target) return
-  const tint = ink[cue.rule]
+  const tint = ink[cue.motif]
   c.save()
   c.globalAlpha *= clamp(p * 9) * clamp((1 - p) * 10)
   c.globalCompositeOperation = 'lighter'
@@ -85,44 +85,44 @@ export function partnerTrails(
     const r = 20 + rise * 16
     ring(c, 0, 0, r, r, tint, 1.65)
     if (!fast)
-      switch (cue.rule) {
+      switch (cue.motif) {
         case 'break':
         case 'exploit':
         case 'ride':
-          c.rotate(cue.rule === 'break' ? 0 : cue.rule === 'ride' ? 0.74 : -0.74)
+          c.rotate(cue.motif === 'break' ? 0 : cue.motif === 'ride' ? 0.74 : -0.74)
           for (const s of [-1, 1]) ray(c, s * r * 0.55, -r, s * 4, r, 4, tint)
           break
         case 'sight':
         case 'encircle':
         case 'print':
-          c.rotate(cue.rule === 'print' ? Math.PI / 4 : 0)
-          if (cue.rule === 'print') {
+          c.rotate(cue.motif === 'print' ? Math.PI / 4 : 0)
+          if (cue.motif === 'print') {
             c.strokeStyle = tint
             c.lineWidth = 2
             c.strokeRect(-21, -21, 42, 42)
           }
           for (let i = 0; i < 4; i++) {
             c.rotate(TAU / 4)
-            ray(c, r * 1.42, 0, r * 0.38, 0, cue.rule === 'encircle' ? 6 : 2, tint)
+            ray(c, r * 1.42, 0, r * 0.38, 0, cue.motif === 'encircle' ? 6 : 2, tint)
           }
           break
         case 'triage':
         case 'aid':
         case 'divert':
-          for (let i = 0; i < (cue.rule === 'aid' ? 6 : 4); i++) {
-            c.rotate(TAU / (cue.rule === 'aid' ? 6 : 4))
+          for (let i = 0; i < (cue.motif === 'aid' ? 6 : 4); i++) {
+            c.rotate(TAU / (cue.motif === 'aid' ? 6 : 4))
             ray(c, 0, 0, r * 0.79, 0, 5, tint)
           }
-          if (cue.rule === 'divert') ring(c, 0, 0, r * 1.3, 9, tint, 2)
+          if (cue.motif === 'divert') ring(c, 0, 0, r * 1.3, 9, tint, 2)
           break
         case 'defend':
         case 'interrupt':
         case 'command':
           for (let j = 0; j < 3; j++) {
             const y = 12 - j * 10 - 8 * rise
-            for (const s of [-1, 1]) ray(c, 0, y, s * 23, y + (cue.rule === 'defend' ? -12 : 12), 3, tint)
+            for (const s of [-1, 1]) ray(c, 0, y, s * 23, y + (cue.motif === 'defend' ? -12 : 12), 3, tint)
           }
-          if (cue.rule === 'interrupt') ring(c, 0, 0, r * 1.17, r * 1.17, tint, 2)
+          if (cue.motif === 'interrupt') ring(c, 0, 0, r * 1.17, r * 1.17, tint, 2)
       }
   }
   c.restore()
@@ -138,7 +138,7 @@ export function drawDuet(
   images: Map<string, HTMLImageElement>,
 ) {
   if (p >= 0.76) return
-  const light = ink[cue.rule]
+  const light = ink[cue.motif]
   const reveal = 1 - (1 - clamp(p / 0.26)) ** 3
   const exit = clamp((p - 0.54) / 0.22) ** 2
   const half = Math.min(h * 0.127, w * 0.269)

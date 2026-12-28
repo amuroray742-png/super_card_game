@@ -11,14 +11,19 @@
  * ⚠ 这里**不得**读 `Date.now()` / `Math.random()`：派生必须是存档的纯函数。
  */
 import type {
+  ArchetypeId,
   ArenaLoadout,
+  HeroDef,
   HeroRuntime,
   HeroState,
   RelicInstance,
   Role,
   SaveData,
 } from '../model/types.ts'
+import { ARCHETYPE_LIST } from '../config/archetypes.ts'
+import { ARCHETYPE } from '../config/economy.ts'
 import { HEROES, HERO_INDEX } from '../config/heroes/index.ts'
+import { heroArchetypes } from './archetype.ts'
 import { getEquippedRelics } from './loadout.ts'
 import { buildArenaLoadout } from './arena.ts'
 import { FRONT_SLOTS, preferredSlotForRole, TEAM_SIZE, getTeamPower } from './team.ts'
@@ -178,63 +183,66 @@ export interface AutoTeamPlan {
 }
 
 /**
- * **一键编队**的方案（纯函数，可单测）。
+ * 一键编队：先凑一套流派的三人核心（制造者、利用者、能治疗或加盾的人），再按战力补满。
  *
- * ## 规则（写死，不做「羁绊感知的贪心」——复杂、易漂移、难单测）
- *
- * 1. 候选 = 玩家**已拥有**的全部英灵，按**个人战力**降序；
- * 2. 前排 3 槽取定位偏好为**前排**（猛将 / 统帅）里战力最高的 3 位；
- * 3. 后排 3 槽取定位偏好为**后排**（谋士 / 医者 / 器者）里战力最高的 3 位；
- * 4. 某一侧不足 3 人时，从**剩余候选**按战力补齐（不重复占用）；
- * 5. 方案战力 = 用**这组槽位**算的编队战力（含方案自身激活的羁绊）。
- *
- * ⚠ 定位偏好取 core 的 `preferredSlotForRole`（唯一一份，铁律 #8）。
+ * 几套都凑得出时取全队战力最高的。凑出来的队伍战力低于纯按战力排的 AUTO_CORE_POWER 时，
+ * 说明核心里有人还没练起来，直接按战力排。
  */
 export function planAutoTeam(save: SaveData): AutoTeamPlan {
   const candidates = autoTeamCandidates(save)
+  const strongest = arrange(save, candidates, [])
+  const floor = strongest.power * ARCHETYPE.AUTO_CORE_POWER
+  let best: AutoTeamPlan | undefined
+  for (const { id } of ARCHETYPE_LIST) {
+    const core = pickCore(candidates, id)
+    if (!core) continue
+    const plan = arrange(save, candidates, core)
+    if (plan.power >= floor && plan.power > (best?.power ?? 0)) best = plan
+  }
+  return best ?? strongest
+}
 
-  const frontPicks: AutoTeamCandidate[] = []
-  const backPicks: AutoTeamCandidate[] = []
+/** 战力最高的制造者、利用者和保队的人。前两样缺一就不成套。 */
+function pickCore(candidates: readonly AutoTeamCandidate[], id: ArchetypeId): AutoTeamCandidate[] | undefined {
+  const of = (c: AutoTeamCandidate) => heroArchetypes(HERO_INDEX.get(c.id)!)
+  const maker = candidates.find((c) => of(c).makes.includes(id))
+  const user = candidates.find((c) => c !== maker && of(c).uses.includes(id))
+  if (!maker || !user) return undefined
+  const guard = candidates.find((c) => c !== maker && c !== user && protects(HERO_INDEX.get(c.id)!))
+  return guard ? [maker, user, guard] : [maker, user]
+}
+
+/** 战技能给队友治疗或加盾 */
+function protects(hero: HeroDef) {
+  return !!hero.skills
+    .find((s) => s.kind === 'battle')
+    ?.effects.some((e) => (e.type === 'heal' || e.type === 'shield') && !['self', 'sniped'].includes(e.target))
+}
+
+/** 核心先占位，其余按定位偏好和战力补，某一排不足时不限定位。 */
+function arrange(
+  save: SaveData,
+  candidates: readonly AutoTeamCandidate[],
+  core: readonly AutoTeamCandidate[],
+): AutoTeamPlan {
+  const rows = { front: [] as AutoTeamCandidate[], back: [] as AutoTeamCandidate[] }
+  const size = { front: FRONT_SLOTS, back: TEAM_SIZE - FRONT_SLOTS }
   const used = new Set<string>()
-
-  // 前排：定位偏好为前排的候选里战力最高的
-  for (const c of candidates) {
-    if (frontPicks.length >= FRONT_SLOTS) break
-    if (preferredSlotForRole(c.role) !== 'front') continue
-    frontPicks.push(c)
+  const seat = (c: AutoTeamCandidate, row: 'front' | 'back') => {
+    if (used.has(c.id) || rows[row].length >= size[row]) return
+    rows[row].push(c)
     used.add(c.id)
   }
-
-  // 后排：定位偏好为后排的候选里战力最高的（跳过已进前排的）
-  for (const c of candidates) {
-    if (backPicks.length >= TEAM_SIZE - FRONT_SLOTS) break
-    if (used.has(c.id)) continue
-    if (preferredSlotForRole(c.role) !== 'back') continue
-    backPicks.push(c)
-    used.add(c.id)
-  }
-
-  // 某一侧不足：从剩余候选按战力补齐
-  const filler = candidates.filter((c) => !used.has(c.id))
-  while (frontPicks.length < FRONT_SLOTS && filler.length > 0) {
-    const c = filler.shift()!
-    frontPicks.push(c)
-    used.add(c.id)
-  }
-  while (backPicks.length < TEAM_SIZE - FRONT_SLOTS && filler.length > 0) {
-    const c = filler.shift()!
-    backPicks.push(c)
-    used.add(c.id)
-  }
+  for (const c of [...core, ...candidates]) seat(c, preferredSlotForRole(c.role))
+  for (const row of ['front', 'back'] as const) for (const c of candidates) seat(c, row)
 
   const slots: (string | null)[] = new Array(TEAM_SIZE).fill(null)
-  frontPicks.forEach((c, i) => {
-    slots[i] = c.id
-  })
-  backPicks.forEach((c, i) => {
-    slots[FRONT_SLOTS + i] = c.id
-  })
-
+  // 同一排里战力高的站前面，与补位的先后无关
+  const order = new Map(candidates.map((c, i) => [c.id, i]))
+  const place = (row: AutoTeamCandidate[], from: number) =>
+    row.sort((a, b) => order.get(a.id)! - order.get(b.id)!).forEach((c, i) => (slots[from + i] = c.id))
+  place(rows.front, 0)
+  place(rows.back, FRONT_SLOTS)
   return {
     slots,
     heroIds: slots.filter((id): id is string => id !== null),

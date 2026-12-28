@@ -22,6 +22,7 @@ import { useGameStore } from '../stores/game'
 import { arenaBondProgressList, bondProgressList, sortBondProgress } from '../utils/team-view.ts'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock.ts'
 import ArchetypeLine from './ArchetypeLine.vue'
+import { CHAIN_RULE } from '../../core/config/archetypes.ts'
 import BondLine from './BondLine.vue'
 
 const props = defineProps<{ arena?: boolean }>()
@@ -56,6 +57,7 @@ onBeforeUnmount(() => unlockBodyScroll())
       <div class="sheet-body">
         <p v-if="arena" class="tiny muted">只在竞技场生效。数值是对局里的实际加成。</p>
         <template v-else>
+          <p class="tiny muted">{{ CHAIN_RULE }}</p>
           <ArchetypeLine v-for="a in store.archetypes" :id="a.id" :key="a.id" :team="a" />
         </template>
         <p v-if="!arena" class="tiny muted">指定两人同时上阵且存活时可联动，每对每回合至多一次。</p>

@@ -382,23 +382,23 @@ export const BATTLE = {
   },
   /** 仅用于设置页简易副本试映。正式挑战的队伍和难度不受影响。 */
   GATE_DUNGEON_LEVEL: {
-    skillGold: 14,
-    skillWood: 19,
-    skillWater: 17,
-    skillFire: 24,
-    skillEarth: 31,
-    enhanceTier1: 37,
-    enhanceTier2: 124,
-    enhanceTier3: 182,
-    relicZhanTan: 15,
-    relicJiYing: 18,
-    relicJianBi: 29,
-    relicShengXi: 31,
-    relicLingDong: 46,
-    relicJunHeng: 30,
+    skillGold: 7,
+    skillWood: 11,
+    skillWater: 10,
+    skillFire: 15,
+    skillEarth: 22,
+    enhanceTier1: 26,
+    enhanceTier2: 112,
+    enhanceTier3: 173,
+    relicZhanTan: 9,
+    relicJiYing: 12,
+    relicJianBi: 23,
+    relicShengXi: 26,
+    relicLingDong: 36,
+    relicJunHeng: 22,
   },
   /** 新试映队伍在第四回合前已击穿首领的护盾，可展示齐射和二段命中。 */
-  GATE_ENSEMBLE_LEVEL: 65,
+  GATE_ENSEMBLE_LEVEL: 58,
   GATE_ENSEMBLES: [
     { key: 'dawn', ids: ['alexander', 'hannibal', 'caesar', 'zuchongzhi', 'sunwu', 'jeannedarc'] },
     { key: 'thunder', ids: ['napoleon', 'huoqingbing', 'yuefei', 'archimedes', 'turing', 'nangdengel'] },
@@ -415,14 +415,14 @@ export const BATTLE = {
   /** 首领试映沿用第一队名单，独立设置能看全机制与退场的试映练度。 */
   GATE_BOSS_DEMOS: [
     { chapter: 1, level: 73, star: 3 },
-    { chapter: 2, level: 88, star: 3 },
-    { chapter: 3, level: 124, star: 3 },
-    { chapter: 4, level: 158, star: 2 },
+    { chapter: 2, level: 72, star: 3 },
+    { chapter: 3, level: 119, star: 5 },
+    { chapter: 4, level: 149, star: 2 },
     { chapter: 5, level: 190, star: 2 },
-    { chapter: 6, level: 212, star: 2 },
+    { chapter: 6, level: 181, star: 2 },
     { chapter: 7, level: 230, star: 3 },
     // 织梦者第四回合末才召唤。沉渊试映补齐技能与适配套装，避免裸装长战。
-    { chapter: 8, level: 228, star: STAR.MAX },
+    { chapter: 8, level: 217, star: STAR.MAX },
     { chapter: 9, level: LEVEL.MAX, star: STAR.MAX, gear: { skill: SKILL.MAX_LEVEL, relic: RELIC.OVER_SEGMENT_START } },
     { chapter: 10, level: LEVEL.MAX, star: STAR.MAX, gear: { skill: SKILL.MAX_LEVEL, relic: RELIC.MAX_LEVEL } },
   ],
@@ -736,7 +736,7 @@ export const STAGE = {
    *   ⚠ 星级 / 遗物强化两列**刻意不动** ⇒ 这次抬升只来自技能维度，不混入别的改动。
    */
   SCALE_ANCHORS: [
-    6.9103, 10.3646, 17.9694, 44.3786, 75.8544, 141.2177, 236.4637, 436.6401, 940.2721, 1878.1471,
+    6.4918, 9.6796, 17.7398, 42.2277, 72.178, 134.657, 225.4779, 401.6412, 884.4488, 1668.3108,
   ],
 
   /**
@@ -769,7 +769,7 @@ export const STAGE = {
    */
   // 反伤判死修复后，第五章缩放仍受跨章难度下限约束，稳过门槛由 Lv97 重标至 Lv103。
   POWER_ANCHORS: [
-    12618, 29888, 66012, 138856, 294533, 651862, 1347410, 3336093, 7271261, 15915350,
+    12618, 28942, 64083, 131620, 287073, 651862, 1424524, 3241599, 7271261, 16393017,
   ],
   /**
    * 章内普通关的缩放跨度（章首 → 章末普通关，30 步等比铺开）。
@@ -1074,14 +1074,14 @@ export const LADDER = {
    *   没被阀门改动）—— 本次只修**技能**维度。
    */
   SCALE_ANCHORS: [
-    [14.63, 11.6, 10.94],
-    [21.41, 25.84, 30.6],
-    [63.75, 72.27, 72.41],
-    [109.14, 118.61, 102.92],
-    [189.01, 175.31, 194.31],
-    [318.55, 385.89, 382.75],
-    [997.46, 793.82, 716.48],
-    [1812.87, 2348.76, 2792.42],
+    [15.12, 12.17, 11.67],
+    [21.25, 24.37, 28.97],
+    [65.91, 72.6, 74.1],
+    [114.61, 114.69, 98.97],
+    [185.8, 196.87, 197.06],
+    [326.53, 393.76, 363.82],
+    [1009.74, 814.88, 692.53],
+    [1758.42, 2194.48, 2678.08],
   ],
 
   /**
@@ -1237,9 +1237,9 @@ export const DUNGEON = {
    * 取值口径与主线 BOSS 同款：稳过上限的一半 ⇒ 既不秒杀也不耗死。
    */
   SCALE_ANCHORS: [
-    1.8283, 3.2952, 4.2443, 4.4906, 10.637, 8.4415, 51.5085, 301.2366, 1.9868, 2.3708, 4.5175, 5.9231, 7.4642, 2.985,
-    40.8538, 69.0555, 97.0089, 96.7639, 222.7587, 151.3626, 92.8798, 645.1902, 37.9426, 44.23, 78.119, 100.3932, 109.3564, 53.4029,
-    830.2041, 1420.1661, 2060.5861, 2020.1555, 5603.6308, 3720.0779, 2221.9594, 1564.0109, 739.837, 839.2958, 1537.4234, 1867.5238, 1941.9316, 1163.7303,
+    1.82, 3.2875, 4.2667, 4.4768, 10.3132, 7.8609, 41.3244, 294.5592, 1.9725, 2.3672, 4.2184, 5.9239, 5.9356, 2.971,
+    42.0686, 71.1739, 97.7411, 100.7112, 208.8869, 145.3483, 74.836, 629.6043, 39.0791, 43.7539, 72.9974, 97.0158, 108.6976, 52.2963,
+    821.6148, 1442.2914, 1982.189, 2035.9741, 5216.0481, 3412.5298, 1888.1082, 1525.4783, 731.0516, 817.8706, 1465.1731, 1871.4648, 1974.1268, 1134.8201,
   ],
   /**
    * 每关的**战力门槛**锚点（标定值，长度 42）。
@@ -1531,25 +1531,45 @@ export const DROP_TABLES: Record<string, DropTableDef> = (() => {
 export const ARCHETYPE = {
   /** 制造者自身伤害的倍数。制造状态的人出手轻，不补就不如多带一名输出 */
   MAKER_DAMAGE: 1.5,
-  /** 引爆标定的重击倍率 */
-  DESIGNATE_RATIO: 5,
+  /** 引爆标定、破绽、护盾的重击倍率 */
+  DESIGNATE_RATIO: 4,
+  STUN_RATIO: 3.4,
+  SHIELD_RATIO: 3.2,
+  /** 引爆灼毒时，剩余的持续伤害放大多少倍结清，邻列敌人受到其中几成 */
+  DOT_RATIO: 3.3,
+  DOT_SPLASH: 0.25,
+  /** 破绽持续回合。首领跳过一次行动后，这么多回合内不会再跳过 */
+  OPENING_TURNS: 3,
+  STEADY_ROUNDS: 2,
+  /** 流派连携：同流派满几人触发，跟上那一击的倍率 */
+  CHAIN_SIZE: 3,
+  CHAIN_RATIO: 1,
+  /** 一键编队凑三人核心时，全队战力最多降到纯按战力排的几成 */
+  AUTO_CORE_POWER: 0.9,
 } as const
 
-/** PvE 个人战技、终结技与搭档效果的标定参数。 */
+/** 主线搭档数值，按单对约强 5% 定。改动后跑 `npm run balance:archetype`。 */
+export const ARCHETYPE_PARTNER = {
+  /** 标定：引爆的人再补一击的倍率 */
+  STRIKE: 6,
+  /** 灼毒：引爆后敌人降低的防御 */
+  CORRODE: 0.6,
+  /** 震慑：两人各得的蓄力 */
+  CHARGE: 2,
+  /** 护盾：加盾的人补盾，按自身生命 */
+  SHIELD: 0.25,
+  /** 通用辅助：攻击最高的队友提升的攻击 */
+  HEARTEN: 0.25,
+  /** 降防与加攻的持续回合 */
+  TURNS: 2,
+} as const
+
+/** PvE 个人战技与终结技的标定参数。 */
 export const PVE_TACTICS = {
   strike: 1.55, finisher: 2.5, columnRatio: 0.72, shieldStrike: 1.25,
   heal: 0.15, shield: 0.12, supportUltimate: 1.6, dot: 0.18, buff: 0.15,
-  turns: 3, inkTurns: 4, buffTurns: 2, cooldown: 3, rescueThreshold: 0.5, linkHeal: 0.06,
-  linkShield: 0.06, linkStrike: 0.5, suppress: 0.7, renew: 0.06,
-  /**
-   * **传令搭档的战技冷却**（比通用战技慢一轮）。
-   *
-   * ⚠ 为什么不是通用冷却（3）：终结技固定在**第 4 回合**放出（每回合产 1 格、攒 3 格），
-   *   而通用战技在**第 1 回合**就放掉 ⇒ 冷却 3 恰好在第 4 回合到期
-   *   ⇒「传令：搭档下次主动战技可忽略剩余冷却」到账时**根本没有冷却可忽略**。
-   *   冷却改成 5 之后，传令落下时搭档的战技**还在冷却中** ⇒ 这半句规则才真的生效。
-   */
-  commandCooldown: 5,
+  turns: 3, inkTurns: 4, buffTurns: 2, cooldown: 3, rescueThreshold: 0.5,
+  volley: 0.5, renew: 0.06,
   // 第二关只释放一次重击，侧列的低等级主力可以活到首次终结技。
   openingColumnStrike: 7.5,
   tutorialStrike: 1.45, tutorialWindUp: 1, tutorialCooldown: 3,

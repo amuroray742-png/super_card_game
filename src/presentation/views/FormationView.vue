@@ -30,6 +30,8 @@ import { useGameStore } from '../stores/game'
 import HeroPixel from '../components/HeroPixel.vue'
 import { expeditionArt } from '../../core/config/art.ts'
 import { FRONT_SLOTS, TEAM_SIZE } from '../../core/systems/team.ts'
+import { HERO_INDEX } from '../../core/config/heroes/index.ts'
+import { teamArchetypes } from '../../core/systems/archetype.ts'
 import { planAutoTeam } from '../../core/systems/derive.ts'
 import {
   archetypeHint,
@@ -78,6 +80,12 @@ const archetype = computed(() => archetypeHint(store.save, store.archetypes))
 
 /** 自动编队方案（core 纯函数） */
 const autoPlan = computed(() => planAutoTeam(store.save))
+/** 方案凑成了哪一套，或者还差哪种人 */
+const autoArchetype = computed(() => {
+  const { slots, heroIds } = autoPlan.value
+  const save = { ...store.save, team: { ...store.save.team, slots } }
+  return archetypeHint(save, teamArchetypes(heroIds.map((id) => HERO_INDEX.get(id)!)))
+})
 
 /**
  * **终结技蓄力规则摘要**（core 口径）。
@@ -138,7 +146,7 @@ async function applyAuto(): Promise<void> {
   autoConfirmOpen.value = false
   if (!res) return
   const delta = plan.power - before
-  store.notify(`已自动编队 · 战力 ${delta >= 0 ? '+' : ''}${formatNumber(delta)}`, 'ok')
+  store.notify(`已自动编队，战力 ${delta >= 0 ? '+' : ''}${formatNumber(delta)}`, 'ok')
 }
 </script>
 
@@ -282,7 +290,10 @@ async function applyAuto(): Promise<void> {
           <button class="btn btn-sm btn-ghost" @click="autoConfirmOpen = false">关闭</button>
         </div>
         <p class="tiny muted" style="margin: 0 0 8px; line-height: 1.7">
-          按<b>定位偏好</b>与<b>个人战力</b>自动摆满 6 人；会覆盖当前阵容。
+          先凑齐一套流派（<b>制造者</b>、<b>利用者</b>和能治疗或加盾的人），再按战力补满 6 人。会覆盖当前阵容。
+        </p>
+        <p class="tiny" style="margin: 0 0 8px; line-height: 1.7" data-testid="formation-autofill-archetype">
+          <b style="color: var(--c-gold-2)">{{ autoArchetype.title }}</b> <span class="muted">{{ autoArchetype.detail }}</span>
         </p>
         <div class="row-between tiny" style="margin-bottom: 4px">
           <b>前排</b>

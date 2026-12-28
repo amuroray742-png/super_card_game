@@ -2,6 +2,7 @@
 import { HEROES, HERO_INDEX } from '../../src/core/config/heroes/index.ts'
 import { ARCHETYPE_LIST } from '../../src/core/config/archetypes.ts'
 import { STAGES, stageEncounter } from '../../src/core/config/stages.ts'
+import { PARTNER_BY_HERO } from '../../src/core/config/partners.ts'
 import { Rng } from '../../src/core/rng.ts'
 import { heroArchetypes } from '../../src/core/systems/archetype.ts'
 import { runBattle } from '../../src/core/systems/battle.ts'
@@ -65,6 +66,21 @@ export function bossCeiling(ids: readonly string[], seeds = 3, steps = 6): numbe
   return sum / BOSS_STAGES.length
 }
 
+/** 同等级打十章首领，全队每回合伤害的对数平均。限回合的关卡里看它就知道谁拖得久。 */
+export function bossPace(ids: readonly string[], seeds = 2): number {
+  let sum = 0
+  for (const stage of BOSS_STAGES) {
+    const allies = deploy(ids, stage.chapter * 24)
+    const encounter = stageEncounter(stage)
+    for (let seed = 1; seed <= seeds; seed++) {
+      const r = runBattle({ allies, ...encounter, enemyScale: stage.enemyScale, ctx: { mode: 'pve', seed } })
+      const damage = ids.reduce((n, id) => n + (r.damageById[id] ?? 0), 0)
+      sum += Math.log(damage / r.rounds)
+    }
+  }
+  return sum / BOSS_STAGES.length / seeds
+}
+
 const MEMBERS = new Map(
   ARCHETYPE_LIST.map((a) => [a.id, {
     makers: COMMON.filter((h) => heroArchetypes(h).makes.includes(a.id)).map((h) => h.id),
@@ -91,6 +107,23 @@ export function sampleTeams(id: ArchetypeId, makers: number, users: number, coun
   })
 }
 
+export function average(teams: readonly string[][], measure: (team: string[]) => number): number {
+  return teams.reduce((sum, team) => sum + measure(team), 0) / teams.length
+}
+
 export function averageCeiling(teams: readonly string[][], seeds?: number, steps?: number): number {
-  return teams.reduce((sum, team) => sum + bossCeiling(team, seeds, steps), 0) / teams.length
+  return average(teams, (team) => bossCeiling(team, seeds, steps))
+}
+
+/** 一对搭档值多少：同样六个人，规则生效与不生效的差距。 */
+export function partnerGain(members: readonly string[], teams: readonly string[][]): number {
+  const squads = teams.map((team) => [...new Set([...members, ...team])].slice(0, 6))
+  const pair = PARTNER_BY_HERO.get(members[0])!
+  const linked = squads.map((team) => bossCeiling(team, 5, 7))
+  members.forEach((id) => PARTNER_BY_HERO.delete(id))
+  try {
+    return squads.reduce((sum, team, i) => sum + linked[i] - bossCeiling(team, 5, 7), 0) / squads.length
+  } finally {
+    members.forEach((id) => PARTNER_BY_HERO.set(id, pair))
+  }
 }

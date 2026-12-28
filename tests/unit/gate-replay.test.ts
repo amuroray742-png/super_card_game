@@ -11,8 +11,8 @@ import {
   gatePosition,
 } from '../../src/presentation/utils/gate-director.ts'
 
-const timeline = (stage: number) => {
-  const battle = previewGate(stage, 1001)
+const timeline = (stage: number, seed = 1001) => {
+  const battle = previewGate(stage, seed)
   return buildTimeline(battle.log, battle.roster)
 }
 
@@ -52,17 +52,20 @@ describe('闸口演出', () => {
   })
 
   it('预告和撤销可跳转，还原同一时刻。退场后的空目标不能补命中', () => {
-    const tl = timeline(30)
+    const tl = timeline(92)
     const warning = tl.events.find((e) => e.entry.telegraph)!
     const unit = warning.entry.actorId
     const released = tl.events.find(
       (e) => e.at > warning.at && e.entry.actorId === unit && e.entry.kind === 'skill',
     )!
     expect(projectState(tl, released.at).units[unit].warning).toBeUndefined()
-    expect(projectState(tl, warning.at).units[unit].warning?.telegraph?.column).toBe(1)
+    expect(projectState(tl, warning.at).units[unit].warning?.telegraph?.column).toBe(
+      warning.entry.telegraph!.column,
+    )
     expect(projectState(tl, warning.at - 1).units[unit].warning).toBeUndefined()
-    const last = tl.events.filter((e) => e.entry.kind === 'death').at(-1)!
-    const later = directGate(tl).casts.filter((c) => c.at > last.at)
+    const short = timeline(30, 1002)
+    const last = short.events.filter((e) => e.entry.kind === 'death').at(-1)!
+    const later = directGate(short).casts.filter((c) => c.at > last.at)
     expect(later.some((c) => c.targets.length === 0)).toBe(true)
     expect(later.flatMap((c) => c.targets).some((h) => h.entry.kind === 'damage')).toBe(false)
   })

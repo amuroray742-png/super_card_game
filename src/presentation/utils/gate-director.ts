@@ -1,4 +1,4 @@
-import type { BattleLogEntry, BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
+import type { ArchetypeId, BattleLogEntry, BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
 import {
   gateSprite,
   gateWeapon,
@@ -205,7 +205,9 @@ function planContacts(tl: BattleTimeline, casts: Cast[]) {
     const actor = roster.get(e.actorId)
     const target = roster.get(e.targetId)
     if (!actor || !target) continue
-    const kind = e.bossCue === 'thorns' ? 'thorns' : e.crit ? 'crit' : heavy.has(ev) || e.detonate ? 'heavy' : 'normal'
+    // 波及只算普通命中，免得一次引爆连停好几下
+    const blast = e.detonate && !e.detonate.splash ? e.detonate.archetype : undefined
+    const kind = e.bossCue === 'thorns' ? 'thorns' : e.crit ? 'crit' : heavy.has(ev) || blast ? 'heavy' : 'normal'
     let combo = 1
     if (actor.side === 'ally' && target.side === 'enemy' && kind !== 'thorns' && !e.absorbed && e.actionId !== undefined) {
       if (round !== e.round || action !== e.actionId) counts.clear()
@@ -221,7 +223,7 @@ function planContacts(tl: BattleTimeline, casts: Cast[]) {
       kind,
       combo,
       finisher: (actor.side === 'ally' || actor.mirror === true) && heavy.has(ev),
-      ...(e.detonate ? { blast: true } : {}),
+      ...(blast ? { blast } : {}),
     })
   }
   return hits
@@ -234,8 +236,8 @@ export interface Contact {
   kind: 'normal' | 'heavy' | 'crit' | 'thorns'
   combo: number
   finisher: boolean
-  /** 引爆流派状态的重击 */
-  blast?: boolean
+  /** 引爆的是哪个流派 */
+  blast?: ArchetypeId
 }
 
 // 在起跳前的 40ms 里展开立绘，战报仍只有一个时钟。命中窗口略微放慢，留出余光。

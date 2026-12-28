@@ -135,6 +135,8 @@ export type BattleEffectKind =
   | 'float-crit'
   /** 引爆流派状态的重击，单独显示 */
   | 'float-blast'
+  /** 流派连携跟上的一击 */
+  | 'float-chain'
   /** 引爆的重击被护盾全部吸收 */
   | 'float-blast-absorb'
   | 'float-absorb'
@@ -282,6 +284,12 @@ function readBlock(events: TimelineEvent[], roster: BattleUnitRosterEntry[], bas
     //   （`targetId` 为空）⇒ 放后面会被 `continue` 跳过，蓄力就不动了。
     const source = units[e.actorId]
     if (source && e.kind === 'telegraph') source.warning = e
+    // 引爆护盾时，用掉的是出手者自己的盾
+    if (source && e.detonate?.shieldLeft !== undefined) source.shield = e.detonate.shieldLeft
+    if (e.chargeGain && units[e.chargeGain.id]) {
+      units[e.chargeGain.id].charge = e.chargeGain.cur
+      units[e.chargeGain.id].chargeMax = e.chargeGain.max
+    }
     if (source && e.kind === 'skill') source.warning = undefined
     if (e.kind === 'skill' && e.charge) {
       const actor = units[e.actorId]
@@ -398,8 +406,9 @@ function indexEffects(events: TimelineEvent[]) {
         })
         // 护盾吸收和生命损失必须分开，避免同窗支援/伤害被合并。
         const blast = !!e.detonate
-        const merged = !blast && floats.find(
-          (f) => f.targetId === e.targetId && f.kind !== 'float-blast' && f.kind !== 'float-blast-absorb' && (f.kind === 'float-absorb') === !!e.absorbed &&
+        const chain = !!e.chain && !e.absorbed
+        const merged = !blast && !chain && floats.find(
+          (f) => f.targetId === e.targetId && !['float-blast', 'float-blast-absorb', 'float-chain'].includes(f.kind) && (f.kind === 'float-absorb') === !!e.absorbed &&
             ev.at - f.at <= FLOAT_MERGE_MS,
         )
         if (merged) {
@@ -409,7 +418,7 @@ function indexEffects(events: TimelineEvent[]) {
           break
         }
         const effect: BattleEffect = {
-          kind: blast ? (e.absorbed ? 'float-blast-absorb' : 'float-blast') : e.absorbed ? 'float-absorb' : e.crit ? 'float-crit' : 'float-damage',
+          kind: blast ? (e.absorbed ? 'float-blast-absorb' : 'float-blast') : chain ? 'float-chain' : e.absorbed ? 'float-absorb' : e.crit ? 'float-crit' : 'float-damage',
           targetId: e.targetId,
           actorId: e.actorId,
           value: e.amount,

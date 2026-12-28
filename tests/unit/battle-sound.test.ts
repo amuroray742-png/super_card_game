@@ -58,7 +58,7 @@ describe('战斗音频', () => {
   })
 
   it('命中、暴击、破盾和终结技都有声音，且只在正向跨过时触发', () => {
-    const plan = sample('voyage')
+    const plan = sample('second')
     const crit = plan.strikes.find(h => h.kind === 'crit')!
     expect(names(plan, crit.at)).toContain('crit')
     expect(names(plan, crit.at).some(n => n.startsWith('hit-'))).toBe(true)

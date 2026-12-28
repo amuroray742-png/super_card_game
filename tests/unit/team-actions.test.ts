@@ -8,7 +8,7 @@
  *   两处各写一套必然对不上（铁律 #26）。
  * - 「交换两个槽位」在**增量**语义下会丢人（A 的人被搬到 B，A 空了），
  *   所以交换必须走整队覆盖 ⇒ 这里专门守「交换后两个人都还在」。
- * - 自动编队方案是纯函数：定位偏好 + 个人战力，规则写死、可预期。
+ * - 自动编队方案是纯函数：先凑流派三人核心，再按定位偏好和个人战力补满。
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { SaveData } from '../../src/core/model/types.ts'
@@ -18,6 +18,7 @@ import { createNewSave } from '../../src/core/save/schema.ts'
 import { createHeroState } from '../../src/core/systems/growth.ts'
 import { applyTeamSlots, preferredSlotForRole } from '../../src/core/systems/team.ts'
 import { buildTeamPower, planAutoTeam, teamPowerOfSlots } from '../../src/core/systems/derive.ts'
+import { teamArchetypes } from '../../src/core/systems/archetype.ts'
 import { HERO_INDEX } from '../../src/core/config/heroes/index.ts'
 import { Rng } from '../../src/core/rng.ts'
 
@@ -233,6 +234,20 @@ describe('planAutoTeam：一键编队方案（纯函数）', () => {
 
     const plan = planAutoTeam(save)
     expect(plan.slots[0]).toBe('libai')
+  })
+
+  it('优先凑出制造者、利用者和保队的人，核心没练起来时按战力排', () => {
+    // 六名利用者单看战力最高，但没人给他们制造状态
+    for (const id of ['xiangyu', 'libai', 'hannibal', 'zhugeliang', 'tesla', 'archimedes']) owned(save, id, 60)
+    owned(save, 'nangdengel', 60)
+    owned(save, 'suqin', 60)
+    const plan = planAutoTeam(save)
+    const designate = teamArchetypes(plan.heroIds.map((id) => HERO_INDEX.get(id)!)).find((t) => t.id === 'designate')!
+    expect(designate).toMatchObject({ formed: true, makers: ['suqin'], users: ['hannibal'] })
+    expect(plan.heroIds).toContain('nangdengel')
+
+    save.heroes.suqin.level = 1
+    expect(planAutoTeam(save).heroIds).not.toContain('suqin')
   })
 
   it('一个英灵都没有 ⇒ 返回空方案，不抛异常', () => {

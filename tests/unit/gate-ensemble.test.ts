@@ -43,7 +43,7 @@ describe('全员入场、待机和搭档演出', () => {
     const { roster, log } = previewGate(GATE_SHOWCASE_STAGE, 1, 'ambush')
     const base = log.find((e) => e.bond)!
     const [a, b, c] = roster.filter((u) => u.side === 'ally')
-    const rules = new Set<string>()
+    const motifs = new Set<string>()
     for (const pair of PARTNERS) {
       const first = { ...a, defId: pair.members[0] },
         second = { ...b, defId: pair.members[1] }
@@ -75,21 +75,21 @@ describe('全员入场、待机和搭档演出', () => {
         actor: first,
         partner: second,
         target: c,
-        rule: pair.rule,
+        motif: pair.motif,
         name: pair.name,
       })
       expect(cues[1]).toMatchObject({ first: false, actor: second, partner: first, target: c })
       expect(planDuets({ ...tl, roster: [first, c] })).toHaveLength(0)
       expect(directGate(tl).contacts.size).toBe(0)
-      rules.add(cues[0].rule)
+      motifs.add(cues[0].motif)
     }
-    expect(rules.size).toBe(12)
+    expect(motifs.size).toBe(12)
   })
 
   it('合围特写有明确的开始、结束与倍速边界，首次按搭档去重，离开后不补播', () => {
     const plan = sample('ambush')
-    const [one, two] = plan.duets
-    expect(one.rule).toBe('encircle')
+    const [one, two] = plan.duets.filter((c) => c.motif === 'encircle')
+    expect(one).toBe(plan.duets[0])
     expect(one.end - one.at).toBe(EVENT_DURATION.tactic)
     expect(fullDuet(one, 'first', 2)).toBe(true)
     expect(fullDuet(two, 'first', 1)).toBe(false)
@@ -113,20 +113,27 @@ describe('全员入场、待机和搭档演出', () => {
     )
   })
 
-  it('真实传令没有伤害，乘隙只在战报里的追加轻击落地时反馈', () => {
-    const command = sample('decree')
-    const cue = command.duets.find((c) => c.rule === 'command')!
-    expect(cue.target).toBe(cue.partner)
-    expect(command.contacts.has(cue.at)).toBe(false)
-    const exploit = sample('ember')
-    const hit = exploit.duets.find((c) => c.rule === 'exploit')!
-    expect(exploit.contacts.has(hit.at)).toBe(false)
-    expect(exploit.contacts.get(hit.end)).toMatchObject({ actor: hit.actor, target: hit.target })
+  it('传令与乘隙没有伤害，合围只在补上的那一击落地时反馈', () => {
+    for (const [team, motif, side] of [
+      ['decree', 'command', 'ally'],
+      ['ember', 'exploit', 'enemy'],
+    ] as const) {
+      const plan = sample(team)
+      const cue = plan.duets.find((c) => c.motif === motif)!
+      expect(cue.target.side).toBe(side)
+      expect(plan.contacts.has(cue.at)).toBe(false)
+      expect(plan.contacts.has(cue.end)).toBe(false)
+    }
+    const plan = sample('ambush')
+    // 第一次补的那一击被首领护盾挡下，看破盾之后的
+    const hit = plan.duets.filter((c) => c.motif === 'encircle').at(-1)!
+    expect(plan.contacts.has(hit.at)).toBe(false)
+    expect(plan.contacts.get(hit.end)).toMatchObject({ actor: hit.actor, target: hit.target })
   })
 
   it('持续治疗、标定有落点，选敌说明不冒充命中；旧战报缺少可选标记时安全略过', () => {
     for (const [team, kind] of [
-      ['lotus', 'renew'],
+      ['verse', 'renew'],
       ['ambush', 'designate'],
     ] as const) {
       const plan = sample(team)

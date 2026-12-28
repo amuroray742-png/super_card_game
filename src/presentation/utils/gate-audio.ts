@@ -6,7 +6,7 @@ import { type GatePlan } from './gate-director.ts'
 import { startedCount } from './battle-timeline.ts'
 import { weaponShot } from './gate-weapons.ts'
 import { duckMusic, soundOutput, spriteSource } from './battle-sound.ts'
-import type { BattleCondition, BattleUnitRosterEntry, Element } from '../../core/model/types.ts'
+import type { ArchetypeId, BattleCondition, BattleUnitRosterEntry, Element } from '../../core/model/types.ts'
 import { gateSprite, gateWeapon, type GateStyle, type GateTechnique } from '../../core/config/art.ts'
 import { strikeSound, type SfxName } from '../../core/config/audio.ts'
 
@@ -28,7 +28,14 @@ const elementSounds: Record<Element, SfxName> = {
 }
 const conditionSounds: Record<BattleCondition, [SfxName, number]> = {
   stun: ['el-metal', 0.7], silence: ['el-water', 0.7], poison: ['el-wood', 0.75], burn: ['el-fire', 1], mark: ['el-metal', 1.25],
-  designate: ['el-metal', 1.5],
+  designate: ['el-metal', 1.5], opening: ['el-earth', 1.4],
+}
+/** 各流派引爆：蓄势时急促的三声，以及炸开时叠上的两声 */
+const blastSounds: Record<ArchetypeId, { rise: [SfxName, number]; burst: [SfxName, number][] }> = {
+  designate: { rise: ['el-metal', 1.3], burst: [['el-fire', 0.8], ['crit', 0.75]] },
+  dot: { rise: ['el-wood', 0.9], burst: [['el-fire', 0.62], ['el-wood', 0.6]] },
+  stun: { rise: ['el-earth', 1.1], burst: [['el-earth', 0.65], ['crit', 0.6]] },
+  shield: { rise: ['shield', 1], burst: [['shield-break', 0.8], ['crit', 0.85]] },
 }
 /** 各英灵终结技的短旋律。低音用鼓，中音用拨弦，高音用钟。 */
 const phrases: Record<GateStyle | GateTechnique, number[]> = {
@@ -195,8 +202,9 @@ export function soundCues(plan: GatePlan, from: number, to: number, speed: numbe
       if (contact.finisher) add('ult-impact', 1, { heavy })
       else if (contact.kind === 'heavy') add('ult-impact', 0.7, { heavy })
       if (contact.blast) {
-        add('el-fire', 1, { heavy, rate: 0.8, pan })
-        add('crit', 0.8, { heavy, duck: true, rate: 0.75 })
+        const [[low, rate], [top, topRate]] = blastSounds[contact.blast].burst
+        add(low, 1, { heavy, rate, pan })
+        add(top, 0.8, { heavy, duck: true, rate: topRate })
       }
       if (contact.combo > 1) add('note-pluck', 0.6, { rate: step, pan })
     }
@@ -206,7 +214,8 @@ export function soundCues(plan: GatePlan, from: number, to: number, speed: numbe
     if (e.bond) add('bond', 0.9)
     else if (e.detonate && e.kind === 'tactic') {
       // 锁定声越来越急，接下一条的重击
-      for (let i = 0; i < 3; i++) add('el-metal', 0.6 + i * 0.15, { rate: 1.3 + i * 0.25, delay: (i * 0.09) / speed, pan })
+      const [name, rate] = blastSounds[e.detonate.archetype].rise
+      for (let i = 0; i < 3; i++) add(name, 0.6 + i * 0.15, { rate: rate * (1 + i * 0.2), delay: (i * 0.09) / speed, pan })
     }
     else if (e.kind === 'death') add('kill', 1, { heavy: true, pan })
     else if (e.kind === 'interrupt') add('interrupt', 1, { pan })
@@ -219,7 +228,10 @@ export function soundCues(plan: GatePlan, from: number, to: number, speed: numbe
     else if (e.kind === 'shield' && e.amount > 0) add('shield', 0.8, { pan })
     else if (e.kind === 'buff') add('buff', 0.6, { pan })
     else if (e.kind === 'debuff') add('weaken', 0.8, { pan })
-    else if (e.kind === 'followup') add('chase', 0.9, { pan })
+    else if (e.kind === 'followup') {
+      add('chase', 0.9, { pan })
+      if (e.chain) add('note-bell', 0.7, { rate: 1.2, pan })
+    }
   }
 
   const end = outcomeAt(tl)

@@ -77,7 +77,7 @@ describe('全员终结技', () => {
     expect(poses.size).toBe(featured.length * 8)
   }, 20000)
 
-  it('十三队覆盖全员，分组试映在第四回合各有六人真实出招', () => {
+  it('十三队覆盖全员，分组试映到第四回合六人都放过终结技', () => {
     const seen = new Set<string>()
     for (const team of ['original', 'second', ...BATTLE.GATE_ENSEMBLES.map((t) => t.key)] as const) {
       const plan = sample(team)
@@ -98,12 +98,13 @@ describe('全员终结技', () => {
     for (const team of BATTLE.GATE_ENSEMBLES)
       for (let seed = 1; seed <= 32; seed++) {
         const plan = sample(team.key, seed)
-        const first = plan.ultimates.filter((c) => fullCut(c, 'first', 1) && c.entry.round === 4)
+        // 震慑搭档互送蓄力，会比别人早放
+        const first = plan.ultimates.filter((c) => fullCut(c, 'first', 1) && c.entry.round <= 4)
         expect(first.map((c) => c.ultimate.actor.defId).sort()).toEqual([...team.ids].sort())
         const hits = first.flatMap((c) =>
           c.ultimate.effects.map((ev) => plan.contacts.get(ev.at)?.combo ?? 0),
         )
-        if (team.key === 'thunder') expect(Math.max(...hits)).toBe(2)
+        if (team.key === 'thunder') expect(Math.max(...hits)).toBe(3)
         if (team.key === 'voyage') expect(Math.max(...hits)).toBe(3)
       }
   })
@@ -115,8 +116,10 @@ describe('全员终结技', () => {
     expect(shot.ultimate.effects.filter((e) => e.entry.kind === 'buff')).toHaveLength(6)
     const dash = plan.ultimates.find((c) => c.ultimate.motion === 'rush')!
     const hits = dash.targets.map((e) => plan.contacts.get(e.at)!)
-    expect(hits.map((c) => c.combo)).toEqual([1, 2])
-    expect(hits.map((c) => c.finisher)).toEqual([true, false])
+    // 第二下是霍去病引爆图灵留下的破绽
+    expect(hits.map((c) => c.blast)).toEqual([undefined, 'stun', undefined])
+    expect(hits.map((c) => c.combo)).toEqual([1, 2, 3])
+    expect(hits.map((c) => c.finisher)).toEqual([true, false, false])
     expect(dash.leap?.hit.at).toBe(hits[0].at)
     const at = hits[0].at
     expect(advanceGateTime(plan, at, hits[0].kind === 'crit' ? 84 : 60, 'all', 1)).toBeCloseTo(at + 12)

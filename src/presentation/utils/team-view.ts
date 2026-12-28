@@ -183,7 +183,7 @@ export function archetypeTags(heroId: string): string[] {
 }
 
 export function archetypeNeed(team: TeamArchetype): string {
-  if (team.formed) return '已成型'
+  if (team.formed) return team.chained ? '已成型，可连携' : '已成型，再上一人可连携'
   return team.need === 'user' ? '还差利用者' : team.need === 'maker' ? '还差制造者' : '未组'
 }
 
@@ -191,11 +191,14 @@ const names = (heroes: { name: string }[], max = 3) =>
   heroes.slice(0, max).map((h) => h.name).join('、') + (heroes.length > max ? '等' : '')
 
 /** 阵位页那一行：已成哪一套，或者差哪种人、手上谁能补。 */
-export function archetypeHint(save: SaveData, [best]: TeamArchetype[]): { title: string; detail: string } {
+export function archetypeHint(save: SaveData, teams: TeamArchetype[]): { title: string; detail: string } {
+  const [best] = teams
   const flow = best.name + '流'
   if (best.formed) {
     const of = (ids: string[]) => names(ids.map((id) => HERO_INDEX.get(id) as HeroDef))
-    return { title: '已成' + flow, detail: `${of(best.makers)}制造，${of(best.users)}引爆` }
+    const formed = teams.filter((t) => t.formed)
+    const title = `已成${formed.map((t) => t.name).join('、')}流${formed.some((t) => t.chained) ? '，可连携' : ''}`
+    return { title, detail: `${of(best.makers)}制造，${of(best.users)}引爆` }
   }
   if (!best.need) return { title: '还没有流派', detail: `${flow}要一名制造者和一名利用者` }
   const pool = archetypeMembers(save, best.id, best.need)

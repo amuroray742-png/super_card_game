@@ -35,13 +35,37 @@ test('英灵页写明分工和能配合的人，阵位页写明还差谁', async
 
   await hint.click()
   const sheet = page.getByTestId('team-bond-sheet')
-  await expect(sheet.getByTestId('archetype-status')).toHaveText('已成型')
-  await expect(sheet.locator('[data-member="zhangfei"]')).toHaveClass('team')
+  await expect(sheet.getByTestId('archetype-designate').getByTestId('archetype-status')).toHaveText('已成型，再上一人可连携')
+  await expect(sheet.getByTestId('archetype-designate').locator('[data-member="zhangfei"]')).toHaveClass('team')
+  await expect(sheet).toContainText('同一流派上阵满 3 人')
 })
 
-test('实战打出引爆，画面、战报和结算都看得见', async ({ page }) => {
-  await importFixture(page, 'archetype-battle', (save) => {
-    giveTeam(save, ['zhangfei', 'zhenghe', 'xuxiake', 'suqin'], 55)
+test('一键编队先凑流派核心，确认框写明凑成了哪一套', async ({ page }) => {
+  // 只有张飞和苏秦能凑成一套，南丁格尔保队
+  const ids = ['xiangyu', 'libai', 'zhangfei', 'suqin', 'nangdengel', 'huatuo', 'xuanzang']
+  await importFixture(page, 'archetype-auto', (save) => {
+    giveTeam(save, ids.slice(0, 6))
+    giveTeam(save, ids.slice(6), 60, [0])
+    save.team.slots = [null, null, null, null, null, null]
+  })
+  await page.goto('/#/formation')
+  await page.getByTestId('formation-autofill').click()
+  await expect(page.getByTestId('formation-autofill-archetype')).toContainText('已成标定流')
+  await page.getByTestId('formation-autofill-apply').click()
+  await expect(page.getByTestId('formation-archetype-hint')).toContainText('已成标定流')
+})
+
+/** 两名制造者加两名利用者，凑得出连携 */
+const SQUADS = {
+  designate: ['zhangfei', 'zhenghe', 'xuxiake', 'suqin'],
+  dot: ['wentianxiang', 'zhouyu', 'tiandan', 'cailun'],
+  stun: ['xiangyu', 'fankuai', 'yuanchonghuan', 'fuhao'],
+  shield: ['caocao', 'guoziyi', 'zhaoyun', 'mayuan'],
+}
+for (const [id, team] of Object.entries(SQUADS))
+test(`${id} 实战打出引爆和连携，画面、战报和结算都看得见`, async ({ page }) => {
+  await importFixture(page, 'archetype-' + id, (save) => {
+    giveTeam(save, team, 55)
     save.campaign.clearedStage = 30
   })
   await page.goto('/#/expedition')
@@ -51,13 +75,16 @@ test('实战打出引爆，画面、战报和结算都看得见', async ({ page 
   })
   const { log } = body.replay as BattleResult
   const blasts = log.filter((e) => e.detonate && e.kind === 'tactic')
-  expect(blasts.length).toBeGreaterThan(0)
+  expect(new Set(blasts.map((e) => e.detonate!.archetype))).toEqual(new Set([id]))
+  const chains = log.filter((e) => e.chain && e.kind === 'followup')
+  expect(chains.length).toBeGreaterThan(0)
+  expect(new Set(chains.map((e) => e.round)).size, '全队每回合最多连携一次').toBe(chains.length)
   const users = new Set(blasts.map((e) => e.actorId + '@' + e.round))
   expect(users.size, '同一人一回合只能引爆一次').toBe(blasts.length)
 
   const panel = page.getByTestId('challenge-replay')
-  await expect(panel.locator('canvas.battle-canvas')).toHaveAttribute('data-blast', 'designate', { timeout: 40_000 })
+  await expect(panel.locator('canvas.battle-canvas')).toHaveAttribute('data-blast', id, { timeout: 40_000 })
   await panel.getByTestId('battle-skip').click()
   await expect(panel.locator('.log-line.blast').filter({ hasText: blasts[0].text }).first()).toBeVisible()
-  await expect(panel.getByTestId('battle-highlight')).toContainText('引爆')
+  await expect(panel.getByTestId('battle-highlight')).toContainText('连携')
 })

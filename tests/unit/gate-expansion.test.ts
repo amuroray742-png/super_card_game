@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import sharp from 'sharp'
 import { GATE_ART, gateFrame, gateLandscape, gateSprite } from '../../src/core/config/art.ts'
-import { BATTLE } from '../../src/core/config/economy.ts'
 import { getHero } from '../../src/core/config/heroes/index.ts'
 import { getStage, stageEncounter } from '../../src/core/config/stages.ts'
 import { runBattle } from '../../src/core/systems/battle.ts'
@@ -11,12 +10,14 @@ import { buildTimeline, projectState } from '../../src/presentation/utils/battle
 import { bossMoment, bossPose, summonRanks } from '../../src/presentation/utils/gate-boss.ts'
 import { directGate, gateMoment, gatePosition } from '../../src/presentation/utils/gate-director.ts'
 
+/** 群攻加三名医者，援军反复被清、反复补位，战斗接近回合上限 */
+const LASTING = ['tesla', 'zhouyu', 'sunbin', 'nangdengel', 'huatuo', 'bianque']
 function prolonged(stageId: number) {
   const stage = getStage(stageId)
   return runBattle({
-    allies: BATTLE.GATE_DEMO.map(({ id }, slot) => ({
+    allies: LASTING.map((id, slot) => ({
       def: getHero(id),
-      state: { ...createHeroState(id, 0), level: 45, star: 2 },
+      state: { ...createHeroState(id, 0), level: 54, star: 2 },
       relics: [],
       slot,
     })),

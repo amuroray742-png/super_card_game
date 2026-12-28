@@ -99,8 +99,8 @@ export type SkillEffect =
   | { type: 'control'; kind: 'stun' | 'silence'; turns: number; target: SkillTarget }
   | { type: 'dot'; kind: 'poison' | 'burn'; ratio: number; turns: number; target: SkillTarget }
 
-/** 流派：队友制造状态，另一人引爆 */
-export type ArchetypeId = 'designate'
+/** 流派：队友制造状态，另一人引爆。依次为标定、灼毒、震慑、护盾 */
+export type ArchetypeId = 'designate' | 'dot' | 'stun' | 'shield'
 
 export interface SkillDef {
   id: string
@@ -514,7 +514,7 @@ export interface BattleContext {
 }
 
 export interface StatusEffect {
-  kind: 'buff' | 'debuff' | 'control' | 'dot' | 'mark' | 'designate' | 'renew'
+  kind: 'buff' | 'debuff' | 'control' | 'dot' | 'mark' | 'designate' | 'opening' | 'renew'
   stat?: StatKey
   value: number
   turns: number
@@ -606,13 +606,19 @@ export interface BattleUnit {
   lostShieldAt?: number
   guardWoundedOnly?: boolean
   guardedBySkill?: boolean
-  suppressNextHit?: boolean
-  denyNextGuard?: boolean
-  /** 能引爆哪些流派的状态。竞技不启用 */
+  /** 能制造、能引爆哪些流派的状态。竞技不启用 */
+  makes?: ArchetypeId[]
   detonates?: ArchetypeId[]
   /** 上次引爆的回合。每人每回合最多一次 */
   detonatedAt?: number
-  commandReady?: boolean
+  /** 上次以流派连携跟上一击的回合。全队每回合最多一次 */
+  chainedAt?: number
+  /** 同队的指定搭档。竞技不启用 */
+  partnerId?: string
+  /** 身上的护盾是哪名队友给的。盾破或引爆后清空 */
+  shieldFrom?: string
+  /** 首领被震慑跳过行动后，到这一回合为止不会再跳过 */
+  steadyUntil?: number
   lockedColumn?: number
   windUpCount?: number
   lastAttackerId?: string
@@ -675,7 +681,7 @@ export interface BattleBeneficiary {
   unit: 'point' | 'percent'
 }
 
-export type BattleCondition = NonNullable<StatusEffect['controlKind'] | StatusEffect['dotKind']> | 'mark' | 'designate'
+export type BattleCondition = NonNullable<StatusEffect['controlKind'] | StatusEffect['dotKind']> | 'mark' | 'designate' | 'opening'
 export interface BattleLogEntry {
   round: number
   kind: BattleLogKind
@@ -711,6 +717,8 @@ export interface BattleLogEntry {
    *     也可能是「还没开始」⇒ 那是表现层在推导战斗事实（铁律 #16）。
    */
   charge?: { cur: number; max: number; spent?: boolean }
+  /** 搭档额外给的蓄力。技能条目写不到搭档身上，单独带出 */
+  chargeGain?: { id: string; cur: number; max: number }
   /** 战术类技能实际施加的效果。与选敌说明、保留宝具和搭档触发区分。 */
   skillStatus?: 'designate' | 'cleanse' | 'extend' | 'cover' | 'coverWounded' | 'renew'
   /** **保留满格宝具的原因**（`kind === 'tactic'` 时给出） */
@@ -727,8 +735,13 @@ export interface BattleLogEntry {
   /** 这一击/支援结算后的真实盾量，含溢出伤害时的吸收。 */
   shieldState?: { remaining: number; absorbed?: number; raised?: boolean; broken?: boolean }
   bond?: { name: string; initiator: string; partner: string }
-  /** 引爆流派状态。宣告条目与随后那一击都带，maker 是制造状态的人 */
-  detonate?: { archetype: ArchetypeId; maker: string }
+  /**
+   * 引爆流派状态。宣告条目与随后的伤害都带，maker 是制造状态的人。
+   * splash 是灼毒波及的邻列敌人，shieldLeft 是利用者消耗后剩下的护盾。
+   */
+  detonate?: { archetype: ArchetypeId; maker: string; splash?: boolean; shieldLeft?: number }
+  /** 流派连携：引爆之后，同流派队友跟上的一击。宣告条目与那一击都带 */
+  chain?: ArchetypeId
   impact?: { scope: SkillTarget; intended: string[]; actual: string[]; slots: number[] }
   telegraph?: { scope: SkillTarget; executeAtRound: number; column?: number }
 }

@@ -30,6 +30,20 @@ export function singleOffensive(scope: SkillTarget) {
     'sniper',
   ].includes(scope)
 }
+/** 只帮一名队友的目标范围 */
+export function singleSupport(scope: SkillTarget) {
+  return [
+    'ally',
+    'endangered',
+    'threatened',
+    'alternatingColumn',
+    'frontUnshielded',
+    'lostShield',
+    'otherColumn',
+    'controlled',
+    'poisoned',
+  ].includes(scope)
+}
 export function threatenedUnits(enemy: BattleUnit, all: BattleUnit[]): BattleUnit[] {
   const skill = enemy.skills[enemy.chargingSkillIndex]
   if (!skill) return []

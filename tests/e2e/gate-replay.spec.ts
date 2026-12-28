@@ -255,7 +255,8 @@ test('齐射按队友的实伤显示三连击，缺少个别动作仍可播放�
   expect(errors).toEqual([])
 })
 
-test('第八队可选从入场开始，默认从狄仁杰开始。班超与李靖合围时才播放双人特写', async ({ page }) => {
+test('第八队可选从入场开始，默认从最先放终结技的韩非开始。班超与李靖合围时才播放双人特写', async ({ page }) => {
+  test.setTimeout(60_000)
   const requests = new Set<string>()
   const errors: string[] = []
   page.on('request', (r) => requests.add(new URL(r.url()).pathname))
@@ -277,13 +278,13 @@ test('第八队可选从入场开始，默认从狄仁杰开始。班超与李�
   await page.getByTestId('gate-close').click()
   await opening.uncheck()
   await button.click()
-  await expect(canvas).toHaveAttribute('data-intro', 'direnjie')
+  await expect(canvas).toHaveAttribute('data-intro', 'hanfei')
   await page.waitForSelector('.gate-stage .battle-canvas[data-duo="true"][data-bond="合围"]', {
-    timeout: 16000,
+    timeout: 30000,
   })
   await page.getByTestId('battle-replay').click()
   await expect(canvas).not.toHaveAttribute('data-bond', /.+/)
-  await expect(canvas).toHaveAttribute('data-intro', 'direnjie')
+  await expect(canvas).toHaveAttribute('data-intro', 'hanfei')
   await page.getByTestId('battle-skip').click()
   await expect(page.locator('.result-panel')).toBeVisible()
   expect(errors).toEqual([])

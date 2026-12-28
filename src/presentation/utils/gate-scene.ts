@@ -1,3 +1,4 @@
+import { ARCHETYPES } from '../../core/config/archetypes.ts'
 import type { CloseupMode } from '../../core/model/types.ts'
 import {
   GATE_ART,
@@ -926,6 +927,8 @@ export async function prepareGate(
               ? ['引爆 ', '#ffb0a0']
               : e.kind === 'float-blast-absorb'
               ? ['引爆 · 吸收 ', '#b0edff']
+              : e.kind === 'float-chain'
+              ? ['连携 ', '#ffd98a']
               : e.kind === 'float-shield'
                 ? ['盾 ', '#89d9ff']
                 : ['−', '#fff6e9']
@@ -950,11 +953,13 @@ export async function prepareGate(
     }
     if (combo && intro === undefined && chief?.phase !== 'fall') comboLabel(c, combo, t, w, h, fast)
     const link = recent.find(
-      ({ entry: e, at }) => (e.bond || (e.detonate && e.kind === 'tactic')) && (!cast || at >= cast.at),
+      ({ entry: e, at }) => (e.bond || (e.detonate && e.kind === 'tactic') || (e.chain && e.kind === 'followup')) && (!cast || at >= cast.at),
     )
     const caption = link?.entry.bond
       ? '羁绊 · ' + link.entry.bond.name
-      : link && plan.blasts.find((b) => b.at === link.at)?.caption
+      : link?.entry.chain
+        ? `${ARCHETYPES[link.entry.chain].name}连携 · ${tl.roster.find((u) => u.id === link.entry.actorId)?.name}`
+        : link && plan.blasts.find((b) => b.at === link.at)?.caption
     const line =
       (chief?.phase === 'summon' ||
       chief?.phase === 'regen' ||

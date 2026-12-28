@@ -1,5 +1,5 @@
 import { gateSprite, type GateStyle, type GateTechnique } from '../../core/config/art.ts'
-import { PARTNER_BY_HERO, type PartnerRule } from '../../core/config/partners.ts'
+import { PARTNER_BY_HERO, type PartnerMotif } from '../../core/config/partners.ts'
 import type { BattleUnitRosterEntry, CloseupMode } from '../../core/model/types.ts'
 import { EVENT_DURATION, startedCount, type BattleTimeline } from './battle-timeline.ts'
 
@@ -66,7 +66,7 @@ export type PartnerCue = {
   actor: BattleUnitRosterEntry
   partner: BattleUnitRosterEntry
   target: BattleUnitRosterEntry
-  rule: PartnerRule
+  motif: PartnerMotif
   wide: boolean
   keys: [GateStyle | GateTechnique, GateStyle | GateTechnique]
 }
@@ -107,7 +107,7 @@ export function planDuets(tl: BattleTimeline) {
       actor,
       partner,
       target,
-      rule: pair.rule,
+      motif: pair.motif,
       name,
       wide: false,
       keys: [left, right],

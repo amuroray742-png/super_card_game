@@ -1,5 +1,7 @@
 # 设计稿：让三条「空壳」搭档羁绊真正生效
 
+> **已作废**：2026-12-28 起搭档改为 5 条规则，见 [流派与卡牌组合设计稿](archetype-design.md)。以下只作记录。
+>
 > 状态：**已拍板并实施**（2026-12-02；三条修法全部落地，12 条规则的机制后果现均可在真实 PvE 观测）
 > 日期：2026-12-02
 > 相关：`AGENTS.md` 铁律 #86 / #87 · `artifacts/plan.md` §5.5 · `tests/e2e/partner-bond.spec.ts` · `tests/unit/pve-partners.test.ts`

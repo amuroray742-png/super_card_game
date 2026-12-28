@@ -845,7 +845,7 @@ async function runBattleChargeScenario(
         if (moment.startsWith('weapon-')) return data?.weapon === moment.slice(7)
         if (moment.startsWith('element-')) return data?.element === moment.slice(8)
         if (moment.startsWith('status-')) return data?.conditions?.split(' ').includes(moment.slice(7))
-        if (moment.startsWith('blast-')) return !!data?.blast
+        if (moment.startsWith('blast-')) return moment.split('-')[2] ? data?.blast === moment.split('-')[2] : !!data?.blast
         if (moment === 'slow') return data?.slow === 'true' && data.camera === 'follow'
         return moment === 'duo' ? data?.duo === 'true'
           : moment === 'crit' ? data?.impact === 'crit'
@@ -855,7 +855,7 @@ async function runBattleChargeScenario(
       const offset = opts.duel && ['faceoff','defeat','mvp','ally','enemy'].includes(opts.moment) ? 0
         : opts.moment.startsWith('weapon-') ? 56
         : opts.moment.startsWith('element-') || opts.moment.startsWith('status-') ? 112
-        : opts.moment === 'blast-aim' ? 150 : opts.moment === 'blast-hit' ? 330
+        : opts.moment.startsWith('blast-aim') ? 150 : opts.moment.startsWith('blast-hit') ? 330
         : opts.moment === 'duo' ? 295 : opts.moment === 'follow' ? 150
         : opts.moment === 'slow' ? 228 : ['victory', 'salute'].includes(opts.moment) ? 0
         : opts.moment.startsWith('combo-') || opts.moment === 'crit' ? 48 : 460

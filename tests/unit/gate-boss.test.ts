@@ -109,7 +109,7 @@ describe('首领演出', () => {
     expect(at(death).phase).toBe('fall')
   })
   it.each([
-    [1002, false],
+    [1003, false],
     [1007, true],
   ] as const)('凝视逐人命中，种子 %i 的狂暴先于释放为 %s，回跳还原蓝瞳', (seed, early) => {
     const { boss, tl } = preview(abyss.stage, seed)

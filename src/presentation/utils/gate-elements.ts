@@ -191,6 +191,7 @@ const conditions = {
   burn: ['燃', '#ff925e'],
   mark: ['墨', '#9dd3ff'],
   designate: ['标', '#ff6f91'],
+  opening: ['破', '#ffb45a'],
 } as const satisfies Record<BattleCondition, readonly [string, string]>
 /** 状态徽记独立于命中及掉血。名册的盾条、姓名与蓄力点下方不占空间。 */
 export function conditionBadges(
@@ -255,6 +256,17 @@ export function conditionPulse(c: Pen, kind: BattleCondition, pos: Point, age: n
       const r = 34 - 16 * Math.min(1, p * 2)
       c.fillRect(r, -1, 11, 3)
       if (i === 0) ring(c, 0, 0, r, r, tint, 2)
+    }
+    // 裂纹从中心向外绽开
+    if (kind === 'opening') {
+      c.rotate(TAU / 6)
+      c.strokeStyle = tint
+      c.lineWidth = 2.5
+      c.beginPath()
+      c.moveTo(4, 0)
+      c.lineTo(8 + 10 * p, i % 2 ? 4 : -4)
+      c.lineTo(12 + 26 * p, 0)
+      c.stroke()
     }
     if (kind === 'mark') {
       c.fillStyle = '#151832'

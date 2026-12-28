@@ -5,14 +5,15 @@ import { buildTimeline, projectState } from '../../src/presentation/utils/battle
 import { directGate, gateMoment, gatePosition } from '../../src/presentation/utils/gate-director.ts'
 import { leapPose } from '../../src/presentation/utils/gate-melee.ts'
 
-function scene(stage: number) {
-  const battle = previewGate(stage, 1001)
+function scene(stage: number, seed = 1001) {
+  const battle = previewGate(stage, seed)
   return directGate(buildTimeline(battle.log, battle.roster))
 }
 
 describe('近战接敌', () => {
   it('造型按配置选择三种动作。远程、空目标和仅有支援的行动都不跳', () => {
-    const { casts, tl } = scene(30)
+    // 这个种子里最后一只敌人倒下后，还有人空放
+    const { casts, tl } = scene(30, 1002)
     const styles = new Set<string>()
     for (const cast of casts) {
       const actor = tl.roster.find((u) => u.id === cast.entry.actorId)!

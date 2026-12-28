@@ -133,6 +133,13 @@ checkUnique('PvE 搭档', PARTNERS.map(p => p.id))
 const members = PARTNERS.flatMap(p => p.members)
 checkUnique('搭档成员',members)
 if (members.length !== HEROES.length || HEROES.some(h => !members.includes(h.id))) err('B/REF','搭档表必须逐人覆盖名册')
+for (const p of PARTNERS) {
+  const rule = p.rule
+  if (rule === 'support') continue
+  const pair = p.members.map(id => heroArchetypes(HEROES.find(h => h.id === id)!))
+  if (!pair.some((h, i) => h.makes.includes(rule) && pair[1 - i].uses.includes(rule)))
+    err('B/REF', `${p.desc}要一人制造、一人利用，规则才会触发`)
+}
 for (const a of ARCHETYPE_LIST) {
   checkUnique(`${a.name}利用者`, [...a.users])
   for (const id of a.users) {

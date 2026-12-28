@@ -2,11 +2,11 @@ import { describe, it, expect } from 'vitest'
 import type { BattleLogEntry, SkillEffect } from '../../src/core/model/types.ts'
 import { GATE_SHOWCASE_STAGE } from '../../src/core/config/art.ts'
 import { previewGate } from '../../src/core/systems/gate-preview.ts'
-import { simulateBattle } from '../../src/core/systems/battle.ts'
+import { buildAllyUnits, simulateBattle } from '../../src/core/systems/battle.ts'
 import { buildTimeline, projectState } from '../../src/presentation/utils/battle-timeline.ts'
 import { directGate } from '../../src/presentation/utils/gate-director.ts'
 import { tracesAt } from '../../src/presentation/utils/gate-elements.ts'
-import { makeBattleUnit } from './helpers.ts'
+import { makeBattleUnit, makeHero } from './helpers.ts'
 
 function actor(id: string, effect: SkillEffect, side: 'ally' | 'enemy' = 'ally') {
   return makeBattleUnit({
@@ -28,7 +28,7 @@ function actor(id: string, effect: SkillEffect, side: 'ally' | 'enemy' = 'ally')
     ],
   })
 }
-function battle(team: 'blades' | 'ranged' | 'lotus') {
+function battle(team: 'blades' | 'ranged') {
   const b = previewGate(GATE_SHOWCASE_STAGE, 1001, team)
   return buildTimeline(b.log, b.roster)
 }
@@ -63,7 +63,12 @@ describe('五行命中和异常状态', () => {
     expect(plan.strikes.map((e) => e.at)).toEqual([plan.tl.events[4].at])
   })
   it('中毒与灼烧可并存，到期、重播和跳转跨过检查点也一致', () => {
-    const tl = battle('ranged'),
+    const toxin = (kind: 'poison' | 'burn', turns: number): SkillEffect => ({ type: 'dot', kind, ratio: 0.01, turns, target: 'enemy' })
+    const [venom, fire] = [actor('venom', toxin('poison', 2)), actor('fire', toxin('burn', 1))]
+    venom.stats.spd = 200
+    for (const u of [venom, fire]) u.skills[0].cooldown = 9
+    const both = simulateBattle([venom, fire], [makeBattleUnit({ id: 'foe', side: 'enemy' })], { mode: 'pve', seed: 1 }, 1)
+    const tl = buildTimeline(both.log, both.roster),
       first = tl.events.find((e) => e.entry.condition === 'burn')!,
       id = first.entry.targetId
     const next = tl.events.find(
@@ -75,8 +80,12 @@ describe('五行命中和异常状态', () => {
     expect(peek(next.at)).toBeUndefined()
     expect(peek(first.at - 1)).toEqual(['poison'])
     expect(peek(first.at)).toEqual(['poison', 'burn'])
-    expect(tl.events.some((e) => e.entry.condition === 'stun')).toBe(true)
-    const ink = battle('lotus').events.filter((e) => e.entry.condition === 'mark')
+    expect(battle('ranged').events.some((e) => e.entry.condition === 'stun')).toBe(true)
+    // 毕昇单独上阵，墨印没人引爆才会一直掉血
+    const press = buildAllyUnits([makeHero('bisheng')], { mode: 'pve', seed: 1 })
+    const dummy = makeBattleUnit({ id: 'foe', side: 'enemy', hp: 1e6, maxHp: 1e6 })
+    const solo = simulateBattle(press, [dummy], { mode: 'pve', seed: 1 }, 1)
+    const ink = buildTimeline(solo.log, solo.roster).events.filter((e) => e.entry.condition === 'mark')
     expect(ink.some((e) => !e.entry.amount)).toBe(true)
     expect(ink.some((e) => e.entry.amount > 0)).toBe(true)
   })

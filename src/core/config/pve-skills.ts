@@ -1,8 +1,7 @@
 import type { SkillDef, SkillEffect, SkillTarget } from '../model/types.ts'
 import { chargeHintOf } from '../utils/charge.ts'
 import { ARCHETYPE, PVE_TACTICS as P } from './economy.ts'
-import { ARCHETYPE_LIST } from './archetypes.ts'
-import { PARTNERS } from './partners.ts'
+import { ARCHETYPE_LIST, archetypesUsedBy } from './archetypes.ts'
 import { normalDesc } from './skills.ts'
 
 export const TARGET_NAMES: Record<SkillTarget, string> = {
@@ -78,11 +77,11 @@ const special = (
 // 同一行定义首轮招牌和终结技的主题；优先目标失效时仍可使用基础动作。
 const SIGNATURES: Record<string, [string, ...SkillEffect[]]> = {
   xiangyu: ['举鼎碎盾', hit('enemy', true)],
-  fankuai: ['撞盾开路', hit('enemy', true), weaken('shielded')],
-  yuefei: ['护军突击', shield('endangered'), hit()],
-  yuchigong: ['夺槊迎锋', weaken('shielded', 'atk'), hit('shielded')],
+  fankuai: ['撞盾开路', hit('enemy', true), stun('enemy')],
+  yuefei: ['护军突击', hit()],
+  yuchigong: ['门神护卫', shield('endangered'), hit()],
   fuhao: ['前锋重击', hit(), weaken('enemy')],
-  yuanchonghuan: ['定列炮击', hit('middleColumn', true), weaken('middleColumn')],
+  yuanchonghuan: ['定列炮击', hit('middleColumn', true), stun('enemy')],
   hanxin: ['背水列阵', shield('allyColumn'), hit()],
   zhangliang: ['定策主攻', mark('enemy'), hit()],
   hannibal: ['侧翼合击', hit('flank')],
@@ -96,24 +95,24 @@ const SIGNATURES: Record<string, [string, ...SkillEffect[]]> = {
   shenkuo: ['辨甲定标', mark('shielded'), hit('shielded')],
   liguang: ['飞矢逐隙', hit('exposed')],
   bisheng: ['活字墨印', dot('enemy', 'poison', P.inkTurns)],
-  cailun: ['纸上留痕', dot('enemy'), hit()],
+  cailun: ['纸上留痕', hit()],
   luban: ['机括伏发', hit('enemy'), dot('enemy')],
-  davinci: ['飞翼投械', hit('rear'), dot('rear')],
-  tesla: ['同列感应', dot('column', 'burn'), hit('column')],
+  davinci: ['飞翼投械', hit('rear')],
+  tesla: ['同列感应', hit('column')],
   zhouyu: ['列阵引火', dot('column', 'burn')],
   nangdengel: ['提灯救急', heal('ally')],
   jeannedarc: ['圣旗救护', heal('ally'), shield('threatened')],
   huatuo: ['青囊排毒', special('cleanse', 'poisoned'), heal('ally')],
-  lishizhen: ['留方敷药', special('renew', 'poisoned'), heal('poisoned')],
+  lishizhen: ['以毒攻毒', dot('enemy'), heal('ally')],
   bianque: ['望诊先护', shield('ally'), heal('ally')],
   taoyuanming: ['归园休养', special('renew', 'allyColumn'), heal('endangered')],
   napoleon: ['整军', boost('allAllies')],
   qijiguang: ['鸳鸯交盾', shield('alternatingColumn'), boost('allyColumn')],
-  sunwu: ['知势设防', shield('threatened'), hit()],
+  sunwu: ['知势', hit(), weaken('enemy', 'atk')],
   mengtian: ['筑垒前阵', shield('frontAllies')],
-  caocao: ['主阵号令', boost('allyColumn'), shield('self')],
+  caocao: ['主阵号令', boost('allyColumn'), hit()],
   guoziyi: ['护持伤兵', heal('lostShield'), shield('lostShield')],
-  weiqing: ['正面压阵', weaken('enemy', 'atk'), hit()],
+  weiqing: ['正面压阵', stun('enemy'), hit()],
   huoqingbing: ['轻骑绝后', hit('openLane'), hit('rear')],
   alexander: ['楔阵破盾', hit('shielded'), shield('self')],
   chengjisihan: ['骑射火矢', hit('rear'), dot('rear', 'burn')],
@@ -122,11 +121,11 @@ const SIGNATURES: Record<string, [string, ...SkillEffect[]]> = {
   zhugeliang: ['八阵扰敌', weaken('allEnemies')],
   turing: ['停机推演', stun('repeatCaster'), mark('repeatCaster')],
   sugeliadi: ['诘问起势', stun('charging')],
-  aristotle: ['观势设防', shield('threatened'), boost('threatened')],
+  aristotle: ['观势', boost('threatened'), hit('charging')],
   hanfei: ['执法禁令', stun('charging'), weaken('charging')],
   direnjie: ['识破奇袭', shield('sniped'), hit('sniper')],
   libing: ['分水布堰', shield('otherColumn'), shield('self')],
-  archimedes: ['杠杆支撑', shield('frontAllies'), hit()],
+  archimedes: ['杠杆支撑', hit(), weaken('enemy', 'atk')],
   newton: ['引力牵制', weaken('charging', 'atk'), hit('charging')],
   curie: ['辐流溯源', dot('charging')],
   zhenghe: ['船队炮击', hit(), special('cover', 'self')],
@@ -138,13 +137,13 @@ const SIGNATURES: Record<string, [string, ...SkillEffect[]]> = {
   elizabeth: ['后列齐射', boost('rearAllies'), special('volley', 'rearAllies')],
   zhangqian: ['通使异列', boost('otherColumn'), heal('otherColumn')],
   libai: ['逐影收锋', hit('weak')],
-  caiwenji: ['悲歌摧阵', weaken('weak')],
+  caiwenji: ['悲歌摧阵', weaken('weak'), stun('weak')],
   zhangfei: ['当阳震击', hit('column')],
   suqin: ['纵横破绽', weaken('enemy'), mark('enemy')],
   tiandan: ['火牛冲列', hit('column'), dot('column', 'burn')],
-  wentianxiang: ['丹心反制', shield('self'), weaken('attacker')],
+  wentianxiang: ['丹心反制', weaken('enemy'), hit()],
   fanli: ['散财济列', heal('woundedColumn'), shield('ally')],
-  xianfuren: ['安民护众', shield('ally'), heal('endangered')],
+  xianfuren: ['安民护众', heal('endangered'), hit()],
   xuanzang: ['同列祛疾', heal('endangered'), special('cleanse', 'allyColumn')],
   banzhao: ['续书承志', special('extend', 'ally'), heal('ally')],
   wangzhaojun: ['抚弦安后', shield('rearAllies'), heal('ally')],
@@ -170,7 +169,7 @@ function effectText(effect: SkillEffect): string {
     case 'dot':
       return `${target}受到${effect.kind === 'burn' ? '灼烧' : '持续伤害'}，每回合 ${Math.round(effect.ratio * 100)}% 攻击，持续 ${effect.turns} 回合`
     case 'control':
-      return `震慑${target} ${effect.turns} 回合，可打断预告`
+      return `震慑${target} ${effect.turns} 回合，可打断预告，并留下破绽`
     case 'cleanse':
       return `解除${target}最早的一项持续伤害`
     case 'renew':
@@ -192,7 +191,9 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
   const definition = SIGNATURES[id]
   if (!definition) throw new Error('缺少队员 PvE 战技配置：' + id)
   const [name, ...signature] = definition
-  const power = ARCHETYPE_LIST.some((a) => signature.some(a.madeBy)) ? ARCHETYPE.MAKER_DAMAGE : 1
+  // 又能制造又能引爆的人（韩信）已经靠引爆出伤害，不再加
+  const maker = ARCHETYPE_LIST.some((a) => signature.some(a.madeBy)) && !archetypesUsedBy(id).length
+  const power = maker ? ARCHETYPE.MAKER_DAMAGE : 1
   return original.map((base) => {
     if (base.kind === 'normal') {
       if (power === 1) return base
@@ -235,7 +236,7 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
     return {
       ...base,
       perEffectRatio: true,
-      cooldown: ultimate ? base.cooldown : battleCooldownOf(id),
+      cooldown: ultimate ? base.cooldown : P.cooldown,
       name: ultimate ? base.name : name,
       ratio: 1,
       effects,
@@ -243,24 +244,4 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
       desc: effects.map(effectText).join('；') + '。' + chargeHintOf(base.kind),
     }
   })
-}
-
-/**
- * **传令搭档的英灵 id 集合**（从 `partners.ts` 的 `command` 配对表推导）。
- *
- * ⚠ 名单**只能从配置来**（铁律 #3：禁止硬编码角色 id）——
- *   往 `partners.ts` 加一对传令搭档，这里自动跟上。
- */
-const COMMAND_PARTNER_IDS: ReadonlySet<string> = new Set(
-  PARTNERS.filter((pair) => pair.rule === 'command').flatMap((pair) => [...pair.members]),
-)
-
-/**
- * **战技冷却**：传令搭档用更长的冷却（`P.commandCooldown`），其余走通用值。
- *
- * ⚠ 原因见 `economy.ts` 的 `commandCooldown` 注释：通用冷却 3 会让
- *   「传令：搭档下次主动战技可忽略剩余冷却」永远没有冷却可忽略。
- */
-function battleCooldownOf(id: string): number {
-  return COMMAND_PARTNER_IDS.has(id) ? P.commandCooldown : P.cooldown
 }

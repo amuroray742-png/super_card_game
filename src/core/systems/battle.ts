@@ -35,10 +35,19 @@ import type {
   StatusEffect,
   TacticPrefs,
 } from '../model/types.ts'
-import { ARENA_CAPS, BATTLE, ELEMENT_BEATS } from '../config/economy.ts'
+import { ARCHETYPE, ARENA_CAPS, BATTLE, ELEMENT_BEATS } from '../config/economy.ts'
+import { ARCHETYPES } from '../config/archetypes.ts'
 import { BattlePartners, cleanse, tacticalHighlight } from './partner-battle.ts'
-import { detonationTarget, takeDetonation } from './archetype.ts'
-import { BOARD_SLOTS, COLUMNS, enemyPositions, gridTargets, living, singleOffensive, threatenedUnits } from './battle-grid.ts'
+import {
+  chainFollower,
+  detonationTarget,
+  heroArchetypes,
+  raiseShield,
+  shieldTarget,
+  splashed,
+  takeDetonation,
+} from './archetype.ts'
+import { BOARD_SLOTS, COLUMNS, enemyPositions, gridTargets, living, singleOffensive, singleSupport } from './battle-grid.ts'
 import { TARGET_NAMES } from '../config/pve-skills.ts'
 import { PVE_TACTICS as P } from '../config/economy.ts'
 import { Rng } from '../rng.ts'
@@ -148,7 +157,7 @@ export function buildAllyUnits(heroes: HeroRuntime[], ctx: BattleContext): Battl
         skillUnlocked(s, hero.state.star, hero.state.level, ctx.mode),
       ),
       trait: hero.def.trait,
-      ...(ctx.mode === 'arena' ? {} : { detonates: hero.def.detonates }),
+      ...(ctx.mode === 'arena' ? {} : { makes: heroArchetypes(hero.def).makes, detonates: hero.def.detonates }),
       charge: 0,
       chargeMax: BATTLE.ULTIMATE_CHARGE_MAX,
       chargingSkillIndex: -1,
@@ -299,7 +308,7 @@ export function simulateBattle(
       const before = reported.get(unit.id) ?? []
       const active: BattleCondition[] = []
       if (unit.alive) for (const s of unit.statuses) {
-        const kind = s.kind === 'mark' || s.kind === 'designate' ? s.kind : s.kind === 'control' ? s.controlKind : s.kind === 'dot' ? s.dotKind : undefined
+        const kind = s.kind === 'mark' || s.kind === 'designate' || s.kind === 'opening' ? s.kind : s.kind === 'control' ? s.controlKind : s.kind === 'dot' ? s.dotKind : undefined
         if (kind && !active.includes(kind)) active.push(kind)
       }
       if (before.length === active.length && before.every((kind, i) => active[i] === kind)) continue
@@ -347,6 +356,7 @@ export function simulateBattle(
       // 控制状态：震慑无法行动
       const stun = unit.statuses.find((s) => s.kind === 'control' && s.controlKind === 'stun')
       if (stun) {
+        if (unit.bossMechanic) unit.steadyUntil = round + ARCHETYPE.STEADY_ROUNDS
         push({
           round,
           kind: 'control',
@@ -678,7 +688,7 @@ function decideAction(
   for (let i = 0; i < unit.skills.length; i++) {
     const skill = unit.skills[i]
     if (!unit.unlocked[i]) continue
-    if (unit.cooldowns[i] > 0 && !(skill.kind === 'battle' && unit.commandReady)) continue
+    if (unit.cooldowns[i] > 0) continue
     if (silenced && skill.kind !== 'normal') continue
     candidates.push({ skill, index: i })
   }
@@ -973,23 +983,10 @@ function performSkill(
     },
   }
 
-  if (skill.kind === 'battle' && source.commandReady) {
-    // ⚠ **「传令」无视冷却要留痕**：冷却真的还没到期却被放了出来，
-    //   玩家必须看得见这条规则生效了（铁律 #27）。
-    //   ⚠ 冷却是在本次行动**之后**才写入的（见下方「冷却」段），
-    //   所以这里读到的还是「本回合开始时的剩余冷却」。
-    if (skillIndex >= 0 && (source.cooldowns[skillIndex] ?? 0) > 0) {
-      hooks.push({
-        round: hooks.round,
-        kind: 'tactic',
-        actorId: source.id,
-        targetId: '',
-        amount: 0,
-        text: `${source.name} 无视冷却施展「${skill.name}」（传令生效）`,
-      })
-    }
-    source.commandReady = false
-  }
+  // **产格前**的蓄力值（「满格却没放」的判定用它，见下）
+  const chargeBefore = source.charge
+  // 终结技先清零再结算，途中由搭档给的蓄力才留得住
+  if (skill.kind === 'ultimate') source.charge = 0
   for (const effect of skill.effects) {
     // 荆棘可在本次施法中击败施法者。竞技同时结算仍保留行动至回合末。
     if (!source.alive) break
@@ -1005,20 +1002,15 @@ function performSkill(
     })
   }
 
-  if (source.alive && skill.kind === 'ultimate') hooks.partners?.ultimate(source,env)
+  if (source.alive) hooks.partners?.assisted(source, skill, env)
 
   // 冷却
   if (skillIndex >= 0 && source.cooldowns[skillIndex] !== undefined) {
     source.cooldowns[skillIndex] = skill.cooldown
   }
 
-  // **产格前**的蓄力值（「满格却没放」的判定用它，见下）
-  const chargeBefore = source.charge
-
-  // 释放终极技 ⇒ 蓄力清零
-  if (skill.kind === 'ultimate') {
-    source.charge = 0
-  } else if (options?.produceCharge !== false) {
+  // 终结技不产格，蓄力在施放时已清零
+  if (skill.kind !== 'ultimate' && options?.produceCharge !== false) {
     // 产格：只有「普攻 / 战技」产格（追击 / 援护 / dot / 召唤 / 震慑跳过都不产）
     const ultimateIndex = source.skills.findIndex((s) => s.kind === 'ultimate')
     if (ultimateIndex >= 0 && source.unlocked[ultimateIndex]) {
@@ -1078,7 +1070,7 @@ interface EffectOptions {
   forcedTarget?: BattleUnit
 }
 
-/** 命中带队友状态的敌人时引爆：消耗状态，追加一次重击。 */
+/** 命中带队友状态的敌人时引爆：消耗状态，追加一次重击，再接搭档规则与流派连携。 */
 function detonate(
   source: BattleUnit,
   target: BattleUnit,
@@ -1087,41 +1079,81 @@ function detonate(
   ctx: BattleContext,
   rng: Rng,
   hooks: EffectHooks,
+  env: TraitEnv,
 ) {
-  const taken = takeDetonation(source, target, hooks.round)
+  const taken = takeDetonation(source, target, all, hooks.round)
   if (!taken) return
-  const { archetype, maker } = taken
-  const tag = { archetype: archetype.id, maker }
+  const { id, maker, pending } = taken
+  const { ratio, left, name } = ARCHETYPES[id]
+  const tag = { archetype: id, maker }
+  const owner = all.find((u) => u.id === maker)?.name ?? '队友'
   hooks.push({
     round: hooks.round,
     kind: 'tactic',
     actorId: source.id,
     targetId: target.id,
     amount: 0,
-    detonate: tag,
-    text: `${source.name}引爆${all.find((u) => u.id === maker)?.name ?? '队友'}的${archetype.name}，重击${target.name}`,
+    detonate: id === 'shield' ? { ...tag, shieldLeft: source.shield } : tag,
+    text: `${source.name}引爆${owner}${left}，${id === 'dot' ? '一次结清' : '重击'}${target.name}`,
   })
-  dealDamage(source, target, archetype.ratio * power, ctx, rng, {
+  if (id === 'dot') {
+    const burst = pending * ratio
+    const near = splashed(target, all)
+    settleDot(source, target, burst, tag, hooks)
+    for (const unit of near) settleDot(source, unit, burst * ARCHETYPE.DOT_SPLASH, { ...tag, splash: true }, hooks)
+  } else {
+    dealDamage(source, target, ratio * power, ctx, rng, tagged(hooks, target, { detonate: tag }))
+  }
+
+  hooks.partners?.detonated(source, target, taken, env)
+  if (!living(target)) return
+  const next = chainFollower(source, id, all, hooks.round, (u) => effectiveStats(u).atk)
+  if (!next) return
+  hooks.push({
+    round: hooks.round,
+    kind: 'followup',
+    actorId: next.id,
+    targetId: target.id,
+    amount: 0,
+    chain: id,
+    text: `${name}连携，${next.name}跟上一击`,
+  })
+  dealDamage(next, target, ARCHETYPE.CHAIN_RATIO * power, ctx, rng, tagged(hooks, target, { chain: id }))
+}
+
+/** 给落在目标身上的那条伤害加标记，反伤等其他条目不动。 */
+function tagged(hooks: EffectHooks, target: BattleUnit, tag: Partial<BattleLogEntry>): EffectHooks {
+  return {
     ...hooks,
-    push: (e) => hooks.push(e.kind === 'damage' && e.targetId === target.id ? { ...e, detonate: tag } : e),
+    push: (e) => hooks.push(e.kind === 'damage' && e.targetId === target.id ? { ...e, ...tag } : e),
+  }
+}
+
+/** 灼毒结清与每回合的持续伤害一样直接扣血，不看防御和护盾。 */
+function settleDot(
+  source: BattleUnit,
+  target: BattleUnit,
+  burst: number,
+  tag: NonNullable<BattleLogEntry['detonate']>,
+  hooks: EffectHooks,
+) {
+  const amount = Math.max(1, Math.round(burst))
+  target.hp -= amount
+  hooks.damageById[source.id] = (hooks.damageById[source.id] ?? 0) + amount
+  hooks.push({
+    round: hooks.round,
+    kind: 'damage',
+    actorId: source.id,
+    targetId: target.id,
+    amount,
+    detonate: tag,
+    text: `${target.name} ${tag.splash ? '被波及' : '毒火发作'}，受到 ${amount} 点伤害`,
   })
+  if (target.hp <= 0) recordDefeat(target, source.id, false, hooks)
 }
 
 function intercept(all: BattleUnit[], attacker: BattleUnit, target: BattleUnit, hooks: EffectHooks): BattleUnit {
-  const { guard, denied } = resolveGuardTarget(all,attacker,target)
-  // ⚠ **「合围」封住了援护** ⇒ 产出一条战报，玩家看得见这条规则生效了（铁律 #27）。
-  //   ⚠ 敌方也会援护（带 `cover` 技能的敌人替同列后排挡刀），
-  //   所以这条战报的主体可能是敌人。
-  if (denied) {
-    hooks.push({
-      round: hooks.round,
-      kind: 'tactic',
-      actorId: denied.id,
-      targetId: target.id,
-      amount: 0,
-      text: `${denied.name} 的援护被封住，未能替 ${target.name} 挡下这一击`,
-    })
-  }
+  const { guard } = resolveGuardTarget(all,attacker,target)
   if (!guard) return target
   guard.guardUsedThisRound = true
   hooks.push({round:hooks.round, kind:'guard', actorId:guard.id, targetId:target.id,
@@ -1140,10 +1172,13 @@ function applyEffect(
   options: EffectOptions,
 ) {
   const aimed = effect.type === 'damage' && singleOffensive(effect.target)
-    ? hooks.partners?.aim(source,options.env) ?? detonationTarget(source,all,hooks.round)
+    ? detonationTarget(source,all,hooks.round)
     : undefined
   const forced = aimed ?? (singleOffensive(effect.target) ? options.forcedTarget : undefined)
   const targets = selectTargets(effect, source, all, forced, ctx)
+  if (effect.type === 'shield' && singleSupport(effect.target) && targets[0]) {
+    targets[0] = shieldTarget(source, targets[0], all)
+  }
   const actual: BattleUnit[] = []
   for (const target of targets) {
     if (!source.alive) break
@@ -1155,8 +1190,7 @@ function applyEffect(
           actual.push(dmgTarget)
           dmgTarget.lastAttackerId = source.id
           if (outcome.shieldBroken) dmgTarget.lostShieldAt = hooks.round
-          if (source.alive) hooks.partners?.hit(source,dmgTarget,outcome,options.env)
-          detonate(source,dmgTarget,all,options.skillPower,ctx,rng,hooks)
+          detonate(source,dmgTarget,all,options.skillPower,ctx,rng,hooks,options.env)
         }
         if (!source.alive) break
         afterDirectDamage(source, dmgTarget, ratio, outcome, options.env, options.state, {
@@ -1172,7 +1206,6 @@ function applyEffect(
         const before = target.hp
         target.hp = Math.min(target.maxHp, target.hp + scaled)
         const healed = target.hp - before
-        if (healed > 0) hooks.partners?.support(source,target,before,true,options.env)
         hooks.healById[source.id] = (hooks.healById[source.id] ?? 0) + healed
         options.beneficiaries.push({
           id: target.id,
@@ -1195,9 +1228,8 @@ function applyEffect(
         const factor = supportFactorFor(source, target, ctx)
         const base = Math.max(1, Math.round(source.maxHp * ratio))
         const scaled = Math.max(1, Math.round(base * factor))
-        target.shield += scaled
+        raiseShield(source, target, scaled)
         if (effect.target === 'alternatingColumn') source.lastShieldSlot = target.slot
-        hooks.partners?.support(source,target,target.hp,false,options.env)
         options.beneficiaries.push({
           id: target.id,
           baseAmount: base,
@@ -1272,7 +1304,6 @@ function applyEffect(
         break
       }
       case 'debuff': {
-        if (effect.stat === 'def') hooks.partners?.weakenDefense(source,target)
         addStatus(target, {
           kind: 'debuff',
           stat: effect.stat,
@@ -1292,25 +1323,32 @@ function applyEffect(
       }
       case 'control': {
         if (!target.alive) break
-        addStatus(target, {
-          kind: 'control',
-          value: 0,
-          turns: effect.turns,
-          controlKind: effect.kind,
-          sourceId: source.id,
-        })
+        const stun = effect.kind === 'stun'
+        // 首领刚跳过一次行动，短时间内不再跳过，但破绽照留
+        const steady = stun && !!target.bossMechanic && (target.steadyUntil ?? 0) >= hooks.round
+        if (!steady) {
+          addStatus(target, {
+            kind: 'control',
+            value: 0,
+            turns: effect.turns,
+            controlKind: effect.kind,
+            sourceId: source.id,
+          })
+        }
+        if (stun && ctx.mode !== 'arena' && target.side === 'enemy') {
+          addStatus(target, { kind: 'opening', value: 0, turns: ARCHETYPE.OPENING_TURNS, sourceId: source.id })
+        }
         hooks.push({
           round: hooks.round,
           kind: 'control',
-          condition: effect.kind,
+          condition: steady ? 'opening' : effect.kind,
           actorId: source.id,
           targetId: target.id,
           amount: 0,
-          text: `${target.name} 被${effect.kind === 'stun' ? '震慑' : '沉默'}`,
+          text: steady ? `${target.name} 稳住了身形，但露出破绽` : `${target.name} 被${stun ? '震慑' : '沉默'}`,
         })
         // 蓄力被打断 ⇒ 取消已预告的那次重击
         if (target.chargingSkillIndex >= 0) {
-          hooks.partners?.interrupt(source,threatenedUnits(target,all),options.env)
           target.lockedColumn = undefined
           target.chargingSkillIndex = -1
           target.chargeTurns = 0
@@ -1330,14 +1368,13 @@ function applyEffect(
         if (!aim) break
         const victim = intercept(all,target,aim,hooks)
         hooks.push({round:hooks.round,kind:'followup',actorId:target.id,targetId:victim.id,amount:0,text:target.name+' 响应齐射，瞄准'+victim.name})
-        options.env.dealDamage(target,victim,P.linkStrike)
+        options.env.dealDamage(target,victim,P.volley)
         break
       }
       case 'designate': case 'cleanse': case 'extend': case 'cover': case 'coverWounded': case 'renew': {
         let detail: string
         if (effect.type === 'designate') {
           addStatus(target,{kind:'designate',value:0,turns:P.turns,sourceId:source.id})
-          hooks.partners?.designate(source,target)
           detail = '被标定'
         } else if (effect.type === 'cleanse') {
           if (!cleanse(target,effect.target === 'poisoned')) break
@@ -1393,7 +1430,6 @@ function applyEffect(
   }
   if (effect.type === 'damage' && ctx.mode !== 'arena') {
     const columnAttack = effect.target === 'column' || effect.target === 'middleColumn'
-    if (columnAttack) hooks.partners?.column(actual, options.env)
     const impact = {
       scope: effect.target,
       intended: targets.map(u => u.id),
@@ -1536,7 +1572,7 @@ export function dealDamage(
   let raised = false
   const shieldMech = target.bossMechanic?.type === 'shieldPhase' ? target.bossMechanic : null
   if (shieldMech && !target.shieldPhaseUsed && target.hp > target.maxHp * shieldMech.threshold) {
-    target.shield = target.maxHp * shieldMech.threshold
+    target.shield = Math.round(target.maxHp * shieldMech.threshold)
     target.shieldPhaseUsed = true
     raised = true
     shieldRemaining = target.shield
@@ -1548,11 +1584,6 @@ export function dealDamage(
   let dmg = denom > 0 ? src.atk * (src.atk / denom) * ratio : 0
 
   outcome.hit = true
-  if (source.suppressNextHit) {
-    dmg *= P.suppress
-    source.suppressNextHit = false
-    hooks.push({round:hooks.round, kind:'tactic', actorId:source.id,targetId:target.id,amount:0,text:source.name+' 的这次直伤受到破阵压制'})
-  }
   // 暴击
   const crit = rng.next() < src.crit
   if (crit) dmg *= 1 + src.cdmg
@@ -1571,7 +1602,10 @@ export function dealDamage(
     const absorbed = Math.min(shieldRemaining, amount + bonus)
     target.shield -= absorbed
     amount -= absorbed - bonus
-    if (target.shield <= 0) outcome.shieldBroken = true
+    if (target.shield <= 0) {
+      outcome.shieldBroken = true
+      target.shieldFrom = undefined
+    }
     shieldState = { remaining: target.shield, absorbed, raised, broken: outcome.shieldBroken }
     if (amount <= 0) {
       hooks.push({
