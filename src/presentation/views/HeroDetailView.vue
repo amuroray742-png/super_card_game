@@ -5,11 +5,12 @@
  */
 import HeroShowcase from '../components/HeroShowcase.vue'
 import HeroPartner from '../components/HeroPartner.vue'
+import PartnerBondLine from '../components/PartnerBondLine.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { HERO_INDEX } from '../../core/config/heroes/index.ts'
-import { BONDS } from '../../core/config/bonds.ts'
+import { PARTNER_BY_HERO } from '../../core/config/partners.ts'
 import { SKILL, LEVEL, EXP_BOOK } from '../../core/config/economy.ts'
 import {
   EXP_BOOK_ITEM_EXP,
@@ -37,6 +38,7 @@ import { skillTemperRuleHint } from '../utils/skill-hint.ts'
 import { computePower, getRealm, nextRealm } from '../../core/systems/stats.ts'
 import { RELIC_SLOT_COUNT } from '../../core/systems/loadout.ts'
 import { heroFinalStats, heroRuntime } from '../utils/hero-view.ts'
+import { bondProgressList } from '../utils/team-view.ts'
 import { formatNumber, formatPercent } from '../utils/format'
 import { useGuideModule } from '../utils/useGuideModule'
 import { useGuideRestriction } from '../utils/useGuideRestriction'
@@ -207,23 +209,10 @@ const relicSlots = computed<(RelicInstance | null)[]>(
   () => store.equippedMap.get(heroId.value) ?? new Array(RELIC_SLOT_COUNT).fill(null),
 )
 
-/** 与该英灵相关的羁绊（并附当前编队的达成情况） */
-const heroBonds = computed(() => {
-  const d = def.value
-  if (!d) return []
-  return BONDS.map((bond) => {
-    const team = store.bondStates.find((s) => s.bond.id === bond.id)
-    const cond = bond.condition
-    let relevant = true
-    if (cond.type === 'role') relevant = cond.role === d.role
-    else if (cond.type === 'element') relevant = cond.element === d.element
-    return {
-      bond,
-      relevant,
-      count: team?.count ?? 0,
-      active: team?.active ?? false,
-    }
-  }).filter((x) => x.relevant)
+/** 该英灵的主线搭档羁绊，激活状态按当前编队算（与阵位页同一份 `bondStates`） */
+const heroBond = computed(() => {
+  const pair = PARTNER_BY_HERO.get(heroId.value)
+  return pair && bondProgressList(store.bondStates).find((b) => b.id === pair.id)
 })
 
 // ─────────────────────────── 属性与提升预览 ───────────────────────────
@@ -1031,17 +1020,9 @@ const skillDungeon = computed(() => {
 
       <!-- 羁绊 -->
       <section class="panel" data-part="bonds">
-        <div class="panel-title"><span>羁绊</span></div>
-        <div v-if="heroBonds.length === 0" class="empty" style="padding: 16px">暂无相关羁绊</div>
-        <div v-for="b in heroBonds" :key="b.bond.id" class="bond">
-          <div class="row-between">
-            <b>{{ b.bond.name }}</b>
-            <span class="tag" :class="b.active ? 'tag-sr' : ''">
-              {{ b.active ? '已激活' : `未激活 ${b.count}` }}
-            </span>
-          </div>
-          <div class="tiny muted" style="margin-top: 3px">{{ b.bond.desc }}</div>
-        </div>
+        <div class="panel-title"><span>羁绊 · 主线搭档</span></div>
+        <PartnerBondLine v-if="heroBond" :bond="heroBond" />
+        <p class="tiny muted">两人同时上阵且存活时可联动，每回合至多一次。竞技场不生效。</p>
       </section>
 
       <!-- 传记 -->
@@ -1229,15 +1210,6 @@ const skillDungeon = computed(() => {
   line-height: 1.75;
   color: var(--c-text-dim);
   text-indent: 2em;
-}
-
-.bond {
-  padding: 6px 0;
-  border-bottom: 1px solid var(--c-line);
-}
-
-.bond:last-child {
-  border-bottom: none;
 }
 
 .relic-grid {

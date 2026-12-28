@@ -158,3 +158,40 @@ test.describe('技能不再有解锁门槛', () => {
     await expect(log).toContainText('力拔千钧', { timeout: 30_000 })
   })
 })
+
+test.describe('英灵详情的主线搭档', () => {
+  test('显示指定搭档与当前编队的激活状态，与阵位页一致', async ({ page }) => {
+    await importFixture(page, 'pair', (save) => {
+      // 项羽和樊哙同时上阵；韩信的搭档张良只持有；李白的搭档蔡文姬未持有
+      giveTeam(save, ['xiangyu', 'fankuai', 'hanxin', 'libai', 'zhangliang'])
+      save.team.slots[4] = null
+      delete save.heroes.caiwenji
+    })
+
+    const cases = [
+      { id: 'xiangyu', pair: 'xiangyu_fankuai', name: '破阵', tag: '已激活', partner: '樊哙 · 已上阵' },
+      { id: 'hanxin', pair: 'hanxin_zhangliang', name: '合围', tag: '1 / 2', partner: '张良 · 已持有，待上阵' },
+      { id: 'libai', pair: 'libai_caiwenji', name: '乘隙', tag: '1 / 2', partner: '蔡文姬 · 未持有' },
+      // 本人不在编队里也没有招募，同样看得到搭档
+      { id: 'caiwenji', pair: 'libai_caiwenji', name: '乘隙', tag: '1 / 2', partner: '李白 · 已上阵' },
+    ]
+    for (const c of cases) {
+      await page.goto('/#/hero/' + c.id)
+      const panel = page.locator('[data-part="bonds"]')
+      await expect(panel.getByTestId('team-bond-progress-' + c.pair)).toHaveText(c.tag)
+      // 每位英灵只有一条搭档，不再混入竞技场的职业、五行羁绊
+      await expect(panel.getByTestId('partner-bond')).toHaveCount(1)
+      await expect(panel).toContainText(c.name)
+      await expect(panel).toContainText(c.partner)
+      if (c.tag === '已激活') await expect(panel).not.toContainText('还差')
+      else await expect(panel).toContainText('还差 1 位上阵')
+    }
+
+    await page.goto('/#/formation')
+    await page.getByTestId('formation-bond-open').click()
+    const sheet = page.getByTestId('team-bond-sheet')
+    for (const c of cases) {
+      await expect(sheet.getByTestId('team-bond-progress-' + c.pair)).toHaveText(c.tag)
+    }
+  })
+})
