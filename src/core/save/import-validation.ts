@@ -11,6 +11,7 @@ import { DUNGEON_INDEX, DUNGEON_STAGE_INDEX } from '../config/dungeons.ts'
 import { IDLE_CHANNEL_KINDS } from '../systems/idle.ts'
 import { deriveTutorialState, normalizeImportedTutorialState } from '../systems/tutorial.ts'
 import { parseEquipKey } from '../systems/loadout.ts'
+import { isRollableSubStats } from '../systems/relic.ts'
 import { campUnlocked, rebaseCamp } from '../systems/camp.ts'
 import { CAMP_BUILDING_INDEX, CAMP_GOOD_IDS } from '../config/camp.ts'
 import { emptyLadderSquads } from '../config/ladder.ts'
@@ -200,8 +201,7 @@ export function validateImportedSave(text: string, now: number, seed: () => numb
   for (const relic of save.relics) {
     requireValid(record(relic) && typeof relic.uid === 'string' && !relicIds.has(relic.uid) && RELIC_INDEX.has(relic.defId))
     requireValid(integer(relic.level, 0, RELIC.MAX_LEVEL) && typeof relic.locked === 'boolean' && Array.isArray(relic.subStats))
-    const definition = RELIC_INDEX.get(relic.defId)!
-    for (const mod of relic.subStats) requireValid(definition.subStatPool.some(m => m.stat === mod.stat && m.kind === mod.kind && m.zone === mod.zone && m.value === mod.value))
+    requireValid(isRollableSubStats(RELIC_INDEX.get(relic.defId)!, relic.subStats))
     relicIds.add(relic.uid)
   }
   const equipped = new Set<string>()
@@ -223,7 +223,8 @@ export function validateImportedSave(text: string, now: number, seed: () => numb
   for (const kind of IDLE_CHANNEL_KINDS) {
     const ch = save.idle.channels[kind]
     requireValid(record(ch))
-    requireValid(Number.isFinite(ch.measuredAt) && integer(ch.effectiveMs) && integer(ch.offlineElapsedMs) && integer(ch.pendingOfflineMs))
+    // 有效时长按效率折算，平时就带小数
+    requireValid(Number.isFinite(ch.measuredAt) && Number.isFinite(ch.effectiveMs) && ch.effectiveMs >= 0 && integer(ch.offlineElapsedMs) && integer(ch.pendingOfflineMs))
     requireValid(ch.target === null || record(ch.target))
     if (ch.target === null) continue
     const target = ch.target

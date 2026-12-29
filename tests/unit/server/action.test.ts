@@ -22,6 +22,10 @@ import { readActionLog, readSave, writeSave, writeFlag } from '../../../server/s
 import { ACCOUNT, FIRST_CLEAR_COMPENSATED_FLAG, LEGACY_MIGRATED_FLAG } from '../../../src/core/config/account.ts'
 import { deserialize, serialize, exportSave, SAVE_VERSION } from '../../../src/core/save/serialize.ts'
 import { GACHA, START_RESOURCES } from '../../../src/core/config/economy.ts'
+import { RELIC_INDEX } from '../../../src/core/config/relics.ts'
+import { dungeonStageId } from '../../../src/core/config/dungeons.ts'
+import { createHeroState } from '../../../src/core/systems/growth.ts'
+import { markTutorialDone } from '../helpers.ts'
 import { grantHero } from '../../../src/core/systems/actions.ts'
 import type { PackOpenResult } from '../../../src/core/systems/actions.ts'
 import type { ActionResponse } from '../../../src/core/systems/action-protocol.ts'
@@ -365,6 +369,34 @@ describe('动作接口：离线补算与导入', () => {
     const flagKeys = flags.map((f) => f.key)
     expect(flagKeys).toContain(LEGACY_MIGRATED_FLAG)
     expect(flagKeys).toContain(FIRST_CLEAR_COMPENSATED_FLAG)
+  })
+
+  it('刷过遗物的存档导出后，能原样导入另一个账号', async () => {
+    const before = createNewSave(Date.now(), 42)
+    markTutorialDone(before)
+    before.campaign.clearedStage = 1
+    ;['hanxin', 'libai', 'xiangyu', 'huatuo', 'zhugeliang', 'zhouyu'].forEach((id, i) => {
+      before.heroes[id] = { ...createHeroState(id, Date.now()), level: 60 }
+      before.team.slots[i] = id
+    })
+    const from = await signUp('alice')
+    expect((await post(from.accessToken, 'seed', { type: 'save.import', payload: exportSave(before) })).body.ok).toBe(true)
+    for (let i = 0; i < 4; i++) {
+      const res = await post(from.accessToken, 'dig-' + i, { type: 'dungeon.challenge', stageId: dungeonStageId('relicZhanTan', 'easy') })
+      expect(res.body.ok).toBe(true)
+    }
+    const relicsOf = (id: number) => bundle.db
+      .prepare('SELECT uid, def_id, level, sub_stats, locked FROM relic_instances WHERE user_id = ? ORDER BY uid').all(id)
+    const dropped = relicsOf(from.user.id) as { def_id: string; sub_stats: string }[]
+    expect(dropped.length).toBeGreaterThanOrEqual(4)
+    expect(dropped.some((r) => (JSON.parse(r.sub_stats) as { stat: string; value: number }[])
+      .some((m) => RELIC_INDEX.get(r.def_id)!.subStatPool.every((p) => p.stat !== m.stat || p.value !== m.value)))).toBe(true)
+
+    const text = (await bundle.app.inject({ method: 'GET', url: '/api/save/export', headers: auth(from.accessToken) })).json().text
+    const to = await signUp('bob')
+    const res = await post(to.accessToken, 'move', { type: 'save.import', payload: text })
+    expect(res.body.ok, res.body.message).toBe(true)
+    expect(relicsOf(to.user.id)).toEqual(dropped)
   })
 
   it('迁移标记阻止删云档后重新迁移', async () => {

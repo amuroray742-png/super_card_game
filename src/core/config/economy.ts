@@ -260,6 +260,9 @@ export const RELIC = {
   MAIN_COUNT: 3,
   /** 副词条数量（§17 决策 3：3 主 / 2 副起步） */
   SUB_COUNT: 2,
+  /** 副词条掉落时在配置值上下浮动的倍数，导入存档按同一范围校验 */
+  SUB_ROLL_MIN: 0.8,
+  SUB_ROLL_MAX: 1.2,
   /** 副词条随机词条池大小 */
   SUB_POOL_SIZE: 2,
   /**

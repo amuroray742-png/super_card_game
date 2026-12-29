@@ -2,9 +2,20 @@ import { describe, it, expect } from 'vitest'
 import { applyAction } from '../../src/core/systems/actions.ts'
 import { createNewSave } from '../../src/core/save/schema.ts'
 import { exportSave } from '../../src/core/save/serialize.ts'
-import { START_RESOURCES } from '../../src/core/config/economy.ts'
+import { RELIC, START_RESOURCES } from '../../src/core/config/economy.ts'
 import { dungeonStageId } from '../../src/core/config/dungeons.ts'
+import { RELIC_INDEX } from '../../src/core/config/relics.ts'
+import { generateRelic } from '../../src/core/systems/relic.ts'
 import { Rng } from '../../src/core/rng.ts'
+
+/** 破军战戟的副词条可以是攻击、暴击、暴伤 */
+const HALBERD = RELIC_INDEX.get('set_zhanshen_1')!
+/** 放进一件遗物，再改它的第一条副词条 */
+const withSub = (change: (subs: any[]) => void) => (s: any) => {
+  const relic = generateRelic(HALBERD.id, new Rng(3), 1, 'r1')
+  change(relic.subStats)
+  s.relics = [relic]
+}
 
 describe('旧档导入边界', () => {
   it.each([
@@ -30,6 +41,17 @@ describe('旧档导入边界', () => {
     // ⚠ 保底计数**不能由客户端决定**：一份 `pity: 999` 的导入档会让保底形同虚设。
     ['保底计数引用不存在的关卡', (s: any) => { s.relicPity = { dgn_fake_easy: 1 } }],
     ['保底计数是负数', (s: any) => { s.relicPity = { [dungeonStageId('relicZhanTan', 'easy')]: -1 } }],
+    ['副词条超过掉落上限', withSub((subs) => {
+      subs[0] = { ...HALBERD.subStatPool[0], value: HALBERD.subStatPool[0].value * RELIC.SUB_ROLL_MAX + 0.0001 }
+    })],
+    ['副词条低于掉落下限', withSub((subs) => {
+      subs[0] = { ...HALBERD.subStatPool[0], value: HALBERD.subStatPool[0].value * RELIC.SUB_ROLL_MIN - 0.0001 }
+    })],
+    ['副词条数值写成字符串', withSub((subs) => { subs[0].value = String(subs[0].value) })],
+    ['副词条不在这件遗物的词条池里', withSub((subs) => { subs[0].stat = 'spd' })],
+    ['同一条副词条写两遍', withSub((subs) => { subs[1] = { ...subs[0] } })],
+    ['副词条比掉落的多', withSub((subs) => { subs.splice(0, 2, ...HALBERD.subStatPool) })],
+    ['挂机时长是负数', (s: any) => { s.idle.channels.main.effectiveMs = -0.5 }],
     ['保底计数不是整数', (s: any) => { s.relicPity = { [dungeonStageId('relicZhanTan', 'easy')]: 1.5 } }],
   ])('%s被拒绝且不改存档', (_name, patch) => {
     const save = createNewSave(1000, 7)
@@ -61,6 +83,29 @@ describe('旧档导入边界', () => {
     expect(save.daily.signInStreak).toBe(0)
     // ⚠ 资源/背包版本 v10：抽卡券退役 → 新号起始结晶 6,000（= 20 抽）
     expect(save.player.crystals).toBe(START_RESOURCES.crystals)
+  })
+
+  it('掉落出来的遗物原样导入，浮动过的副词条不变', () => {
+    const save = createNewSave(1000, 7)
+    const raw = createNewSave(1000, 42)
+    const rng = new Rng(9)
+    let seq = 0
+    for (const id of RELIC_INDEX.keys()) for (let i = 0; i < 8; i++) raw.relics.push(generateRelic(id, rng, 1, 'r' + ++seq))
+    const nominal = (relic: (typeof raw.relics)[number]) =>
+      relic.subStats.every((m) => RELIC_INDEX.get(relic.defId)!.subStatPool.some((p) => p.stat === m.stat && p.value === m.value))
+    expect(raw.relics.filter(nominal).length).toBeLessThan(raw.relics.length / 10)
+    const outcome = applyAction(save, { type: 'save.import', payload: exportSave(raw) }, { now: 5000, rng: new Rng(7), randomSeed: () => 123 })
+    expect(outcome.ok).toBe(true)
+    expect(save.relics).toEqual(raw.relics)
+  })
+
+  it('挂机攒到一半、时长带小数也能导入，导入后从零计', () => {
+    const save = createNewSave(1000, 7)
+    const raw = createNewSave(1000, 42)
+    raw.idle.channels.main.effectiveMs = 1234.5678
+    const outcome = applyAction(save, { type: 'save.import', payload: exportSave(raw) }, { now: 5000, rng: new Rng(7), randomSeed: () => 123 })
+    expect(outcome.ok).toBe(true)
+    expect(save.idle.channels.main.effectiveMs).toBe(0)
   })
 
   it('⚠ 遗物通道的**合法目标**可以导入，但保底与每日额度**不继承**', () => {

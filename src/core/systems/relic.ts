@@ -221,7 +221,7 @@ export function generateRelic(
   rng.shuffle(pool)
   const subStats: StatMod[] = pool.slice(0, Math.min(RELIC.SUB_COUNT, pool.length)).map((m) => ({
     ...m,
-    value: roundMod(m.value * rng.float(0.8, 1.2)),
+    value: roundMod(m.value * rng.float(RELIC.SUB_ROLL_MIN, RELIC.SUB_ROLL_MAX)),
   }))
 
   return {
@@ -231,6 +231,15 @@ export function generateRelic(
     subStats,
     locked: false,
   }
+}
+
+/** 这组副词条是不是 generateRelic 掉得出来的，导入存档时用 */
+export function isRollableSubStats(def: RelicDef, subStats: readonly StatMod[]): boolean {
+  return subStats.length <= RELIC.SUB_COUNT
+    && new Set(subStats.map((m) => m.stat)).size === subStats.length
+    && subStats.every((mod) => Number.isFinite(mod.value) && def.subStatPool.some((m) =>
+      m.stat === mod.stat && m.kind === mod.kind && m.zone === mod.zone
+      && mod.value >= roundMod(m.value * RELIC.SUB_ROLL_MIN) && mod.value <= roundMod(m.value * RELIC.SUB_ROLL_MAX)))
 }
 
 /** 批量生成（uid 由调用方按顺序给出） */
