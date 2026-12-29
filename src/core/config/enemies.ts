@@ -137,42 +137,42 @@ const SPECS: EnemySpec[] = [
   // 第 2 章 沙海回响
   { id: 'sand_mirage', name: '蜃楼幻身', element: '水', role: '谋士', atk: 38, def: 14, hp: 640, spd: 100, aoe: true },
   { id: 'burrower', name: '掘沙兽', element: '土', role: '猛将', atk: 44, def: 18, hp: 720, spd: 88 },
-  { id: 'boss_mirage', name: '沙海之蜃', element: '水', role: '谋士', atk: 46, def: 22, hp: 3400, spd: 104, aoe: true, mechanic: { type: 'summon', everyTurns: 3, enemyId: 'sand_mirage', count: 2 } },
+  { id: 'boss_mirage', name: '沙海之蜃', element: '水', role: '谋士', atk: 46, def: 22, hp: 3400, spd: 104, aoe: true, mechanic: { type: 'summon', everyTurns: 3, enemyId: 'sand_mirage', count: 2, guard: 0.42, counter: 'dot' } },
 
   // 第 3 章 潮汐遗构
   { id: 'tide_construct', name: '潮汐遗构', element: '水', role: '器者', atk: 42, def: 22, hp: 780, spd: 95, windUp: { name: '潮压贯列', scope: 'column', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
   { id: 'brine_wisp', name: '盐雾浮体', element: '水', role: '谋士', atk: 40, def: 16, hp: 700, spd: 104, aoe: true },
-  { id: 'boss_tide', name: '潮汐主宰', element: '水', role: '统帅', atk: 52, def: 28, hp: 4600, spd: 100, aoe: true, mechanic: { type: 'regen', ratio: 0.04 } },
+  { id: 'boss_tide', name: '潮汐主宰', element: '水', role: '统帅', atk: 52, def: 28, hp: 4600, spd: 100, aoe: true, mechanic: { type: 'regen', ratio: 0.018, counter: 'designate' } },
 
   // 第 4 章 雷壑
   { id: 'spark_wisp', name: '电芒游丝', element: '火', role: '谋士', atk: 52, def: 18, hp: 720, spd: 112, dot: { name: '电弧灼烧', kind: 'burn' } },
   { id: 'storm_golem', name: '雷髓巨像', element: '火', role: '猛将', atk: 60, def: 30, hp: 960, spd: 86 },
-  { id: 'boss_storm', name: '雷髓之主', element: '火', role: '猛将', atk: 64, def: 32, hp: 5800, spd: 104, aoe: true, mechanic: { type: 'enrage', threshold: 0.6, atkBonus: 0.4 }, windUp: { name: '落雷重击', ratio: 2.2, scope: 'enemy', turns: 2, cooldown: 4 } },
+  { id: 'boss_storm', name: '雷髓之主', element: '火', role: '猛将', atk: 64, def: 32, hp: 5800, spd: 104, aoe: true, mechanic: { type: 'enrage', threshold: 0.6, atkBonus: 1.9, counter: 'stun' }, windUp: { name: '落雷重击', ratio: 2.2, scope: 'enemy', turns: 2, cooldown: 4 } },
 
   // 第 5 章 幽林
   { id: 'thorn_beast', name: '荆棘裂兽', element: '木', role: '猛将', atk: 62, def: 34, hp: 1080, spd: 92 },
   { id: 'spore_drake', name: '孢雾翼', element: '木', role: '谋士', atk: 56, def: 24, hp: 940, spd: 106, aoe: true, dot: { name: '孢子毒雾', kind: 'poison' }, windUp: { name: '飞翼点袭', scope: 'rear', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
-  { id: 'boss_grove', name: '万木之影', element: '木', role: '统帅', atk: 68, def: 38, hp: 7000, spd: 98, aoe: true, mechanic: { type: 'thorns', ratio: 0.1 } },
+  { id: 'boss_grove', name: '万木之影', element: '木', role: '统帅', atk: 68, def: 38, hp: 7000, spd: 98, aoe: true, mechanic: { type: 'thorns', ratio: 0.84, counter: 'shield' } },
 
   // 第 6 章 熔火地脉
   { id: 'magma_hound', name: '熔岩猎犬', element: '火', role: '猛将', atk: 76, def: 32, hp: 1180, spd: 106 },
   { id: 'forge_sprite', name: '炉心造物', element: '火', role: '器者', atk: 70, def: 28, hp: 1020, spd: 110, aoe: true },
-  { id: 'boss_magma', name: '熔心巨像', element: '火', role: '统帅', atk: 82, def: 44, hp: 8400, spd: 100, aoe: true, mechanic: { type: 'elementImmunity', element: '火' } },
+  { id: 'boss_magma', name: '熔心巨像', element: '火', role: '统帅', atk: 82, def: 44, hp: 8400, spd: 100, aoe: true, mechanic: { type: 'armor', name: '重甲', ratio: 0.34, counter: 'shield' } },
 
   // 第 7 章 霜寂山原
   { id: 'frost_wraith', name: '霜寂幽影', element: '水', role: '谋士', atk: 78, def: 36, hp: 1220, spd: 116 },
   { id: 'ice_guard', cover: true, name: '冻岩守卫', element: '水', role: '猛将', atk: 84, def: 48, hp: 1440, spd: 88, windUp: { name: '碎岩重击', ratio: 1.8, scope: 'enemy', turns: 2, cooldown: 4 } },
-  { id: 'boss_frost', name: '霜寂之主', element: '水', role: '统帅', atk: 92, def: 52, hp: 10200, spd: 104, aoe: true, mechanic: { type: 'elementImmunity', element: '水' } },
+  { id: 'boss_frost', name: '霜寂之主', element: '水', role: '统帅', atk: 92, def: 52, hp: 10200, spd: 104, aoe: true, mechanic: { type: 'armor', name: '冰甲', ratio: 0.3, counter: 'designate' } },
 
   // 第 8 章 织梦之境
   { id: 'dream_weaver', name: '织梦丝影', element: '木', role: '谋士', atk: 88, def: 38, hp: 1300, spd: 120, aoe: true },
   { id: 'illusion', name: '镜中幻象', element: '金', role: '猛将', atk: 96, def: 42, hp: 1400, spd: 112 },
-  { id: 'boss_dream', name: '织梦者', element: '木', role: '谋士', atk: 104, def: 54, hp: 12400, spd: 118, aoe: true, mechanic: { type: 'summon', everyTurns: 4, enemyId: 'dream_weaver', count: 2 } },
+  { id: 'boss_dream', name: '织梦者', element: '木', role: '谋士', atk: 104, def: 54, hp: 12400, spd: 118, aoe: true, mechanic: { type: 'summon', everyTurns: 4, enemyId: 'dream_weaver', count: 2, guard: 0.43, counter: 'dot' } },
 
   // 第 9 章 沉渊
   { id: 'abyss_lurker', name: '深渊潜伏者', element: '水', role: '猛将', atk: 110, def: 50, hp: 1560, spd: 104, windUp: { name: '潜影越阵', scope: 'rear', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },
   { id: 'void_echo', name: '虚空回响', element: '金', role: '谋士', atk: 102, def: 44, hp: 1440, spd: 124, aoe: true, windUp: { name: '虚空震荡', ratio: 1.6, scope: 'allEnemies', turns: 2, cooldown: 4 } },
-  { id: 'boss_abyss', name: '沉渊之瞳', element: '水', role: '统帅', atk: 118, def: 62, hp: 14800, spd: 112, aoe: true, mechanic: { type: 'enrage', threshold: 0.5, atkBonus: 0.5 }, windUp: { name: '沉渊凝视', ratio: 1.8, scope: 'allEnemies', turns: 2, cooldown: 4 } },
+  { id: 'boss_abyss', name: '沉渊之瞳', element: '水', role: '统帅', atk: 118, def: 62, hp: 14800, spd: 112, aoe: true, mechanic: { type: 'enrage', threshold: 0.5, atkBonus: 1.9, counter: 'stun' }, windUp: { name: '沉渊凝视', ratio: 1.8, scope: 'allEnemies', turns: 2, cooldown: 4 } },
 
   // 第 10 章 星陨
   { id: 'star_shard', name: '星屑残片', element: '金', role: '器者', atk: 116, def: 54, hp: 1680, spd: 118, windUp: { name: '碎星贯阵', scope: 'column', turns: P.tutorialWindUp, ratio: P.tutorialStrike, cooldown: P.tutorialCooldown } },

@@ -43,6 +43,8 @@ export interface DamageOutcome {
   shieldBroken: boolean
   /** 本次是否击败了目标 */
   killed: boolean
+  /** 扣在生命上的伤害，反伤按它算 */
+  dealt?: number
 }
 
 // ─────────────────────────── 基础查询 ───────────────────────────

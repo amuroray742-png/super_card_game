@@ -371,9 +371,9 @@ export const ZONE = {
 export const BATTLE = {
   /** 设置页试映专用的临时阵容。正式挑战及关卡预览都读取玩家自己的队伍。 */
   GATE_DEMO: [
-    { id: 'xiangyu', level: 42, star: 3 }, { id: 'hanxin', level: 40, star: 2 },
-    { id: 'libai', level: 38, star: 2 }, { id: 'tesla', level: 60, star: 4 },
-    { id: 'huatuo', level: 25, star: 2 }, { id: 'zhangliang', level: 30, star: 2 },
+    { id: 'xiangyu', level: 36, star: 3 }, { id: 'hanxin', level: 34, star: 2 },
+    { id: 'libai', level: 32, star: 2 }, { id: 'tesla', level: 51, star: 4 },
+    { id: 'huatuo', level: 21, star: 2 }, { id: 'zhangliang', level: 26, star: 2 },
   ],
   /** 第二组连放试映。按真实战斗复测，第四回合六人均有有效目标。 */
   GATE_TECHNIQUE_DEMO: {
@@ -389,8 +389,8 @@ export const BATTLE = {
     skillEarth: 22,
     enhanceTier1: 26,
     enhanceTier2: 112,
-    enhanceTier3: 173,
-    relicZhanTan: 9,
+    enhanceTier3: 182,
+    relicZhanTan: 8,
     relicJiYing: 12,
     relicJianBi: 23,
     relicShengXi: 26,
@@ -398,7 +398,7 @@ export const BATTLE = {
     relicJunHeng: 22,
   },
   /** 新试映队伍在第四回合前已击穿首领的护盾，可展示齐射和二段命中。 */
-  GATE_ENSEMBLE_LEVEL: 58,
+  GATE_ENSEMBLE_LEVEL: 54,
   GATE_ENSEMBLES: [
     { key: 'dawn', ids: ['alexander', 'hannibal', 'caesar', 'zuchongzhi', 'sunwu', 'jeannedarc'] },
     { key: 'thunder', ids: ['napoleon', 'huoqingbing', 'yuefei', 'archimedes', 'turing', 'nangdengel'] },
@@ -416,15 +416,15 @@ export const BATTLE = {
   GATE_BOSS_DEMOS: [
     { chapter: 1, level: 73, star: 3 },
     { chapter: 2, level: 72, star: 3 },
-    { chapter: 3, level: 119, star: 5 },
-    { chapter: 4, level: 149, star: 2 },
-    { chapter: 5, level: 190, star: 2 },
-    { chapter: 6, level: 181, star: 2 },
-    { chapter: 7, level: 230, star: 3 },
+    { chapter: 3, level: 117, star: 3 },
+    { chapter: 4, level: 142, star: 2 },
+    { chapter: 5, level: 170, star: 2 },
+    { chapter: 6, level: 210, star: 2 },
+    { chapter: 7, level: 224, star: 3 },
     // 织梦者第四回合末才召唤。沉渊试映补齐技能与适配套装，避免裸装长战。
-    { chapter: 8, level: 217, star: STAR.MAX },
-    { chapter: 9, level: LEVEL.MAX, star: STAR.MAX, gear: { skill: SKILL.MAX_LEVEL, relic: RELIC.OVER_SEGMENT_START } },
-    { chapter: 10, level: LEVEL.MAX, star: STAR.MAX, gear: { skill: SKILL.MAX_LEVEL, relic: RELIC.MAX_LEVEL } },
+    { chapter: 8, level: 211, star: STAR.MAX },
+    { chapter: 9, level: LEVEL.MAX, star: 4, gear: { skill: SKILL.MAX_LEVEL, relic: RELIC.OVER_SEGMENT_START } },
+    { chapter: 10, level: 219, star: STAR.MAX, gear: { skill: SKILL.MAX_LEVEL, relic: RELIC.MAX_LEVEL } },
   ],
   /** 章末普通关试映等级，沿用第一队名单。 */
   GATE_FIELD_DEMOS: [
@@ -713,7 +713,7 @@ export const STAGE = {
    *   3. 取其一半作为目标缩放（BOSS 战不至于秒杀也不至于耗死），除以章内总跨度；
    *   4. 门槛取「刚好打得赢」那一档的战力（§6.5：宁可略紧不可略松）。
    *
-   * 各章 BOSS 机制（护盾 / 召唤 / 狂暴 / 反伤 / 治疗 / 属性免疫）带来的
+   * 各章 BOSS 机制（护盾 / 召唤 / 狂暴 / 反伤 / 治疗 / 减伤）带来的
    * ±2~4 倍难度差异是设计的一部分，这里只保证**缩放曲线单调递增**。
    *
    * ⚠ **实施修正（2026-12-01，卡牌功能优化 · 技能解锁门槛取消）**：第 1~5 章锚点抬高。
@@ -735,8 +735,9 @@ export const STAGE = {
    *   第 10 章 1812.6678 → **1878.1471**；第 1~2 章不变）。
    *   ⚠ 星级 / 遗物强化两列**刻意不动** ⇒ 这次抬升只来自技能维度，不混入别的改动。
    */
+  // 参考队换成没有流派配合的 1 SSR + 3 SR + 2 R，并穿一键装备实际会选的套装，首领因此低了约四分之一
   SCALE_ANCHORS: [
-    6.4918, 9.6796, 17.7398, 42.2277, 72.178, 134.657, 225.4779, 401.6412, 884.4488, 1668.3108,
+    5.2446, 7.6065, 15.2127, 34.6344, 60.7045, 102.5252, 171.6744, 284.8014, 757.1254, 1260.7901,
   ],
 
   /**
@@ -767,9 +768,8 @@ export const STAGE = {
    *   （124754 → **138856** / 3241599 → **3336093** / 16393017 → **15915350**），
    *   与 `STAGE.SCALE_ANCHORS` 的重标同源（同一份标定结果的两个出口，铁律 #4）。
    */
-  // 反伤判死修复后，第五章缩放仍受跨章难度下限约束，稳过门槛由 Lv97 重标至 Lv103。
   POWER_ANCHORS: [
-    12618, 28942, 64083, 131620, 287073, 651862, 1424524, 3241599, 7271261, 16393017,
+    13442, 34102, 68230, 148489, 272366, 798057, 1531469, 3725602, 7591469, 18274230,
   ],
   /**
    * 章内普通关的缩放跨度（章首 → 章末普通关，30 步等比铺开）。
@@ -1073,15 +1073,16 @@ export const LADDER = {
    *   ⚠ **星级 / 遗物强化两列刻意不动**（梯队的星级 / 遗物曲线是它自己的设计，
    *   没被阀门改动）—— 本次只修**技能**维度。
    */
+  // 每格取三支不同队伍的平均：低四层用散队，高四层用成套的队伍
   SCALE_ANCHORS: [
-    [15.12, 12.17, 11.67],
-    [21.25, 24.37, 28.97],
-    [65.91, 72.6, 74.1],
-    [114.61, 114.69, 98.97],
-    [185.8, 196.87, 197.06],
-    [326.53, 393.76, 363.82],
-    [1009.74, 814.88, 692.53],
-    [1758.42, 2194.48, 2678.08],
+    [12.94, 10.85, 10.43],
+    [16.36, 21.13, 20.92],
+    [49.57, 67.47, 66.42],
+    [88.36, 80.62, 75.94],
+    [193.01, 204.51, 212.06],
+    [317.87, 351.98, 353.76],
+    [857.81, 832.61, 740.95],
+    [1835.64, 2212.5, 2660.03],
   ],
 
   /**
@@ -1237,9 +1238,9 @@ export const DUNGEON = {
    * 取值口径与主线 BOSS 同款：稳过上限的一半 ⇒ 既不秒杀也不耗死。
    */
   SCALE_ANCHORS: [
-    1.82, 3.2875, 4.2667, 4.4768, 10.3132, 7.8609, 41.3244, 294.5592, 1.9725, 2.3672, 4.2184, 5.9239, 5.9356, 2.971,
-    42.0686, 71.1739, 97.7411, 100.7112, 208.8869, 145.3483, 74.836, 629.6043, 39.0791, 43.7539, 72.9974, 97.0158, 108.6976, 52.2963,
-    821.6148, 1442.2914, 1982.189, 2035.9741, 5216.0481, 3412.5298, 1888.1082, 1525.4783, 731.0516, 817.8706, 1465.1731, 1871.4648, 1974.1268, 1134.8201,
+    2.1668, 3.5453, 4.9057, 4.8253, 10.1151, 8.57, 42.5114, 395.1265, 1.4614, 2.6337, 3.3649, 6.4874, 5.9964, 3.8259,
+    48.926, 80.0247, 119.783, 110.6862, 230.3033, 168.1762, 79.4253, 848.3084, 45.4557, 53.3992, 60.4587, 114.3867, 105.1884, 69.2061,
+    817.1238, 1724.1207, 2203.9213, 2639.0228, 6764.8259, 3773.7891, 2248.8196, 1601.9401, 727.8224, 939.4978, 1405.5719, 2567.6823, 1919.4111, 1188.2725,
   ],
   /**
    * 每关的**战力门槛**锚点（标定值，长度 42）。
@@ -1252,9 +1253,9 @@ export const DUNGEON = {
    *   所以取设计等级本身的战力（`tools/balance/recalibrate-dungeon.ts` 标定）。
    */
   POWER_ANCHORS: [
-    6559, 7120, 7120, 8292, 9501, 11987, 131620, 1235298, 7120, 8292, 9501, 10706, 11987, 13259,
-    134943, 145950, 157856, 170123, 184041, 204202, 221026, 2643334, 125214, 145950, 157856, 170123, 184041, 204202,
-    2719856, 2974353, 3241599, 3546624, 5240373, 5738633, 6471041, 7062169, 2426886, 2719856, 2974353, 3241599, 3546624, 5240373,
+    6607, 7169, 7169, 8369, 9613, 12156, 140429, 1325668, 4298, 8369, 9613, 10827, 12156, 13442,
+    143979, 156085, 169206, 182374, 197744, 219911, 238563, 2848458, 133586, 156085, 169206, 182374, 197744, 219911,
+    2904324, 3181314, 3467259, 3799676, 5420724, 5944286, 6712034, 7325239, 2591356, 2904324, 3181314, 3467259, 3799676, 5420724,
   ],
   /**
    * 每关的**设计等级**（标定的**外生输入**，长度 42）。
@@ -1529,37 +1530,44 @@ export const DROP_TABLES: Record<string, DropTableDef> = (() => {
 
 /** 流派数值。改动后跑 `npm run balance:archetype`。 */
 export const ARCHETYPE = {
-  /** 制造者自身伤害的倍数。制造状态的人出手轻，不补就不如多带一名输出 */
-  MAKER_DAMAGE: 1.5,
   /** 引爆标定、破绽、护盾的重击倍率 */
-  DESIGNATE_RATIO: 4,
-  STUN_RATIO: 3.4,
-  SHIELD_RATIO: 3.2,
+  DESIGNATE_RATIO: 1.2,
+  STUN_RATIO: 0.7,
+  SHIELD_RATIO: 1.4,
   /** 引爆灼毒时，剩余的持续伤害放大多少倍结清，邻列敌人受到其中几成 */
-  DOT_RATIO: 3.3,
+  DOT_RATIO: 1,
   DOT_SPLASH: 0.25,
   /** 破绽持续回合。首领跳过一次行动后，这么多回合内不会再跳过 */
   OPENING_TURNS: 3,
   STEADY_ROUNDS: 2,
   /** 流派连携：同流派满几人触发，跟上那一击的倍率 */
   CHAIN_SIZE: 3,
-  CHAIN_RATIO: 1,
+  CHAIN_RATIO: 0.5,
   /** 一键编队凑三人核心时，全队战力最多降到纯按战力排的几成 */
   AUTO_CORE_POWER: 0.9,
+} as const
+
+/** 首领机制被对口流派引爆后的效果。 */
+export const BOSS_COUNTER = {
+  /** 减弱或失效的回合数，含引爆的当回合 */
+  ROUNDS: 2,
+  /** 再生和狂暴只减弱，剩下几成。重甲、庇护和反伤完全失效 */
+  REGEN_LEFT: 0.3,
+  ENRAGE_LEFT: 0.3,
 } as const
 
 /** 主线搭档数值，按单对约强 5% 定。改动后跑 `npm run balance:archetype`。 */
 export const ARCHETYPE_PARTNER = {
   /** 标定：引爆的人再补一击的倍率 */
-  STRIKE: 6,
+  STRIKE: 2,
   /** 灼毒：引爆后敌人降低的防御 */
-  CORRODE: 0.6,
+  CORRODE: 0.35,
   /** 震慑：两人各得的蓄力 */
-  CHARGE: 2,
+  CHARGE: 1,
   /** 护盾：加盾的人补盾，按自身生命 */
-  SHIELD: 0.25,
+  SHIELD: 0.1,
   /** 通用辅助：攻击最高的队友提升的攻击 */
-  HEARTEN: 0.25,
+  HEARTEN: 0.32,
   /** 降防与加攻的持续回合 */
   TURNS: 2,
 } as const
@@ -1567,7 +1575,7 @@ export const ARCHETYPE_PARTNER = {
 /** PvE 个人战技与终结技的标定参数。 */
 export const PVE_TACTICS = {
   strike: 1.55, finisher: 2.5, columnRatio: 0.72, shieldStrike: 1.25,
-  heal: 0.15, shield: 0.12, supportUltimate: 1.6, dot: 0.18, buff: 0.15,
+  heal: 0.15, shield: 0.12, supportUltimate: 1.6, dot: 0.18, buff: 0.15, boost: 0.12,
   turns: 3, inkTurns: 4, buffTurns: 2, cooldown: 3, rescueThreshold: 0.5,
   volley: 0.5, renew: 0.06,
   // 第二关只释放一次重击，侧列的低等级主力可以活到首次终结技。

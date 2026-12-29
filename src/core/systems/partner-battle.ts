@@ -132,7 +132,12 @@ export function tacticalHighlight(log: BattleLogEntry[], units: BattleUnit[]): s
       .filter((e) => e.detonate && e.kind === 'damage')
       .reduce((sum, e) => sum + e.amount + (e.absorbed ? 0 : (e.shieldState?.absorbed ?? 0)), 0)
     const chains = log.filter((e) => e.chain && e.kind === 'followup').length
-    return `引爆 ${count} 次，共打出 ${formatNumber(total)} 点伤害${chains ? `，连携 ${chains} 次` : ''}`
+    const eased = log.filter((e) => e.bossCue === 'eased').length
+    return (
+      `引爆 ${count} 次，共打出 ${formatNumber(total)} 点伤害` +
+      (chains ? `，连携 ${chains} 次` : '') +
+      (eased ? `，克制首领 ${eased} 次` : '')
+    )
   }
   const bond = log.find((e) => e.bond)
   if (bond) return bond.text

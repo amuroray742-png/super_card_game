@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { supportFactor } from '../../src/core/systems/stats.ts'
-import { BATTLE, ELEMENT_GENERATES } from '../../src/core/config/economy.ts'
+import { BATTLE, ELEMENT_GENERATES, PVE_TACTICS } from '../../src/core/config/economy.ts'
 import { runBattle, simulateBattle } from '../../src/core/systems/battle.ts'
 import { arenaContext } from '../../src/core/systems/arena.ts'
 import { getEnemy } from '../../src/core/config/enemies.ts'
@@ -43,13 +43,11 @@ describe('相生系数表', () => {
 
 describe('战斗里的相生（逐受益者结算）', () => {
   /**
-   * 拿破仑（火）「整军」给全体友方加攻 15%：
-   * - 对项羽（土）⇒ 火生土 ⇒ **18%**；
-   * - 对李白（火）⇒ 同五行 ⇒ **15%**。
-   *
-   * ⚠ 这是设计稿 §4 的验收算例，**逐位一致**才算接线正确。
+   * 拿破仑（火）「整军」给全体友方加攻：
+   * - 对项羽（土）火生土，乘 1.2；
+   * - 对李白（火）同五行，不变。
    */
-  it('拿破仑「整军」：对项羽 18%、对李白 15%（同一次施法内逐人结算）', () => {
+  it('拿破仑「整军」对项羽多两成，对李白不变（同一次施法内逐人结算）', () => {
     const result = runBattle({
       allies: [maxedHero('napoleon'), maxedHero('xiangyu'), maxedHero('libai')],
       enemies: [getEnemy('wanderer')],
@@ -66,12 +64,11 @@ describe('战斗里的相生（逐受益者结算）', () => {
     expect(onXiangyu).toBeDefined()
     expect(onLibai).toBeDefined()
 
-    // 标称量 = 15%
-    expect(onXiangyu?.baseAmount).toBeCloseTo(0.15, 6)
-    expect(onLibai?.baseAmount).toBeCloseTo(0.15, 6)
-    // 实际量：项羽 18%（相生）、李白 15%（同五行）
-    expect(onXiangyu?.amount).toBeCloseTo(0.18, 6)
-    expect(onLibai?.amount).toBeCloseTo(0.15, 6)
+    const { boost } = PVE_TACTICS
+    expect(onXiangyu?.baseAmount).toBeCloseTo(boost, 6)
+    expect(onLibai?.baseAmount).toBeCloseTo(boost, 6)
+    expect(onXiangyu?.amount).toBeCloseTo(boost * 1.2, 6)
+    expect(onLibai?.amount).toBeCloseTo(boost, 6)
     // 相生系数只给真正相生的那一个
     expect(onXiangyu?.generateFactor).toBe(1.2)
     expect(onLibai?.generateFactor).toBeUndefined()

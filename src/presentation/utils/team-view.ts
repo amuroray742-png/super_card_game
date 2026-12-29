@@ -209,6 +209,13 @@ export function archetypeHint(save: SaveData, teams: TeamArchetype[]): { title: 
   }
 }
 
+/** 关卡页那一行：当前队伍能不能用这个流派克制首领。 */
+export function counterHint(save: SaveData, teams: TeamArchetype[], id: ArchetypeId): string {
+  const team = teams.find((t) => t.id === id)!
+  const { title, detail } = archetypeHint(save, [team])
+  return team.formed ? `当前队伍${title}` : team.need ? `当前队伍${title}，${detail}` : `当前队伍没有，${detail}`
+}
+
 // ─────────────────────────── 槽位行 ───────────────────────────
 
 /** 一个编队槽位（行） */

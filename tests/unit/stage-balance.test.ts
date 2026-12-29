@@ -22,7 +22,7 @@ import { describe, expect, it } from 'vitest'
 import { STAGES, getStage } from '../../src/core/config/stages.ts'
 import { STAGE } from '../../src/core/config/economy.ts'
 import { getEnemy } from '../../src/core/config/enemies.ts'
-import { referenceTeam } from '../../tools/balance/reference-build.ts'
+import { buildTeam, referenceTeam } from '../../tools/balance/reference-build.ts'
 import { getTeamPower } from '../../src/core/systems/team.ts'
 import { runBattle, simulateWinRate } from '../../src/core/systems/battle.ts'
 import '../../src/core/config/relics.ts'
@@ -43,30 +43,25 @@ const LADDER = [24, 48, 72, 96, 120, 144, 168, 192, 216, 240]
  *   门槛取参考队伍「刚好能以 ≥90% 通关该章 BOSS」那一档的战力。
  *   取设计等级会让末关余量只有 1.0×（门槛 = 满养成战力），违反 ≥1.5× 不变量。
  *
- * ⚠ **实施修正（2026-12-01，卡牌功能优化 · 技能解锁门槛取消）**：第 1~3 章前移 1 关
- *   （12/30/53 → 11/29/52）—— 早期英灵多了战技 / 终结技 ⇒ 同一档养成能更早打穿
- *   ⇒ 「刚好打得赢」那一档来得更早 ⇒ `STAGE.POWER_ANCHORS` 随之下调
- *   （14736/33263/73447 → 14024/32210/71297）。
- *
- * ⚠ **实施修正（2026-12-02，技能材料阀门）**：第 4 / 8 / 10 章各前移或后移 1 级
- *   （70→74 / 175→176 / 220→219）——参考队伍的**技能等级**按实测轨迹重取后，
- *   同一章 BOSS 的「刚好打得赢」那一档跟着移动 ⇒ 门槛锚点同步变化
- *   （124754→138856 / 3241599→3336093 / 16393017→15915350）。
- *
  * ⚠ 这张表与 `STAGE.POWER_ANCHORS` 是**同一份标定结果的两个出口**，
  *     改锚点必须同时改这里，否则门槛与「打得赢」对不上（铁律 #4 单一数据源）。
  */
-const MIN_LADDER = [11, 29, 52, 72, 102, 121, 149, 175, 193, 220]
+const MIN_LADDER = [12, 33, 52, 74, 97, 126, 149, 177, 193, 222]
 
 it('第五章致命反伤与战报、存活名单一致，被击败者不能继续行动', () => {
   const stage = getStage(155)
   const battle = runBattle({
-    allies: referenceTeam(97),
+    // 没有医者的队伍才会被反伤打倒
+    allies: buildTeam(['xiangyu', 'libai', 'liguang', 'huoqingbing', 'zhouyu', 'tesla'], {
+      level: 120, star: 3, skill: 20, relic: 30,
+    }),
     enemies: [getEnemy(stage.enemyIds[0])],
     enemyScale: stage.enemyScale,
     ctx: { mode: 'pve', seed: 1001 },
   })
-  const deaths = battle.log.filter((e, i) => e.kind === 'death' && battle.log[i - 1]?.bossCue === 'thorns')
+  const deaths = battle.log.filter(
+    (e, i) => e.kind === 'death' && battle.log[i - 1]?.bossCue === 'thorns' && battle.log[i - 1].targetId === e.targetId,
+  )
   expect(deaths.length).toBeGreaterThan(0)
   for (const death of deaths) {
     const index = battle.log.indexOf(death)

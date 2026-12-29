@@ -83,7 +83,8 @@ describe('章节战场与召唤站位', () => {
     const b = previewGate(stage, 1001, 'boss')
     const tl = buildTimeline(b.log, b.roster)
     const boss = directGate(tl).boss!
-    const [, first, second, fall] = boss.cues
+    const [, first, second] = boss.cues
+    const fall = boss.cues.at(-1)!
     if (stage === 248) {
       expect(boss.atlas).toBe('weaver')
       for (const c of [first, second]) {

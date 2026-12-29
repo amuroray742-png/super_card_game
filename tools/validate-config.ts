@@ -303,6 +303,19 @@ for (const pack of PACKS.filter((p) => p.poolId === 'newbie')) {
   }
 }
 
+// 首领的减伤和回血按比例算，填成 34 而不是 0.34 会打不动
+for (const [enemyId, enemy] of ENEMY_DEFS) {
+  const mech = enemy.bossMechanic
+  if (!mech) continue
+  const rate = mech.type === 'summon' ? mech.guard : mech.type === 'armor' || mech.type === 'regen' ? mech.ratio : 0.5
+  if (!(rate > 0 && rate < 1)) err('C/NUM', `首领 ${enemyId} 的机制比例 ${rate} 应在 0 到 1 之间`)
+}
+for (const { id } of ARCHETYPE_LIST) {
+  if (![...ENEMY_DEFS].some(([, e]) => e.bossMechanic?.counter === id)) {
+    err('E/ECONOMY', `没有首领被${id}流克制，这个流派会少一处用武之地`)
+  }
+}
+
 // BOSS 召唤机制（§6.5）：召唤目标必须是已配置的敌人 id。
 // 历史教训：机制用显示名查模板 → 永远查不到 → 召唤从未触发。
 for (const [enemyId, enemy] of ENEMY_DEFS) {

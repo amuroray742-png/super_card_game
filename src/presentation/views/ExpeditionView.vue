@@ -30,7 +30,8 @@ import { firstRelicRoute } from '../utils/guide-entry'
 import ExpeditionTip from '../components/ExpeditionTip.vue'
 import GameIcon from '../components/GameIcon.vue'
 import { expeditionArt } from '../../core/config/art.ts'
-import { getChapter } from '../../core/config/stages.ts'
+import { getChapter, stageEncounter } from '../../core/config/stages.ts'
+import { stageCounter } from '../../core/systems/mechanics.ts'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
@@ -60,6 +61,7 @@ const idleSheet = ref(false)
 const guidance = ref<HTMLDialogElement>()
 
 const stage = computed(() => store.nextChallengeStage)
+const counter = computed(() => stageCounter(stageEncounter(stage.value).enemies))
 const chapter = computed(() => stage.value.chapter)
 const chapterName = computed(() => getChapter(chapter.value).name)
 const stageName = computed(() => stage.value.name.replace(chapterName.value + '·', ''))
@@ -269,7 +271,7 @@ async function challenge() {
           <strong><span class="sr-only">{{ chapterName }}·</span>{{ stageName }}</strong>
           <GameIcon name="next" :size="17" />
         </button>
-        <div class="team">出战队伍　{{ teamCount }}/{{ TEAM_SIZE }}</div>
+        <div class="team">出战队伍　{{ teamCount }}/{{ TEAM_SIZE }}<span v-if="counter" data-testid="stage-counter-tag">　{{ counter.name }}流克制首领</span></div>
       </div>
       <div class="stage-actions">
         <button class="gauge" @click="guidance?.showModal()" title="查看战力与成长建议" data-testid="power-guidance">

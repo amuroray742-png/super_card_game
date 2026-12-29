@@ -93,7 +93,7 @@ export function buildSkills(role: Role, effect: UltimateEffect, tier: Tier, ulti
   return [normal, battle, ultimate].map(withChargeHint)
 }
 
-export function normalDesc(ratio: number): string {
+function normalDesc(ratio: number): string {
   return `普通攻击，造成约 ${Math.round(ratio * 100)}% 攻击力的伤害。`
 }
 

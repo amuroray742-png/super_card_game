@@ -17,7 +17,7 @@
  *
  * 1. **设计阶梯**：`DUNGEON.DESIGN_LEVELS[42]` 给出每关对应的**参考养成档**
  *    （外生常数，不是模拟涌现出来的——拿涌现值当输入会形成坏不动点）。
- * 2. **标定锚点**：`referenceTeam(designLevel)` 对该关二分「能稳过(≥90%)的最大缩放」，
+ * 2. **标定锚点**：参考队（困难关用四支成套队伍的平均）对该关二分「能稳过(≥90%)的最大缩放」，
  *    取其**一半**（留战斗容错）→ `SCALE_ANCHORS`；
  *    同时记下该档参考队伍的**战力** → `POWER_ANCHORS`。
  * 3. **单调性核对**：**难度段之间**（简易 → 普通 → 困难）严格递增；
@@ -42,8 +42,9 @@ import {
 import { getEnemy } from '../../src/core/config/enemies.ts'
 import { simulateWinRate } from '../../src/core/systems/battle.ts'
 import { getTeamPower } from '../../src/core/systems/team.ts'
+import { FIRST_RELIC_STAGE } from '../../src/core/systems/dungeons.ts'
 import type { HeroRuntime } from '../../src/core/model/types.ts'
-import { referenceTeam } from './reference-build.ts'
+import { FORMED_TEAMS, LOOSE_TEAMS, referenceTeam } from './reference-build.ts'
 
 // ─────────────────────────── 命令行 ───────────────────────────
 
@@ -70,15 +71,13 @@ function stageEnemies(stage: DungeonStageDef, scale: number) {
     .filter((e): e is NonNullable<typeof e> => e !== null)
 }
 
-/** 在给定缩放下，该关的实测通关率 */
-function winRateAt(stage: DungeonStageDef, scale: number, heroes: HeroRuntime[]): number {
+/** 在给定缩放下，参考队打该关的平均通关率 */
+function winRateAt(stage: DungeonStageDef, scale: number, teams: HeroRuntime[][]): number {
   const enemies = stageEnemies(stage, scale)
   if (enemies.length === 0) return 0
-  const r = simulateWinRate(
-    { allies: heroes, enemies, enemyScale: scale, ctx: { mode: 'pve' } },
-    TRIALS,
-  )
-  return r.winRate
+  const rates = teams.map((allies) =>
+    simulateWinRate({ allies, enemies, enemyScale: scale, ctx: { mode: 'pve' } }, TRIALS).winRate)
+  return rates.reduce((a, b) => a + b, 0) / rates.length
 }
 
 /**
@@ -87,12 +86,12 @@ function winRateAt(stage: DungeonStageDef, scale: number, heroes: HeroRuntime[])
  * ⚠ 上界必须够大：BOSS 机制（召唤 / 护盾 / 狂暴）会让难度非线性，
  *   所以上界取 1e6 而不是章内跨度的倍数。
  */
-function maxWinnableScale(stage: DungeonStageDef, heroes: HeroRuntime[]): number {
+function maxWinnableScale(stage: DungeonStageDef, teams: HeroRuntime[][]): number {
   let lo = 0.01
   let hi = 1e6
   for (let i = 0; i < BISECT; i++) {
     const mid = Math.sqrt(lo * hi)
-    if (winRateAt(stage, mid, heroes) >= 0.9) lo = mid
+    if (winRateAt(stage, mid, teams) >= 0.9) lo = mid
     else hi = mid
   }
   return lo
@@ -131,11 +130,15 @@ function calibrate(): {
   for (let i = 0; i < DUNGEON_STAGES.length; i++) {
     const stage = DUNGEON_STAGES[i]
     const designLevel = DUNGEON.DESIGN_LEVELS[i]
-    const team = referenceTeam(designLevel)
-    const maxScale = maxWinnableScale(stage, team)
+    const teams = (stage.difficulty === 'hard' ? FORMED_TEAMS : LOOSE_TEAMS.slice(0, 1))
+      .map((ids) => referenceTeam(designLevel, ids))
+      // 第一件遗物就从这一关来，玩家来的时候身上还没有遗物
+      .map((team) => (stage.id === FIRST_RELIC_STAGE.id ? team.map((hero) => ({ ...hero, relics: [] })) : team))
+    const maxScale = maxWinnableScale(stage, teams)
     // 与主线同款：取「稳过上限」的一半作为目标缩放（不至于秒杀也不至于耗死）
     const anchor = maxScale / 2
-    const power = Math.round(getTeamPower(team, { mode: 'pve' }))
+    const power = Math.round(
+      teams.reduce((sum, team) => sum + getTeamPower(team, { mode: 'pve' }), 0) / teams.length)
     scales.push(anchor)
     powers.push(power)
     details.push({

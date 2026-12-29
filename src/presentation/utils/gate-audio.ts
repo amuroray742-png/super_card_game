@@ -175,7 +175,7 @@ export function soundCues(plan: GatePlan, from: number, to: number, speed: numbe
     }
     const contact = cast.leap?.hit.at ?? cast.contact
     const motion = cast.ultimate?.motion
-    if (motion && inside(contact) && !(cast.leap?.hit ?? cast.targets[0])?.entry.immuneElement) {
+    if (motion && inside(contact)) {
       phrases[motion].forEach((hz, n) => {
         const [name, rate] = phraseNote(hz)
         add(name, 0.7, { rate, delay: 0.06 + (n * 0.09) / speed })
@@ -190,6 +190,8 @@ export function soundCues(plan: GatePlan, from: number, to: number, speed: numbe
     const pan = panOf(e.targetId || e.actorId)
     if (e.bossCue === 'enrage') add('enrage', 1, { heavy: true, duck: true })
     else if (e.bossCue === 'release') add('ult-charge', 0.9, { rate: 0.8, heavy: true })
+    else if (e.bossCue === 'eased') add('shield-break', 1, { rate: 0.8, heavy: true, duck: true, pan })
+    else if (e.bossCue === 'restored') add('shield', 0.8, { rate: 0.7, pan })
 
     const contact = contacts.get(at)
     if (contact) {
@@ -209,7 +211,8 @@ export function soundCues(plan: GatePlan, from: number, to: number, speed: numbe
       if (contact.combo > 1) add('note-pluck', 0.6, { rate: step, pan })
     }
     if (e.shieldState?.broken) add('shield-break', 1, { heavy: true, duck: true, pan })
-    else if (e.absorbed || e.immuneElement) add('shield', 0.8, { rate: e.immuneElement ? 1.25 : 1, pan })
+    else if (e.absorbed) add('shield', 0.8, { pan })
+    else if (e.guarded && e.kind === 'damage') add('shield', 0.4, { rate: 1.25, pan })
 
     if (e.bond) add('bond', 0.9)
     else if (e.detonate && e.kind === 'tactic') {

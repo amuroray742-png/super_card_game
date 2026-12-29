@@ -4,7 +4,7 @@ import { GATE_ART, GATE_BOSS_DEMOS, gateSprite, gateFrame } from '../../src/core
 import { previewGate } from '../../src/core/systems/gate-preview.ts'
 import { buildTimeline, collectEffects, projectState } from '../../src/presentation/utils/battle-timeline.ts'
 import { directGate, advanceGateTime, canShowGate } from '../../src/presentation/utils/gate-director.ts'
-import { bossMoment, bossPose } from '../../src/presentation/utils/gate-boss.ts'
+import { EASED_TITLES, bossMoment, bossPose } from '../../src/presentation/utils/gate-boss.ts'
 
 function preview(stage: number, seed = 1001) {
   const battle = previewGate(stage, seed, 'boss')
@@ -21,11 +21,13 @@ describe('首领演出', () => {
         const kinds = boss.cues.map((c) => c.kind)
         if (trial === giant || trial === star) expect(kinds).toEqual(['arrival', 'guard', 'break', 'fall'])
         if (trial === mirage || trial === dream)
-          expect(kinds).toEqual(['arrival', 'summon', 'summon', 'fall'])
-        if (trial === tide) expect(kinds.join(' ')).toMatch(/^arrival (regen ){2,3}fall$/)
+          expect(kinds).toEqual(['arrival', 'summon', 'summon', 'armor', 'fall'])
+        if (trial === tide) expect(kinds.join(' ')).toMatch(/^arrival eased (regen ){2}restored (regen )?fall$/)
         if (trial === storm) expect(kinds).toEqual(['arrival', 'charge', 'enrage', 'release', 'fall'])
         if (trial === grove) expect(kinds.join(' ')).toMatch(/^arrival (thorns )+fall$/)
-        if (trial === magma || trial === frost) expect(kinds.join(' ')).toMatch(/^arrival (immunity )+fall$/)
+        // 第一队带着标定，能破冰甲，破不了要用护盾流对付的重甲
+        if (trial === magma) expect(kinds).toEqual(['arrival', 'armor', 'fall'])
+        if (trial === frost) expect(kinds.join(' ')).toMatch(/^arrival armor eased restored (eased )?fall$/)
         if (trial === abyss)
           expect(kinds.join(' ')).toMatch(/^arrival charge (release enrage|enrage release) fall$/)
         expect(boss.impacts.length).toBe(trial === storm ? 1 : trial === abyss ? 6 : 0)
@@ -40,56 +42,41 @@ describe('首领演出', () => {
       }
     }
   })
-  it.each([
-    [magma.stage, '火'],
-    [frost.stage, '水'],
-  ] as const)('第 %i 关保留真实施法，免疫%s时无伤害、震动或飘字', (stage, element) => {
-    const { boss, casts, contacts, tl } = preview(stage)
-    const blocked = tl.events.filter((e) => e.entry.immuneElement)
-    const cues = boss!.cues.filter((c) => c.kind === 'immunity')
-    expect(cues.map((c) => c.event)).toEqual(blocked)
-    expect(blocked.length).toBeGreaterThan(1)
-    expect(casts.some((c) => c.ultimate && c.targets.some((e) => blocked.includes(e)))).toBe(true)
-    if (stage === magma.stage) expect(casts.some((c) => c.leap && blocked.includes(c.leap.hit))).toBe(true)
-    for (const [i, cue] of cues.entries()) {
-      const { entry, at } = cue.event
-      expect(entry).toMatchObject({
-        kind: 'damage',
-        amount: 0,
-        immuneElement: element,
-        targetId: boss!.actor.id,
-      })
-      expect(casts.some((c) => c.entry.actorId === entry.actorId && c.targets.includes(cue.event))).toBe(true)
-      expect(contacts.has(at)).toBe(false)
-      expect(
-        collectEffects(tl, at).some(
-          (fx) =>
-            fx.targetId === entry.targetId &&
-            (fx.kind === 'float-crit' || fx.kind === 'float-damage' || fx.kind === 'hit'),
-        ),
-      ).toBe(false)
-      expect(projectState(tl, at).units[entry.targetId].hp).toBe(
-        projectState(tl, at - 1).units[entry.targetId].hp,
-      )
-      expect((cue.end - at) * cue.factor).toBeCloseTo(i ? 310 : 780)
-      const moment = bossMoment(boss, projectState(tl, at), at)!
-      expect(bossPose(moment, 0, false).frame).toBe(4)
-    }
+  it.each([magma.stage, frost.stage])('第 %i 关的护甲照常受击飘字，只在第一次挡下伤害时亮相', (stage) => {
+    const { boss, contacts, tl } = preview(stage)
+    const guarded = tl.events.filter((e) => e.entry.guarded && e.entry.kind === 'damage')
+    expect(guarded.length).toBeGreaterThan(1)
+    expect(guarded.every((e) => e.entry.targetId === boss!.actor.id && e.entry.amount > 0)).toBe(true)
+    const shown = boss!.cues.filter((c) => c.kind === 'armor')
+    expect(shown.map((c) => c.event)).toEqual([guarded[0]])
+    expect(bossPose(bossMoment(boss, projectState(tl, shown[0].at), shown[0].at)!, 0, false).frame).toBe(4)
+    const { at, entry } = guarded[0]
+    expect(contacts.get(at)?.target.id).toBe(boss!.actor.id)
+    expect(collectEffects(tl, at).some((fx) => fx.targetId === entry.targetId && fx.value === entry.amount)).toBe(true)
     const fall = boss!.cues.at(-1)!.at
     expect(bossPose(bossMoment(boss, projectState(tl, fall), fall)!, 0, false).frame).toBe(5)
-    const before = blocked[0].at - 1
-    expect(bossMoment(boss, projectState(tl, before), before)!.phase).toBe('idle')
-    // 旧战报只有 0 点伤害，不得从文案、五行或首领类型反推免疫。
-    const legacy = directGate(
-      buildTimeline(
-        tl.events.map(({ entry }) => ({ ...entry, immuneElement: undefined })),
-        tl.roster,
-      ),
-    )
-    expect(legacy.boss!.cues.some((c) => c.kind === 'immunity')).toBe(false)
-    expect(
-      legacy.casts.flatMap((c) => c.targets).some((e) => e.entry.kind === 'damage' && !e.entry.amount),
-    ).toBe(false)
+  })
+  it.each([tide.stage, frost.stage])('第 %i 关被克制后机制停住，恢复后重新生效，回跳还原', (stage) => {
+    const { boss, tl } = preview(stage)
+    const at = (t: number) => bossMoment(boss, projectState(tl, t), t)!
+    const [eased, restored] = (['eased', 'restored'] as const).map((k) => boss!.cues.find((c) => c.kind === k)!)
+    expect(boss!.eased[0]).toEqual({ at: eased.at, end: restored.at })
+    expect([eased.at - 1, eased.at, restored.at - 1, restored.at].map((t) => at(t).eased)).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ])
+    expect(EASED_TITLES[boss!.actor.mechanic!]).toBeTruthy()
+    const during = tl.events.filter((e) => e.at > eased.at && e.at < restored.at).map((e) => e.entry)
+    expect(during.length).toBeGreaterThan(5)
+    if (stage === frost.stage) expect(during.some((e) => e.guarded)).toBe(false)
+    else {
+      const healed = (list: NonNullable<typeof boss>['cues']) => list.filter((c) => c.kind === 'regen').map((c) => c.event.entry.amount)
+      const inside = healed(boss!.cues.filter((c) => c.at < restored.at))
+      const outside = healed(boss!.cues.filter((c) => c.at > restored.at))
+      expect(Math.max(...inside)).toBeLessThan(Math.min(...outside))
+    }
   })
   it('跳回狂暴前恢复蓝晶形态，退场只听 death，落雷跟随记录的实际受击者', () => {
     const { boss, tl } = preview(storm.stage)
@@ -109,7 +96,7 @@ describe('首领演出', () => {
     expect(at(death).phase).toBe('fall')
   })
   it.each([
-    [1003, false],
+    [1005, false],
     [1007, true],
   ] as const)('凝视逐人命中，种子 %i 的狂暴先于释放为 %s，回跳还原蓝瞳', (seed, early) => {
     const { boss, tl } = preview(abyss.stage, seed)

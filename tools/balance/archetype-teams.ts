@@ -6,10 +6,10 @@ import { PARTNER_BY_HERO } from '../../src/core/config/partners.ts'
 import { Rng } from '../../src/core/rng.ts'
 import { heroArchetypes } from '../../src/core/systems/archetype.ts'
 import { runBattle } from '../../src/core/systems/battle.ts'
-import { generateRelic, makeRelicUid } from '../../src/core/systems/relic.ts'
+import { makeRelicUid } from '../../src/core/systems/relic.ts'
 import { preferredSlotForRole } from '../../src/core/systems/team.ts'
 import type { ArchetypeId, HeroRuntime } from '../../src/core/model/types.ts'
-import { referenceGearAt } from './reference-build.ts'
+import { referenceGearAt, referenceRelics } from './reference-build.ts'
 import '../../src/core/config/relics.ts'
 
 /** 新号靠 SR 与 R 就该凑得出，所以只用这两档比 */
@@ -22,13 +22,14 @@ const DEALERS = COMMON.filter(
 
 export const BOSS_STAGES = STAGES.filter((s) => s.isBoss)
 
+export const mean = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length
+
 function hero(id: string, level: number, slot: number): HeroRuntime {
   const def = HERO_INDEX.get(id)!
   const [star, skill, relic] = referenceGearAt(level)
   // 词条固定，只比阵容
-  const rng = new Rng(777)
-  const relics = Array.from({ length: 6 }, (_, i) =>
-    generateRelic(`${def.relicAffinity[0]}_${(i % 5) + 1}`, rng, relic, makeRelicUid(i + 1)))
+  let uid = 0
+  const relics = referenceRelics(relic, new Rng(777), () => makeRelicUid(++uid))
   return {
     def, relics, slot,
     state: { id, level, exp: 0, star, skillLevels: [skill, skill, skill], shards: 0, coreAwakened: star >= 4, obtainedAt: 0 },
@@ -43,10 +44,9 @@ export function deploy(ids: readonly string[], level: number): HeroRuntime[] {
   return [...front.map((id, i) => hero(id, level, i)), ...back.map((id, i) => hero(id, level, 3 + i))]
 }
 
-/** 各首领关能扛住的最大敌方倍率的对数，十章平均。两队之差就是强度差。 */
-export function bossCeiling(ids: readonly string[], seeds = 3, steps = 6): number {
-  let sum = 0
-  for (const stage of BOSS_STAGES) {
+/** 各首领关能扛住的最大敌方倍率的对数，按章排列。两队之差就是强度差。 */
+export function bossCeilings(ids: readonly string[], seeds = 3, steps = 6): number[] {
+  return BOSS_STAGES.map((stage) => {
     const allies = deploy(ids, stage.chapter * 24)
     const encounter = stageEncounter(stage)
     let lo = Math.log(0.15)
@@ -61,9 +61,12 @@ export function bossCeiling(ids: readonly string[], seeds = 3, steps = 6): numbe
       if (wins * 2 >= seeds) lo = mid
       else hi = mid
     }
-    sum += (lo + hi) / 2
-  }
-  return sum / BOSS_STAGES.length
+    return (lo + hi) / 2
+  })
+}
+
+export function bossCeiling(ids: readonly string[], seeds?: number, steps?: number): number {
+  return mean(bossCeilings(ids, seeds, steps))
 }
 
 /** 同等级打十章首领，全队每回合伤害的对数平均。限回合的关卡里看它就知道谁拖得久。 */

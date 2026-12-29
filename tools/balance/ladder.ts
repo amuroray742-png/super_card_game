@@ -6,26 +6,21 @@
  *   不是天梯梯队。三队天梯的敌方缩放是**独立的一条曲线**，
  *   不标定就会变成「数字好看、实战打不动」。
  *
- * 本脚本做三件事：
- * 1. **逐层逐梯队的实战通关率**：用「该层预期养成水平」的参考队伍真跑战斗；
- * 2. **三队养成成本对照**：同一支队伍连打三关（省钱打法）
- *    vs 三支不同队伍（标准打法），给出通关率差；
- * 3. **推进节奏**：按段位门槛与每周得分，推出到达各段位需要多少周。
+ * 本脚本做两件事：
+ * 1. **逐层逐梯队的实战通关率**：用「该层预期养成水平」的三支参考队真跑战斗，取平均；
+ * 2. **推进节奏**：按段位门槛与每周得分，推出到达各段位需要多少周。
  *
  * 用法：
  *   `npm run balance:ladder`                → 报告当前锚点的实战通关率
  *   `npm run balance:ladder -- --calibrate` → 二分标定锚点并打印建议值
  */
-import { simulateWinRate } from '../../src/core/systems/battle.ts'
-import { getEnemy } from '../../src/core/config/enemies.ts'
 import { LADDER, TIERS } from '../../src/core/config/economy.ts'
 import { LADDER_TIERS } from '../../src/core/config/ladder.ts'
 import { ladderPointsFor } from '../../src/core/systems/ladder.ts'
-import type { HeroRuntime } from '../../src/core/model/types.ts'
 // 参考玩家的档位表与队伍构造（与守护单测同一份，铁律 #4 / #41）
 import {
   ladderInvestmentAt,
-  ladderReferenceTeam,
+  ladderWinRate,
 } from './ladder-reference.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -43,25 +38,8 @@ const CALIBRATION_TRIALS = 40
  */
 const TARGET_RATES = [0.9, 0.65, 0.4]
 
-/** 某层某梯队在给定缩放下的通关率 */
-function winRate(
-  team: HeroRuntime[],
-  tierIndex: number,
-  squadIndex: number,
-  scale: number,
-  trials: number,
-): number {
-  const def = LADDER_TIERS[tierIndex].squads[squadIndex]
-  const enemies = def.enemyIds.map((id) => getEnemy(id))
-  return simulateWinRate(
-    { allies: team, enemies, enemyScale: scale, ctx: { mode: 'pve' } },
-    trials,
-  ).winRate
-}
-
 /** 二分：找「通关率落在目标附近」的敌方缩放 */
 function searchScale(
-  team: HeroRuntime[],
   tierIndex: number,
   squadIndex: number,
   target: number,
@@ -70,7 +48,7 @@ function searchScale(
   let hi = 500000
   for (let i = 0; i < 18; i++) {
     const mid = Math.sqrt(lo * hi)
-    const rate = winRate(team, tierIndex, squadIndex, mid, CALIBRATION_TRIALS)
+    const rate = ladderWinRate(tierIndex, squadIndex, mid, CALIBRATION_TRIALS)
     if (rate > target) lo = mid
     else hi = mid
   }
@@ -96,10 +74,9 @@ if (calibrate) {
   const suggested: number[][] = []
   for (let t = 0; t < LADDER_TIERS.length; t++) {
     const inv = ladderInvestmentAt(t)
-    const team = ladderReferenceTeam(t, 0)
     const row: number[] = []
     for (let s = 0; s < LADDER_TIERS[t].squads.length; s++) {
-      row.push(searchScale(team, t, s, TARGET_RATES[s]))
+      row.push(searchScale(t, s, TARGET_RATES[s]))
     }
     suggested.push(row)
     console.log(
@@ -122,10 +99,9 @@ console.log('  层'.padEnd(10) + '参考养成'.padEnd(16) + '梯队1'.padEnd(12
 
 for (let t = 0; t < LADDER_TIERS.length; t++) {
   const inv = ladderInvestmentAt(t)
-  const team = ladderReferenceTeam(t, 0)
   const cells: string[] = []
   for (let s = 0; s < LADDER_TIERS[t].squads.length; s++) {
-    cells.push(pct(winRate(team, t, s, anchors[t][s], TRIALS)).padEnd(12))
+    cells.push(pct(ladderWinRate(t, s, anchors[t][s], TRIALS)).padEnd(12))
   }
   const invest = `L${inv.level}/${inv.star}★/技${inv.skill}`
   console.log(
@@ -133,36 +109,7 @@ for (let t = 0; t < LADDER_TIERS.length; t++) {
   )
 }
 
-// ── 2. 三队养成成本对照 ──
-//
-// 「省钱打法」= 三支队伍用同一批英灵（玩家只有 6 个主力时只能这么干）；
-// 「标准打法」= 三支不同的队伍（要额外养 12 个英灵）。
-// 两者在通关率上的差 = 「三队养成成本」的实际边际收益。
-
-console.log('\n【三队养成成本对照】同一层内，三支队伍用同一批英灵 vs 三支不同队伍\n')
-console.log('  层'.padEnd(10) + '省钱打法(同队 x3)'.padEnd(24) + '标准打法(不同队)'.padEnd(24) + '差值(平均通关率)')
-
-for (let t = 0; t < LADDER_TIERS.length; t++) {
-  const same = ladderReferenceTeam(t, 0)
-  const different = [ladderReferenceTeam(t, 0), ladderReferenceTeam(t, 1), ladderReferenceTeam(t, 2)]
-
-  const avg = (teams: HeroRuntime[][]): number => {
-    let sum = 0
-    for (let s = 0; s < LADDER_TIERS[t].squads.length; s++) {
-      sum += winRate(teams[s], t, s, anchors[t][s], TRIALS)
-    }
-    return sum / LADDER_TIERS[t].squads.length
-  }
-
-  const cheap = avg([same, same, same])
-  const normal = avg(different)
-  console.log(
-    `  ${String(t).padEnd(8)}${pct(cheap).padEnd(24)}${pct(normal).padEnd(24)}` +
-      `${((normal - cheap) * 100 >= 0 ? '+' : '')}${((normal - cheap) * 100).toFixed(1)} 个百分点`,
-  )
-}
-
-// ── 3. 推进节奏 ──
+// ── 2. 推进节奏 ──
 
 console.log('\n【推进节奏】每周一轮，满编得分 ' + ladderPointsFor(3) + ' 分（3 队全胜）\n')
 console.log('  段位'.padEnd(10) + '门槛分'.padEnd(14) + '满编周数'.padEnd(14) + '半程周数'.padEnd(14) + '赛季数(4 周)')
@@ -183,7 +130,7 @@ console.log(
   + `（${carryPct}%）。`,
 )
 
-// ── 4. 机读基线（可选） ──
+// ── 3. 机读基线（可选） ──
 //
 // 把标定结果写成 JSON 存档到 `artifacts/baselines/ladder.json`：
 // 验收时可以直接比对「标定值有没有被人手改过」。
@@ -202,7 +149,7 @@ if (jsonOut) {
       name: tier.name,
       reference: ladderInvestmentAt(i),
       winRates: LADDER_TIERS[i].squads.map((_, s) =>
-        Math.round(winRate(ladderReferenceTeam(i, 0), i, s, anchors[i][s], TRIALS) * 1000) / 1000),
+        Math.round(ladderWinRate(i, s, anchors[i][s], TRIALS) * 1000) / 1000),
     })),
     progression: TIERS.map((tier) => ({
       tier: tier.name,

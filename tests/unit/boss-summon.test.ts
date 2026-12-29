@@ -85,13 +85,13 @@ const TEST_BOSS = makeEnemy(
   'test_boss_every_turn',
   '测试召唤者',
   {},
-  { type: 'summon', everyTurns: 1, enemyId: 'test_minion', count: 2 },
+  { type: 'summon', everyTurns: 1, enemyId: 'test_minion', count: 2, guard: 0 },
 )
 const TEST_BOSS_FLOOD = makeEnemy(
   'test_boss_flood',
   '测试洪流召唤者',
   {},
-  { type: 'summon', everyTurns: 1, enemyId: 'test_minion', count: 99 },
+  { type: 'summon', everyTurns: 1, enemyId: 'test_minion', count: 99, guard: 0 },
 )
 const TEST_BOSS_NO_SUMMON = makeEnemy(
   'test_boss_plain',
@@ -110,7 +110,7 @@ const TEST_BOSS_HIT = makeEnemy(
   'test_boss_hit',
   '测试召唤者(有攻击)',
   {},
-  { type: 'summon', everyTurns: 1, enemyId: 'test_minion_hit', count: 2 },
+  { type: 'summon', everyTurns: 1, enemyId: 'test_minion_hit', count: 2, guard: 0 },
 )
 registerEnemyTemplates([
   TEST_MINION,
@@ -315,7 +315,7 @@ describe('BOSS 锁定（召唤机制的必要配套规则）', () => {
 describe('真实配置的召唤 BOSS', () => {
   it('沙海之蜃（boss_mirage）真的能召唤出蜃楼幻身', () => {
     const boss = getEnemy('boss_mirage')
-    expect(boss.bossMechanic).toEqual({
+    expect(boss.bossMechanic).toMatchObject({
       type: 'summon',
       everyTurns: 3,
       enemyId: 'sand_mirage',
@@ -350,7 +350,7 @@ describe('真实配置的召唤 BOSS', () => {
 
   it('织梦者（boss_dream）召唤的是织梦丝影', () => {
     const boss = getEnemy('boss_dream')
-    expect(boss.bossMechanic).toEqual({
+    expect(boss.bossMechanic).toMatchObject({
       type: 'summon',
       everyTurns: 4,
       enemyId: 'dream_weaver',

@@ -66,7 +66,7 @@ describe('武器动作与防御反馈', () => {
     }
     expect(used).toEqual(new Set(ids))
   })
-  it('保护者挡刀，吸收与破盾分别识别，免疫不触发碎片', () => {
+  it('保护者挡刀，吸收与破盾分别识别，减伤不触发碎片', () => {
     const entry = { round: 1, actorId: 'a', targetId: 'b', amount: 17, text: '', kind: 'damage' as const }
     expect(defense({ ...entry, kind: 'guard' })).toEqual({ id: 'a', kind: 'guard' })
     expect(defense({ ...entry, absorbed: true })).toEqual({ id: 'b', kind: 'absorb' })
@@ -74,7 +74,7 @@ describe('武器动作与防御反馈', () => {
       'break',
     )
     expect(defense({ ...entry, shieldState: { remaining: 0 } })).toBeUndefined()
-    expect(defense({ ...entry, immuneElement: '金' })).toBeUndefined()
+    expect(defense({ ...entry, guarded: 9 })).toBeUndefined()
   })
   it('镜像双方均可出手，暴击后沿来袭方向击退、复位，快进降低幅度', () => {
     const b = previewDuel('arena', 1001)

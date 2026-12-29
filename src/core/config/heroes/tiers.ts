@@ -28,7 +28,8 @@ export const TIER_PROFILES: Record<Tier, TierProfile> = {
     growth: { atk: 4.7, def: 2.7, hp: 56, spd: 0.3 },
   },
   4: {
-    base: { atk: 102, def: 50, hp: 1300, spd: 112, crit: 0.07, cdmg: 0.6 },
-    growth: { atk: 5.6, def: 3.3, hp: 68, spd: 0.33 },
+    // 一张 SR 换成同职责的 SSR，全队约强 16%（npm run balance:archetype）
+    base: { atk: 124, def: 60, hp: 1580, spd: 112, crit: 0.07, cdmg: 0.6 },
+    growth: { atk: 6.8, def: 4, hp: 83, spd: 0.33 },
   },
 }

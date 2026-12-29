@@ -12,71 +12,17 @@ import { ARENA_CAPS, ARENA_TEMPLATES, STAGE } from '../../src/core/config/econom
 import { computePower, resolveStats } from '../../src/core/systems/stats.ts'
 import { getHeroPassiveMods } from '../../src/core/systems/growth.ts'
 import { getHeroSetMods } from '../../src/core/systems/relic.ts'
-import { getTeamPower, getBondMods, preferredSlotForRole } from '../../src/core/systems/team.ts'
-import { generateRelic, makeRelicUid } from '../../src/core/systems/relic.ts'
-import { Rng } from '../../src/core/rng.ts'
-import { HEROES } from '../../src/core/config/heroes/index.ts'
+import { getTeamPower, getBondMods } from '../../src/core/systems/team.ts'
 // 加载遗物 / 敌人配置（内部会注册到各自索引）
 import '../../src/core/config/relics.ts'
 import '../../src/core/config/enemies.ts'
-import type { HeroRuntime, HeroState } from '../../src/core/model/types.ts'
+import type { HeroRuntime } from '../../src/core/model/types.ts'
 // 养成档位的**唯一来源**（与难度标定、守护单测同一把尺，铁律 #4）
-import { referenceGearAt } from './reference-build.ts'
-
-/** 模拟用的遗物 uid 计数器（不入存档，但同批内必须唯一） */
-let relicSeq = 0
-
-/** 构造一支指定投入水平的队伍 */
-function buildTeam(
-  level: number,
-  star: number,
-  skillLevel: number,
-  relicLevel: number,
-): HeroRuntime[] {
-  const rng = new Rng(20261110)
-  const roster = HEROES.filter((h) => h.rarity === 'SSR').slice(0, 6)
-  // 按定位排阵：猛将 / 统帅在前排，谋士 / 医者 / 器者在后排
-  // —— 目标选择按槽位序并列判定，前排先挨打，站位会直接影响模拟结果，
-  //    所以模拟用的阵型必须和玩家实际会摆的一致。
-  //
-  // 前排占 slot 0-2、后排占 slot 3-5（与 FRONT_SLOTS 一致），
-  // 前排不足 3 人时由后排补位——这正是玩家在编队页的实际摆法。
-  const front = roster.filter((h) => preferredSlotForRole(h.role) === 'front')
-  const back = roster.filter((h) => preferredSlotForRole(h.role) === 'back')
-  const frontLine = [...front, ...back].slice(0, 3)
-  const backLine = [...back, ...front].filter((h) => !frontLine.includes(h)).slice(0, 3)
-  const ordered = [...frontLine, ...backLine]
-
-  return ordered.map((def, slot) => {
-    const state: HeroState = {
-      id: def.id,
-      level,
-      exp: 0,
-      star,
-      skillLevels: [skillLevel, skillLevel, skillLevel],
-      shards: 0,
-      coreAwakened: star >= 4,
-      obtainedAt: 0,
-    }
-    const setId = def.relicAffinity[0]
-    const relics = Array.from({ length: 6 }, (_, i) => {
-      const relicDef = `${setId}_${(i % 5) + 1}`
-      relicSeq += 1
-      return generateRelic(relicDef, rng, relicLevel, makeRelicUid(relicSeq))
-    })
-    return { def, state, relics, slot }
-  })
-}
+import { referenceGearAt, referenceTeam } from './reference-build.ts'
 
 /** 某个养成投入下的编队战力 */
-function powerAt(
-  level: number,
-  star: number,
-  skillLevel: number,
-  relicLevel: number,
-  permBoost = 0,
-): number {
-  const team = buildTeam(level, star, skillLevel, relicLevel)
+function powerAt(level: number, permBoost = 0): number {
+  const team = referenceTeam(level)
   const progressMods =
     permBoost > 0
       ? (['atk', 'def', 'hp', 'spd'] as const).map((stat) => ({
@@ -160,7 +106,7 @@ console.log('  ' + '-'.repeat(66))
 
 for (const [level, boost] of profiles) {
   const [star, skill, relic] = referenceGearAt(level)
-  const power = powerAt(level, star, skill, relic, boost)
+  const power = powerAt(level, boost)
   const stage = stageForPower(power)
   console.log(
     `  ${String(level).padStart(4)}  ${String(star).padStart(4)}  ${String(skill).padStart(4)}  ` +
@@ -171,8 +117,8 @@ for (const [level, boost] of profiles) {
 // ── 3. 卡点分析 ──
 console.log('\n【卡点分析】各投入水平的卡关位置\n')
 for (const [level, boost] of profiles) {
-  const [star, skill, relic] = referenceGearAt(level)
-  const power = powerAt(level, star, skill, relic, boost)
+  const [star] = referenceGearAt(level)
+  const power = powerAt(level, boost)
   const stage = stageForPower(power)
   const next = STAGES.find((s) => s.id === stage + 1)
   const gap = next ? next.powerRequired / Math.max(1, power) : 1
@@ -186,10 +132,8 @@ for (const [level, boost] of profiles) {
 console.log('\n【竞技平衡预校】养成差距 → 归一化后战力差（阈值 15%）\n')
 
 // 「裸装 / 满养成」两支队伍同样走参考档位（不再硬编码技能 20）。
-const [nakedStar, nakedSkill, nakedRelic] = referenceGearAt(1)
-const [maxStar, maxSkill, maxRelic] = referenceGearAt(240)
-const naked = buildTeam(1, nakedStar, nakedSkill, nakedRelic)
-const maxed = buildTeam(240, maxStar, maxSkill, maxRelic)
+const naked = referenceTeam(1)
+const maxed = referenceTeam(240)
 
 const arenaProfile = {
   runeSlots: 3,

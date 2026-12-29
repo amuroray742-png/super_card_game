@@ -330,13 +330,16 @@ export interface BondDef {
 
 // ─────────────────────────── 敌人 / 关卡 ───────────────────────────
 
-export type BossMechanic =
+/** counter 是克制它的流派，引爆后机制减弱或失效几回合。 */
+export type BossMechanic = { counter?: ArchetypeId } & (
   | { type: 'shieldPhase'; threshold: number }
   | { type: 'enrage'; threshold: number; atkBonus: number }
-  | { type: 'summon'; everyTurns: number; enemyId: string; count: number }
-  | { type: 'elementImmunity'; element: Element }
+  /** guard：援军在场时，首领减免的伤害 */
+  | { type: 'summon'; everyTurns: number; enemyId: string; count: number; guard: number }
+  | { type: 'armor'; name: string; ratio: number }
   | { type: 'thorns'; ratio: number }
   | { type: 'regen'; ratio: number }
+)
 
 export interface EnemyDef {
   id: string
@@ -619,6 +622,8 @@ export interface BattleUnit {
   shieldFrom?: string
   /** 首领被震慑跳过行动后，到这一回合为止不会再跳过 */
   steadyUntil?: number
+  /** 首领机制被流派克制到这一回合为止 */
+  easedUntil?: number
   lockedColumn?: number
   windUpCount?: number
   lastAttackerId?: string
@@ -729,9 +734,9 @@ export interface BattleLogEntry {
   /** 演出标识随施法记录下发，不从战报文字反解。 */
   skill?: Pick<SkillDef, 'id' | 'kind' | 'name'>
   /** 只标记实际触发的首领机制。回放不按血条、技能名或预告反推。 */
-  bossCue?: 'enrage' | 'release' | 'regen' | 'thorns'
-  /** 仅属性免疫生效时记录被抵消的五行。与首领自身五行相互独立。 */
-  immuneElement?: Element
+  bossCue?: 'enrage' | 'release' | 'regen' | 'thorns' | 'eased' | 'restored'
+  /** 重甲、冰甲或援军庇护替首领减掉的伤害 */
+  guarded?: number
   /** 这一击/支援结算后的真实盾量，含溢出伤害时的吸收。 */
   shieldState?: { remaining: number; absorbed?: number; raised?: boolean; broken?: boolean }
   bond?: { name: string; initiator: string; partner: string }

@@ -76,7 +76,7 @@ export function staggerAt(hit: Contact, from: Point, to: Point, t: number, fast:
 }
 export function defense(e: BattleLogEntry) {
   if (e.kind === 'guard') return { id: e.actorId, kind: 'guard' as const }
-  if (e.kind !== 'damage' || e.immuneElement) return
+  if (e.kind !== 'damage') return
   if (e.shieldState?.broken) return { id: e.targetId, kind: 'break' as const }
   if (e.absorbed || e.shieldState?.absorbed) return { id: e.targetId, kind: 'absorb' as const }
 }

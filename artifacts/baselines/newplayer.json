@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T12:54:05.433Z",
+  "generatedAt": "2026-12-28T15:23:53.430Z",
   "seedBase": 20260105,
   "seedCount": 3,
   "dayHours": 24,
@@ -54,7 +54,7 @@
               "rarity": "N"
             }
           ],
-          "power": 135580.79429210548,
+          "power": 144242.06423912194,
           "levels": {
             "xiangyu": 94,
             "fanli": 93,
@@ -75,7 +75,7 @@
               "hour": 1,
               "clearedStage": 4,
               "level": 13,
-              "power": 7228.5252484112025,
+              "power": 7577.708557320493,
               "silver": 69689,
               "exp": 0,
               "relics": 1
@@ -84,7 +84,7 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 23,
-              "power": 10089.63671294715,
+              "power": 10642.292385522582,
               "silver": 123,
               "exp": 0,
               "relics": 17
@@ -93,7 +93,7 @@
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 14404.320506710028,
+              "power": 15423.14087659547,
               "silver": 660,
               "exp": 0,
               "relics": 18
@@ -102,7 +102,7 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 33,
-              "power": 16644.937003162737,
+              "power": 17798.123014724446,
               "silver": 581,
               "exp": 0,
               "relics": 19
@@ -111,7 +111,7 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 38,
-              "power": 19281.106784389805,
+              "power": 20633.594791344494,
               "silver": 12505,
               "exp": 0,
               "relics": 20
@@ -120,7 +120,7 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 42,
-              "power": 21833.000716132636,
+              "power": 23365.34651135662,
               "silver": 198,
               "exp": 0,
               "relics": 21
@@ -129,7 +129,7 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 46,
-              "power": 24542.522400985614,
+              "power": 26284.564188143497,
               "silver": 23,
               "exp": 0,
               "relics": 22
@@ -138,7 +138,7 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 55,
-              "power": 31882.725515298796,
+              "power": 34136.70736102853,
               "silver": 48,
               "exp": 0,
               "relics": 23
@@ -147,7 +147,7 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 40975.45763319946,
+              "power": 44210.267841238485,
               "silver": 371,
               "exp": 0,
               "relics": 24
@@ -156,7 +156,7 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 45502.686312719066,
+              "power": 48835.47872164111,
               "silver": 3,
               "exp": 0,
               "relics": 25
@@ -165,7 +165,7 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 48588.12652999765,
+              "power": 52021.64314649299,
               "silver": 21,
               "exp": 0,
               "relics": 26
@@ -174,7 +174,7 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 65,
-              "power": 50587.42845757741,
+              "power": 54157.62031924262,
               "silver": 347,
               "exp": 0,
               "relics": 27
@@ -183,7 +183,7 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 53567.338645991236,
+              "power": 57287.36809134592,
               "silver": 28,
               "exp": 0,
               "relics": 28
@@ -192,7 +192,7 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 55844.38024186323,
+              "power": 59814.678536229374,
               "silver": 356,
               "exp": 0,
               "relics": 29
@@ -201,7 +201,7 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 57954.90952199477,
+              "power": 62071.26874852051,
               "silver": 221,
               "exp": 0,
               "relics": 30
@@ -210,7 +210,7 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 63960.76549330896,
+              "power": 68567.66583996353,
               "silver": 235,
               "exp": 0,
               "relics": 31
@@ -219,7 +219,7 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 69226.96054821926,
+              "power": 74236.06833460432,
               "silver": 409,
               "exp": 0,
               "relics": 32
@@ -228,7 +228,7 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 77,
-              "power": 76846.81102924208,
+              "power": 82417.95584700479,
               "silver": 435,
               "exp": 0,
               "relics": 33
@@ -237,7 +237,7 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 83897.46651899215,
+              "power": 90078.63798740115,
               "silver": 447,
               "exp": 0,
               "relics": 34
@@ -246,7 +246,7 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 89597.44875368683,
+              "power": 96171.60822386431,
               "silver": 783,
               "exp": 0,
               "relics": 50
@@ -255,7 +255,7 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 84,
-              "power": 104925.53611740304,
+              "power": 111835.97174800714,
               "silver": 319,
               "exp": 0,
               "relics": 51
@@ -264,7 +264,7 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 86,
-              "power": 113330.08465330841,
+              "power": 120594.66607410624,
               "silver": 481,
               "exp": 0,
               "relics": 52
@@ -273,7 +273,7 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 88,
-              "power": 120626.61048617054,
+              "power": 128264.3040708291,
               "silver": 397,
               "exp": 0,
               "relics": 53
@@ -282,7 +282,7 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 93,
-              "power": 135580.79429210548,
+              "power": 144242.06423912194,
               "silver": 245501,
               "exp": 0,
               "relics": 54
@@ -358,7 +358,7 @@
               "rarity": "N"
             }
           ],
-          "power": 135580.79429210548,
+          "power": 144242.06423912194,
           "levels": {
             "xiangyu": 94,
             "fanli": 93,
@@ -379,7 +379,7 @@
               "hour": 1,
               "clearedStage": 4,
               "level": 13,
-              "power": 7228.5252484112025,
+              "power": 7577.708557320493,
               "silver": 69689,
               "exp": 0,
               "relics": 1
@@ -388,7 +388,7 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 23,
-              "power": 10089.63671294715,
+              "power": 10642.292385522582,
               "silver": 123,
               "exp": 0,
               "relics": 17
@@ -397,7 +397,7 @@
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 14404.320506710028,
+              "power": 15423.14087659547,
               "silver": 660,
               "exp": 0,
               "relics": 18
@@ -406,7 +406,7 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 33,
-              "power": 16644.937003162737,
+              "power": 17798.123014724446,
               "silver": 581,
               "exp": 0,
               "relics": 19
@@ -415,7 +415,7 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 38,
-              "power": 19281.106784389805,
+              "power": 20633.594791344494,
               "silver": 12505,
               "exp": 0,
               "relics": 20
@@ -424,7 +424,7 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 42,
-              "power": 21833.000716132636,
+              "power": 23365.34651135662,
               "silver": 198,
               "exp": 0,
               "relics": 21
@@ -433,7 +433,7 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 46,
-              "power": 24542.522400985614,
+              "power": 26284.564188143497,
               "silver": 23,
               "exp": 0,
               "relics": 22
@@ -442,7 +442,7 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 55,
-              "power": 31882.725515298796,
+              "power": 34136.70736102853,
               "silver": 48,
               "exp": 0,
               "relics": 23
@@ -451,7 +451,7 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 40975.45763319946,
+              "power": 44210.267841238485,
               "silver": 371,
               "exp": 0,
               "relics": 24
@@ -460,7 +460,7 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 45502.686312719066,
+              "power": 48835.47872164111,
               "silver": 3,
               "exp": 0,
               "relics": 25
@@ -469,7 +469,7 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 48588.12652999765,
+              "power": 52021.64314649299,
               "silver": 21,
               "exp": 0,
               "relics": 26
@@ -478,7 +478,7 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 65,
-              "power": 50587.42845757741,
+              "power": 54157.62031924262,
               "silver": 347,
               "exp": 0,
               "relics": 27
@@ -487,7 +487,7 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 53567.338645991236,
+              "power": 57287.36809134592,
               "silver": 28,
               "exp": 0,
               "relics": 28
@@ -496,7 +496,7 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 55844.38024186323,
+              "power": 59814.678536229374,
               "silver": 356,
               "exp": 0,
               "relics": 29
@@ -505,7 +505,7 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 57954.90952199477,
+              "power": 62071.26874852051,
               "silver": 221,
               "exp": 0,
               "relics": 30
@@ -514,7 +514,7 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 63960.76549330896,
+              "power": 68567.66583996353,
               "silver": 235,
               "exp": 0,
               "relics": 31
@@ -523,7 +523,7 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 69226.96054821926,
+              "power": 74236.06833460432,
               "silver": 409,
               "exp": 0,
               "relics": 32
@@ -532,7 +532,7 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 77,
-              "power": 76846.81102924208,
+              "power": 82417.95584700479,
               "silver": 435,
               "exp": 0,
               "relics": 33
@@ -541,7 +541,7 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 83897.46651899215,
+              "power": 90078.63798740115,
               "silver": 447,
               "exp": 0,
               "relics": 34
@@ -550,7 +550,7 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 89597.44875368683,
+              "power": 96171.60822386431,
               "silver": 783,
               "exp": 0,
               "relics": 50
@@ -559,7 +559,7 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 84,
-              "power": 104925.53611740304,
+              "power": 111835.97174800714,
               "silver": 319,
               "exp": 0,
               "relics": 51
@@ -568,7 +568,7 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 86,
-              "power": 113330.08465330841,
+              "power": 120594.66607410624,
               "silver": 481,
               "exp": 0,
               "relics": 52
@@ -577,7 +577,7 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 88,
-              "power": 120626.61048617054,
+              "power": 128264.3040708291,
               "silver": 397,
               "exp": 0,
               "relics": 53
@@ -586,7 +586,7 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 93,
-              "power": 135580.79429210548,
+              "power": 144242.06423912194,
               "silver": 245501,
               "exp": 0,
               "relics": 54
@@ -662,7 +662,7 @@
               "rarity": "N"
             }
           ],
-          "power": 135580.79429210548,
+          "power": 144242.06423912194,
           "levels": {
             "xiangyu": 94,
             "fanli": 93,
@@ -683,7 +683,7 @@
               "hour": 1,
               "clearedStage": 4,
               "level": 13,
-              "power": 7228.5252484112025,
+              "power": 7577.708557320493,
               "silver": 69689,
               "exp": 0,
               "relics": 1
@@ -692,7 +692,7 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 23,
-              "power": 10089.63671294715,
+              "power": 10642.292385522582,
               "silver": 123,
               "exp": 0,
               "relics": 17
@@ -701,7 +701,7 @@
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 14404.320506710028,
+              "power": 15423.14087659547,
               "silver": 660,
               "exp": 0,
               "relics": 18
@@ -710,7 +710,7 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 33,
-              "power": 16644.937003162737,
+              "power": 17798.123014724446,
               "silver": 581,
               "exp": 0,
               "relics": 19
@@ -719,7 +719,7 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 38,
-              "power": 19281.106784389805,
+              "power": 20633.594791344494,
               "silver": 12505,
               "exp": 0,
               "relics": 20
@@ -728,7 +728,7 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 42,
-              "power": 21833.000716132636,
+              "power": 23365.34651135662,
               "silver": 198,
               "exp": 0,
               "relics": 21
@@ -737,7 +737,7 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 46,
-              "power": 24542.522400985614,
+              "power": 26284.564188143497,
               "silver": 23,
               "exp": 0,
               "relics": 22
@@ -746,7 +746,7 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 55,
-              "power": 31882.725515298796,
+              "power": 34136.70736102853,
               "silver": 48,
               "exp": 0,
               "relics": 23
@@ -755,7 +755,7 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 40975.45763319946,
+              "power": 44210.267841238485,
               "silver": 371,
               "exp": 0,
               "relics": 24
@@ -764,7 +764,7 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 45502.686312719066,
+              "power": 48835.47872164111,
               "silver": 3,
               "exp": 0,
               "relics": 25
@@ -773,7 +773,7 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 48588.12652999765,
+              "power": 52021.64314649299,
               "silver": 21,
               "exp": 0,
               "relics": 26
@@ -782,7 +782,7 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 65,
-              "power": 50587.42845757741,
+              "power": 54157.62031924262,
               "silver": 347,
               "exp": 0,
               "relics": 27
@@ -791,7 +791,7 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 53567.338645991236,
+              "power": 57287.36809134592,
               "silver": 28,
               "exp": 0,
               "relics": 28
@@ -800,7 +800,7 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 55844.38024186323,
+              "power": 59814.678536229374,
               "silver": 356,
               "exp": 0,
               "relics": 29
@@ -809,7 +809,7 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 57954.90952199477,
+              "power": 62071.26874852051,
               "silver": 221,
               "exp": 0,
               "relics": 30
@@ -818,7 +818,7 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 63960.76549330896,
+              "power": 68567.66583996353,
               "silver": 235,
               "exp": 0,
               "relics": 31
@@ -827,7 +827,7 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 69226.96054821926,
+              "power": 74236.06833460432,
               "silver": 409,
               "exp": 0,
               "relics": 32
@@ -836,7 +836,7 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 77,
-              "power": 76846.81102924208,
+              "power": 82417.95584700479,
               "silver": 435,
               "exp": 0,
               "relics": 33
@@ -845,7 +845,7 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 83897.46651899215,
+              "power": 90078.63798740115,
               "silver": 447,
               "exp": 0,
               "relics": 34
@@ -854,7 +854,7 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 89597.44875368683,
+              "power": 96171.60822386431,
               "silver": 783,
               "exp": 0,
               "relics": 50
@@ -863,7 +863,7 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 84,
-              "power": 104925.53611740304,
+              "power": 111835.97174800714,
               "silver": 319,
               "exp": 0,
               "relics": 51
@@ -872,7 +872,7 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 86,
-              "power": 113330.08465330841,
+              "power": 120594.66607410624,
               "silver": 481,
               "exp": 0,
               "relics": 52
@@ -881,7 +881,7 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 88,
-              "power": 120626.61048617054,
+              "power": 128264.3040708291,
               "silver": 397,
               "exp": 0,
               "relics": 53
@@ -890,7 +890,7 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 93,
-              "power": 135580.79429210548,
+              "power": 144242.06423912194,
               "silver": 245501,
               "exp": 0,
               "relics": 54
@@ -966,7 +966,7 @@
               "rarity": "N"
             }
           ],
-          "power": 127211.89050400894,
+          "power": 140080.9031137131,
           "levels": {
             "xiangyu": 94,
             "fanli": 93,
@@ -987,7 +987,7 @@
               "hour": 1,
               "clearedStage": 4,
               "level": 13,
-              "power": 7013.511892297882,
+              "power": 7362.695201207172,
               "silver": 69689,
               "exp": 0,
               "relics": 1
@@ -996,17 +996,17 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 23,
-              "power": 9768.84564045094,
-              "silver": 89723,
+              "power": 10321.501313026372,
+              "silver": 123,
               "exp": 0,
-              "relics": 2
+              "relics": 17
             },
             {
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 12010.437787954954,
-              "silver": 664,
+              "power": 15029.827177061617,
+              "silver": 660,
               "exp": 0,
               "relics": 18
             },
@@ -1014,8 +1014,8 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 33,
-              "power": 15973.023170123486,
-              "silver": 594,
+              "power": 17334.71546712706,
+              "silver": 581,
               "exp": 0,
               "relics": 19
             },
@@ -1023,8 +1023,8 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 38,
-              "power": 18485.55483570237,
-              "silver": 12509,
+              "power": 20103.996317496134,
+              "silver": 12505,
               "exp": 0,
               "relics": 20
             },
@@ -1032,8 +1032,8 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 42,
-              "power": 20910.598230191907,
-              "silver": 202,
+              "power": 22762.30619151034,
+              "silver": 198,
               "exp": 0,
               "relics": 21
             },
@@ -1041,8 +1041,8 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 46,
-              "power": 23301.704298974026,
-              "silver": 52,
+              "power": 25604.66721194804,
+              "silver": 23,
               "exp": 0,
               "relics": 22
             },
@@ -1050,8 +1050,8 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 55,
-              "power": 30140.57709366394,
-              "silver": 155,
+              "power": 33214.37502025195,
+              "silver": 48,
               "exp": 0,
               "relics": 23
             },
@@ -1059,8 +1059,8 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 38673.41140519662,
-              "silver": 9,
+              "power": 43133.4011229229,
+              "silver": 371,
               "exp": 0,
               "relics": 24
             },
@@ -1068,8 +1068,8 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 42876.10197312766,
-              "silver": 141,
+              "power": 47367.22581688158,
+              "silver": 3,
               "exp": 0,
               "relics": 25
             },
@@ -1077,8 +1077,8 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 45977.01244646702,
-              "silver": 159,
+              "power": 50616.847378697494,
+              "silver": 21,
               "exp": 0,
               "relics": 26
             },
@@ -1086,8 +1086,8 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 65,
-              "power": 47811.43512695364,
-              "silver": 485,
+              "power": 52688.165208085906,
+              "silver": 347,
               "exp": 0,
               "relics": 27
             },
@@ -1095,8 +1095,8 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 50048.51188980333,
-              "silver": 166,
+              "power": 55850.220280890404,
+              "silver": 28,
               "exp": 0,
               "relics": 28
             },
@@ -1104,8 +1104,8 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 52286.137180062964,
-              "silver": 494,
+              "power": 58348.08257585787,
+              "silver": 356,
               "exp": 0,
               "relics": 29
             },
@@ -1113,8 +1113,8 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 54301.28769810953,
-              "silver": 359,
+              "power": 60569.14545284561,
+              "silver": 221,
               "exp": 0,
               "relics": 30
             },
@@ -1122,8 +1122,8 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 59781.26364414789,
-              "silver": 373,
+              "power": 66944.39329994952,
+              "silver": 235,
               "exp": 0,
               "relics": 31
             },
@@ -1131,8 +1131,8 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 64754.35505546111,
-              "silver": 47,
+              "power": 72480.4692851962,
+              "silver": 409,
               "exp": 0,
               "relics": 32
             },
@@ -1140,8 +1140,8 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 77,
-              "power": 72150.64493020823,
-              "silver": 73,
+              "power": 80483.5156838731,
+              "silver": 435,
               "exp": 0,
               "relics": 33
             },
@@ -1149,8 +1149,8 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 78614.14602411789,
-              "silver": 85,
+              "power": 88175.6532122456,
+              "silver": 447,
               "exp": 0,
               "relics": 34
             },
@@ -1158,8 +1158,8 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 83696.7685869485,
-              "silver": 121,
+              "power": 94089.61814366601,
+              "silver": 783,
               "exp": 0,
               "relics": 50
             },
@@ -1167,8 +1167,8 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 84,
-              "power": 98216.17091441194,
-              "silver": 157,
+              "power": 108586.42715457344,
+              "silver": 319,
               "exp": 0,
               "relics": 51
             },
@@ -1176,8 +1176,8 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 86,
-              "power": 106286.05290350117,
-              "silver": 319,
+              "power": 116744.00023257197,
+              "silver": 481,
               "exp": 0,
               "relics": 52
             },
@@ -1185,8 +1185,8 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 88,
-              "power": 113267.08790096956,
-              "silver": 535,
+              "power": 124198.16398581886,
+              "silver": 397,
               "exp": 0,
               "relics": 53
             },
@@ -1194,19 +1194,19 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 93,
-              "power": 127211.89050400894,
-              "silver": 322439,
+              "power": 140080.9031137131,
+              "silver": 292801,
               "exp": 0,
               "relics": 54
             }
           ],
           "resources": {
-            "silver": 322439,
+            "silver": 292801,
             "crystals": 4830,
             "exp": 0,
             "expBooks": 0,
-            "skillMats": 38337,
-            "relicStones": 46127,
+            "skillMats": 40434,
+            "relicStones": 46009,
             "shards": 6
           },
           "relics": 54,
@@ -1226,9 +1226,9 @@
             "powerShort": 0
           },
           "perHour": {
-            "silver": 321904,
+            "silver": 292404,
             "exp": 1156000,
-            "skillMats": 2156,
+            "skillMats": 2100,
             "relicStones": 2738,
             "shards": 0,
             "relics": 1
@@ -1293,7 +1293,7 @@
               "rarity": "N"
             }
           ],
-          "power": 122119.39941815594,
+          "power": 129501.4271884621,
           "levels": {
             "xiangyu": 94,
             "bianque": 94,
@@ -1314,7 +1314,7 @@
               "hour": 1,
               "clearedStage": 4,
               "level": 12,
-              "power": 7536.31072551546,
+              "power": 7881.806363528877,
               "silver": 69592,
               "exp": 0,
               "relics": 1
@@ -1323,7 +1323,7 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 23,
-              "power": 10460.770706175157,
+              "power": 11008.706309554393,
               "silver": 88,
               "exp": 0,
               "relics": 17
@@ -1332,7 +1332,7 @@
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 14723.960218372868,
+              "power": 15706.223975014702,
               "silver": 18209,
               "exp": 0,
               "relics": 18
@@ -1341,7 +1341,7 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 34,
-              "power": 17390.412596242586,
+              "power": 18549.768155150494,
               "silver": 49,
               "exp": 0,
               "relics": 19
@@ -1350,7 +1350,7 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 39,
-              "power": 20368.08820987436,
+              "power": 21716.237598505573,
               "silver": 1,
               "exp": 0,
               "relics": 20
@@ -1359,7 +1359,7 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 43,
-              "power": 22755.622170388953,
+              "power": 24271.090634597917,
               "silver": 313,
               "exp": 0,
               "relics": 21
@@ -1368,7 +1368,7 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 47,
-              "power": 25573.060673121316,
+              "power": 27265.961537051553,
               "silver": 41,
               "exp": 0,
               "relics": 22
@@ -1377,7 +1377,7 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 56,
-              "power": 32293.919692281084,
+              "power": 34462.629734921735,
               "silver": 153,
               "exp": 0,
               "relics": 23
@@ -1386,7 +1386,7 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 40775.84781252815,
+              "power": 43784.86870713345,
               "silver": 472,
               "exp": 0,
               "relics": 24
@@ -1395,7 +1395,7 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 45077.23087934386,
+              "power": 48171.732300742486,
               "silver": 373,
               "exp": 0,
               "relics": 25
@@ -1404,7 +1404,7 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 48669.2693104474,
+              "power": 51842.30653939992,
               "silver": 360,
               "exp": 0,
               "relics": 26
@@ -1413,7 +1413,7 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 65,
-              "power": 50530.54879844189,
+              "power": 53821.73982094837,
               "silver": 176,
               "exp": 0,
               "relics": 27
@@ -1422,7 +1422,7 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 52477.38361551968,
+              "power": 55880.90132834035,
               "silver": 65,
               "exp": 0,
               "relics": 28
@@ -1431,7 +1431,7 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 55455.017264372866,
+              "power": 59063.17703665659,
               "silver": 37,
               "exp": 0,
               "relics": 29
@@ -1440,7 +1440,7 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 57374.71644043036,
+              "power": 61105.219912780245,
               "silver": 271,
               "exp": 0,
               "relics": 30
@@ -1449,7 +1449,7 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 62570.853463453626,
+              "power": 66680.5582480177,
               "silver": 364,
               "exp": 0,
               "relics": 31
@@ -1458,7 +1458,7 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 68089.339118314,
+              "power": 72614.44972200158,
               "silver": 77,
               "exp": 0,
               "relics": 32
@@ -1467,7 +1467,7 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 77,
-              "power": 73583.1696562379,
+              "power": 78428.52672300837,
               "silver": 334,
               "exp": 0,
               "relics": 33
@@ -1476,7 +1476,7 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 79779.17572728409,
+              "power": 85106.87686166617,
               "silver": 327,
               "exp": 0,
               "relics": 34
@@ -1485,7 +1485,7 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 84356.59809519429,
+              "power": 89960.09748497143,
               "silver": 732,
               "exp": 0,
               "relics": 50
@@ -1494,7 +1494,7 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 84,
-              "power": 93359.03179584969,
+              "power": 99249.0950748948,
               "silver": 50,
               "exp": 0,
               "relics": 51
@@ -1503,7 +1503,7 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 86,
-              "power": 101084.04937092715,
+              "power": 107275.90139018136,
               "silver": 685,
               "exp": 0,
               "relics": 52
@@ -1512,7 +1512,7 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 88,
-              "power": 107436.67602442736,
+              "power": 113946.47605144336,
               "silver": 41352,
               "exp": 0,
               "relics": 53
@@ -1521,7 +1521,7 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 94,
-              "power": 122119.39941815594,
+              "power": 129501.4271884621,
               "silver": 344192,
               "exp": 0,
               "relics": 54
@@ -1598,7 +1598,7 @@
               "rarity": "N"
             }
           ],
-          "power": 122119.39941815594,
+          "power": 129501.4271884621,
           "levels": {
             "xiangyu": 94,
             "bianque": 94,
@@ -1619,7 +1619,7 @@
               "hour": 1,
               "clearedStage": 4,
               "level": 12,
-              "power": 7536.31072551546,
+              "power": 7881.806363528877,
               "silver": 69592,
               "exp": 0,
               "relics": 1
@@ -1628,7 +1628,7 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 23,
-              "power": 10460.770706175157,
+              "power": 11008.706309554393,
               "silver": 88,
               "exp": 0,
               "relics": 17
@@ -1637,7 +1637,7 @@
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 14723.960218372868,
+              "power": 15706.223975014702,
               "silver": 18209,
               "exp": 0,
               "relics": 18
@@ -1646,7 +1646,7 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 34,
-              "power": 17390.412596242586,
+              "power": 18549.768155150494,
               "silver": 49,
               "exp": 0,
               "relics": 19
@@ -1655,7 +1655,7 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 39,
-              "power": 20368.08820987436,
+              "power": 21716.237598505573,
               "silver": 1,
               "exp": 0,
               "relics": 20
@@ -1664,7 +1664,7 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 43,
-              "power": 22755.622170388953,
+              "power": 24271.090634597917,
               "silver": 313,
               "exp": 0,
               "relics": 21
@@ -1673,7 +1673,7 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 47,
-              "power": 25573.060673121316,
+              "power": 27265.961537051553,
               "silver": 41,
               "exp": 0,
               "relics": 22
@@ -1682,7 +1682,7 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 56,
-              "power": 32293.919692281084,
+              "power": 34462.629734921735,
               "silver": 153,
               "exp": 0,
               "relics": 23
@@ -1691,7 +1691,7 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 40775.84781252815,
+              "power": 43784.86870713345,
               "silver": 472,
               "exp": 0,
               "relics": 24
@@ -1700,7 +1700,7 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 45077.23087934386,
+              "power": 48171.732300742486,
               "silver": 373,
               "exp": 0,
               "relics": 25
@@ -1709,7 +1709,7 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 48669.2693104474,
+              "power": 51842.30653939992,
               "silver": 360,
               "exp": 0,
               "relics": 26
@@ -1718,7 +1718,7 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 65,
-              "power": 50530.54879844189,
+              "power": 53821.73982094837,
               "silver": 176,
               "exp": 0,
               "relics": 27
@@ -1727,7 +1727,7 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 52477.38361551968,
+              "power": 55880.90132834035,
               "silver": 65,
               "exp": 0,
               "relics": 28
@@ -1736,7 +1736,7 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 55455.017264372866,
+              "power": 59063.17703665659,
               "silver": 37,
               "exp": 0,
               "relics": 29
@@ -1745,7 +1745,7 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 57374.71644043036,
+              "power": 61105.219912780245,
               "silver": 271,
               "exp": 0,
               "relics": 30
@@ -1754,7 +1754,7 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 62570.853463453626,
+              "power": 66680.5582480177,
               "silver": 364,
               "exp": 0,
               "relics": 31
@@ -1763,7 +1763,7 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 68089.339118314,
+              "power": 72614.44972200158,
               "silver": 77,
               "exp": 0,
               "relics": 32
@@ -1772,7 +1772,7 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 77,
-              "power": 73583.1696562379,
+              "power": 78428.52672300837,
               "silver": 334,
               "exp": 0,
               "relics": 33
@@ -1781,7 +1781,7 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 79779.17572728409,
+              "power": 85106.87686166617,
               "silver": 327,
               "exp": 0,
               "relics": 34
@@ -1790,7 +1790,7 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 84356.59809519429,
+              "power": 89960.09748497143,
               "silver": 732,
               "exp": 0,
               "relics": 50
@@ -1799,7 +1799,7 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 84,
-              "power": 93359.03179584969,
+              "power": 99249.0950748948,
               "silver": 50,
               "exp": 0,
               "relics": 51
@@ -1808,7 +1808,7 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 86,
-              "power": 101084.04937092715,
+              "power": 107275.90139018136,
               "silver": 685,
               "exp": 0,
               "relics": 52
@@ -1817,7 +1817,7 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 88,
-              "power": 107436.67602442736,
+              "power": 113946.47605144336,
               "silver": 41352,
               "exp": 0,
               "relics": 53
@@ -1826,7 +1826,7 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 94,
-              "power": 122119.39941815594,
+              "power": 129501.4271884621,
               "silver": 344192,
               "exp": 0,
               "relics": 54
@@ -1903,7 +1903,7 @@
               "rarity": "N"
             }
           ],
-          "power": 122119.39941815594,
+          "power": 129501.4271884621,
           "levels": {
             "xiangyu": 94,
             "bianque": 94,
@@ -1924,7 +1924,7 @@
               "hour": 1,
               "clearedStage": 4,
               "level": 12,
-              "power": 7536.31072551546,
+              "power": 7881.806363528877,
               "silver": 69592,
               "exp": 0,
               "relics": 1
@@ -1933,7 +1933,7 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 23,
-              "power": 10460.770706175157,
+              "power": 11008.706309554393,
               "silver": 88,
               "exp": 0,
               "relics": 17
@@ -1942,7 +1942,7 @@
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 14723.960218372868,
+              "power": 15706.223975014702,
               "silver": 18209,
               "exp": 0,
               "relics": 18
@@ -1951,7 +1951,7 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 34,
-              "power": 17390.412596242586,
+              "power": 18549.768155150494,
               "silver": 49,
               "exp": 0,
               "relics": 19
@@ -1960,7 +1960,7 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 39,
-              "power": 20368.08820987436,
+              "power": 21716.237598505573,
               "silver": 1,
               "exp": 0,
               "relics": 20
@@ -1969,7 +1969,7 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 43,
-              "power": 22755.622170388953,
+              "power": 24271.090634597917,
               "silver": 313,
               "exp": 0,
               "relics": 21
@@ -1978,7 +1978,7 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 47,
-              "power": 25573.060673121316,
+              "power": 27265.961537051553,
               "silver": 41,
               "exp": 0,
               "relics": 22
@@ -1987,7 +1987,7 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 56,
-              "power": 32293.919692281084,
+              "power": 34462.629734921735,
               "silver": 153,
               "exp": 0,
               "relics": 23
@@ -1996,7 +1996,7 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 40775.84781252815,
+              "power": 43784.86870713345,
               "silver": 472,
               "exp": 0,
               "relics": 24
@@ -2005,7 +2005,7 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 45077.23087934386,
+              "power": 48171.732300742486,
               "silver": 373,
               "exp": 0,
               "relics": 25
@@ -2014,7 +2014,7 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 48669.2693104474,
+              "power": 51842.30653939992,
               "silver": 360,
               "exp": 0,
               "relics": 26
@@ -2023,7 +2023,7 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 65,
-              "power": 50530.54879844189,
+              "power": 53821.73982094837,
               "silver": 176,
               "exp": 0,
               "relics": 27
@@ -2032,7 +2032,7 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 52477.38361551968,
+              "power": 55880.90132834035,
               "silver": 65,
               "exp": 0,
               "relics": 28
@@ -2041,7 +2041,7 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 55455.017264372866,
+              "power": 59063.17703665659,
               "silver": 37,
               "exp": 0,
               "relics": 29
@@ -2050,7 +2050,7 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 57374.71644043036,
+              "power": 61105.219912780245,
               "silver": 271,
               "exp": 0,
               "relics": 30
@@ -2059,7 +2059,7 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 62570.853463453626,
+              "power": 66680.5582480177,
               "silver": 364,
               "exp": 0,
               "relics": 31
@@ -2068,7 +2068,7 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 68089.339118314,
+              "power": 72614.44972200158,
               "silver": 77,
               "exp": 0,
               "relics": 32
@@ -2077,7 +2077,7 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 77,
-              "power": 73583.1696562379,
+              "power": 78428.52672300837,
               "silver": 334,
               "exp": 0,
               "relics": 33
@@ -2086,7 +2086,7 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 79779.17572728409,
+              "power": 85106.87686166617,
               "silver": 327,
               "exp": 0,
               "relics": 34
@@ -2095,7 +2095,7 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 84356.59809519429,
+              "power": 89960.09748497143,
               "silver": 732,
               "exp": 0,
               "relics": 50
@@ -2104,7 +2104,7 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 84,
-              "power": 93359.03179584969,
+              "power": 99249.0950748948,
               "silver": 50,
               "exp": 0,
               "relics": 51
@@ -2113,7 +2113,7 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 86,
-              "power": 101084.04937092715,
+              "power": 107275.90139018136,
               "silver": 685,
               "exp": 0,
               "relics": 52
@@ -2122,7 +2122,7 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 88,
-              "power": 107436.67602442736,
+              "power": 113946.47605144336,
               "silver": 41352,
               "exp": 0,
               "relics": 53
@@ -2131,7 +2131,7 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 94,
-              "power": 122119.39941815594,
+              "power": 129501.4271884621,
               "silver": 344192,
               "exp": 0,
               "relics": 54
@@ -2208,7 +2208,7 @@
               "rarity": "N"
             }
           ],
-          "power": 113596.01926847303,
+          "power": 127642.42884322864,
           "levels": {
             "xiangyu": 94,
             "mayuan": 94,
@@ -2222,14 +2222,14 @@
           "endOfDayFailStage": null,
           "bossStage": 31,
           "bossWinRate": 1,
-          "bossAvgRounds": 1,
+          "bossAvgRounds": 1.4416666666666667,
           "firstRealmBreakHour": 9,
           "curve": [
             {
               "hour": 1,
               "clearedStage": 4,
               "level": 12,
-              "power": 6989.537710065975,
+              "power": 7335.033348079392,
               "silver": 69592,
               "exp": 0,
               "relics": 1
@@ -2238,17 +2238,17 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 23,
-              "power": 9751.44565855406,
-              "silver": 44088,
+              "power": 10299.381261933297,
+              "silver": 88,
               "exp": 0,
-              "relics": 2
+              "relics": 17
             },
             {
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 12001.148207386874,
-              "silver": 596,
+              "power": 14636.883628197063,
+              "silver": 18183,
               "exp": 0,
               "relics": 18
             },
@@ -2256,8 +2256,8 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 34,
-              "power": 16112.889523520542,
-              "silver": 460,
+              "power": 17509.161630110473,
+              "silver": 28,
               "exp": 0,
               "relics": 19
             },
@@ -2265,8 +2265,8 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 39,
-              "power": 18832.536012699966,
-              "silver": 12419,
+              "power": 20493.314314654806,
+              "silver": 10,
               "exp": 0,
               "relics": 20
             },
@@ -2274,8 +2274,8 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 43,
-              "power": 21103.969072860044,
-              "silver": 226,
+              "power": 22936.442452810454,
+              "silver": 292,
               "exp": 0,
               "relics": 21
             },
@@ -2283,8 +2283,8 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 47,
-              "power": 23733.263717795828,
-              "silver": 460,
+              "power": 25791.182215612014,
+              "silver": 20,
               "exp": 0,
               "relics": 22
             },
@@ -2292,8 +2292,8 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 56,
-              "power": 29909.533625460062,
-              "silver": 64,
+              "power": 32534.47569148443,
+              "silver": 48,
               "exp": 0,
               "relics": 23
             },
@@ -2301,8 +2301,8 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 37276.31587563194,
-              "silver": 383,
+              "power": 41110.46483540013,
+              "silver": 314,
               "exp": 0,
               "relics": 24
             },
@@ -2310,8 +2310,8 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 41637.011650650544,
-              "silver": 284,
+              "power": 45560.02584684121,
+              "silver": 246,
               "exp": 0,
               "relics": 25
             },
@@ -2319,8 +2319,8 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 44780.55937475506,
-              "silver": 271,
+              "power": 49025.40555686821,
+              "silver": 254,
               "exp": 0,
               "relics": 26
             },
@@ -2328,8 +2328,8 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 65,
-              "power": 46393.39600652765,
-              "silver": 87,
+              "power": 51030.094798691556,
+              "silver": 24,
               "exp": 0,
               "relics": 27
             },
@@ -2337,8 +2337,8 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 47999.891278553456,
-              "silver": 476,
+              "power": 52974.56737231369,
+              "silver": 438,
               "exp": 0,
               "relics": 28
             },
@@ -2346,8 +2346,8 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 50380.302967983385,
-              "silver": 419,
+              "power": 56221.94806849427,
+              "silver": 392,
               "exp": 0,
               "relics": 29
             },
@@ -2355,8 +2355,8 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 52327.22988066393,
-              "silver": 153,
+              "power": 58258.633741431404,
+              "silver": 76,
               "exp": 0,
               "relics": 30
             },
@@ -2364,8 +2364,8 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 56903.6100943134,
-              "silver": 246,
+              "power": 64122.738165794675,
+              "silver": 131,
               "exp": 0,
               "relics": 31
             },
@@ -2373,8 +2373,8 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 62003.0315051435,
-              "silver": 459,
+              "power": 70130.86684036722,
+              "silver": 419,
               "exp": 0,
               "relics": 32
             },
@@ -2382,8 +2382,8 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 77,
-              "power": 66971.58253253871,
-              "silver": 216,
+              "power": 77589.0371624715,
+              "silver": 189,
               "exp": 0,
               "relics": 33
             },
@@ -2391,8 +2391,8 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 72571.52268517495,
-              "silver": 209,
+              "power": 85064.84101520432,
+              "silver": 274,
               "exp": 0,
               "relics": 34
             },
@@ -2400,8 +2400,8 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 77071.08243702979,
-              "silver": 714,
+              "power": 90001.6281019506,
+              "silver": 679,
               "exp": 0,
               "relics": 50
             },
@@ -2409,8 +2409,8 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 84,
-              "power": 87543.18922185223,
-              "silver": 32,
+              "power": 99172.54486802535,
+              "silver": 497,
               "exp": 0,
               "relics": 51
             },
@@ -2418,8 +2418,8 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 86,
-              "power": 94234.0813287541,
-              "silver": 367,
+              "power": 105843.60107558714,
+              "silver": 232,
               "exp": 0,
               "relics": 52
             },
@@ -2427,8 +2427,8 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 88,
-              "power": 99919.48832474399,
-              "silver": 234,
+              "power": 112290.43013651684,
+              "silver": 91299,
               "exp": 0,
               "relics": 53
             },
@@ -2436,19 +2436,19 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 94,
-              "power": 113596.01926847303,
-              "silver": 364674,
+              "power": 127642.42884322864,
+              "silver": 394139,
               "exp": 0,
               "relics": 54
             }
           ],
           "resources": {
-            "silver": 364674,
+            "silver": 394139,
             "crystals": 4830,
             "exp": 0,
             "expBooks": 0,
-            "skillMats": 38358,
-            "relicStones": 46651,
+            "skillMats": 38356,
+            "relicStones": 52237,
             "shards": 6
           },
           "relics": 54,
@@ -2468,10 +2468,10 @@
             "powerShort": 0
           },
           "perHour": {
-            "silver": 364440,
+            "silver": 302840,
             "exp": 1264000,
             "skillMats": 2146,
-            "relicStones": 2700,
+            "relicStones": 2740,
             "shards": 0,
             "relics": 1
           },
@@ -2535,7 +2535,7 @@
               "rarity": "N"
             }
           ],
-          "power": 130323.09538808279,
+          "power": 138591.16249804728,
           "levels": {
             "hannibal": 94,
             "zhangheng": 94,
@@ -2556,7 +2556,7 @@
               "hour": 1,
               "clearedStage": 4,
               "level": 11,
-              "power": 6514.867646820037,
+              "power": 6853.614816672241,
               "silver": 69395,
               "exp": 0,
               "relics": 1
@@ -2565,17 +2565,17 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 21,
-              "power": 9568.922776432386,
+              "power": 10150.498742259728,
               "silver": 89198,
               "exp": 0,
-              "relics": 2
+              "relics": 17
             },
             {
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 12510.57556989687,
-              "silver": 279,
+              "power": 15399.649653284856,
+              "silver": 327,
               "exp": 0,
               "relics": 18
             },
@@ -2583,8 +2583,8 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 35,
-              "power": 17582.239617257997,
-              "silver": 387,
+              "power": 18816.18724717199,
+              "silver": 435,
               "exp": 0,
               "relics": 19
             },
@@ -2592,8 +2592,8 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 40,
-              "power": 20270.856982541216,
-              "silver": 669,
+              "power": 21696.219560223628,
+              "silver": 717,
               "exp": 0,
               "relics": 20
             },
@@ -2601,8 +2601,8 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 44,
-              "power": 22830.955637433835,
-              "silver": 273,
+              "power": 24429.63405035532,
+              "silver": 321,
               "exp": 0,
               "relics": 21
             },
@@ -2610,8 +2610,8 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 49,
-              "power": 26155.29020297943,
-              "silver": 386,
+              "power": 27935.828952551088,
+              "silver": 434,
               "exp": 0,
               "relics": 22
             },
@@ -2619,8 +2619,8 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 57,
-              "power": 33072.07072381126,
-              "silver": 140,
+              "power": 35248.95914569293,
+              "silver": 188,
               "exp": 0,
               "relics": 23
             },
@@ -2628,8 +2628,8 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 40743.51144993833,
-              "silver": 707,
+              "power": 43751.227149193495,
+              "silver": 755,
               "exp": 0,
               "relics": 24
             },
@@ -2637,8 +2637,8 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 44812.878478891434,
-              "silver": 333,
+              "power": 47877.060509957504,
+              "silver": 381,
               "exp": 0,
               "relics": 25
             },
@@ -2646,8 +2646,8 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 47519.91976764069,
-              "silver": 730,
+              "power": 50581.08287175695,
+              "silver": 778,
               "exp": 0,
               "relics": 26
             },
@@ -2655,8 +2655,8 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 66,
-              "power": 48899.851178108096,
-              "silver": 37076,
+              "power": 52038.04406928715,
+              "silver": 37124,
               "exp": 0,
               "relics": 27
             },
@@ -2664,8 +2664,8 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 51447.87373842759,
-              "silver": 204,
+              "power": 54875.1259329132,
+              "silver": 252,
               "exp": 0,
               "relics": 28
             },
@@ -2673,8 +2673,8 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 54049.9606064699,
-              "silver": 266,
+              "power": 57417.65968616737,
+              "silver": 314,
               "exp": 0,
               "relics": 29
             },
@@ -2682,8 +2682,8 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 56254.179879569274,
-              "silver": 324,
+              "power": 60023.003629608786,
+              "silver": 372,
               "exp": 0,
               "relics": 30
             },
@@ -2691,8 +2691,8 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 61587.44652457552,
-              "silver": 254,
+              "power": 66003.05144309193,
+              "silver": 302,
               "exp": 0,
               "relics": 31
             },
@@ -2700,8 +2700,8 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 67633.05641064025,
-              "silver": 362,
+              "power": 72514.89613943084,
+              "silver": 410,
               "exp": 0,
               "relics": 32
             },
@@ -2709,8 +2709,8 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 78,
-              "power": 73569.04473712228,
-              "silver": 133,
+              "power": 79237.7203429797,
+              "silver": 181,
               "exp": 0,
               "relics": 33
             },
@@ -2718,8 +2718,8 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 80449.97372227389,
-              "silver": 79,
+              "power": 85845.08107043391,
+              "silver": 127,
               "exp": 0,
               "relics": 34
             },
@@ -2727,8 +2727,8 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 86562.542397264,
-              "silver": 406,
+              "power": 93438.61770296225,
+              "silver": 454,
               "exp": 0,
               "relics": 50
             },
@@ -2736,8 +2736,8 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 85,
-              "power": 99425.07914750051,
-              "silver": 78,
+              "power": 104951.83698554899,
+              "silver": 126,
               "exp": 0,
               "relics": 51
             },
@@ -2745,8 +2745,8 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 87,
-              "power": 107319.71934875258,
-              "silver": 325,
+              "power": 113445.91722177263,
+              "silver": 373,
               "exp": 0,
               "relics": 52
             },
@@ -2754,8 +2754,8 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 89,
-              "power": 115853.40730025273,
-              "silver": 187,
+              "power": 123237.41353272309,
+              "silver": 235,
               "exp": 0,
               "relics": 53
             },
@@ -2763,19 +2763,19 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 93,
-              "power": 130323.09538808279,
-              "silver": 239391,
+              "power": 138591.16249804728,
+              "silver": 237939,
               "exp": 0,
               "relics": 54
             }
           ],
           "resources": {
-            "silver": 239391,
+            "silver": 237939,
             "crystals": 4830,
             "exp": 0,
             "expBooks": 0,
-            "skillMats": 36263,
-            "relicStones": 27262,
+            "skillMats": 36260,
+            "relicStones": 27256,
             "shards": 6
           },
           "relics": 54,
@@ -2794,7 +2794,7 @@
             "powerShort": 0
           },
           "perHour": {
-            "silver": 239204,
+            "silver": 237704,
             "exp": 1174000,
             "skillMats": 2121,
             "relicStones": 2758,
@@ -2839,7 +2839,7 @@
               "rarity": "N"
             }
           ],
-          "power": 130323.09538808279,
+          "power": 138591.16249804728,
           "levels": {
             "hannibal": 94,
             "zhangheng": 94,
@@ -2860,7 +2860,7 @@
               "hour": 1,
               "clearedStage": 4,
               "level": 11,
-              "power": 6514.867646820037,
+              "power": 6853.614816672241,
               "silver": 69395,
               "exp": 0,
               "relics": 1
@@ -2869,17 +2869,17 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 21,
-              "power": 9568.922776432386,
+              "power": 10150.498742259728,
               "silver": 89198,
               "exp": 0,
-              "relics": 2
+              "relics": 17
             },
             {
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 12510.57556989687,
-              "silver": 279,
+              "power": 15399.649653284856,
+              "silver": 327,
               "exp": 0,
               "relics": 18
             },
@@ -2887,8 +2887,8 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 35,
-              "power": 17582.239617257997,
-              "silver": 387,
+              "power": 18816.18724717199,
+              "silver": 435,
               "exp": 0,
               "relics": 19
             },
@@ -2896,8 +2896,8 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 40,
-              "power": 20270.856982541216,
-              "silver": 669,
+              "power": 21696.219560223628,
+              "silver": 717,
               "exp": 0,
               "relics": 20
             },
@@ -2905,8 +2905,8 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 44,
-              "power": 22830.955637433835,
-              "silver": 273,
+              "power": 24429.63405035532,
+              "silver": 321,
               "exp": 0,
               "relics": 21
             },
@@ -2914,8 +2914,8 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 49,
-              "power": 26155.29020297943,
-              "silver": 386,
+              "power": 27935.828952551088,
+              "silver": 434,
               "exp": 0,
               "relics": 22
             },
@@ -2923,8 +2923,8 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 57,
-              "power": 33072.07072381126,
-              "silver": 140,
+              "power": 35248.95914569293,
+              "silver": 188,
               "exp": 0,
               "relics": 23
             },
@@ -2932,8 +2932,8 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 40743.51144993833,
-              "silver": 707,
+              "power": 43751.227149193495,
+              "silver": 755,
               "exp": 0,
               "relics": 24
             },
@@ -2941,8 +2941,8 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 44812.878478891434,
-              "silver": 333,
+              "power": 47877.060509957504,
+              "silver": 381,
               "exp": 0,
               "relics": 25
             },
@@ -2950,8 +2950,8 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 47519.91976764069,
-              "silver": 730,
+              "power": 50581.08287175695,
+              "silver": 778,
               "exp": 0,
               "relics": 26
             },
@@ -2959,8 +2959,8 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 66,
-              "power": 48899.851178108096,
-              "silver": 37076,
+              "power": 52038.04406928715,
+              "silver": 37124,
               "exp": 0,
               "relics": 27
             },
@@ -2968,8 +2968,8 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 51447.87373842759,
-              "silver": 204,
+              "power": 54875.1259329132,
+              "silver": 252,
               "exp": 0,
               "relics": 28
             },
@@ -2977,8 +2977,8 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 54049.9606064699,
-              "silver": 266,
+              "power": 57417.65968616737,
+              "silver": 314,
               "exp": 0,
               "relics": 29
             },
@@ -2986,8 +2986,8 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 56254.179879569274,
-              "silver": 324,
+              "power": 60023.003629608786,
+              "silver": 372,
               "exp": 0,
               "relics": 30
             },
@@ -2995,8 +2995,8 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 61587.44652457552,
-              "silver": 254,
+              "power": 66003.05144309193,
+              "silver": 302,
               "exp": 0,
               "relics": 31
             },
@@ -3004,8 +3004,8 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 67633.05641064025,
-              "silver": 362,
+              "power": 72514.89613943084,
+              "silver": 410,
               "exp": 0,
               "relics": 32
             },
@@ -3013,8 +3013,8 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 78,
-              "power": 73569.04473712228,
-              "silver": 133,
+              "power": 79237.7203429797,
+              "silver": 181,
               "exp": 0,
               "relics": 33
             },
@@ -3022,8 +3022,8 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 80449.97372227389,
-              "silver": 79,
+              "power": 85845.08107043391,
+              "silver": 127,
               "exp": 0,
               "relics": 34
             },
@@ -3031,8 +3031,8 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 86562.542397264,
-              "silver": 406,
+              "power": 93438.61770296225,
+              "silver": 454,
               "exp": 0,
               "relics": 50
             },
@@ -3040,8 +3040,8 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 85,
-              "power": 99425.07914750051,
-              "silver": 78,
+              "power": 104951.83698554899,
+              "silver": 126,
               "exp": 0,
               "relics": 51
             },
@@ -3049,8 +3049,8 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 87,
-              "power": 107319.71934875258,
-              "silver": 325,
+              "power": 113445.91722177263,
+              "silver": 373,
               "exp": 0,
               "relics": 52
             },
@@ -3058,8 +3058,8 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 89,
-              "power": 115853.40730025273,
-              "silver": 187,
+              "power": 123237.41353272309,
+              "silver": 235,
               "exp": 0,
               "relics": 53
             },
@@ -3067,19 +3067,19 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 93,
-              "power": 130323.09538808279,
-              "silver": 239391,
+              "power": 138591.16249804728,
+              "silver": 237939,
               "exp": 0,
               "relics": 54
             }
           ],
           "resources": {
-            "silver": 239391,
+            "silver": 237939,
             "crystals": 4830,
             "exp": 0,
             "expBooks": 0,
-            "skillMats": 36263,
-            "relicStones": 27262,
+            "skillMats": 36260,
+            "relicStones": 27256,
             "shards": 6
           },
           "relics": 54,
@@ -3098,7 +3098,7 @@
             "powerShort": 0
           },
           "perHour": {
-            "silver": 239204,
+            "silver": 237704,
             "exp": 1174000,
             "skillMats": 2121,
             "relicStones": 2758,
@@ -3143,7 +3143,7 @@
               "rarity": "N"
             }
           ],
-          "power": 130323.09538808279,
+          "power": 138591.16249804728,
           "levels": {
             "hannibal": 94,
             "zhangheng": 94,
@@ -3164,7 +3164,7 @@
               "hour": 1,
               "clearedStage": 4,
               "level": 11,
-              "power": 6514.867646820037,
+              "power": 6853.614816672241,
               "silver": 69395,
               "exp": 0,
               "relics": 1
@@ -3173,17 +3173,17 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 21,
-              "power": 9568.922776432386,
+              "power": 10150.498742259728,
               "silver": 89198,
               "exp": 0,
-              "relics": 2
+              "relics": 17
             },
             {
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 12510.57556989687,
-              "silver": 279,
+              "power": 15399.649653284856,
+              "silver": 327,
               "exp": 0,
               "relics": 18
             },
@@ -3191,8 +3191,8 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 35,
-              "power": 17582.239617257997,
-              "silver": 387,
+              "power": 18816.18724717199,
+              "silver": 435,
               "exp": 0,
               "relics": 19
             },
@@ -3200,8 +3200,8 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 40,
-              "power": 20270.856982541216,
-              "silver": 669,
+              "power": 21696.219560223628,
+              "silver": 717,
               "exp": 0,
               "relics": 20
             },
@@ -3209,8 +3209,8 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 44,
-              "power": 22830.955637433835,
-              "silver": 273,
+              "power": 24429.63405035532,
+              "silver": 321,
               "exp": 0,
               "relics": 21
             },
@@ -3218,8 +3218,8 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 49,
-              "power": 26155.29020297943,
-              "silver": 386,
+              "power": 27935.828952551088,
+              "silver": 434,
               "exp": 0,
               "relics": 22
             },
@@ -3227,8 +3227,8 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 57,
-              "power": 33072.07072381126,
-              "silver": 140,
+              "power": 35248.95914569293,
+              "silver": 188,
               "exp": 0,
               "relics": 23
             },
@@ -3236,8 +3236,8 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 40743.51144993833,
-              "silver": 707,
+              "power": 43751.227149193495,
+              "silver": 755,
               "exp": 0,
               "relics": 24
             },
@@ -3245,8 +3245,8 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 44812.878478891434,
-              "silver": 333,
+              "power": 47877.060509957504,
+              "silver": 381,
               "exp": 0,
               "relics": 25
             },
@@ -3254,8 +3254,8 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 47519.91976764069,
-              "silver": 730,
+              "power": 50581.08287175695,
+              "silver": 778,
               "exp": 0,
               "relics": 26
             },
@@ -3263,8 +3263,8 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 66,
-              "power": 48899.851178108096,
-              "silver": 37076,
+              "power": 52038.04406928715,
+              "silver": 37124,
               "exp": 0,
               "relics": 27
             },
@@ -3272,8 +3272,8 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 51447.87373842759,
-              "silver": 204,
+              "power": 54875.1259329132,
+              "silver": 252,
               "exp": 0,
               "relics": 28
             },
@@ -3281,8 +3281,8 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 54049.9606064699,
-              "silver": 266,
+              "power": 57417.65968616737,
+              "silver": 314,
               "exp": 0,
               "relics": 29
             },
@@ -3290,8 +3290,8 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 56254.179879569274,
-              "silver": 324,
+              "power": 60023.003629608786,
+              "silver": 372,
               "exp": 0,
               "relics": 30
             },
@@ -3299,8 +3299,8 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 61587.44652457552,
-              "silver": 254,
+              "power": 66003.05144309193,
+              "silver": 302,
               "exp": 0,
               "relics": 31
             },
@@ -3308,8 +3308,8 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 67633.05641064025,
-              "silver": 362,
+              "power": 72514.89613943084,
+              "silver": 410,
               "exp": 0,
               "relics": 32
             },
@@ -3317,8 +3317,8 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 78,
-              "power": 73569.04473712228,
-              "silver": 133,
+              "power": 79237.7203429797,
+              "silver": 181,
               "exp": 0,
               "relics": 33
             },
@@ -3326,8 +3326,8 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 80449.97372227389,
-              "silver": 79,
+              "power": 85845.08107043391,
+              "silver": 127,
               "exp": 0,
               "relics": 34
             },
@@ -3335,8 +3335,8 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 86562.542397264,
-              "silver": 406,
+              "power": 93438.61770296225,
+              "silver": 454,
               "exp": 0,
               "relics": 50
             },
@@ -3344,8 +3344,8 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 85,
-              "power": 99425.07914750051,
-              "silver": 78,
+              "power": 104951.83698554899,
+              "silver": 126,
               "exp": 0,
               "relics": 51
             },
@@ -3353,8 +3353,8 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 87,
-              "power": 107319.71934875258,
-              "silver": 325,
+              "power": 113445.91722177263,
+              "silver": 373,
               "exp": 0,
               "relics": 52
             },
@@ -3362,8 +3362,8 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 89,
-              "power": 115853.40730025273,
-              "silver": 187,
+              "power": 123237.41353272309,
+              "silver": 235,
               "exp": 0,
               "relics": 53
             },
@@ -3371,19 +3371,19 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 93,
-              "power": 130323.09538808279,
-              "silver": 239391,
+              "power": 138591.16249804728,
+              "silver": 237939,
               "exp": 0,
               "relics": 54
             }
           ],
           "resources": {
-            "silver": 239391,
+            "silver": 237939,
             "crystals": 4830,
             "exp": 0,
             "expBooks": 0,
-            "skillMats": 36263,
-            "relicStones": 27262,
+            "skillMats": 36260,
+            "relicStones": 27256,
             "shards": 6
           },
           "relics": 54,
@@ -3402,7 +3402,7 @@
             "powerShort": 0
           },
           "perHour": {
-            "silver": 239204,
+            "silver": 237704,
             "exp": 1174000,
             "skillMats": 2121,
             "relicStones": 2758,
@@ -3447,7 +3447,7 @@
               "rarity": "N"
             }
           ],
-          "power": 130323.09538808279,
+          "power": 138591.16249804728,
           "levels": {
             "hannibal": 94,
             "zhangheng": 94,
@@ -3468,7 +3468,7 @@
               "hour": 1,
               "clearedStage": 4,
               "level": 11,
-              "power": 6514.867646820037,
+              "power": 6853.614816672241,
               "silver": 69395,
               "exp": 0,
               "relics": 1
@@ -3477,17 +3477,17 @@
               "hour": 2,
               "clearedStage": 8,
               "level": 21,
-              "power": 9568.922776432386,
+              "power": 10150.498742259728,
               "silver": 89198,
               "exp": 0,
-              "relics": 2
+              "relics": 17
             },
             {
               "hour": 3,
               "clearedStage": 12,
               "level": 29,
-              "power": 12510.57556989687,
-              "silver": 279,
+              "power": 15399.649653284856,
+              "silver": 327,
               "exp": 0,
               "relics": 18
             },
@@ -3495,8 +3495,8 @@
               "hour": 4,
               "clearedStage": 16,
               "level": 35,
-              "power": 17582.239617257997,
-              "silver": 387,
+              "power": 18816.18724717199,
+              "silver": 435,
               "exp": 0,
               "relics": 19
             },
@@ -3504,8 +3504,8 @@
               "hour": 5,
               "clearedStage": 20,
               "level": 40,
-              "power": 20270.856982541216,
-              "silver": 669,
+              "power": 21696.219560223628,
+              "silver": 717,
               "exp": 0,
               "relics": 20
             },
@@ -3513,8 +3513,8 @@
               "hour": 6,
               "clearedStage": 24,
               "level": 44,
-              "power": 22830.955637433835,
-              "silver": 273,
+              "power": 24429.63405035532,
+              "silver": 321,
               "exp": 0,
               "relics": 21
             },
@@ -3522,8 +3522,8 @@
               "hour": 7,
               "clearedStage": 28,
               "level": 49,
-              "power": 26155.29020297943,
-              "silver": 386,
+              "power": 27935.828952551088,
+              "silver": 434,
               "exp": 0,
               "relics": 22
             },
@@ -3531,8 +3531,8 @@
               "hour": 8,
               "clearedStage": 32,
               "level": 57,
-              "power": 33072.07072381126,
-              "silver": 140,
+              "power": 35248.95914569293,
+              "silver": 188,
               "exp": 0,
               "relics": 23
             },
@@ -3540,8 +3540,8 @@
               "hour": 9,
               "clearedStage": 36,
               "level": 60,
-              "power": 40743.51144993833,
-              "silver": 707,
+              "power": 43751.227149193495,
+              "silver": 755,
               "exp": 0,
               "relics": 24
             },
@@ -3549,8 +3549,8 @@
               "hour": 10,
               "clearedStage": 40,
               "level": 60,
-              "power": 44812.878478891434,
-              "silver": 333,
+              "power": 47877.060509957504,
+              "silver": 381,
               "exp": 0,
               "relics": 25
             },
@@ -3558,8 +3558,8 @@
               "hour": 11,
               "clearedStage": 44,
               "level": 64,
-              "power": 47519.91976764069,
-              "silver": 730,
+              "power": 50581.08287175695,
+              "silver": 778,
               "exp": 0,
               "relics": 26
             },
@@ -3567,8 +3567,8 @@
               "hour": 12,
               "clearedStage": 48,
               "level": 66,
-              "power": 48899.851178108096,
-              "silver": 37076,
+              "power": 52038.04406928715,
+              "silver": 37124,
               "exp": 0,
               "relics": 27
             },
@@ -3576,8 +3576,8 @@
               "hour": 13,
               "clearedStage": 52,
               "level": 67,
-              "power": 51447.87373842759,
-              "silver": 204,
+              "power": 54875.1259329132,
+              "silver": 252,
               "exp": 0,
               "relics": 28
             },
@@ -3585,8 +3585,8 @@
               "hour": 14,
               "clearedStage": 56,
               "level": 68,
-              "power": 54049.9606064699,
-              "silver": 266,
+              "power": 57417.65968616737,
+              "silver": 314,
               "exp": 0,
               "relics": 29
             },
@@ -3594,8 +3594,8 @@
               "hour": 15,
               "clearedStage": 60,
               "level": 69,
-              "power": 56254.179879569274,
-              "silver": 324,
+              "power": 60023.003629608786,
+              "silver": 372,
               "exp": 0,
               "relics": 30
             },
@@ -3603,8 +3603,8 @@
               "hour": 16,
               "clearedStage": 64,
               "level": 72,
-              "power": 61587.44652457552,
-              "silver": 254,
+              "power": 66003.05144309193,
+              "silver": 302,
               "exp": 0,
               "relics": 31
             },
@@ -3612,8 +3612,8 @@
               "hour": 17,
               "clearedStage": 68,
               "level": 75,
-              "power": 67633.05641064025,
-              "silver": 362,
+              "power": 72514.89613943084,
+              "silver": 410,
               "exp": 0,
               "relics": 32
             },
@@ -3621,8 +3621,8 @@
               "hour": 18,
               "clearedStage": 72,
               "level": 78,
-              "power": 73569.04473712228,
-              "silver": 133,
+              "power": 79237.7203429797,
+              "silver": 181,
               "exp": 0,
               "relics": 33
             },
@@ -3630,8 +3630,8 @@
               "hour": 19,
               "clearedStage": 76,
               "level": 80,
-              "power": 80449.97372227389,
-              "silver": 79,
+              "power": 85845.08107043391,
+              "silver": 127,
               "exp": 0,
               "relics": 34
             },
@@ -3639,8 +3639,8 @@
               "hour": 20,
               "clearedStage": 80,
               "level": 82,
-              "power": 86562.542397264,
-              "silver": 406,
+              "power": 93438.61770296225,
+              "silver": 454,
               "exp": 0,
               "relics": 50
             },
@@ -3648,8 +3648,8 @@
               "hour": 21,
               "clearedStage": 84,
               "level": 85,
-              "power": 99425.07914750051,
-              "silver": 78,
+              "power": 104951.83698554899,
+              "silver": 126,
               "exp": 0,
               "relics": 51
             },
@@ -3657,8 +3657,8 @@
               "hour": 22,
               "clearedStage": 88,
               "level": 87,
-              "power": 107319.71934875258,
-              "silver": 325,
+              "power": 113445.91722177263,
+              "silver": 373,
               "exp": 0,
               "relics": 52
             },
@@ -3666,8 +3666,8 @@
               "hour": 23,
               "clearedStage": 92,
               "level": 89,
-              "power": 115853.40730025273,
-              "silver": 187,
+              "power": 123237.41353272309,
+              "silver": 235,
               "exp": 0,
               "relics": 53
             },
@@ -3675,19 +3675,19 @@
               "hour": 24,
               "clearedStage": 96,
               "level": 93,
-              "power": 130323.09538808279,
-              "silver": 239391,
+              "power": 138591.16249804728,
+              "silver": 237939,
               "exp": 0,
               "relics": 54
             }
           ],
           "resources": {
-            "silver": 239391,
+            "silver": 237939,
             "crystals": 4830,
             "exp": 0,
             "expBooks": 0,
-            "skillMats": 36263,
-            "relicStones": 27262,
+            "skillMats": 36260,
+            "relicStones": 27256,
             "shards": 6
           },
           "relics": 54,
@@ -3706,7 +3706,7 @@
             "powerShort": 0
           },
           "perHour": {
-            "silver": 239204,
+            "silver": 237704,
             "exp": 1174000,
             "skillMats": 2121,
             "relicStones": 2758,

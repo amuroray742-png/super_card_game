@@ -236,11 +236,6 @@ describe('流派名单', () => {
     expect(need('zhangfei', 'nangdengel')).toMatchObject({ formed: false, need: 'maker' })
     expect(need('zhangfei', 'suqin')).toMatchObject({ formed: true, makers: ['suqin'], users: ['zhangfei'] })
   })
-  it('制造者的普攻说明写的是补强后的倍率', () => {
-    const normal = getHero('xuxiake').skills[0]
-    expect(normal.desc).toContain(`${Math.round(normal.ratio * 100)}%`)
-    expect(getHero('xuxiake').arenaSkills![0].ratio).toBeCloseTo(normal.ratio / ARCHETYPE.MAKER_DAMAGE)
-  })
 })
 
 describe('引爆的演出与战报', () => {

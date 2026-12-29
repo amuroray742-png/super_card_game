@@ -1,4 +1,4 @@
-import { BOSS_IMPACT_MS, type BossMoment } from './gate-boss.ts'
+import { BOSS_IMPACT_MS, EASED_TITLES, type BossMoment } from './gate-boss.ts'
 import { iris, irisColor } from './gate-dream-abyss.ts'
 import { astralHalo, astralWard } from './gate-starfall.ts'
 import { TAU, clamp, glow, ring } from './gate-effects.ts'
@@ -15,7 +15,7 @@ function hue(b: BossMoment) {
   if (b.actor.mechanic === 'summon') return '#ffc65c'
   if (b.actor.mechanic === 'regen') return '#5af5d7'
   if (b.actor.mechanic === 'thorns') return '#ffc95f'
-  if (b.actor.mechanic === 'elementImmunity' && b.actor.element === '火') return fire
+  if (b.actor.mechanic === 'armor' && b.actor.element === '火') return fire
   return b.actor.mechanic === 'shieldPhase' ? gold : b.enraged ? fire : ice
 }
 
@@ -118,10 +118,10 @@ function hex(c: Pen, x: number, y: number, r: number, fill: string, stroke: stri
   c.stroke()
 }
 
-/** 金甲展开与破盾用同一组蜂巢位置。退场时碎片按各自的冲量分离。 */
-function ward(c: Pen, b: BossMoment, size: number, t: number) {
-  const broken = b.phase === 'break'
-  const p = broken ? b.p : 0
+/** 金甲展开与破盾用同一组蜂巢位置。退场时碎片按各自的冲量分离，克制到期时倒着合拢。 */
+function ward(c: Pen, b: BossMoment, size: number, t: number, tint = gold) {
+  const broken = b.phase !== 'guard'
+  const p = b.phase === 'restored' ? 1 - b.p : broken ? b.p : 0
   const r = size * 0.071
   c.globalAlpha *= broken ? 1 - p * p : b.cue ? 0.82 : 0.45 + 0.1 * Math.sin(t / 175)
   for (let i = -3; i <= 3; i++)
@@ -147,28 +147,29 @@ function ward(c: Pen, b: BossMoment, size: number, t: number) {
           c.lineTo(-r * 0.76, r * (0.67 + p))
           c.lineTo(r * 0.5, r * (0.84 + p))
           c.closePath()
-          c.fillStyle = side ? '#ffb237b5' : '#ffffd2'
+          c.fillStyle = side ? tint + 'b5' : '#ffffd2'
           c.fill()
         }
-      } else hex(c, 0, 0, r, '#ffc33620', gold)
+      } else hex(c, 0, 0, r, '#ffc33620', tint)
       c.restore()
     }
   if (broken || b.cue) {
-    glow(c, 0, 0, size * 0.51, gold, 1 - b.p)
+    glow(c, 0, 0, size * 0.51, tint, 1 - b.p)
     ring(c, 0, 0, size * (0.26 + b.p * 0.32), size * (0.19 + b.p * 0.29), '#fff6d3', 2.6)
   }
 }
 
-/** 火环向炉心收束，冰翼展开六棱晶面。两者均不改变护盾值。 */
-function immunity(c: Pen, b: BossMoment, size: number, fast: boolean) {
-  const hot = b.cue?.event.entry.immuneElement === '火'
+/** 减伤亮起：重甲是向炉心收束的火环，冰甲和援军庇护是展开的六棱晶面。 */
+function carapace(c: Pen, b: BossMoment, size: number, fast: boolean) {
+  const tint = hue(b)
+  const hot = tint === fire
   const p = b.p
   const pulse = Math.sin(p * Math.PI)
   const r = size * (hot ? 0.126 : 0.187)
   c.save()
   c.translate(0, size * (hot ? 0.115 : 0.088))
   c.globalAlpha *= clamp((1 - p) * 4)
-  glow(c, 0, 0, r * 1.84, hot ? fire : ice, 0.28 + pulse * 0.35)
+  glow(c, 0, 0, r * 1.84, tint, 0.28 + pulse * 0.35)
   if (hot) {
     c.rotate(fast ? 0 : 1.6 * p)
     const radius = r * (1.28 - p * 0.48)
@@ -188,12 +189,12 @@ function immunity(c: Pen, b: BossMoment, size: number, fast: boolean) {
   } else {
     const edge = r * (0.72 + 0.34 * Math.sin(Math.PI * Math.min(p * 1.8, 0.5)))
     c.rotate(Math.PI / 6)
-    hex(c, 0, 0, edge, '#1968e644', ice)
+    hex(c, 0, 0, edge, tint + '30', tint)
     hex(c, 0, 0, edge * 0.86, '#9cfbff23', '#e3ffff')
     for (let i = 0; i < 6; i++) {
       c.rotate(TAU / 6)
       ray(c, 0, 0, edge * 1.17, 0, 2.3, '#f6ffff')
-      for (const sign of [-1, 1]) ray(c, edge * 0.53, 0, edge * 0.77, edge * sign * 0.22, 1.6, ice)
+      for (const sign of [-1, 1]) ray(c, edge * 0.53, 0, edge * 0.77, edge * sign * 0.22, 1.6, tint)
       if (!fast) {
         const d = edge * (1.11 + p * 0.44)
         ray(c, d, 0, d + r * 0.38, 0, 2.6, '#d7ffff')
@@ -220,7 +221,8 @@ export function bossFront(
     if (b.atlas === 'empyrean') astralWard(c, b, size, t, fast)
     else ward(c, b, size, t)
   }
-  if (phase === 'immunity') immunity(c, b, size, fast)
+  if (phase === 'armor') carapace(c, b, size, fast)
+  if (phase === 'eased' || phase === 'restored') ward(c, b, size, t, color)
   if (phase === 'thorns') {
     glow(c, 0, size * 0.09, size * 0.19, '#ff9d23', 1 - p * 0.7)
     if (!fast) {
@@ -419,7 +421,9 @@ export function bossTitle(c: Pen, b: BossMoment, w: number, h: number, fast: boo
           ? '狂暴'
           : phase === 'fall'
             ? '击破'
-            : undefined
+            : phase === 'eased'
+              ? EASED_TITLES[b.actor.mechanic!]
+              : undefined
   const astralTitles: Partial<Record<BossMoment['phase'], string>> = {
     guard: '星盘护盾',
     break: '星盘破碎',

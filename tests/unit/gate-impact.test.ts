@@ -42,7 +42,8 @@ describe('雷壑、幽林与打击反馈', () => {
     const plan = preview(155)
     const { boss, tl } = plan
     const cues = boss!.cues.filter((c) => c.kind === 'thorns')
-    const hits = tl.events.filter((ev) => ev.entry.bossCue === 'thorns')
+    // 被护盾挡下的反伤没有打到人，不演出
+    const hits = tl.events.filter((ev) => ev.entry.bossCue === 'thorns' && !ev.entry.absorbed && ev.entry.amount)
     expect(hits.length).toBeGreaterThan(1)
     expect(cues.map((c) => c.event)).toEqual(hits)
     expect(cues[0].factor).toBeGreaterThan(cues[1].factor)
@@ -93,11 +94,11 @@ describe('雷壑、幽林与打击反馈', () => {
     const shield = preview(31)
     const blocked = shield.tl.events.find((e) => e.entry.absorbed)!
     expect(shield.contacts.has(blocked.at)).toBe(false)
+    // 凝视命中全队，带盾的队员整下吃掉，不产生打击
+    const abyss = preview(279)
+    const swallowed = abyss.boss!.impacts.find((e) => e.entry.absorbed)!
+    expect(abyss.contacts.has(swallowed.at)).toBe(false)
     const storm = preview(124)
-    const released = storm.boss!.impacts[0]
-    // 这组种子里韩信用护盾吃下整次落雷，只有后续己方终结技产生重击。
-    expect(released.entry.absorbed).toBe(true)
-    expect(storm.contacts.has(released.at)).toBe(false)
     const heavy = storm.ultimates
       .flatMap((c) => c.targets)
       .find((ev) => ev.entry.kind === 'damage' && !ev.entry.absorbed && !ev.entry.crit)!

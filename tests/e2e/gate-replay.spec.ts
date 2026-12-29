@@ -389,8 +389,8 @@ for (const { stage, scene, atlas, phase, text } of [
   { stage: 62, scene: GATE_ART.dunes, atlas: GATE_ART.mirage, phase: 'summon', text: '蜃楼幻身' },
   { stage: 93, scene: GATE_ART.harbor, atlas: GATE_ART.sovereign, phase: 'regen', text: '再生' },
   { stage: 155, scene: GATE_ART.grove, atlas: GATE_ART.guardian, phase: 'thorns', text: '反伤' },
-  { stage: 186, scene: GATE_ART.foundry, atlas: GATE_ART.molten, phase: 'immunity', text: '免疫火属性攻击' },
-  { stage: 217, scene: GATE_ART.snowfield, atlas: GATE_ART.rime, phase: 'immunity', text: '免疫水属性攻击' },
+  { stage: 186, scene: GATE_ART.foundry, atlas: GATE_ART.molten, phase: 'armor', text: '重甲挡下' },
+  { stage: 217, scene: GATE_ART.snowfield, atlas: GATE_ART.rime, phase: 'eased', text: '冰甲碎裂' },
   { stage: 248, scene: GATE_ART.reverie, atlas: GATE_ART.weaver, phase: 'summon', text: '织梦丝影' },
   { stage: 279, scene: GATE_ART.chasm, atlas: GATE_ART.watcher, phase: 'gaze', text: '沉渊凝视' },
 ]) {
@@ -426,10 +426,7 @@ for (const { stage, scene, atlas, phase, text } of [
     }
     await expect(canvas).toHaveAttribute('data-boss-phase', phase, { timeout: 14000 })
     if (phase === 'thorns') await expect(canvas).toHaveAttribute('data-impact', 'thorns')
-    if (phase === 'immunity') {
-      expect(resources.has(GATE_ART.frontier)).toBe(false)
-      await expect(canvas).not.toHaveAttribute('data-impact', /.+/)
-    }
+    if (phase === 'armor') expect(resources.has(GATE_ART.frontier)).toBe(false)
     await screen.getByTestId('battle-play').click()
     if (phase === 'summon') {
       await screen.locator('.track-tick').nth(summonAt).click({ force: true })
@@ -438,11 +435,12 @@ for (const { stage, scene, atlas, phase, text } of [
     await screen.getByText('战报', { exact: true }).click()
     await expect(page.getByTestId('battle-log-list')).toContainText(text)
     await screen.getByText('关闭', { exact: true }).click()
-    await screen.locator('.track-tick').nth(1).click({ force: true })
+    const early = phase === 'armor' || phase === 'eased'
+    await screen.locator('.track-tick').nth(early ? 0 : 1).click({ force: true })
     await expect(canvas).toHaveAttribute('data-visible-units', '7')
-    await expect(canvas).toHaveAttribute('data-boss-phase', phase === 'gaze' ? 'charge' : 'idle')
+    await expect(canvas).toHaveAttribute('data-boss-phase', phase === 'gaze' ? 'charge' : early ? 'arrival' : 'idle')
     if (phase === 'gaze') await expect(canvas).toHaveAttribute('data-enraged', 'false')
-    if (phase === 'thorns' || phase === 'immunity' || phase === 'gaze') {
+    if (phase !== 'summon' && phase !== 'regen') {
       await screen.locator('.track-tick').last().click({ force: true })
       // 狂暴可能发生在第 2 至 4 回合末，末回合才能稳定看到变身后的形态。
       if (phase === 'gaze') await expect(canvas).toHaveAttribute('data-enraged', 'true')
@@ -533,21 +531,22 @@ for (const { stage, scene, atlas, foes } of [
   })
 }
 
-for (const [stage, mechanic, immunity] of [
+for (const [stage, mechanic, counter] of [
   [124, 'enrage'],
   [155, 'thorns'],
-  [186, 'elementImmunity', '火'],
-  [217, 'elementImmunity', '水'],
+  [186, 'armor'],
+  [217, 'armor', '标定流克制首领'],
   [248, 'summon'],
   [279, 'enrage'],
   [310, 'shieldPhase'],
 ] as const) {
   test('第 ' + stage + ' 关用玩家编队进入首领战场，关卡预览和手动挑战都能结算', async ({ page }) => {
     await importFixture(page, 'bosslive' + stage, (save) => {
-      giveTeam(save, ['libai', immunity ? 'zhangliang' : 'zhaoyun', 'zhangfei'], stage >= 248 ? 210 : 150)
+      giveTeam(save, ['libai', counter ? 'zhangliang' : 'zhaoyun', 'zhangfei'], stage >= 248 ? 210 : 150)
       save.campaign.clearedStage = stage - 1
     })
     await page.goto('/#/stage/' + stage)
+    if (counter) await expect(page.getByTestId('stage-counter')).toContainText(counter)
     await page.getByRole('button', { name: '战斗预览', exact: true }).click()
     const canvas = page.locator('.gate-stage .battle-canvas')
     await expect(canvas).toHaveAttribute('data-visible-units', '4')
@@ -563,7 +562,10 @@ for (const [stage, mechanic, immunity] of [
       expect(replay?.log.some((e) => e.bossCue === 'release' && e.hits?.[0]?.scope === 'allEnemies')).toBe(
         true,
       )
-    if (immunity) expect(replay?.log.some((e) => e.immuneElement === immunity && e.amount === 0)).toBe(true)
+    if (mechanic === 'armor') {
+      expect(replay?.log.some((e) => e.guarded && e.amount > 0)).toBe(true)
+      expect(replay?.log.some((e) => e.bossCue === 'eased')).toBe(!!counter)
+    }
     await expect(canvas).toHaveAttribute('data-visible-units', '4')
     await page.getByTestId('battle-skip').click()
     await expect(page.getByTestId('challenge-replay').locator('.result-panel')).toBeVisible()

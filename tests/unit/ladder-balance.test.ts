@@ -28,11 +28,10 @@
 import { describe, expect, it } from 'vitest'
 import { LADDER } from '../../src/core/config/economy.ts'
 import { LADDER_TIERS } from '../../src/core/config/ladder.ts'
-import { getEnemy } from '../../src/core/config/enemies.ts'
-import { simulateWinRate } from '../../src/core/systems/battle.ts'
 import {
   ladderInvestmentAt,
-  ladderReferenceTeam,
+  ladderReferenceTeams,
+  ladderWinRate,
 } from '../../tools/balance/ladder-reference.ts'
 import { referenceGearAt } from '../../tools/balance/reference-build.ts'
 import '../../src/core/config/relics.ts'
@@ -66,19 +65,9 @@ describe('三队天梯 · 梯队难度实战守护', () => {
   for (let t = 0; t < LADDER_TIERS.length; t++) {
     it(`第 ${t} 层：逐梯队通关率贴住目标（90% / 65% / 40%）`, () => {
       const tier = LADDER_TIERS[t]
-      const team = ladderReferenceTeam(t, 0)
       const inv = ladderInvestmentAt(t)
       for (let s = 0; s < tier.squads.length; s++) {
-        const enemies = tier.squads[s].enemyIds.map((id) => getEnemy(id))
-        const rate = simulateWinRate(
-          {
-            allies: team,
-            enemies,
-            enemyScale: LADDER.SCALE_ANCHORS[t][s],
-            ctx: { mode: 'pve' },
-          },
-          TRIALS,
-        ).winRate
+        const rate = ladderWinRate(t, s, LADDER.SCALE_ANCHORS[t][s], TRIALS)
         const band = BANDS[s]
         expect(
           rate,
@@ -104,6 +93,14 @@ describe('三队天梯 · 梯队难度实战守护', () => {
         upper,
         `第 ${t} 层最大缩放 ${upper} 不该高于第 ${t + 1} 层最小缩放 ${lower}`,
       ).toBeLessThan(lower)
+    }
+  })
+
+  it('每层用三支互不重复的参考队取平均', () => {
+    for (let t = 0; t < LADDER_TIERS.length; t++) {
+      const ids = ladderReferenceTeams(t).flatMap((team) => team.map((h) => h.def.id))
+      expect(ids).toHaveLength(18)
+      expect(new Set(ids).size).toBe(18)
     }
   })
 

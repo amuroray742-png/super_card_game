@@ -12,6 +12,7 @@ import {
   previewSupportLinks,
   previewTeamOrder,
 } from '../../src/core/systems/formation-preview.ts'
+import { PVE_TACTICS } from '../../src/core/config/economy.ts'
 import { createNewSave } from '../../src/core/save/schema.ts'
 import { createHeroState } from '../../src/core/systems/growth.ts'
 import { buildPveContext, buildTeam } from '../../src/core/systems/derive.ts'
@@ -164,7 +165,7 @@ describe('相生支援链预览', () => {
     expect(link).toBeDefined()
     expect(link!.factor).toBe(1.2)
     expect(link!.unit).toBe('percent')
-    expect(link!.amount).toBeCloseTo(0.18)
+    expect(link!.amount).toBeCloseTo(PVE_TACTICS.boost * 1.2)
   })
 
   it('队伍里没有支援技 ⇒ 没有链', () => {

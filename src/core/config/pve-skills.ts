@@ -1,8 +1,6 @@
 import type { SkillDef, SkillEffect, SkillTarget } from '../model/types.ts'
 import { chargeHintOf } from '../utils/charge.ts'
-import { ARCHETYPE, PVE_TACTICS as P } from './economy.ts'
-import { ARCHETYPE_LIST, archetypesUsedBy } from './archetypes.ts'
-import { normalDesc } from './skills.ts'
+import { PVE_TACTICS as P } from './economy.ts'
 
 export const TARGET_NAMES: Record<SkillTarget, string> = {
   alternatingColumn: '同列轮换的一位友方',
@@ -49,7 +47,7 @@ const heal = (target: Target): SkillEffect => ({ type: 'heal', target, ratio: P.
 const boost = (target: Target): SkillEffect => ({
   type: 'buff',
   stat: 'atk',
-  value: P.buff,
+  value: P.boost,
   turns: P.buffTurns,
   target,
 })
@@ -118,7 +116,7 @@ const SIGNATURES: Record<string, [string, ...SkillEffect[]]> = {
   chengjisihan: ['骑射火矢', hit('rear'), dot('rear', 'burn')],
   zhaoyun: ['回马护卫', special('coverWounded', 'self'), shield('endangered'), hit()],
   mayuan: ['逐空长驱', hit('openLane')],
-  zhugeliang: ['八阵扰敌', weaken('allEnemies')],
+  zhugeliang: ['八阵扰敌', weaken('allEnemies'), hit()],
   turing: ['停机推演', stun('repeatCaster'), mark('repeatCaster')],
   sugeliadi: ['诘问起势', stun('charging')],
   aristotle: ['观势', boost('threatened'), hit('charging')],
@@ -191,15 +189,8 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
   const definition = SIGNATURES[id]
   if (!definition) throw new Error('缺少队员 PvE 战技配置：' + id)
   const [name, ...signature] = definition
-  // 又能制造又能引爆的人（韩信）已经靠引爆出伤害，不再加
-  const maker = ARCHETYPE_LIST.some((a) => signature.some(a.madeBy)) && !archetypesUsedBy(id).length
-  const power = maker ? ARCHETYPE.MAKER_DAMAGE : 1
   return original.map((base) => {
-    if (base.kind === 'normal') {
-      if (power === 1) return base
-      const ratio = base.ratio * power
-      return { ...base, ratio, desc: normalDesc(ratio) + chargeHintOf(base.kind) }
-    }
+    if (base.kind === 'normal') return base
     const ultimate = base.kind === 'ultimate'
     const effects = signature.map((effect): SkillEffect => {
       if (effect.type === 'damage') {
@@ -207,7 +198,7 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
         const hits = signature.filter((e) => e.type === 'damage').length
         return {
           ...effect,
-          ratio: ((ultimate ? P.finisher : P.strike) * (area ? P.columnRatio : 1) * power) / hits,
+          ratio: ((ultimate ? P.finisher : P.strike) * (area ? P.columnRatio : 1)) / hits,
         }
       }
       if ('ratio' in effect) return { ...effect, ratio: effect.ratio * (ultimate ? P.supportUltimate : 1) }
@@ -215,7 +206,7 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
       return { ...effect }
     })
     if (ultimate && effects.every((e) => e.type === 'designate' || e.type === 'control')) {
-      effects.push({ type: 'damage', target: effects[0].target, ratio: P.finisher * power })
+      effects.push({ type: 'damage', target: effects[0].target, ratio: P.finisher })
     }
     // 保留原型的打断、全队救护与炮阵释放窗口。
     if (
@@ -232,7 +223,7 @@ export function buildPveSkills(id: string, original: SkillDef[]): SkillDef[] {
       base.effects.some((e) => e.type === 'damage') &&
       !effects.some((e) => e.type === 'damage')
     )
-      effects.push({ type: 'damage', target: 'allEnemies', ratio: P.finisher * P.columnRatio * power })
+      effects.push({ type: 'damage', target: 'allEnemies', ratio: P.finisher * P.columnRatio })
     return {
       ...base,
       perEffectRatio: true,

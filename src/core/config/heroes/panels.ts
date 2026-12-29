@@ -21,49 +21,46 @@ import { ROSTER, type Tier } from './roster.ts'
 import { TIER_PROFILES } from './tiers.ts'
 
 /**
- * **7 张原型卡的绝对试算值**（设计稿 §3 / §4）。
+ * **7 张原型卡的绝对试算值**（设计稿 §3 / §4）。六张 SSR 随档位一起提高过约 21%。
  *
  * ⚠ 项羽「高攻、高生命，中低速」，李白「高速、高暴击，中攻、低防」——
  *   两组值**刻意不同**：这是「同级面板试算」的原型对比，不是同一套模板。
  *
- * ⚠ 项羽 / 李白用的是设计稿 §3 给出的**原始试算值**（逐位照抄，可被测试锁住）；
- *   其余 5 张原型卡设计稿只给了**文字面板倾向**（§4），此处按倾向定档，
- *   数值口径与 §3 同阶（攻击 86~117 / 防御 32~64 / 生命 860~1420 / 速度 101~122）。
+ * 其余 5 张原型卡设计稿只给了**文字面板倾向**（§4），此处按倾向定档。
  */
 const PROTOTYPE_PANELS: Record<string, { base: Stats; critFlat: number; cdmgFlat: number }> = {
-  // 设计稿 §3 原始试算值
   xiangyu: {
-    base: { atk: 115, def: 50, hp: 1150, spd: 94, crit: 0.07, cdmg: 0.6 },
+    base: { atk: 140, def: 60, hp: 1400, spd: 94, crit: 0.07, cdmg: 0.6 },
     critFlat: 0,
     cdmgFlat: 0,
   },
   libai: {
-    base: { atk: 100, def: 40, hp: 900, spd: 108, crit: 0.12, cdmg: 0.6 },
+    base: { atk: 134, def: 48, hp: 1095, spd: 108, crit: 0.12, cdmg: 0.6 },
     critFlat: 0.05,
     cdmgFlat: 0,
   },
   // 设计稿 §4 面板倾向 → 定档
   // 韩信 · SSR 金系统帅 —— 高防、高生命，中速
   hanxin: {
-    base: { atk: 92, def: 64, hp: 1380, spd: 104, crit: 0.07, cdmg: 0.6 },
+    base: { atk: 126, def: 74, hp: 1600, spd: 104, crit: 0.07, cdmg: 0.6 },
     critFlat: 0,
     cdmgFlat: 0,
   },
   // 拿破仑 · SSR 火系统帅 —— 偏速度与生存，调速到主力之前
   napoleon: {
-    base: { atk: 96, def: 52, hp: 1180, spd: 114, crit: 0.07, cdmg: 0.6 },
+    base: { atk: 117, def: 62, hp: 1435, spd: 114, crit: 0.07, cdmg: 0.6 },
     critFlat: 0,
     cdmgFlat: 0,
   },
   // 诸葛亮 · SSR 水系谋士 —— 高速、中等生存，个人直伤较低
   zhugeliang: {
-    base: { atk: 92, def: 46, hp: 1080, spd: 122, crit: 0.11, cdmg: 0.6 },
+    base: { atk: 112, def: 55, hp: 1315, spd: 122, crit: 0.11, cdmg: 0.6 },
     critFlat: 0.04,
     cdmgFlat: 0,
   },
   // 圣女贞德 · SSR 火系医者 —— 高生命、中防，速度可调
   jeannedarc: {
-    base: { atk: 90, def: 52, hp: 1420, spd: 102, crit: 0.07, cdmg: 0.6 },
+    base: { atk: 109, def: 62, hp: 1725, spd: 102, crit: 0.07, cdmg: 0.6 },
     critFlat: 0,
     cdmgFlat: 0,
   },

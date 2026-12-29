@@ -9,7 +9,7 @@ type Point = { x: number; y: number }
 
 export interface BlastCue {
   at: number
-  /** 重击落下的时刻。免疫时没有 */
+  /** 重击落下的时刻。目标先倒下时没有 */
   hit?: number
   end: number
   archetype: ArchetypeId
@@ -57,7 +57,7 @@ export function planBlasts(tl: BattleTimeline): BlastCue[] {
         splash: [],
       }
       cues.push(open)
-    } else if (open && !e.immuneElement && e.amount > 0) {
+    } else if (open && e.amount > 0) {
       open.hit = at
       open.end = at + AFTERGLOW
       open = undefined

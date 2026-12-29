@@ -124,6 +124,19 @@ test.describe('推征页：一屏可达', () => {
     }
   })
 
+  test('首领关写明克制它的流派，点进关卡能看到当前队伍的情况，不把主按钮挤出首屏', async ({ page }) => {
+    await importFixture(page, 'onecounter', (save) => {
+      giveTeam(save, TEAM, 80)
+      save.campaign.clearedStage = 92
+    })
+    await page.goto('/#/expedition')
+    await expect(page.getByTestId('stage-counter-tag')).toHaveText(/标定流克制首领/)
+    expect(await bodyOverflow(page)).toBe(0)
+    expect(await bottomInFirstScreen(page, 'campaign-challenge')).toBe(true)
+    await page.getByTestId('stage-detail-open').click()
+    await expect(page.getByTestId('stage-counter')).toContainText('当前队伍')
+  })
+
   test('训练提示选中出战队员与进阶手册，确认使用后再退出提示', async ({ page }) => {
     await importFixture(page, 'trainhint', save => {
       giveTeam(save, TEAM, 1)

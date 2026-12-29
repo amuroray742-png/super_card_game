@@ -98,6 +98,11 @@ export interface Detonation {
   pending: number
 }
 
+/** 带着队友给的盾，本回合还能引爆 */
+export function shieldReady(source: BattleUnit, round: number): boolean {
+  return !!source.shieldFrom && source.shield > 0 && ready(source, round).includes('shield')
+}
+
 /** 取走一个可引爆的状态，并占用本回合的次数。没有可引爆的返回空。 */
 export function takeDetonation(
   source: BattleUnit,

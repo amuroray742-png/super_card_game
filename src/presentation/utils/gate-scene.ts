@@ -40,7 +40,7 @@ import {
   weaponFlight,
   weaponShot,
 } from './gate-weapons.ts'
-import { bossMoment, bossPose, summonRanks } from './gate-boss.ts'
+import { bossMoment, bossPose, EASED_TITLES, summonRanks } from './gate-boss.ts'
 import { briar, chapterWeather, chapterAttack, chapterFall, drawSummon, drawRegen } from './gate-chapters.ts'
 import { gazeField, gazeHit, weaveSummon } from './gate-dream-abyss.ts'
 import { cameraAt, impactFocus } from './gate-camera.ts'
@@ -252,7 +252,7 @@ export async function prepareGate(
       return { renderer: world ? 'webgl' : 'layers', camera: 'mvp', phase }
     }
     const climax =
-      chief && !fast && ['arrival', 'enrage', 'break', 'fall'].includes(chief.phase)
+      chief && !fast && ['arrival', 'enrage', 'break', 'eased', 'fall'].includes(chief.phase)
         ? Math.sin(chief.p * Math.PI)
         : 0
     const ranks = summonRanks(plan.boss, t)
@@ -280,7 +280,7 @@ export async function prepareGate(
         ))
     const locked = !!(
       duet ||
-      (chief && ['fall', 'arrival', 'break', 'enrage', 'summon'].includes(chief.phase))
+      (chief && ['fall', 'arrival', 'break', 'enrage', 'eased', 'summon'].includes(chief.phase))
     )
     const lens = cameraAt(
       moment,
@@ -760,7 +760,7 @@ export async function prepareGate(
       if (action.end + 520 < t) break
       for (const hit of action.ultimate.effects) {
         if (hit.at > t) break
-        if (hit.entry.immuneElement || hit.entry.absorbed) continue
+        if (hit.entry.absorbed) continue
         const point = positions.get(hit.entry.targetId)
         if (!point) continue
         const radius = hit.entry.kind === 'damage' ? Math.min(w * 0.207, point.height * 0.54) : w * 0.112
@@ -814,7 +814,7 @@ export async function prepareGate(
         label(c, '破盾', dest.x, dest.y + 29, '#ffdd80', 16)
       if (e.kind === 'interrupt') label(c, '打断', dest.x, dest.y, '#ffd488', 16)
     }
-    if (jump && leap && target && active && !cast?.ultimate?.technique && !leap.hit.entry.immuneElement) {
+    if (jump && leap && target && active && !cast?.ultimate?.technique) {
       const contact = { x: target.x, y: target.y - target.height * 0.53 }
       meleeStrike(c, leap.style, contact, jump.facing, active.size, t - leap.hit.at, leap.heavy)
     }
@@ -856,10 +856,10 @@ export async function prepareGate(
         if (chief?.phase !== 'arrival' || fast)
           label(
             c,
-            chief?.enraged ? u.name + ' · 狂暴' : u.name,
+            chief?.eased ? `${u.name} · ${EASED_TITLES[u.mechanic]}` : chief?.enraged ? u.name + ' · 狂暴' : u.name,
             w / 2,
             23,
-            chief?.enraged ? '#ffb493' : '#ffebbd',
+            chief?.eased ? '#9ff0ff' : chief?.enraged ? '#ffb493' : '#ffebbd',
             16,
           )
         c.fillStyle = '#1b131a'
@@ -964,7 +964,9 @@ export async function prepareGate(
       (chief?.phase === 'summon' ||
       chief?.phase === 'regen' ||
       chief?.phase === 'thorns' ||
-      chief?.phase === 'immunity' ||
+      chief?.phase === 'armor' ||
+      chief?.phase === 'eased' ||
+      chief?.phase === 'restored' ||
       chief?.phase === 'fall'
         ? chief.cue?.event.entry.text
         : undefined) ??

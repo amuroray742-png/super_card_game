@@ -19,40 +19,40 @@
     240
   ],
   "minWinnableLadder": [
-    11,
-    29,
+    12,
+    33,
     52,
-    72,
-    102,
-    121,
+    74,
+    97,
+    126,
     149,
-    175,
+    177,
     193,
-    220
+    222
   ],
   "scaleAnchors": [
-    6.4917958897454024,
-    9.679597266549916,
-    17.739824917251216,
-    42.22768550839908,
-    72.17799379268494,
-    134.65698003407763,
-    225.47793312511797,
-    401.64119011124404,
-    884.448842564703,
-    1668.3108181194532
+    5.244613510741192,
+    7.606459276091693,
+    15.212738005764308,
+    34.634361895053786,
+    60.70445571162806,
+    102.5251640088199,
+    171.67444322731868,
+    284.80144791074986,
+    757.1254331281665,
+    1260.7900653325842
   ],
   "powerAnchors": [
-    12618,
-    28942,
-    64083,
-    131620,
-    287073,
-    651862,
-    1424524,
-    3241599,
-    7271261,
-    16393017
+    13442,
+    34102,
+    68230,
+    148489,
+    272366,
+    798057,
+    1531469,
+    3725602,
+    7591469,
+    18274230
   ],
   "emergentLadder": [
     49,
@@ -188,47 +188,48 @@
       "chapter": 3,
       "days": 4,
       "produced": {
-        "silver": 2127422,
+        "silver": 2127434,
         "exp": 6577000,
         "skillMats": 21819,
-        "relicStones": 33109,
+        "relicStones": 30755,
         "shards": 0,
         "relics": 68,
         "items": {
           "expBookSmall": 5967,
-          "skillMatEarth": 16406,
-          "relicStoneTier1": 14200,
-          "skillMatFire": 5413,
-          "relicStoneTier2": 18909,
-          "expBookLarge": 61
+          "skillMatEarth": 10977,
+          "relicStoneTier1": 21294,
+          "skillMatFire": 10842,
+          "expBookLarge": 61,
+          "relicStoneTier2": 9461
         }
       },
       "spent": {
-        "silver": 2127687,
+        "silver": 2127424,
         "exp": 6577000,
-        "skillMats": 7775,
-        "relicStones": 4864,
+        "skillMats": 10602,
+        "relicStones": 4712,
         "shards": 0,
         "relics": 0,
         "items": {
           "relicStoneTier1": 1272,
-          "skillMatEarth": 3768,
-          "skillMatWater": 4007,
-          "relicStoneTier2": 3592
+          "skillMatEarth": 4275,
+          "skillMatWater": 4218,
+          "skillMatFire": 2109,
+          "relicStoneTier2": 3440
         }
       },
       "cumNet": {
         "exp": 5803,
-        "silver": 14,
-        "skillMats": 50427,
-        "relicStones": 66974,
+        "silver": 289,
+        "skillMats": 47600,
+        "relicStones": 64772,
         "shards": 6
       },
       "steps": {
         "exp": 1000,
-        "silver": 1004126,
+        "silver": 1004138,
         "skillMats": 5576,
-        "relicStones": 9457,
+        "relicStones": 9461,
         "shards": 20
       }
     },
@@ -250,24 +251,24 @@
         }
       },
       "spent": {
-        "silver": 5755161,
+        "silver": 5755816,
         "exp": 17830000,
-        "skillMats": 4212,
-        "relicStones": 6632,
+        "skillMats": 2402,
+        "relicStones": 6712,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 6632,
-          "skillMatEarth": 2079,
-          "skillMatWater": 2085,
-          "skillMatFire": 48
+          "relicStoneTier2": 6712,
+          "skillMatEarth": 1222,
+          "skillMatWater": 997,
+          "skillMatFire": 183
         }
       },
       "cumNet": {
         "exp": 236766,
-        "silver": 760,
-        "skillMats": 68241,
-        "relicStones": 97946,
+        "silver": 380,
+        "skillMats": 67224,
+        "relicStones": 95664,
         "shards": 6
       },
       "steps": {
@@ -291,30 +292,29 @@
         "items": {
           "expBookSmall": 30731,
           "expBookLarge": 1741,
-          "skillMatEarth": 16483,
-          "relicStoneTier2": 37738,
-          "skillMatFire": 5528
+          "skillMatEarth": 22011,
+          "relicStoneTier2": 37738
         }
       },
       "spent": {
-        "silver": 15530697,
+        "silver": 15530810,
         "exp": 48141000,
-        "skillMats": 18556,
-        "relicStones": 11655,
+        "skillMats": 17876,
+        "relicStones": 11690,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 11655,
-          "skillMatEarth": 11073,
-          "skillMatWater": 7327,
-          "skillMatFire": 156
+          "relicStoneTier2": 11690,
+          "skillMatEarth": 9234,
+          "skillMatWater": 6361,
+          "skillMatFire": 2281
         }
       },
       "cumNet": {
         "exp": 159728,
-        "silver": 671,
-        "skillMats": 71696,
-        "relicStones": 124029,
+        "silver": 178,
+        "skillMats": 71359,
+        "relicStones": 121712,
         "shards": 6
       },
       "steps": {
@@ -338,29 +338,30 @@
         "items": {
           "expBookLarge": 5405,
           "expBookSmall": 74769,
-          "skillMatFire": 21943,
-          "relicStoneTier2": 37686
+          "skillMatEarth": 11006,
+          "relicStoneTier2": 37686,
+          "skillMatFire": 10937
         }
       },
       "spent": {
-        "silver": 41954916,
+        "silver": 41958411,
         "exp": 128819000,
-        "skillMats": 64090,
-        "relicStones": 20587,
+        "skillMats": 63726,
+        "relicStones": 20624,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 20587,
-          "skillMatEarth": 37098,
-          "skillMatWater": 8506,
-          "skillMatFire": 18486
+          "relicStoneTier2": 20624,
+          "skillMatEarth": 39287,
+          "skillMatWater": 10322,
+          "skillMatFire": 14117
         }
       },
       "cumNet": {
         "exp": 100899,
-        "silver": 77721,
-        "skillMats": 29549,
-        "relicStones": 141128,
+        "silver": 73733,
+        "skillMats": 29576,
+        "relicStones": 138774,
         "shards": 6
       },
       "steps": {
@@ -389,22 +390,22 @@
         }
       },
       "spent": {
-        "silver": 92410299,
+        "silver": 92406299,
         "exp": 347154000,
-        "skillMats": 15455,
+        "skillMats": 15482,
         "relicStones": 31406,
         "shards": 0,
         "relics": 0,
         "items": {
           "relicStoneTier2": 31406,
-          "skillMatWater": 15455
+          "skillMatWater": 15482
         }
       },
       "cumNet": {
         "exp": 3510610,
-        "silver": 21290090,
+        "silver": 21290102,
         "skillMats": 36122,
-        "relicStones": 147357,
+        "relicStones": 145003,
         "shards": 6
       },
       "steps": {
@@ -445,9 +446,9 @@
       },
       "cumNet": {
         "exp": 7125428,
-        "silver": 328184030,
+        "silver": 328184042,
         "skillMats": 52662,
-        "relicStones": 147465,
+        "relicStones": 145111,
         "shards": 6
       },
       "steps": {
@@ -488,9 +489,9 @@
       },
       "cumNet": {
         "exp": 1794750278,
-        "silver": 966576032,
+        "silver": 966576044,
         "skillMats": 74708,
-        "relicStones": 147543,
+        "relicStones": 145189,
         "shards": 6
       },
       "steps": {
@@ -531,9 +532,9 @@
       },
       "cumNet": {
         "exp": 12836082278,
-        "silver": 4183051723,
+        "silver": 4183051735,
         "skillMats": 96638,
-        "relicStones": 147630,
+        "relicStones": 145276,
         "shards": 6
       },
       "steps": {
@@ -554,7 +555,7 @@
       "chapter": 1,
       "chapterAtStart": 1,
       "level": 25,
-      "power": 11190.064811957081,
+      "power": 11745.366450296007,
       "exp": 0,
       "silver": 101049,
       "relics": 0,
@@ -608,7 +609,7 @@
       "chapter": 1,
       "chapterAtStart": 1,
       "level": 39,
-      "power": 16993.19987733081,
+      "power": 17976.44619026466,
       "exp": 0,
       "silver": 15596,
       "relics": 18,
@@ -618,7 +619,7 @@
       "rolls": 3155,
       "blockedAtStage": null,
       "manualWins": 8,
-      "target": "主线 / 技能 · 土 · 简易 · 断根坪 / 遗物 · 锋锐 · 简易 · 断兵坑",
+      "target": "主线 / 技能 · 土 · 简易 · 断根坪 / 强化 · 初阶强化石 · 简易 · 初火台 / 遗物 · 锋锐 · 简易 · 断兵坑",
       "produced": {
         "silver": 51347,
         "exp": 142000,
@@ -656,7 +657,7 @@
       "chapter": 1,
       "chapterAtStart": 1,
       "level": 49,
-      "power": 25605.883412985506,
+      "power": 27336.734899432377,
       "exp": 0,
       "silver": 117,
       "relics": 35,
@@ -705,7 +706,7 @@
       "chapter": 2,
       "chapterAtStart": 1,
       "level": 63,
-      "power": 48608.69721582389,
+      "power": 51663.38254999515,
       "exp": 0,
       "silver": 80,
       "relics": 52,
@@ -754,7 +755,7 @@
       "chapter": 2,
       "chapterAtStart": 2,
       "level": 67,
-      "power": 58593.672602907274,
+      "power": 62167.48291937668,
       "exp": 0,
       "silver": 59,
       "relics": 69,
@@ -803,7 +804,7 @@
       "chapter": 2,
       "chapterAtStart": 2,
       "level": 70,
-      "power": 65475.7629013273,
+      "power": 69455.23078751612,
       "exp": 0,
       "silver": 275,
       "relics": 86,
@@ -852,7 +853,7 @@
       "chapter": 2,
       "chapterAtStart": 2,
       "level": 73,
-      "power": 74302.91812387294,
+      "power": 78669.7587746725,
       "exp": 0,
       "silver": 211,
       "relics": 103,
@@ -901,7 +902,7 @@
       "chapter": 3,
       "chapterAtStart": 2,
       "level": 80,
-      "power": 95421.72935206348,
+      "power": 101091.38770951839,
       "exp": 0,
       "silver": 279,
       "relics": 120,
@@ -950,7 +951,7 @@
       "chapter": 3,
       "chapterAtStart": 3,
       "level": 85,
-      "power": 116191.50675777247,
+      "power": 123072.46785663438,
       "exp": 0,
       "silver": 343,
       "relics": 137,
@@ -1001,7 +1002,7 @@
       "chapter": 3,
       "chapterAtStart": 3,
       "level": 90,
-      "power": 131641.44013013682,
+      "power": 139439.74489820327,
       "exp": 0,
       "silver": 194852,
       "relics": 154,
@@ -1051,47 +1052,47 @@
       "chapter": 3,
       "chapterAtStart": 3,
       "level": 95,
-      "power": 149056.71652376227,
+      "power": 156607.75985033574,
       "exp": 0,
-      "silver": 220,
+      "silver": 481575,
       "relics": 171,
-      "relicLevel": 74.2,
-      "skillLevel": 26.9,
+      "relicLevel": 60,
+      "skillLevel": 33,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
       "manualWins": 8,
-      "target": "主线 / 技能 · 火 · 简易 · 灰烬台 / 强化 · 中阶强化石 · 简易 · 霜前哨 / 遗物 · 锋锐 · 简易 · 断兵坑",
+      "target": "主线 / 技能 · 火 · 简易 · 灰烬台 / 遗物 · 锋锐 · 简易 · 断兵坑",
       "produced": {
         "silver": 375523,
         "exp": 1151000,
         "skillMats": 5413,
-        "relicStones": 9452,
+        "relicStones": 7094,
         "shards": 0,
         "relics": 17,
         "items": {
           "expBookSmall": 1151,
           "skillMatFire": 5413,
-          "relicStoneTier2": 9452
+          "relicStoneTier1": 7094
         }
       },
       "spent": {
-        "silver": 570155,
+        "silver": 88800,
         "exp": 1151000,
-        "skillMats": 148,
-        "relicStones": 1655,
+        "skillMats": 3219,
+        "relicStones": 0,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 1655,
-          "skillMatEarth": 74,
-          "skillMatWater": 74
+          "skillMatEarth": 666,
+          "skillMatWater": 444,
+          "skillMatFire": 2109
         }
       },
       "expInFlight": 31155,
       "maxAction": {
-        "silver": 2089,
-        "relicStones": 5,
+        "silver": 800,
+        "relicStones": 0,
         "skillMats": 74,
         "shards": 0
       }
@@ -1102,49 +1103,47 @@
       "chapter": 4,
       "chapterAtStart": 3,
       "level": 105,
-      "power": 194566.9289333752,
+      "power": 206145.25153906204,
       "exp": 0,
-      "silver": 14,
+      "silver": 289,
       "relics": 188,
-      "relicLevel": 83,
-      "skillLevel": 27.1,
+      "relicLevel": 82.4,
+      "skillLevel": 33,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
       "manualWins": 8,
-      "target": "主线 / 技能 · 土 · 简易 · 断根坪 / 遗物 · 锋锐 · 简易 · 断兵坑",
+      "target": "主线 / 强化 · 中阶强化石 · 简易 · 霜前哨 / 遗物 · 锋锐 · 简易 · 断兵坑",
       "produced": {
-        "silver": 1004126,
+        "silver": 1004138,
         "exp": 3133000,
         "skillMats": 5429,
-        "relicStones": 9457,
+        "relicStones": 9461,
         "shards": 0,
         "relics": 17,
         "items": {
           "expBookSmall": 2523,
           "expBookLarge": 61,
-          "skillMatEarth": 5429,
-          "relicStoneTier2": 9457
+          "skillMatFire": 5429,
+          "relicStoneTier2": 9461
         }
       },
       "spent": {
-        "silver": 1004332,
+        "silver": 1485424,
         "exp": 3133000,
-        "skillMats": 244,
-        "relicStones": 1937,
+        "skillMats": 0,
+        "relicStones": 3440,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 1937,
-          "skillMatEarth": 85,
-          "skillMatWater": 159
+          "relicStoneTier2": 3440
         }
       },
       "expInFlight": 5803,
       "maxAction": {
         "silver": 4477,
         "relicStones": 8,
-        "skillMats": 85,
+        "skillMats": 0,
         "shards": 0
       }
     },
@@ -1154,12 +1153,12 @@
       "chapter": 4,
       "chapterAtStart": 4,
       "level": 113,
-      "power": 239926.70773417267,
+      "power": 254237.08410928448,
       "exp": 0,
-      "silver": 665,
+      "silver": 797,
       "relics": 205,
-      "relicLevel": 87.7,
-      "skillLevel": 27.2,
+      "relicLevel": 87.3,
+      "skillLevel": 33.2,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
@@ -1180,23 +1179,23 @@
         }
       },
       "spent": {
-        "silver": 1001933,
+        "silver": 1002076,
         "exp": 3085000,
-        "skillMats": 196,
-        "relicStones": 1544,
+        "skillMats": 340,
+        "relicStones": 1576,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 1544,
-          "skillMatEarth": 98,
-          "skillMatWater": 98
+          "relicStoneTier2": 1576,
+          "skillMatEarth": 170,
+          "skillMatWater": 170
         }
       },
       "expInFlight": 27490,
       "maxAction": {
         "silver": 7210,
         "relicStones": 10,
-        "skillMats": 98,
+        "skillMats": 85,
         "shards": 0
       }
     },
@@ -1206,12 +1205,12 @@
       "chapter": 4,
       "chapterAtStart": 4,
       "level": 120,
-      "power": 286664.6347771949,
+      "power": 303922.86794261506,
       "exp": 0,
-      "silver": 230,
+      "silver": 215,
       "relics": 222,
-      "relicLevel": 90.9,
-      "skillLevel": 27.4,
+      "relicLevel": 90.7,
+      "skillLevel": 33.4,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
@@ -1232,23 +1231,23 @@
         }
       },
       "spent": {
-        "silver": 1014870,
+        "silver": 1015017,
         "exp": 3086000,
-        "skillMats": 309,
-        "relicStones": 1320,
+        "skillMats": 294,
+        "relicStones": 1332,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 1320,
-          "skillMatEarth": 112,
-          "skillMatWater": 197
+          "relicStoneTier2": 1332,
+          "skillMatEarth": 98,
+          "skillMatWater": 196
         }
       },
       "expInFlight": 54802,
       "maxAction": {
         "silver": 9597,
         "relicStones": 12,
-        "skillMats": 112,
+        "skillMats": 98,
         "shards": 0
       }
     },
@@ -1258,12 +1257,12 @@
       "chapter": 4,
       "chapterAtStart": 4,
       "level": 123,
-      "power": 386002.5636588192,
+      "power": 409299.1530135251,
       "exp": 0,
-      "silver": 318,
+      "silver": 21,
       "relics": 239,
-      "relicLevel": 92.9,
-      "skillLevel": 27.8,
+      "relicLevel": 92.7,
+      "skillLevel": 33.5,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
@@ -1284,24 +1283,23 @@
         }
       },
       "spent": {
-        "silver": 1005649,
+        "silver": 1005931,
         "exp": 3133000,
-        "skillMats": 814,
-        "relicStones": 926,
+        "skillMats": 224,
+        "relicStones": 936,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 926,
-          "skillMatEarth": 426,
-          "skillMatWater": 376,
-          "skillMatFire": 12
+          "relicStoneTier2": 936,
+          "skillMatEarth": 112,
+          "skillMatWater": 112
         }
       },
       "expInFlight": 31710,
       "maxAction": {
         "silver": 40000,
         "relicStones": 14,
-        "skillMats": 149,
+        "skillMats": 112,
         "shards": 0
       }
     },
@@ -1311,12 +1309,12 @@
       "chapter": 5,
       "chapterAtStart": 4,
       "level": 128,
-      "power": 440959.95694252447,
+      "power": 467709.89244219946,
       "exp": 0,
-      "silver": 760,
+      "silver": 380,
       "relics": 256,
-      "relicLevel": 97.8,
-      "skillLevel": 29,
+      "relicLevel": 97.7,
+      "skillLevel": 34.2,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
@@ -1337,24 +1335,24 @@
         }
       },
       "spent": {
-        "silver": 2732709,
+        "silver": 2732792,
         "exp": 8526000,
-        "skillMats": 2893,
-        "relicStones": 2842,
+        "skillMats": 1544,
+        "relicStones": 2868,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 2842,
-          "skillMatEarth": 1443,
-          "skillMatWater": 1414,
-          "skillMatFire": 36
+          "relicStoneTier2": 2868,
+          "skillMatEarth": 842,
+          "skillMatWater": 519,
+          "skillMatFire": 183
         }
       },
       "expInFlight": 236766,
       "maxAction": {
         "silver": 18702,
         "relicStones": 18,
-        "skillMats": 260,
+        "skillMats": 171,
         "shards": 0
       }
     },
@@ -1364,12 +1362,12 @@
       "chapter": 5,
       "chapterAtStart": 5,
       "level": 133,
-      "power": 499119.5044375724,
+      "power": 529783.7025694937,
       "exp": 0,
-      "silver": 242,
+      "silver": 0,
       "relics": 273,
-      "relicLevel": 101.1,
-      "skillLevel": 29.2,
+      "relicLevel": 101,
+      "skillLevel": 34.9,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
@@ -1390,23 +1388,24 @@
         }
       },
       "spent": {
-        "silver": 2713764,
+        "silver": 2713626,
         "exp": 8699000,
-        "skillMats": 923,
-        "relicStones": 2468,
+        "skillMats": 2129,
+        "relicStones": 2471,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 2468,
-          "skillMatEarth": 428,
-          "skillMatWater": 495
+          "relicStoneTier2": 2471,
+          "skillMatEarth": 1201,
+          "skillMatWater": 687,
+          "skillMatFire": 241
         }
       },
       "expInFlight": 246994,
       "maxAction": {
         "silver": 27382,
         "relicStones": 23,
-        "skillMats": 299,
+        "skillMats": 260,
         "shards": 0
       }
     },
@@ -1416,12 +1415,12 @@
       "chapter": 5,
       "chapterAtStart": 5,
       "level": 137,
-      "power": 557153.4610670406,
+      "power": 591467.1715310112,
       "exp": 0,
-      "silver": 312,
+      "silver": 188,
       "relics": 290,
       "relicLevel": 103.6,
-      "skillLevel": 30.6,
+      "skillLevel": 35.2,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
@@ -1442,24 +1441,23 @@
         }
       },
       "spent": {
-        "silver": 2709448,
+        "silver": 2709330,
         "exp": 8418000,
-        "skillMats": 3878,
-        "relicStones": 2208,
+        "skillMats": 1041,
+        "relicStones": 2225,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 2208,
-          "skillMatEarth": 2100,
-          "skillMatWater": 1730,
-          "skillMatFire": 48
+          "relicStoneTier2": 2225,
+          "skillMatEarth": 619,
+          "skillMatWater": 422
         }
       },
       "expInFlight": 86165,
       "maxAction": {
         "silver": 33132,
         "relicStones": 26,
-        "skillMats": 344,
+        "skillMats": 299,
         "shards": 0
       }
     },
@@ -1469,12 +1467,12 @@
       "chapter": 5,
       "chapterAtStart": 5,
       "level": 140,
-      "power": 613326.9889536678,
+      "power": 650633.9212835093,
       "exp": 0,
-      "silver": 375,
+      "silver": 567,
       "relics": 307,
       "relicLevel": 105.6,
-      "skillLevel": 31.9,
+      "skillLevel": 37.4,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
@@ -1495,17 +1493,17 @@
         }
       },
       "spent": {
-        "silver": 2716338,
+        "silver": 2716022,
         "exp": 8383000,
-        "skillMats": 4744,
-        "relicStones": 2039,
+        "skillMats": 9214,
+        "relicStones": 2033,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 2039,
-          "skillMatEarth": 3271,
-          "skillMatWater": 1437,
-          "skillMatFire": 36
+          "relicStoneTier2": 2033,
+          "skillMatEarth": 4613,
+          "skillMatWater": 3300,
+          "skillMatFire": 1301
         }
       },
       "expInFlight": 232708,
@@ -1522,17 +1520,17 @@
       "chapter": 6,
       "chapterAtStart": 5,
       "level": 148,
-      "power": 771605.6704208548,
+      "power": 818279.4439968432,
       "exp": 0,
-      "silver": 671,
+      "silver": 178,
       "relics": 324,
-      "relicLevel": 109.8,
-      "skillLevel": 34,
+      "relicLevel": 109.7,
+      "skillLevel": 38.1,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
       "manualWins": 8,
-      "target": "主线 / 技能 · 火 · 简易 · 灰烬台 / 遗物 · 锋锐 · 简易 · 断兵坑",
+      "target": "主线 / 技能 · 土 · 简易 · 断根坪 / 遗物 · 锋锐 · 简易 · 断兵坑",
       "produced": {
         "silver": 7391443,
         "exp": 22641000,
@@ -1543,22 +1541,22 @@
         "items": {
           "expBookSmall": 14551,
           "expBookLarge": 809,
-          "skillMatFire": 5528,
+          "skillMatEarth": 5528,
           "relicStoneTier2": 9477
         }
       },
       "spent": {
-        "silver": 7391147,
+        "silver": 7391832,
         "exp": 22641000,
-        "skillMats": 9011,
-        "relicStones": 4940,
+        "skillMats": 5492,
+        "relicStones": 4961,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 4940,
-          "skillMatEarth": 5274,
-          "skillMatWater": 3665,
-          "skillMatFire": 72
+          "relicStoneTier2": 4961,
+          "skillMatEarth": 2801,
+          "skillMatWater": 1952,
+          "skillMatFire": 739
         }
       },
       "expInFlight": 159728,
@@ -1575,17 +1573,17 @@
       "chapter": 6,
       "chapterAtStart": 6,
       "level": 155,
-      "power": 939450.5289427822,
+      "power": 996313.139071304,
       "exp": 0,
-      "silver": 274,
+      "silver": 10,
       "relics": 341,
       "relicLevel": 112.7,
-      "skillLevel": 34.8,
+      "skillLevel": 40.3,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
       "manualWins": 8,
-      "target": "主线 / 技能 · 火 · 简易 · 灰烬台 / 遗物 · 锋锐 · 简易 · 断兵坑",
+      "target": "主线 / 技能 · 土 · 简易 · 断根坪 / 遗物 · 锋锐 · 简易 · 断兵坑",
       "produced": {
         "silver": 7374054,
         "exp": 22930000,
@@ -1596,22 +1594,22 @@
         "items": {
           "expBookLarge": 827,
           "expBookSmall": 14660,
-          "skillMatFire": 5463,
+          "skillMatEarth": 5463,
           "relicStoneTier2": 9498
         }
       },
       "spent": {
-        "silver": 7374451,
+        "silver": 7374222,
         "exp": 22930000,
-        "skillMats": 5280,
-        "relicStones": 4313,
+        "skillMats": 10092,
+        "relicStones": 4306,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 4313,
-          "skillMatEarth": 2893,
-          "skillMatWater": 2363,
-          "skillMatFire": 24
+          "relicStoneTier2": 4306,
+          "skillMatEarth": 4904,
+          "skillMatWater": 3316,
+          "skillMatFire": 1872
         }
       },
       "expInFlight": 38616,
@@ -1628,9 +1626,9 @@
       "chapter": 6,
       "chapterAtStart": 6,
       "level": 161,
-      "power": 1109764.5777746455,
+      "power": 1177215.5801250883,
       "exp": 0,
-      "silver": 112,
+      "silver": 124,
       "relics": 358,
       "relicLevel": 115,
       "skillLevel": 40.3,
@@ -1654,24 +1652,22 @@
         }
       },
       "spent": {
-        "silver": 7340810,
+        "silver": 7340534,
         "exp": 22470000,
-        "skillMats": 31026,
-        "relicStones": 3891,
+        "skillMats": 691,
+        "relicStones": 3935,
         "shards": 0,
         "relics": 0,
         "items": {
-          "relicStoneTier2": 3891,
-          "skillMatEarth": 22982,
-          "skillMatWater": 6143,
-          "skillMatFire": 1901
+          "relicStoneTier2": 3935,
+          "skillMatEarth": 691
         }
       },
       "expInFlight": 2872,
       "maxAction": {
         "silver": 94530,
         "relicStones": 49,
-        "skillMats": 795,
+        "skillMats": 691,
         "shards": 0
       }
     },
@@ -1681,9 +1677,9 @@
       "chapter": 6,
       "chapterAtStart": 6,
       "level": 166,
-      "power": 1279866.8410511615,
+      "power": 1357698.3056242093,
       "exp": 0,
-      "silver": 223,
+      "silver": 235,
       "relics": 375,
       "relicLevel": 116.9,
       "skillLevel": 42.7,
@@ -1709,14 +1705,15 @@
       "spent": {
         "silver": 7417329,
         "exp": 22100000,
-        "skillMats": 15432,
+        "skillMats": 18647,
         "relicStones": 3626,
         "shards": 0,
         "relics": 0,
         "items": {
           "relicStoneTier2": 3626,
-          "skillMatEarth": 11223,
-          "skillMatFire": 4209
+          "skillMatEarth": 9552,
+          "skillMatWater": 6738,
+          "skillMatFire": 2357
         }
       },
       "expInFlight": 62618,
@@ -1733,17 +1730,17 @@
       "chapter": 7,
       "chapterAtStart": 6,
       "level": 178,
-      "power": 1776162.7128184356,
+      "power": 1886172.4194699104,
       "exp": 0,
-      "silver": 77721,
+      "silver": 73733,
       "relics": 392,
       "relicLevel": 120.7,
-      "skillLevel": 47.6,
+      "skillLevel": 47.9,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
       "manualWins": 8,
-      "target": "主线 / 技能 · 火 · 简易 · 灰烬台 / 遗物 · 锋锐 · 简易 · 断兵坑",
+      "target": "主线 / 技能 · 土 · 简易 · 断根坪 / 遗物 · 锋锐 · 简易 · 断兵坑",
       "produced": {
         "silver": 19899824,
         "exp": 61319000,
@@ -1754,20 +1751,22 @@
         "items": {
           "expBookLarge": 3062,
           "expBookSmall": 30699,
-          "skillMatFire": 5543,
+          "skillMatEarth": 5543,
           "relicStoneTier2": 9387
         }
       },
       "spent": {
-        "silver": 19822326,
+        "silver": 19826326,
         "exp": 61319000,
-        "skillMats": 12352,
+        "skillMats": 34296,
         "relicStones": 8757,
         "shards": 0,
         "relics": 0,
         "items": {
           "relicStoneTier2": 8757,
-          "skillMatFire": 12352
+          "skillMatEarth": 24140,
+          "skillMatWater": 268,
+          "skillMatFire": 9888
         }
       },
       "expInFlight": 100899,
@@ -1784,12 +1783,12 @@
       "chapter": 7,
       "chapterAtStart": 7,
       "level": 184,
-      "power": 2683386.5893309377,
+      "power": 2851916.172261824,
       "exp": 0,
-      "silver": 126290,
+      "silver": 125502,
       "relics": 409,
       "relicLevel": 123.5,
-      "skillLevel": 48.6,
+      "skillLevel": 48.7,
       "starLevel": 1,
       "rolls": 4725,
       "blockedAtStage": null,
@@ -1810,15 +1809,15 @@
         }
       },
       "spent": {
-        "silver": 20052131,
+        "silver": 20048931,
         "exp": 60880000,
-        "skillMats": 5524,
+        "skillMats": 5596,
         "relicStones": 7689,
         "shards": 0,
         "relics": 0,
         "items": {
           "relicStoneTier2": 7689,
-          "skillMatWater": 5524
+          "skillMatWater": 5596
         }
       },
       "expInFlight": 2324147,
@@ -1835,9 +1834,9 @@
       "chapter": 7,
       "chapterAtStart": 7,
       "level": 187,
-      "power": 2944276.269828245,
+      "power": 3128398.108802821,
       "exp": 0,
-      "silver": 203252,
+      "silver": 202464,
       "relics": 426,
       "relicLevel": 125.7,
       "skillLevel": 49.6,
@@ -1863,20 +1862,20 @@
       "spent": {
         "silver": 19817884,
         "exp": 61240000,
-        "skillMats": 5334,
+        "skillMats": 5337,
         "relicStones": 7095,
         "shards": 0,
         "relics": 0,
         "items": {
           "relicStoneTier2": 7095,
-          "skillMatWater": 5334
+          "skillMatWater": 5337
         }
       },
       "expInFlight": 400262,
       "maxAction": {
         "silver": 269704,
         "relicStones": 94,
-        "skillMats": 691,
+        "skillMats": 601,
         "shards": 0
       }
     },
@@ -1886,9 +1885,9 @@
       "chapter": 7,
       "chapterAtStart": 7,
       "level": 190,
-      "power": 3200530.4021078316,
+      "power": 3401728.2076672683,
       "exp": 0,
-      "silver": 212873,
+      "silver": 212885,
       "relics": 443,
       "relicLevel": 127.5,
       "skillLevel": 50,
@@ -1912,15 +1911,15 @@
         }
       },
       "spent": {
-        "silver": 19853906,
+        "silver": 19853106,
         "exp": 61220000,
-        "skillMats": 4597,
+        "skillMats": 4549,
         "relicStones": 6593,
         "shards": 0,
         "relics": 0,
         "items": {
           "relicStoneTier2": 6593,
-          "skillMatWater": 4597
+          "skillMatWater": 4549
         }
       },
       "expInFlight": 804619,
@@ -1937,9 +1936,9 @@
       "chapter": 8,
       "chapterAtStart": 7,
       "level": 196,
-      "power": 3883097.696785943,
+      "power": 4123080.3316885363,
       "exp": 0,
-      "silver": 21290090,
+      "silver": 21290102,
       "relics": 460,
       "relicLevel": 130,
       "skillLevel": 50,
@@ -1987,9 +1986,9 @@
       "chapter": 8,
       "chapterAtStart": 8,
       "level": 202,
-      "power": 4633416.195477231,
+      "power": 4920048.129864265,
       "exp": 0,
-      "silver": 39817862,
+      "silver": 39817874,
       "relics": 477,
       "relicLevel": 132.1,
       "skillLevel": 50,
@@ -2037,9 +2036,9 @@
       "chapter": 8,
       "chapterAtStart": 8,
       "level": 207,
-      "power": 5370392.724145824,
+      "power": 5702714.190609555,
       "exp": 0,
-      "silver": 54528471,
+      "silver": 54528483,
       "relics": 494,
       "relicLevel": 134.1,
       "skillLevel": 50,
@@ -2087,9 +2086,9 @@
       "chapter": 8,
       "chapterAtStart": 8,
       "level": 229,
-      "power": 10316024.066682685,
+      "power": 10952461.431928175,
       "exp": 0,
-      "silver": 328184030,
+      "silver": 328184042,
       "relics": 511,
       "relicLevel": 135.8,
       "skillLevel": 50,
@@ -2137,9 +2136,9 @@
       "chapter": 9,
       "chapterAtStart": 9,
       "level": 236,
-      "power": 12662223.268233515,
+      "power": 13446580.205682889,
       "exp": 0,
-      "silver": 430200738,
+      "silver": 430200750,
       "relics": 528,
       "relicLevel": 137.4,
       "skillLevel": 50,
@@ -2187,9 +2186,9 @@
       "chapter": 9,
       "chapterAtStart": 9,
       "level": 240,
-      "power": 14317019.866919871,
+      "power": 15200884.20821334,
       "exp": 146098000,
-      "silver": 529232295,
+      "silver": 529232307,
       "relics": 545,
       "relicLevel": 138.8,
       "skillLevel": 50,
@@ -2237,9 +2236,9 @@
       "chapter": 9,
       "chapterAtStart": 9,
       "level": 240,
-      "power": 14329332.641991694,
+      "power": 15214487.518291935,
       "exp": 591796000,
-      "silver": 625197374,
+      "silver": 625197386,
       "relics": 562,
       "relicLevel": 140.1,
       "skillLevel": 50,
@@ -2287,9 +2286,9 @@
       "chapter": 10,
       "chapterAtStart": 9,
       "level": 240,
-      "power": 14339898.400927553,
+      "power": 15225825.007995328,
       "exp": 1794746000,
-      "silver": 966576032,
+      "silver": 966576044,
       "relics": 579,
       "relicLevel": 141.4,
       "skillLevel": 50,
@@ -2337,9 +2336,9 @@
       "chapter": 10,
       "chapterAtStart": 10,
       "level": 240,
-      "power": 14349667.768615799,
+      "power": 15236320.936841702,
       "exp": 2996996000,
-      "silver": 1306555381,
+      "silver": 1306555393,
       "relics": 596,
       "relicLevel": 142.5,
       "skillLevel": 50,
@@ -2387,9 +2386,9 @@
       "chapter": 10,
       "chapterAtStart": 10,
       "level": 240,
-      "power": 14358664.525215365,
+      "power": 15245992.366635889,
       "exp": 4199238000,
-      "silver": 1639913022,
+      "silver": 1639913034,
       "relics": 613,
       "relicLevel": 143.6,
       "skillLevel": 50,
@@ -2437,9 +2436,9 @@
       "chapter": 10,
       "chapterAtStart": 10,
       "level": 240,
-      "power": 14367268.495848106,
+      "power": 15255290.68804069,
       "exp": 5404584000,
-      "silver": 1971509102,
+      "silver": 1971509114,
       "relics": 630,
       "relicLevel": 144.6,
       "skillLevel": 50,
@@ -2487,9 +2486,9 @@
       "chapter": 10,
       "chapterAtStart": 10,
       "level": 240,
-      "power": 14375754.107014038,
+      "power": 15264470.758728743,
       "exp": 12836078000,
-      "silver": 4183051723,
+      "silver": 4183051735,
       "relics": 647,
       "relicLevel": 145.6,
       "skillLevel": 50,

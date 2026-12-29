@@ -2,7 +2,7 @@
  * **个人面板偏向**（设计稿 §3）。
  *
  * 两类英灵：
- * 1. **7 张原型卡** ⇒ 装配后 `HeroDef.baseStats` **逐位等于**设计稿的试算值；
+ * 1. **7 张原型卡** ⇒ 装配后 `HeroDef.baseStats` **逐位等于**这里登记的值；
  * 2. **其余 65 张** ⇒ 规则推导（定位强调 + 五行强调 + 确定性抖动）+ 战力守恒。
  *
  * ⚠ 面板在**装配期**就乘进 `baseStats` / `growth` ⇒ `resolveStats` 那层
@@ -15,18 +15,18 @@ import { HERO_PANELS, PROTOTYPE_HERO_IDS, derivePanelBias } from '../../src/core
 import { TIER_PROFILES } from '../../src/core/config/heroes/tiers.ts'
 import { computePower } from '../../src/core/systems/stats.ts'
 
-/** 设计稿 §3 / §4 的 7 张原型卡试算值（逐位照抄）。 */
+/** 7 张原型卡的面板。六张 SSR 按 SSR 与 SR 的差距目标定，见 artifacts/archetype-design.md。 */
 const PROTOTYPE_STATS: Record<string, { atk: number; def: number; hp: number; spd: number }> = {
-  xiangyu: { atk: 115, def: 50, hp: 1150, spd: 94 },
-  libai: { atk: 100, def: 40, hp: 900, spd: 108 },
-  hanxin: { atk: 92, def: 64, hp: 1380, spd: 104 },
-  napoleon: { atk: 96, def: 52, hp: 1180, spd: 114 },
-  zhugeliang: { atk: 92, def: 46, hp: 1080, spd: 122 },
-  jeannedarc: { atk: 90, def: 52, hp: 1420, spd: 102 },
+  xiangyu: { atk: 140, def: 60, hp: 1400, spd: 94 },
+  libai: { atk: 134, def: 48, hp: 1095, spd: 108 },
+  hanxin: { atk: 126, def: 74, hp: 1600, spd: 104 },
+  napoleon: { atk: 117, def: 62, hp: 1435, spd: 114 },
+  zhugeliang: { atk: 112, def: 55, hp: 1315, spd: 122 },
+  jeannedarc: { atk: 109, def: 62, hp: 1725, spd: 102 },
   bisheng: { atk: 76, def: 32, hp: 860, spd: 101 },
 }
 
-describe('7 张原型卡：逐位等于设计稿试算值', () => {
+describe('7 张原型卡：面板逐位固定', () => {
   it('原型卡集合正好是这 7 张', () => {
     expect([...PROTOTYPE_HERO_IDS].sort()).toEqual(Object.keys(PROTOTYPE_STATS).sort())
   })

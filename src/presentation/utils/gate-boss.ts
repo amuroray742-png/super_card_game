@@ -20,7 +20,9 @@ type CueKind =
   | 'summon'
   | 'regen'
   | 'thorns'
-  | 'immunity'
+  | 'armor'
+  | 'eased'
+  | 'restored'
   | 'fall'
 interface Cue {
   kind: CueKind
@@ -43,7 +45,8 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
   let firstArrival: number | undefined
   let rearAt: number | undefined
   let firstThorns = true
-  let firstImmunity = true
+  let firstArmor = true
+  const eased: { at: number; end: number }[] = []
   const add = (kind: CueKind, event: TimelineEvent, ms: number) => {
     const duration = EVENT_DURATION[event.entry.kind]
     cues.push({ kind, at: event.at, end: event.at + duration, factor: ms / duration, event })
@@ -77,9 +80,18 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
       }
     }
     if (e.targetId !== actor.id) continue
-    if (e.kind === 'damage' && e.immuneElement && e.amount === 0 && !e.absorbed) {
-      add('immunity', ev, firstImmunity ? 780 : 310)
-      firstImmunity = false
+    // 减伤只在第一次命中时亮给玩家看，之后由名牌和战报说明
+    if (e.guarded && e.kind === 'damage' && firstArmor) {
+      add('armor', ev, 780)
+      firstArmor = false
+    }
+    if (e.bossCue === 'eased') {
+      add('eased', ev, eased.length ? 520 : 1000)
+      eased.push({ at: ev.at, end: Infinity })
+    }
+    if (e.bossCue === 'restored') {
+      add('restored', ev, 420)
+      if (eased.length) eased[eased.length - 1].end = ev.at
     }
     if (e.shieldState?.absorbed) absorptions.push(ev)
     if (e.shieldState?.raised) shieldCapacity = e.shieldState.remaining + (e.shieldState.absorbed ?? 0)
@@ -102,6 +114,7 @@ export function planBoss(tl: BattleTimeline, casts: Cast[]) {
     absorptions,
     cues,
     impacts,
+    eased,
     enrage: cues.find((c) => c.kind === 'enrage'),
     firstArrival,
     rearAt,
@@ -132,13 +145,16 @@ export function bossMoment(plan: BossPlan | undefined, state: BattleState, t: nu
   const p = cue ? (t - cue.at) / (cue.end - cue.at) : gaze ? (t - gaze.at) / BOSS_IMPACT_MS : 0
   const phase = cue?.kind ?? (gaze ? 'gaze' : unit.warning ? 'charge' : unit.shield ? 'guard' : 'idle')
   const warning = unit.warning?.telegraph
-  const enraged = !!plan.enrage && t >= plan.enrage.at
+  const eased = plan.eased.some((e) => t >= e.at && t < e.end)
+  // 狂暴被压住时先退回平常形态
+  const enraged = !!plan.enrage && t >= plan.enrage.at && !eased
   return {
     phase,
     p,
     cue,
     warning,
     enraged,
+    eased,
     impacts,
     actor: plan.actor,
     atlas: plan.atlas,
@@ -159,14 +175,14 @@ export function bossPose(moment: BossMoment, base: number, fracture: boolean) {
       return { extra: false, frame: !cue && moment.absorption ? 5 : 4 }
     return { extra: false, frame: phase === 'arrival' && p < 0.5 ? 1 : base }
   }
-  if (phase === 'summon' || phase === 'regen' || phase === 'thorns' || phase === 'immunity')
+  if (phase === 'summon' || phase === 'regen' || phase === 'thorns' || phase === 'armor')
     return { extra: false, frame: 4 }
   if (
     phase === 'fall' &&
     (moment.actor.mechanic === 'regen' ||
       moment.actor.mechanic === 'summon' ||
       moment.actor.mechanic === 'thorns' ||
-      moment.actor.mechanic === 'elementImmunity')
+      moment.actor.mechanic === 'armor')
   )
     return { extra: false, frame: 5 }
   if (fracture && moment.actor.mechanic === 'shieldPhase') {
@@ -178,9 +194,9 @@ export function bossPose(moment: BossMoment, base: number, fracture: boolean) {
   const row = enraged && (phase !== 'enrage' || p >= 0.34) ? 4 : 0
   if (phase === 'gaze') return { extra: false, frame: row + 2 }
   const frame =
-    phase === 'fall' || phase === 'interrupt' || (phase === 'arrival' && p < 0.48)
+    phase === 'fall' || phase === 'interrupt' || phase === 'eased' || (phase === 'arrival' && p < 0.48)
       ? 3
-      : phase === 'charge' || phase === 'enrage'
+      : phase === 'charge' || phase === 'enrage' || phase === 'restored'
         ? 1
         : phase === 'release'
           ? p < 0.63
@@ -188,4 +204,13 @@ export function bossPose(moment: BossMoment, base: number, fracture: boolean) {
             : 2
           : base
   return { extra: false, frame: row + frame }
+}
+
+/** 被克制时的两字题名，战斗画面的题字和名牌共用 */
+export const EASED_TITLES: Partial<Record<NonNullable<BossPlan['actor']['mechanic']>, string>> = {
+  armor: '破甲',
+  summon: '断援',
+  regen: '止愈',
+  enrage: '镇怒',
+  thorns: '折棘',
 }

@@ -373,9 +373,9 @@ describe('BOSS 机制（§6.5）', () => {
     expect(result.rounds).toBeGreaterThan(0)
   })
 
-  it('属性免疫机制存在且可结算', () => {
+  it('重甲机制存在且可结算', () => {
     const boss = getEnemy('boss_magma')
-    expect(boss.bossMechanic?.type).toBe('elementImmunity')
+    expect(boss.bossMechanic?.type).toBe('armor')
     const result = runBattle({
       allies: [makeHero('libai')],
       enemies: [boss],

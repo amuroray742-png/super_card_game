@@ -7,8 +7,8 @@
  * ⚠ 「重击若可打断，应写明预告、作用范围和执行时点」——预告必须写清这三样。
  */
 import type { EnemyDef, SkillTarget } from '../model/types.ts'
-import { BATTLE } from '../config/economy.ts'
-
+import { ARCHETYPES, type ArchetypeDef } from '../config/archetypes.ts'
+import { BATTLE, BOSS_COUNTER } from '../config/economy.ts'
 import { TARGET_NAMES } from '../config/pve-skills.ts'
 /**
  * **单个敌人的机制规则**（逐条）。
@@ -21,24 +21,29 @@ export function describeEnemyMechanics(enemy: EnemyDef): string[] {
   // BOSS 机制
   const mech = enemy.bossMechanic
   if (mech) {
+    const percent = (n: number) => `${+(n * 100).toFixed(1)}%`
+    const counter = (effect: string) =>
+      mech.counter ? `${ARCHETYPES[mech.counter].name}流引爆后，${BOSS_COUNTER.ROUNDS} 回合内${effect}。` : ''
     switch (mech.type) {
       case 'shieldPhase':
         lines.push(`护盾阶段：前 ${Math.round(mech.threshold * 100)}% 血量带护盾，护盾只挂一次，打碎后不再回复。`)
         break
       case 'enrage':
-        lines.push(`狂暴：血量降到 ${Math.round(mech.threshold * 100)}% 以下后攻击提升 ${Math.round(mech.atkBonus * 100)}%。`)
+        lines.push(`狂暴：血量降到 ${percent(mech.threshold)} 以下后攻击提升 ${percent(mech.atkBonus)}。` +
+          counter(`加攻减少 ${percent(1 - BOSS_COUNTER.ENRAGE_LEFT)}`))
         break
       case 'summon':
-        lines.push(`召唤：每 ${mech.everyTurns} 回合末召唤 ${mech.count} 个援军，同时存活上限 ${BATTLE.MAX_LIVE_SUMMONS} 个。`)
+        lines.push(`召唤：每 ${mech.everyTurns} 回合末召唤 ${mech.count} 个援军，同时存活上限 ${BATTLE.MAX_LIVE_SUMMONS} 个。援军在场时，首领受到的伤害降低 ${percent(mech.guard)}。` +
+          counter('首领不再减伤'))
         break
-      case 'elementImmunity':
-        lines.push(`属性免疫：免疫${mech.element}系攻击。`)
+      case 'armor':
+        lines.push(`${mech.name}：受到的伤害降低 ${percent(mech.ratio)}。` + counter(`${mech.name}失效`))
         break
       case 'thorns':
-        lines.push(`反伤：受到伤害时反弹 ${Math.round(mech.ratio * 100)}%。`)
+        lines.push(`反伤：受到伤害时反弹 ${percent(mech.ratio)}，护盾可以先挡。` + counter('不再反伤'))
         break
       case 'regen':
-        lines.push(`再生：每回合恢复 ${Math.round(mech.ratio * 100)}% 最大生命。`)
+        lines.push(`再生：每回合恢复 ${percent(mech.ratio)} 最大生命。` + counter(`回血减少 ${percent(1 - BOSS_COUNTER.REGEN_LEFT)}`))
         break
     }
   }
@@ -55,6 +60,12 @@ export function describeEnemyMechanics(enemy: EnemyDef): string[] {
   }
 
   return lines
+}
+
+/** 克制本关首领的流派 */
+export function stageCounter(enemies: readonly EnemyDef[]): ArchetypeDef | undefined {
+  const id = enemies.find((e) => e.bossMechanic?.counter)?.bossMechanic?.counter
+  return id && ARCHETYPES[id]
 }
 
 /**

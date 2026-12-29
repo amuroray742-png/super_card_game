@@ -37,12 +37,14 @@ import type {
 } from '../model/types.ts'
 import { ARCHETYPE, ARENA_CAPS, BATTLE, ELEMENT_BEATS } from '../config/economy.ts'
 import { ARCHETYPES } from '../config/archetypes.ts'
+import { bossEased, bossGuard, counterBoss, settleBoss } from './boss-mechanics.ts'
 import { BattlePartners, cleanse, tacticalHighlight } from './partner-battle.ts'
 import {
   chainFollower,
   detonationTarget,
   heroArchetypes,
   raiseShield,
+  shieldReady,
   shieldTarget,
   splashed,
   takeDetonation,
@@ -329,6 +331,7 @@ export function simulateBattle(
 
   while (round < maxRounds) {
     round++
+    const hooks: EffectHooks = { round, push, damageById, healById, partners, all }
     push({
       round,
       kind: 'round',
@@ -349,7 +352,7 @@ export function simulateBattle(
       // 蓄力中：本回合只等待蓄力结束；到点则发动已预告的技能
       if (unit.chargingSkillIndex >= 0) {
         if (unit.chargeTurns > 0) continue
-        releaseChargedSkill(unit, all, ctx, rng, { round, push, damageById, healById, partners }, tactics)
+        releaseChargedSkill(unit, all, ctx, rng, hooks, tactics)
         continue
       }
 
@@ -382,13 +385,7 @@ export function simulateBattle(
         continue
       }
 
-      performSkill(unit, plan.skill, skillIndex, ratio, all, ctx, rng, {
-        round,
-        push,
-        partners,
-        damageById,
-        healById,
-      }, plan.forcedTarget)
+      performSkill(unit, plan.skill, skillIndex, ratio, all, ctx, rng, hooks, plan.forcedTarget)
     }
 
     inAction = false
@@ -397,13 +394,12 @@ export function simulateBattle(
       if (!unit.alive) continue
       // ⚠ 「同时结算」下，血量已归零的单位本回合不再承受持续伤害 / 再生。
       if (unit.hp <= 0) continue
-      applyDot(unit, all, ctx, { round, push, damageById, healById })
+      applyDot(unit, ctx, hooks)
       decrementCooldowns(unit)
       decrementChargeTurns(unit)
       expireStatuses(unit)
       if (reported.has(unit.id)) changed.add(unit)
-      applyRegen(unit, ctx, { round, push, damageById, healById })
-      applyEnrage(unit, { round, push, damageById, healById })
+      settleBoss(unit, all, hooks)
     }
 
     /**
@@ -928,6 +924,8 @@ function expireStatuses(unit: BattleUnit) {
 
 interface EffectHooks {
   partners?: BattlePartners
+  /** 全部单位，判断首领有没有援军庇护 */
+  all?: BattleUnit[]
   round: number
   push: (e: BattleLogEntry) => void
   damageById: Record<string, number>
@@ -1096,6 +1094,8 @@ function detonate(
     detonate: id === 'shield' ? { ...tag, shieldLeft: source.shield } : tag,
     text: `${source.name}引爆${owner}${left}，${id === 'dot' ? '一次结清' : '重击'}${target.name}`,
   })
+  // 先压住机制，这一击就能吃到
+  counterBoss(source, target, id, all, hooks)
   if (id === 'dot') {
     const burst = pending * ratio
     const near = splashed(target, all)
@@ -1137,7 +1137,7 @@ function settleDot(
   tag: NonNullable<BattleLogEntry['detonate']>,
   hooks: EffectHooks,
 ) {
-  const amount = Math.max(1, Math.round(burst))
+  const { amount, guarded, note } = guardedHit(target, burst, hooks)
   target.hp -= amount
   hooks.damageById[source.id] = (hooks.damageById[source.id] ?? 0) + amount
   hooks.push({
@@ -1147,7 +1147,8 @@ function settleDot(
     targetId: target.id,
     amount,
     detonate: tag,
-    text: `${target.name} ${tag.splash ? '被波及' : '毒火发作'}，受到 ${amount} 点伤害`,
+    ...guarded,
+    text: `${target.name} ${tag.splash ? '被波及' : '毒火发作'}，受到 ${amount} 点伤害${note}`,
   })
   if (target.hp <= 0) recordDefeat(target, source.id, false, hooks)
 }
@@ -1185,12 +1186,15 @@ function applyEffect(
     switch (effect.type) {
       case 'damage': {
         const dmgTarget = singleOffensive(effect.target) ? intercept(all,source,target,hooks) : target
-        const outcome = dealDamage(source, dmgTarget, ratio, ctx, rng, hooks, effect.shieldBonus)
+        // 先引爆再算反伤，否则反伤会先打碎要引爆的盾
+        const hold = shieldReady(source, hooks.round)
+        const outcome = dealDamage(source, dmgTarget, ratio, ctx, rng, hooks, effect.shieldBonus, hold)
         if (outcome.hit) {
           actual.push(dmgTarget)
           dmgTarget.lastAttackerId = source.id
           if (outcome.shieldBroken) dmgTarget.lostShieldAt = hooks.round
           detonate(source,dmgTarget,all,options.skillPower,ctx,rng,hooks,options.env)
+          if (hold && !outcome.killed) reflectThorns(source, dmgTarget, outcome.dealt ?? 0, false, hooks)
         }
         if (!source.alive) break
         afterDirectDamage(source, dmgTarget, ratio, outcome, options.env, options.state, {
@@ -1539,6 +1543,7 @@ export function dealDamage(
   rng: Rng,
   hooks: EffectHooks,
   shieldStrike = false,
+  holdThorns = false,
 ): DamageOutcome {
   const outcome: DamageOutcome = { shieldBroken: false, killed: false }
   // ⚠ 「同时结算」模式下，被打倒的单位血量已归零 ⇒ 后续伤害不再落到它身上。
@@ -1547,20 +1552,6 @@ export function dealDamage(
 
   const src = effectiveStats(source)
   const tgt = effectiveStats(target)
-
-  // 属性免疫
-  if (target.bossMechanic?.type === 'elementImmunity' && target.bossMechanic.element === source.element) {
-    hooks.push({
-      round: hooks.round,
-      kind: 'damage',
-      actorId: source.id,
-      targetId: target.id,
-      amount: 0,
-      immuneElement: target.bossMechanic.element,
-      text: `${target.name} 免疫${target.bossMechanic.element}属性攻击`,
-    })
-    return outcome
-  }
 
   // 护盾阶段：护盾**只挂一次**（破盾后不再回复）
   //
@@ -1594,7 +1585,8 @@ export function dealDamage(
   // 随机因子
   dmg *= rng.float(BATTLE.RANDOM_MIN, BATTLE.RANDOM_MAX)
 
-  let amount = Math.max(1, Math.round(dmg))
+  const { amount: landed, guarded, note } = guardedHit(target, dmg, hooks)
+  let amount = landed
 
   // 护盾吸收
   if (shieldRemaining > 0) {
@@ -1616,6 +1608,7 @@ export function dealDamage(
         amount: absorbed,
         absorbed: true,
         shieldState,
+        ...guarded,
         text: `${target.name} 的护盾吸收了 ${absorbed} 点伤害`,
       })
       return outcome
@@ -1632,25 +1625,12 @@ export function dealDamage(
     amount,
     crit,
     ...(shieldState ? { shieldState } : {}),
-    text: `${target.name} 受到 ${amount} 点伤害${crit ? '（暴击）' : ''}`,
+    ...guarded,
+    text: `${target.name} 受到 ${amount} 点伤害${crit ? '（暴击）' : ''}${note}`,
   })
 
-  // 反伤
-  if (target.bossMechanic?.type === 'thorns' && source.hp > 0) {
-    const reflect = Math.max(1, Math.round(amount * target.bossMechanic.ratio))
-    source.hp -= reflect
-    hooks.damageById[target.id] = (hooks.damageById[target.id] ?? 0) + reflect
-    hooks.push({
-      round: hooks.round,
-      kind: 'damage',
-      bossCue: 'thorns',
-      actorId: target.id,
-      targetId: source.id,
-      amount: reflect,
-      text: `${target.name} 反伤 ${reflect} 点`,
-    })
-    if (source.hp <= 0) recordDefeat(source, target.id, deferDeath, hooks)
-  }
+  outcome.dealt = amount
+  if (!holdThorns || target.hp <= 0) reflectThorns(source, target, amount, deferDeath, hooks)
 
   // killed 只表示原目标被击败，不能把反伤判死算作施法者击杀。
   if (target.hp <= 0) {
@@ -1658,6 +1638,42 @@ export function dealDamage(
     recordDefeat(target, source.id, deferDeath, hooks)
   }
   return outcome
+}
+
+/** 首领反伤，护盾先挡。 */
+function reflectThorns(source: BattleUnit, target: BattleUnit, dealt: number, deferDeath: boolean, hooks: EffectHooks) {
+  const mech = target.bossMechanic
+  if (mech?.type !== 'thorns' || dealt <= 0 || source.hp <= 0 || bossEased(target, hooks.round)) return
+  const reflect = Math.max(1, Math.round(dealt * mech.ratio))
+  const absorbed = Math.min(source.shield, reflect)
+  const hurt = reflect - absorbed
+  source.shield -= absorbed
+  if (absorbed && source.shield <= 0) source.shieldFrom = undefined
+  source.hp -= hurt
+  hooks.damageById[target.id] = (hooks.damageById[target.id] ?? 0) + hurt
+  hooks.push({
+    round: hooks.round,
+    kind: 'damage',
+    bossCue: 'thorns',
+    actorId: target.id,
+    targetId: source.id,
+    amount: hurt || absorbed,
+    ...(hurt ? {} : { absorbed: true }),
+    ...(absorbed ? { shieldState: { remaining: source.shield, absorbed, broken: source.shield <= 0 } } : {}),
+    text: hurt ? `${target.name} 反伤 ${hurt} 点` : `${source.name} 的护盾挡下 ${absorbed} 点反伤`,
+  })
+  if (source.hp <= 0) recordDefeat(source, target.id, deferDeath, hooks)
+}
+
+/** 扣掉首领的减伤。直伤、持续伤害和灼毒结清都走这里。 */
+function guardedHit(target: BattleUnit, damage: number, hooks: EffectHooks) {
+  const guard = bossGuard(target, hooks.all ?? [], hooks.round)
+  const amount = Math.max(1, Math.round(damage * (1 - guard)))
+  const blocked = Math.round(damage) - amount
+  if (!guard) return { amount, note: '' }
+  const mech = target.bossMechanic
+  const name = mech?.type === 'armor' ? mech.name : '援军庇护'
+  return { amount, guarded: { guarded: blocked }, note: `，${name}挡下 ${blocked}` }
 }
 
 /** 直伤、反伤和持续伤害统一判死。竞技同时结算保留本回合行动，回合末再发死亡事件。 */
@@ -1679,7 +1695,7 @@ function recordDefeat(unit: BattleUnit, actorId: string, deferDeath: boolean, ho
   })
 }
 
-function applyDot(unit: BattleUnit, all: BattleUnit[], ctx: BattleContext, hooks: EffectHooks) {
+function applyDot(unit: BattleUnit, ctx: BattleContext, hooks: EffectHooks) {
   for (const regen of unit.statuses.filter(s => s.kind === 'renew')) {
     const amount = Math.min(unit.maxHp-unit.hp,Math.round(regen.value))
     if (amount <= 0) continue
@@ -1690,7 +1706,7 @@ function applyDot(unit: BattleUnit, all: BattleUnit[], ctx: BattleContext, hooks
   const dots = unit.statuses.filter((s) => s.kind === 'dot' || s.kind === 'mark')
   for (const dot of dots) {
     if (!unit.alive) return
-    const amount = Math.max(1, Math.round(dot.value))
+    const { amount, guarded } = guardedHit(unit, dot.value, hooks)
     unit.hp -= amount
     hooks.damageById[dot.sourceId] = (hooks.damageById[dot.sourceId] ?? 0) + amount
     hooks.push({
@@ -1700,6 +1716,7 @@ function applyDot(unit: BattleUnit, all: BattleUnit[], ctx: BattleContext, hooks
       actorId: dot.sourceId,
       targetId: unit.id,
       amount,
+      ...guarded,
       text:
         dot.kind === 'mark'
           ? `${unit.name} 因墨印损失 ${amount} 点生命`
@@ -1710,62 +1727,6 @@ function applyDot(unit: BattleUnit, all: BattleUnit[], ctx: BattleContext, hooks
       break
     }
   }
-  void all
-}
-
-function applyRegen(unit: BattleUnit, ctx: BattleContext, hooks: EffectHooks) {
-  const mech = unit.bossMechanic
-  if (!mech || mech.type !== 'regen' || !unit.alive) return
-  const amount = Math.max(1, Math.round(unit.maxHp * mech.ratio))
-  const before = unit.hp
-  unit.hp = Math.min(unit.maxHp, unit.hp + amount)
-  const restored = unit.hp - before
-  hooks.healById[unit.id] = (hooks.healById[unit.id] ?? 0) + restored
-  if (restored > 0) {
-    hooks.push({
-      round: hooks.round,
-      kind: 'heal',
-      bossCue: 'regen',
-      actorId: unit.id,
-      targetId: unit.id,
-      amount: restored,
-      text: `${unit.name} 再生，恢复 ${Math.round(restored)} 点生命`,
-    })
-  }
-}
-
-/**
- * 狂暴阶段（§6.5）：血量掉到阈值以下后攻击提升。
- *
- * ⚠ 历史教训：`BossMechanic.enrage` 配在雷髓之主 / 沉渊之瞳身上，
- *   但战斗代码**从未读取过这个分支**——机制完全空转，
- *   两个 BOSS 实际是「没有狂暴的普通 BOSS」。
- */
-function applyEnrage(unit: BattleUnit, hooks: EffectHooks) {
-  const mech = unit.bossMechanic
-  if (!mech || mech.type !== 'enrage' || !unit.alive) return
-  if (unit.hp > unit.maxHp * mech.threshold) return
-  // 只在跨过阈值的那一刻挂一次（addStatus 本身幂等，这里用状态判定避免重复日志）
-  const already = unit.statuses.some(
-    (s) => s.kind === 'buff' && s.stat === 'atk' && s.sourceId === unit.id,
-  )
-  if (already) return
-  addStatus(unit, {
-    kind: 'buff',
-    stat: 'atk',
-    value: mech.atkBonus,
-    turns: BATTLE.MAX_ROUNDS,
-    sourceId: unit.id,
-  })
-  hooks.push({
-    round: hooks.round,
-    kind: 'buff',
-    actorId: unit.id,
-    targetId: unit.id,
-    amount: mech.atkBonus,
-    bossCue: 'enrage',
-    text: `${unit.name} 进入狂暴状态，攻击提升 ${Math.round(mech.atkBonus * 100)}%`,
-  })
 }
 
 // ─────────────────────────── 敌人模板索引 ───────────────────────────

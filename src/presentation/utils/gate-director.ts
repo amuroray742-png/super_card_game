@@ -91,7 +91,7 @@ export function directGate(tl: BattleTimeline) {
         e.actorId === response.actorId &&
         e.targetId === response.targetId
       ) {
-        if (e.amount > 0 || e.immuneElement) {
+        if (e.amount > 0) {
           ;(cast.responses ??= []).push(ev)
           cast.end = Math.min(battleEnd, Math.max(cast.end, ev.at + 150))
         }
@@ -112,9 +112,8 @@ export function directGate(tl: BattleTimeline) {
         cast.end = Math.min(battleEnd, Math.max(cast.end, ev.at + 150))
         continue
       }
-      // 免疫保留真实施法与接敌。命中反馈仍只取正伤害。
       if (!['damage', 'shield', 'heal'].includes(e.kind)) continue
-      if (e.amount <= 0 && !(e.kind === 'damage' && e.immuneElement)) continue
+      if (e.amount <= 0) continue
       cast.targets.push(ev)
       // 群攻按实际受击者依次落点。最后一击也要留在同一次施法内。
       cast.end = Math.min(battleEnd, Math.max(cast.end, ev.at + 150))
@@ -187,7 +186,7 @@ export function directGate(tl: BattleTimeline) {
 function planContacts(tl: BattleTimeline, casts: Cast[]) {
   const roster = new Map(tl.roster.map((u) => [u.id, u]))
   const heavy = new Set<TimelineEvent>()
-  const damaging = ({ entry: e }: TimelineEvent) => e.kind === 'damage' && !e.immuneElement && !e.absorbed && e.amount > 0
+  const damaging = ({ entry: e }: TimelineEvent) => e.kind === 'damage' && !e.absorbed && e.amount > 0
   for (const cast of casts) {
     if (!cast.entry.charge?.spent && cast.entry.bossCue !== 'release') continue
     const hit = (cast.ultimate?.effects ?? cast.targets).find(damaging)

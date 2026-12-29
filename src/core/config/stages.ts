@@ -18,7 +18,7 @@ interface ChapterSpec {
   theme: string
   intro: string
   bossEnemyId: string
-  /** 本章普通敌人 id 池 */
+  /** 本章普通敌人，依次是前排型和后排型 */
   enemyPool: string[]
   /** 本章关卡名素材 */
   stageWords: string[]
@@ -40,7 +40,7 @@ const CHAPTER_SPECS: ChapterSpec[] = [
     theme: '流沙起伏如潮，蜃景在热浪里不断重塑',
     intro: '粮车被沙暴困在断路上。标出还走得通的路，把粮食送到沙海另一侧。',
     bossEnemyId: 'boss_mirage',
-    enemyPool: ['sand_mirage', 'burrower'],
+    enemyPool: ['burrower', 'sand_mirage'],
     stageWords: ['流沙', '蜃楼', '盐壳', '陷坑', '驼铃', '砾原', '风蚀柱', '枯井', '沙脊', '迷城'],
   },
   {
@@ -58,7 +58,7 @@ const CHAPTER_SPECS: ChapterSpec[] = [
     theme: '裂谷之上雷云常年不散，电流在岩壁间游走',
     intro: '裂谷切断了几个聚落的通讯。越过雷区，夺回还能转发求援的中继站。',
     bossEnemyId: 'boss_storm',
-    enemyPool: ['spark_wisp', 'storm_golem'],
+    enemyPool: ['storm_golem', 'spark_wisp'],
     stageWords: ['裂谷', '雷髓', '悬台', '电痕', '断桥', '风穴', '雷池', '碎岩', '啸谷', '晦日'],
   },
   {
@@ -85,7 +85,7 @@ const CHAPTER_SPECS: ChapterSpec[] = [
     theme: '寒风抹平一切痕迹，连脚印也留不久',
     intro: '雪线另一边的人快耗尽燃料。先清出山口，车队才能把过冬的物资送进去。',
     bossEnemyId: 'boss_frost',
-    enemyPool: ['frost_wraith', 'ice_guard'],
+    enemyPool: ['ice_guard', 'frost_wraith'],
     stageWords: ['霜原', '冻湖', '雪谷', '冰隙', '寒阶', '冰柱', '白垩', '风口', '冻河', '寂岭'],
   },
   {
@@ -94,7 +94,7 @@ const CHAPTER_SPECS: ChapterSpec[] = [
     theme: '光与影在此折叠成布，织出未曾存在的景象',
     intro: '裂隙的幻象让车队反复绕回原处。找到真正的路标，给被困的人留一条归路。',
     bossEnemyId: 'boss_dream',
-    enemyPool: ['dream_weaver', 'illusion'],
+    enemyPool: ['illusion', 'dream_weaver'],
     stageWords: ['织台', '幻廊', '镜沼', '丝渊', '倒影', '悬丝', '梦匣', '重影', '眠阶', '絮海'],
   },
   {
@@ -224,9 +224,8 @@ export interface StageMonotonicityIssue {
  *  ② **章内敌方缩放严格递增**——章末 BOSS 尖峰。
  *  ③ **章首难度（基础属性 × 缩放）跨章严格递增**——章与章之间不倒挂。
  *
- * ⚠ **章内相邻关的「难度绝对值」允许波动**：关卡的敌人配置在 1~2 只之间轮换
- *   （`enemyPool` 按 index 取 1 或 2 只），基础属性不同 ⇒
- *   「基础属性 × 缩放」会跟着配比振荡。章内难度只看**缩放**（②）。
+ * ⚠ **章内相邻关的「难度绝对值」允许波动**：敌人在 1~3 只之间轮换，基础属性不同 ⇒
+ *   「基础属性 × 缩放」会跟着振荡。章内难度只看**缩放**（②）。
  * ⚠ **章末 BOSS → 下一章首关的难度允许回落**：BOSS 的基础属性是普通敌的 3.6~6.9 倍，
  *   跨章回落是设计上的「喘息」（下一章再重新爬坡）。
  *   章与章之间的不倒挂由 ③ 的「章首 vs 章首」守住。
@@ -311,28 +310,30 @@ const OPENING_ENCOUNTERS: Record<number, OpeningEncounter> = {
   },
 }
 
-/**
- * **敌方站位覆盖**（按关卡 id）：只改站位，**不改敌人**。
- *
- * ⚠ 为什么需要它：默认布局 `enemyPositions(2) = [0, 2]` 把两只敌人都放在**前排**，
- *   而「援护」（`resolveGuardTarget`）要求**被保护者在后排** ⇒
- *   **敌方永远不会援护** ⇒「合围：封住它的下一次援护」这条羁绊的机制后果
- *   永远不会被消费（实测 930 场真实战斗，敌方援护条目 = 0）。
- *   配一个「前排 + 同列后排」的布局，敌方援护才第一次成立。
- *
- * ⚠ 槽位口径：**真实编队槽位**（0-2 前排 / 3-5 后排），
- *   `slot % 3` 是列号 ⇒ 前排 1 与后排 4 同列（列 1），可互相援护。
- */
-const ENEMY_LAYOUTS: Record<number, number[]> = {
-  // 第 7 章「霜寂山原·雪谷」：冻岩守卫（前排中列，带 cover 技能 ⇒ 会援护）
-  // + 霜寂幽影（后排中列）⇒ 敌方援护首次成立，「合围」才封得住东西。
-  189: [1, 4],
+/** [enemyPool 里的第几种, 站位]。0-2 前排，3-5 后排，除 3 同余的是同一列。 */
+type Formation = readonly (readonly [number, number])[]
+const FRONT: Formation = [[0, 1]]
+const BACK: Formation = [[1, 1]]
+const WIDE: Formation = [[0, 0], [1, 2]]
+const COLUMN: Formation = [[0, 1], [1, 4]]
+const LINE: Formation = [[0, 0], [0, 1]]
+const ROW: Formation = [[0, 0], [1, 1], [0, 2]]
+const WEDGE: Formation = [[0, 1], [1, 3], [1, 5]]
+
+/** 章内按这个顺序循环布阵。第一章放缓，前三关另有教学阵容。 */
+const OPENING_MARCH = [FRONT, BACK, COLUMN, FRONT, WIDE, COLUMN]
+const MARCH = [FRONT, WIDE, COLUMN, BACK, LINE, ROW, FRONT, WIDE, COLUMN, BACK, LINE, WEDGE]
+
+function formationOf(chapter: number, index: number): Formation {
+  const march = chapter === 1 ? OPENING_MARCH : MARCH
+  return march[(index - 1) % march.length]
 }
 
 export function stageEncounter(stage: StageDef) {
   const opening = OPENING_ENCOUNTERS[stage.id]
-  const enemySlots =
-    opening?.slots ?? ENEMY_LAYOUTS[stage.id] ?? enemyPositions(stage.enemyIds.length)
+  const enemySlots = opening?.slots ?? (stage.isBoss
+    ? enemyPositions(stage.enemyIds.length)
+    : formationOf(stage.chapter, stage.index).map(([, slot]) => slot))
   const enemies = stage.enemyIds.map((id, index) => {
     const enemy = getEnemy(id)
     const attack = opening?.attack
@@ -353,10 +354,7 @@ function buildStages(): StageDef[] {
 
       const enemyIds = OPENING_ENCOUNTERS[globalId]?.ids ?? (isBoss
         ? [spec.bossEnemyId]
-        : [spec.enemyPool[index % spec.enemyPool.length], spec.enemyPool[(index + 1) % spec.enemyPool.length]].slice(
-            0,
-            index % 3 === 0 ? 2 : 1,
-          ))
+        : formationOf(spec.id, index).map(([kind]) => spec.enemyPool[kind]))
 
       const scale = stageEnemyScale(spec.id, index, isBoss)
 

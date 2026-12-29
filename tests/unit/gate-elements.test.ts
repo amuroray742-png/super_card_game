@@ -49,18 +49,17 @@ describe('五行命中和异常状态', () => {
     expect(traces(1800)).toEqual([])
     expect(traces(12)).toEqual([0])
   })
-  it('吸收、免疫、持续掉血和治疗均不生成第二次打击，部分吸收只生成一次', () => {
+  it('吸收、持续掉血和治疗均不生成第二次打击，部分吸收只生成一次', () => {
     const tl = battle('ranged'),
       base = tl.events.find((e) => e.entry.kind === 'damage')!.entry
     const log: BattleLogEntry[] = [
       { ...base, absorbed: true },
-      { ...base, immuneElement: '水', amount: 0 },
       { ...base, kind: 'dot', condition: 'burn' },
       { ...base, kind: 'heal' },
       { ...base, absorbed: false, amount: 5, shieldState: { remaining: 0, absorbed: 10, broken: true } },
     ]
     const plan = directGate(buildTimeline(log, tl.roster))
-    expect(plan.strikes.map((e) => e.at)).toEqual([plan.tl.events[4].at])
+    expect(plan.strikes.map((e) => e.at)).toEqual([plan.tl.events[3].at])
   })
   it('中毒与灼烧可并存，到期、重播和跳转跨过检查点也一致', () => {
     const toxin = (kind: 'poison' | 'burn', turns: number): SkillEffect => ({ type: 'dot', kind, ratio: 0.01, turns, target: 'enemy' })

@@ -8,17 +8,17 @@
  *   以前这套构造写在测试文件里，标定脚本只能各写一份——数值一改就分叉。
  *
  * 队伍构造口径（沿用 tools/balance/simulate.ts 的既有约定）：
- *   - 阵容：6 名 SSR（标准名单的前 6 位），按定位排前后排；
+ *   - 阵容：1 张 SSR、3 张 SR、2 张 R，带一名医者，按定位排前后排；
  *   - 星级 / 技能等级 / 遗物强化等级：按等级在 PROFILES 之间线性插值。
  *
  * ⚠ 这不是「玩家队伍」：真实玩家的卡池出身、遗物与养成顺序都不同。
  *   它是**难度标定的公共基准**——标定与守护必须用同一把尺。
  */
-import { HEROES } from '../../src/core/config/heroes/index.ts'
+import { getHero } from '../../src/core/config/heroes/index.ts'
 import { preferredSlotForRole } from '../../src/core/systems/team.ts'
 import { generateRelic, makeRelicUid } from '../../src/core/systems/relic.ts'
 import { Rng } from '../../src/core/rng.ts'
-import type { HeroRuntime, HeroState } from '../../src/core/model/types.ts'
+import type { HeroRuntime, RelicInstance } from '../../src/core/model/types.ts'
 import '../../src/core/config/relics.ts'
 
 /**
@@ -76,32 +76,66 @@ export function referenceGearAt(level: number): [number, number, number] {
   return [last[1], last[2], last[3]]
 }
 
-/** 构造某等级下的参考队伍（6 人满编，按定位前后排各 3 人） */
-export function referenceTeam(level: number, seed: number = REFERENCE_SEED): HeroRuntime[] {
-  const [star, skill, relic] = referenceGearAt(level)
-  const rng = new Rng(seed)
-  const roster = HEROES.filter((h) => h.rarity === 'SSR').slice(0, 6)
+/** 一键装备不看定位，给几乎所有人挑的都是这三套各两件。标定按玩家实际会穿的来。 */
+export const REFERENCE_GEAR = ['set_liuhe_1', 'set_liuhe_2', 'set_shangzhan_1', 'set_shangzhan_2', 'set_shengming_1', 'set_shengming_2']
+
+export function referenceRelics(level: number, rng: Rng, uid: () => string): RelicInstance[] {
+  return REFERENCE_GEAR.map((id) => generateRelic(id, rng, level, uid()))
+}
+
+/**
+ * 没有流派、也没有搭档的队伍，互不重复。主线、普通以下的副本和天梯低层按它们定难度。
+ * 从 176 支随机队伍里取最接近平均强度的，换名单前先重新抽样。
+ */
+export const LOOSE_TEAMS: readonly string[][] = [
+  ['huatuo', 'hanxin', 'elizabeth', 'newton', 'yuchigong', 'mengtian'],
+  ['nangdengel', 'napoleon', 'galileo', 'sunbin', 'caocao', 'suqin'],
+  ['bianque', 'libai', 'zhangqian', 'zhouyu', 'huangzhong', 'zhaoyun'],
+]
+
+/** 同样的稀有度，凑齐两名制造者和两名利用者。困难副本按四支的平均定，天梯高层用前三支，互不重复。 */
+export const FORMED_TEAMS: readonly string[][] = [
+  ['nangdengel', 'archimedes', 'davinci', 'zhouyu', 'lijing', 'bisheng'],
+  ['huatuo', 'sunwu', 'octave', 'tesla', 'mayuan', 'fanli'],
+  ['bianque', 'libai', 'huoqingbing', 'sugeliadi', 'zhangheng', 'hanfei'],
+  ['huatuo', 'hanxin', 'zhouyu', 'turing', 'zhangheng', 'lijing'],
+]
+
+export interface Investment {
+  level: number
+  star: number
+  skill: number
+  relic: number
+}
+
+/** 按定位前后排各三人 */
+export function buildTeam(ids: readonly string[], gear: Investment): HeroRuntime[] {
+  const roster = ids.map(getHero)
   const front = roster.filter((h) => preferredSlotForRole(h.role) === 'front')
   const back = roster.filter((h) => preferredSlotForRole(h.role) === 'back')
   const frontLine = [...front, ...back].slice(0, 3)
   const backLine = [...back, ...front].filter((h) => !frontLine.includes(h)).slice(0, 3)
+  const rng = new Rng(REFERENCE_SEED)
   let relicSeq = 0
-  return [...frontLine, ...backLine].map((def, slot) => {
-    const state: HeroState = {
+  return [...frontLine, ...backLine].map((def, slot) => ({
+    def,
+    state: {
       id: def.id,
-      level,
+      level: gear.level,
       exp: 0,
-      star,
-      skillLevels: [skill, skill, skill],
+      star: gear.star,
+      skillLevels: [gear.skill, gear.skill, gear.skill],
       shards: 0,
-      coreAwakened: star >= 4,
+      coreAwakened: gear.star >= 4,
       obtainedAt: 0,
-    }
-    const setId = def.relicAffinity[0]
-    const relics = Array.from({ length: 6 }, (_, i) => {
-      relicSeq += 1
-      return generateRelic(`${setId}_${(i % 5) + 1}`, rng, relic, makeRelicUid(relicSeq))
-    })
-    return { def, state, relics, slot }
-  })
+    },
+    relics: referenceRelics(gear.relic, rng, () => makeRelicUid(++relicSeq)),
+    slot,
+  }))
+}
+
+/** 某等级下的参考队伍 */
+export function referenceTeam(level: number, ids: readonly string[] = LOOSE_TEAMS[0]): HeroRuntime[] {
+  const [star, skill, relic] = referenceGearAt(level)
+  return buildTeam(ids, { level, star, skill, relic })
 }

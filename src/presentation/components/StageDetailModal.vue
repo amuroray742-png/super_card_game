@@ -25,9 +25,10 @@ import { unlockBattleSound } from '../utils/battle-sound'
 import { runBattle } from '../../core/systems/battle.ts'
 import { buildPveContext } from '../../core/systems/derive.ts'
 import { previewDanger } from '../../core/systems/formation-preview.ts'
-import { describeStageMechanics } from '../../core/systems/mechanics.ts'
+import { describeStageMechanics, stageCounter } from '../../core/systems/mechanics.ts'
 import { formatNumber, formatPower } from '../utils/format'
 import { dropTableLines } from '../utils/reward-text'
+import { counterHint } from '../utils/team-view'
 import BattleCanvas from './BattleCanvas.vue'
 import BattleResultPanel from './BattleResultPanel.vue'
 import type { BattleResult, EnemyDef } from '../../core/model/types.ts'
@@ -58,6 +59,12 @@ const dropRows = computed(() => dropTableLines(drops.value))
  *   预告的作用范围与执行时点必须写清（铁律 #27），表现层不自己拼中文。
  */
 const mechanicLines = computed(() => describeStageMechanics(enemies.value))
+const counter = computed(() => stageCounter(enemies.value))
+
+/** 同名敌人合成一行，写明数量 */
+const enemyRows = computed(() =>
+  [...new Set(enemies.value)].map((enemy) => ({ enemy, count: enemies.value.filter((e) => e === enemy).length })),
+)
 
 /** 战力门槛对比 */
 const powerGap = computed(() => {
@@ -202,11 +209,12 @@ async function setIdleTarget() {
           {{ threat.name }} · 开场{{ threat.scope }} · 预计第 {{ threat.round }} 回合命中
           <div class="enemy-board danger-grid"><span v-for="cell in threat.cells" :key="cell.slot" :class="{ danger: cell.danger }">{{ cell.label }}</span></div>
         </div>
-        <div v-for="enemy in enemies" :key="enemy.id" class="list-item">
+        <div v-for="{ enemy, count } in enemyRows" :key="enemy.id" class="list-item">
           <div class="enemy-mark" :class="`el-${enemy.element}`">{{ enemy.element }}</div>
           <div style="flex: 1; min-width: 0">
             <div class="row" style="gap: 6px">
               <b>{{ enemy.name }}</b>
+              <span v-if="count > 1">×{{ count }}</span>
               <span class="tag">{{ enemy.role }}</span>
               <span v-if="enemy.bossMechanic" class="tag tag-sr">特殊机制</span>
             </div>
@@ -222,6 +230,10 @@ async function setIdleTarget() {
           <span>机制规则</span>
           <span v-if="mechanicLines.length" class="tiny muted">{{ mechanicLines.length }} 条</span>
         </div>
+        <p v-if="counter" class="counter" data-testid="stage-counter">
+          <b>{{ counter.name }}流克制首领</b>
+          <span class="tiny">{{ counterHint(store.save, store.archetypes, counter.id) }}</span>
+        </p>
         <div v-if="mechanicLines.length === 0" class="tiny muted" data-testid="stage-mechanics-empty">
           本关没有特殊机制。
         </div>
@@ -355,6 +367,17 @@ async function setIdleTarget() {
 }
 
 /* 机制规则 */
+.counter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: baseline;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--c-gold-2);
+  background: var(--c-bg-2);
+}
+
 .mechanic-list {
   margin: 0;
   padding-left: 16px;

@@ -370,7 +370,7 @@ export function collectEffects(timeline: BattleTimeline, t: number): BattleEffec
   return result
 }
 
-/** 飘字合并依赖首击时刻。逐事件保存当时的活跃特效，防止后来的暴击、更大数值或免疫回写到早期画面。 */
+/** 飘字合并依赖首击时刻。逐事件保存当时的活跃特效，防止后来的暴击或更大数值回写到早期画面。 */
 function indexEffects(events: TimelineEvent[]) {
   const frames: BattleEffect[][] = []
   let out: BattleEffect[] = []
@@ -382,16 +382,6 @@ function indexEffects(events: TimelineEvent[]) {
     switch (e.kind) {
       case 'damage':
       case 'dot': {
-        if (e.immuneElement) {
-          // 免疫时收起这个目标上一击的伤害数字，避免玩家把它误读为免疫仍扣血。
-          for (let i = floats.length - 1; i >= 0; i--) {
-            const f = floats[i]
-            if (f.targetId !== e.targetId) continue
-            f.duration = Math.min(f.duration, ev.at - f.at)
-            floats.splice(i, 1)
-          }
-          break
-        }
         if (e.amount <= 0) break
         // 全额吸收的 amount 就是吸收量。破盾后有溢出时 amount 仅代表伤害。
         if (!e.absorbed && e.shieldState?.absorbed) {

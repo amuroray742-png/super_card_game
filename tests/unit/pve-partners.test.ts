@@ -205,20 +205,20 @@ describe('固定种子换位与代表战', () => {
     foe.lockedColumn = 2
     expect(gridTargets(foe, [front, back], 'column')).toEqual([])
   })
-  it('第 2 关裸装 Lv1 韩信与李白换一格，李白能活到终结技并获胜', () => {
+  it('第 2 关裸装 Lv1 项羽与李逵换一格，李逵能活到终结技并获胜', () => {
     const stage = getStage(2)
     function challenge(slot: number) {
       return runBattle({
-        allies: [makeHero('hanxin', { level: 1 }, 1), makeHero('libai', { level: 1 }, slot)],
+        allies: [makeHero('xiangyu', { level: 1 }, 1), makeHero('likui', { level: 1 }, slot)],
         ...stageEncounter(stage), enemyScale: stage.enemyScale, ctx: { mode: 'pve', seed: 5 },
       })
     }
     const stacked = challenge(4)
-    expect(stacked.log.find(e => e.kind === 'death' && e.targetId === 'libai')?.round).toBe(2)
+    expect(stacked.log.find(e => e.kind === 'death' && e.targetId === 'likui')?.round).toBe(2)
     expect(stacked.win).toBe(false)
     const spread = challenge(3)
-    expect(spread.log.find(e => e.impact?.scope === 'middleColumn')?.impact?.actual).toEqual(['hanxin'])
-    expect(spread.log.find(e => e.kind === 'skill' && e.text.includes('「诗剑」'))?.round).toBe(4)
+    expect(spread.log.find(e => e.impact?.scope === 'middleColumn')?.impact?.actual).toEqual(['xiangyu'])
+    expect(spread.log.find(e => e.actorId === 'likui' && e.charge?.spent)?.round).toBe(5)
     expect(spread.win).toBe(true)
   })
   it('黄忠独自射击正面，伽利略先标定后才能越过前排', () => {
@@ -305,10 +305,10 @@ describe('敌人的持续伤害与援护在真实关卡里会发生', () => {
     )
     return simulateBattle(allies, buildEnemyUnits(enemies, stage.enemyScale, 0, { slots: enemySlots }), ctx, seed).log
   }
-  it('第 141 关的毒雾会落到我方身上', () => {
+  it('第 144 关的毒雾会落到我方身上', () => {
     const team = ['fanli', 'sunwu', 'nangdengel', 'jeannedarc', 'zhangliang', 'hanxin']
     for (const seed of [47, 3, 11]) {
-      const log = realBattle(team, 141, 80, seed)
+      const log = realBattle(team, 144, 100, seed)
       expect(log.some((e) => e.kind === 'dot' && e.amount > 0 && team.includes(e.targetId))).toBe(true)
     }
   })

@@ -69,7 +69,9 @@ describe('第二队终结技', () => {
         'lute',
       ])
       expect(shots.every((c) => c.entry.round === 4)).toBe(true)
-      expect(shots[0].targets.map((e) => e.entry.kind)).toEqual(['debuff', 'control'])
+      const opening = plan.tl.events.filter((e) => e.entry.actionId === shots[0].entry.actionId)
+      expect(opening.map((e) => e.entry.kind)).toEqual(['skill', 'debuff', 'damage', 'control'])
+      expect(shots[0].targets.map((e) => e.entry.kind)).toEqual(['damage'])
       const dragon = shots[3]
       expect(dragon.targets.map((e) => e.entry.kind)).toEqual(['shield', 'damage'])
       expect(dragon.leap!.start).toBeGreaterThan(dragon.contact)

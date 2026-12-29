@@ -634,6 +634,8 @@
       > `tools/balance/ladder.ts`（梯队）是第三份，已于 2026-12-02 修掉：
       > 档位表抽出 `tools/balance/ladder-reference.ts`（标定脚本与守护单测共用），
       > 技能等级同样走 `referenceGearAt(level)`，24 个 `LADDER.SCALE_ANCHORS` 全部重标。
+    - **参考队分散队和成套两类**（2026-12-28）：`LOOSE_TEAMS` 没有流派和搭档，主线、简单与普通副本、天梯低四层用它。`FORMED_TEAMS` 凑齐流派，困难副本和天梯高四层用它。阵容都是 1 SSR + 3 SR + 2 R。天梯取三支队伍的平均，困难副本取四支。新增英灵或改流派后要确认两类队伍仍符合各自的定义。
+    - **参考队要穿玩家真会穿的装备**：遗物按一键装备的实际结果配。以前给每人配首选套装，引爆倍率因此定高了两倍多。第一个遗物副本按没有遗物的队伍标定，新号打它时还没有遗物。
     - **标定值必须有人看守**：主线 `balance:recalibrate` 默认刷新主线机读基线，天梯用
       `balance:ladder -- --calibrate` 计算建议锚点，两者都需核对后回填 `economy.ts`。
       副本 `balance:recalibrate:dungeon` 默认写回 `DUNGEON` 常量块。主线和副本可加
@@ -2001,7 +2003,15 @@
     - 流派写在 `core/config/archetypes.ts`，制造者按战技效果判定，只有利用者列名单。同一人不能在同一流派里既制造又利用，由 `validate:config` 检查。
     - 引爆与连携的规则只在 `core/systems/archetype.ts`：每人每回合引爆一次，消耗别人留下的状态，全队每回合连携一次，竞技场不生效。演出、音效、战报和结算都读战报条目的 `detonate` 与 `chain`，表现层不自行判断。
     - 一键编队由 `planAutoTeam` 先凑制造者、利用者和保队的人，再按战力补满。确认框和阵位页共用 `archetypeHint`。
-    - 改招式、引爆倍率或搭档数值后跑 `npm run balance:archetype`，再按顺序重标主线、副本和天梯（参考队本身就成了护盾流）。设置页的试映队伍、首领试映等级和端到端用例都要重新挑等级。
+    - 改招式、引爆倍率或搭档数值后跑 `npm run balance:archetype`，再按顺序重标主线、副本和天梯。设置页的试映队伍、首领试映等级和端到端用例都要重新挑等级。
+
+99. **首领机制可以被对口流派克制，规则只在 `core/systems/boss-mechanics.ts`**：
+    - 机制和对口流派写在 `config/enemies.ts` 的 `mechanic`，`counter` 填流派。首领被对口流派引爆后，机制减弱或失效 `BOSS_COUNTER.ROUNDS` 回合，全队受益。连续引爆只延长时间，不重复写战报。机制还没起作用时不算克制。
+    - 带着队友的盾出手时先引爆，再算反伤。顺序反过来，盾会被自己的反伤打碎，护盾流永远克制不了反伤首领。
+    - 机制不能让某类队伍完全打不动。以前的属性免疫已改成重甲和冰甲，减免比例由 `validate:config` 限制在 0 到 1 之间，每个流派至少克制一位首领。
+    - 战报用 `bossCue` 的 `eased` / `restored` 和条目的 `guarded` 记录，演出、音效、名牌和结算都只读这些。
+    - 关卡页的机制说明取 `describeStageMechanics`，对口流派取 `stageCounter`，当前队伍的情况取 `counterHint`，界面不另写规则。
+    - 改首领机制后，用散队和四个成套队伍各打一遍十章首领。对口流派应强 10%～15%，其他流派最多弱 10%。
 
 ## 数值调参的既定流程
 

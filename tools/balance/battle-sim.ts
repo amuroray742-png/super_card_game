@@ -16,13 +16,10 @@
 import { simulateWinRate } from '../../src/core/systems/battle.ts'
 import { getEnemy } from '../../src/core/config/enemies.ts'
 import { stageEncounter, STAGES, getStage } from '../../src/core/config/stages.ts'
-import { getTeamPower, preferredSlotForRole } from '../../src/core/systems/team.ts'
-import { HEROES } from '../../src/core/config/heroes/index.ts'
-import { generateRelic, makeRelicUid } from '../../src/core/systems/relic.ts'
-import { Rng } from '../../src/core/rng.ts'
-import type { EnemyDef, HeroRuntime, HeroState } from '../../src/core/model/types.ts'
+import { getTeamPower } from '../../src/core/systems/team.ts'
+import type { EnemyDef } from '../../src/core/model/types.ts'
 // 养成档位的**唯一来源**（与难度标定、守护单测同一把尺，铁律 #4）
-import { referenceGearAt } from './reference-build.ts'
+import { referenceTeam } from './reference-build.ts'
 // 加载遗物配置（内部会注册到遗物索引）
 import '../../src/core/config/relics.ts'
 
@@ -30,39 +27,6 @@ import '../../src/core/config/relics.ts'
 const TRIALS = 120
 /** 逐关扫描每关跑多少场 */
 const SCAN_TRIALS = 20
-
-/** 构造一支指定投入水平的队伍（阵型与玩家实际摆法一致） */
-/** 模拟用的遗物 uid 计数器（不入存档，但同批内必须唯一） */
-let relicSeq = 0
-
-/** 构造一支指定投入水平的队伍（满编与实际摆法一致） */
-function buildTeam(level: number, star: number, skillLevel: number, relicLevel: number): HeroRuntime[] {
-  const rng = new Rng(20261110)
-  const roster = HEROES.filter((h) => h.rarity === 'SSR').slice(0, 6)
-  const front = roster.filter((h) => preferredSlotForRole(h.role) === 'front')
-  const back = roster.filter((h) => preferredSlotForRole(h.role) === 'back')
-  const frontLine = [...front, ...back].slice(0, 3)
-  const backLine = [...back, ...front].filter((h) => !frontLine.includes(h)).slice(0, 3)
-
-  return [...frontLine, ...backLine].map((def, slot) => {
-    const state: HeroState = {
-      id: def.id,
-      level,
-      exp: 0,
-      star,
-      skillLevels: [skillLevel, skillLevel, skillLevel],
-      shards: 0,
-      coreAwakened: star >= 4,
-      obtainedAt: 0,
-    }
-    const setId = def.relicAffinity[0]
-    const relics = Array.from({ length: 6 }, (_, i) => {
-      relicSeq += 1
-      return generateRelic(`${setId}_${(i % 5) + 1}`, rng, relicLevel, makeRelicUid(relicSeq))
-    })
-    return { def, state, relics, slot }
-  })
-}
 
 /** 战力模型认为这支队能推进到第几关 */
 function stageForPower(power: number): number {
@@ -111,13 +75,7 @@ console.log('\n【逐章 BOSS 实战通关率】每关 ' + TRIALS + ' 场')
 console.log('  召唤开 = 机制生效；召唤关 = 去掉机制（等价于「召唤从未触发」的旧行为）\n')
 
 const bossStages = STAGES.filter((s) => s.isBoss)
-const teams = profiles.map(([label, level]) => {
-  const [star, skill, relic] = referenceGearAt(level)
-  return {
-    label,
-    heroes: buildTeam(level, star, skill, relic),
-  }
-})
+const teams = profiles.map(([label, level]) => ({ label, heroes: referenceTeam(level) }))
 
 console.log('  档位'.padEnd(11) + '战力可达'.padEnd(11) + 'BOSS 关'.padEnd(11) + '召唤开'.padEnd(16) + '召唤关')
 
@@ -154,7 +112,7 @@ for (const { label, heroes } of teams) {
 // ── 2. 实战卡关点 ──
 
 console.log(`【实战卡关点】满养成队伍逐关扫描（每关 ${SCAN_TRIALS} 场）`)
-const maxed = buildTeam(240, 6, 20, 60)
+const maxed = referenceTeam(240)
 let lastWin = 0
 const bossRates: string[] = []
 for (const stage of STAGES) {

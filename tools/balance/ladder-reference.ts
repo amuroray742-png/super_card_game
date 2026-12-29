@@ -10,21 +10,15 @@
  *   （实测第 2 层梯队 2 = 97% / 梯队 3 = 2%）而没人发现。
  *
  * 队伍构造口径（与 `tools/balance/reference-build.ts` 的主线参考队伍同构）：
- *   - 阵容：三套**固定**阵容（各 6 人，覆盖全部 5 个定位）；
+ *   - 阵容：低四层用三支散队，高四层用三支成套的队伍，取三支的平均；
  *   - 等级 / 星级 / 遗物强化：取自本文件的档位表；
  *   - 技能等级：走主线参考曲线 `referenceGearAt(level)`。
  */
-import { HEROES } from '../../src/core/config/heroes/index.ts'
-import { generateRelic, makeRelicUid } from '../../src/core/systems/relic.ts'
-import { preferredSlotForRole } from '../../src/core/systems/team.ts'
-import { Rng } from '../../src/core/rng.ts'
-import type { HeroRuntime, HeroState } from '../../src/core/model/types.ts'
-import { referenceGearAt } from './reference-build.ts'
-// 加载遗物配置（内部会注册到遗物索引）
-import '../../src/core/config/relics.ts'
-
-/** 模拟用的遗物 uid 计数器（不入存档，但同批内必须唯一） */
-let relicSeq = 0
+import { getEnemy } from '../../src/core/config/enemies.ts'
+import { LADDER_TIERS } from '../../src/core/config/ladder.ts'
+import { simulateWinRate } from '../../src/core/systems/battle.ts'
+import type { HeroRuntime } from '../../src/core/model/types.ts'
+import { buildTeam, FORMED_TEAMS, LOOSE_TEAMS, referenceGearAt } from './reference-build.ts'
 
 /**
  * 参考队伍的养成档位：等级 / 星级 / 遗物强化。
@@ -74,49 +68,20 @@ export function ladderInvestmentAt(tierIndex: number): LadderInvestment & { skil
   return { ...inv, skill: ladderSkillAt(inv.level) }
 }
 
-/**
- * 三套**均衡阵容**（各 6 人，覆盖全部 5 个定位）。
- *
- * ⚠ 为什么固定阵容：12 名 SSR 的强度并不均匀（定位 / 五行 / 羁绊都不同），
- *   随便切一段会得到强弱差很大的队伍——同一档投入下通关率能从 3% 跳到 100%，
- *   标定结果全是阵容噪声。固定阵容后，唯一变量只剩**投入水平**。
- *
- * 三套阵容的定位覆盖一致 → 「三支不同队伍 vs 同一支队伍」的差值
- * 反映的是**阵容多样性**的边际收益，而不是投入差异。
- */
-export const LADDER_REFERENCE_TEAMS: readonly string[][] = [
-  ['xiangyu', 'alexander', 'hanxin', 'zhugeliang', 'archimedes', 'jeannedarc'],
-  ['libai', 'hannibal', 'caesar', 'zhugeliang', 'zuchongzhi', 'jeannedarc'],
-  ['xiangyu', 'napoleon', 'sunwu', 'zhugeliang', 'archimedes', 'jeannedarc'],
-]
+/** 从这一层起按成套的队伍定难度 */
+const FORMED_FROM = 4
 
-/** 构造某层的参考队伍（阵型与玩家实际摆法一致） */
-export function ladderReferenceTeam(tierIndex: number, variant = 0): HeroRuntime[] {
-  const inv = ladderInvestmentAt(tierIndex)
-  const ids = LADDER_REFERENCE_TEAMS[variant % LADDER_REFERENCE_TEAMS.length]
-  const rng = new Rng(20261110)
-  const roster = ids.map((id) => HEROES.find((h) => h.id === id)!).filter(Boolean)
-  const front = roster.filter((h) => preferredSlotForRole(h.role) === 'front')
-  const back = roster.filter((h) => preferredSlotForRole(h.role) === 'back')
-  const frontLine = [...front, ...back].slice(0, 3)
-  const backLine = [...back, ...front].filter((h) => !frontLine.includes(h)).slice(0, 3)
+/** 该层的三支参考队，互不重复 */
+export function ladderReferenceTeams(tierIndex: number): HeroRuntime[][] {
+  const pool = tierIndex >= FORMED_FROM ? FORMED_TEAMS : LOOSE_TEAMS
+  return pool.slice(0, 3).map((ids) => buildTeam(ids, ladderInvestmentAt(tierIndex)))
+}
 
-  return [...frontLine, ...backLine].map((def, slot) => {
-    const state: HeroState = {
-      id: def.id,
-      level: inv.level,
-      exp: 0,
-      star: inv.star,
-      skillLevels: [inv.skill, inv.skill, inv.skill],
-      shards: 0,
-      coreAwakened: inv.star >= 4,
-      obtainedAt: 0,
-    }
-    const setId = def.relicAffinity[0]
-    const relics = Array.from({ length: 6 }, (_, i) => {
-      relicSeq += 1
-      return generateRelic(`${setId}_${(i % 5) + 1}`, rng, inv.relic, makeRelicUid(relicSeq))
-    })
-    return { def, state, relics, slot }
-  })
+/** 三支参考队打同一个梯队的平均通关率。标定、报表和守护单测都用它。 */
+export function ladderWinRate(tierIndex: number, squadIndex: number, scale: number, trials: number): number {
+  const enemies = LADDER_TIERS[tierIndex].squads[squadIndex].enemyIds.map(getEnemy)
+  const rates = ladderReferenceTeams(tierIndex).map(
+    (allies) => simulateWinRate({ allies, enemies, enemyScale: scale, ctx: { mode: 'pve' } }, trials).winRate,
+  )
+  return rates.reduce((a, b) => a + b, 0) / rates.length
 }

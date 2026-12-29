@@ -20,6 +20,8 @@ for (const team of WEAPON_DEMOS) {
     await page.getByTestId('gate-demo-' + team.key).click()
     const screen = page.locator('.gate-stage'),
       canvas = screen.locator('.battle-canvas')
+    // 灼毒挂上后很快被队友引爆，只亮一秒多，要提前等着
+    const poisoned = team.key === 'ranged' && page.waitForSelector('.gate-stage canvas[data-conditions]', { timeout: 14000 })
     await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
     await expect(canvas).toHaveAttribute('data-speed', '1')
     await expect(canvas).toHaveAttribute(
@@ -30,8 +32,7 @@ for (const team of WEAPON_DEMOS) {
     for (const other of WEAPON_DEMOS)
       if (other !== team) for (const id of other.ids) expect(paths.has(path(id)!)).toBe(false)
     await expect(canvas).toHaveAttribute('data-element', /金|木|水|火|土/, { timeout: 15000 })
-    if (team.key === 'ranged')
-      await expect(canvas).toHaveAttribute('data-conditions', /stun|poison|burn/, { timeout: 14000 })
+    await poisoned
     await screen.getByText('重播', { exact: true }).click()
     await expect(canvas).toHaveAttribute('data-round', '1')
     await expect(canvas).not.toHaveAttribute('data-conditions', /.+/)

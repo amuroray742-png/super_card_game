@@ -159,7 +159,7 @@ describe('全员终结技', () => {
     expect([...plan.contacts.values()].map((c) => c.combo)).toEqual([1, 2])
   })
 
-  it('群攻不同目标、吸收、免疫、反伤与持续伤害均不叠加，行动和回合边界归零', () => {
+  it('群攻不同目标、吸收、反伤与持续伤害均不叠加，行动和回合边界归零', () => {
     const { roster } = previewGate(GATE_SHOWCASE_STAGE - 1, 1, 'thunder')
     const [first, second] = roster.filter((u) => u.side === 'enemy')
     const hit = {
@@ -177,7 +177,6 @@ describe('全员终结技', () => {
           hit,
           { ...hit, targetId: second.id },
           { ...hit, absorbed: true },
-          { ...hit, immuneElement: '火', amount: 0 },
           { ...hit, kind: 'dot' },
           { ...hit, bossCue: 'thorns', actorId: first.id, targetId: hit.actorId },
           { ...hit, crit: true },
