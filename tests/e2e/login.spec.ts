@@ -35,8 +35,10 @@ test.describe('登录系统', () => {
     await registerViaUi(page, uniqueUsername('reg'))
     // 新号 ⇒ 开场第 1 步 ⇒ 主入口落地直接送到招募页（细化稿 §5.0）
     await page.waitForURL(/#\/gacha/)
+    await expect(page.getByTestId('opening-film')).toHaveAttribute('data-shot', 'convoy')
+    await page.getByTestId('opening-skip').click()
     await expect(page.getByTestId('guide-card')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('守夜人')
+    await expect(page.getByTestId('guide-narrative')).toContainText('向别的时代求援')
     // 进入游戏后才有资源条与标签栏
     await expect(page.locator('.res-bar')).toBeVisible()
   })
@@ -45,11 +47,14 @@ test.describe('登录系统', () => {
     await seedApiBase(page)
     await registerViaUi(page, uniqueUsername('keep'))
     await page.waitForURL(/#\/gacha/)
+    await expect(page.getByTestId('opening-film')).toBeVisible()
 
     await page.reload()
     await page.waitForLoadState('networkidle')
     // 刷新后仍在游戏内，不被弹回登录页
     await expect(page).not.toHaveURL(/#\/login/)
+    await expect(page.getByTestId('guide-card')).toBeVisible()
+    await expect(page.getByTestId('opening-film')).toHaveCount(0)
     await expect(page.locator('.res-bar')).toBeVisible()
   })
 
@@ -81,6 +86,7 @@ test.describe('登录系统', () => {
     const pageA = await contextA.newPage()
     await seedSession(pageA, session)
     await pageA.goto('/#/gacha')
+    await pageA.getByTestId('opening-skip').click()
     await pageA.waitForLoadState('networkidle')
     await buyPack(pageA)
     // 演出会停在 SSR 爆点等玩家点击 → 这里直接跳过演出拿结算

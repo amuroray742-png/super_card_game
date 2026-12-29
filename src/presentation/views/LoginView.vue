@@ -11,6 +11,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAccountStore } from '../stores/account'
 import { GAME_TITLE } from '../../core/config/game-terms.ts'
+import { unlockUiSound } from '../utils/battle-sound.ts'
 import {
   ACCOUNT,
   validatePassword,
@@ -105,6 +106,8 @@ async function submit() {
     localError.value = '请输入本轮测试的邀请码'
     return
   }
+  // 在登录手势内解锁音频上下文。拿到账号设置前不下载、不播放任何声音。
+  unlockUiSound({ music: true })
   const ok =
     mode.value === 'login'
       ? await account.login(username.value.trim(), password.value)

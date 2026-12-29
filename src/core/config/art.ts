@@ -20,6 +20,16 @@ import { BATTLE, STAGE } from './economy.ts'
 export const AI_CARD_EXT = '.webp'
 export const MAIL_BANNER = '/mail-pigeon.webp'
 export const CAMP_ART = '/expedition-pass.webp'
+/** 首登与引导回看使用同一份本地样片，不依赖可灵的临时链接。 */
+export const OPENING_VIDEO = '/opening/daidan-hero-preview.mp4'
+/** 开场用三幅三联画，每幅从左到右是三个独立场景。人物沿用已有卡面。 */
+export const OPENING_ART = {
+  well: '/opening/well.webp',
+  camp: '/opening/camp.webp',
+  river: '/opening/river.webp',
+} as const
+/** 剧情选角，不影响卡池或实际招募结果。 */
+export const OPENING_CAST = { surveyor: 'libing', nurse: 'nangdengel', escort: 'xiangyu' } as const
 
 /** 聚落山城，与叠在上面的等大透明图层（建筑、陈设），由 `npm run art:camp` 产出 */
 export function campCityArt(look: number): string {

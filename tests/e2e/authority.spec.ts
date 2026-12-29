@@ -260,6 +260,7 @@ test.describe('多设备一致', () => {
       await seedSession(pageA, sessionA)
       await seedSession(pageB, sessionB)
       await pageA.goto('/#/gacha')
+      await pageA.getByTestId('opening-skip').click()
       await pageA.waitForLoadState('networkidle')
 
       // A 抽一次十连
@@ -306,6 +307,7 @@ test.describe('离线只读', () => {
     expect(legacyBefore).toBeNull()
 
     // 玩一下：抽一次十连（让本地缓存里有进度）
+    await page.getByTestId('opening-skip').click()
     await page.goto('/#/gacha')
     await page.waitForLoadState('networkidle')
     await pullTen(page)

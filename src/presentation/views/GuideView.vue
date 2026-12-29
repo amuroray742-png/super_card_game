@@ -9,7 +9,9 @@
  *
  * ⚠ 文案一律取 `core/config/tutorial.ts`（**唯一一份**，细化稿 §8.3）。
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import OpeningFilm from '../components/OpeningFilm.vue'
+import { OPENING_TITLE } from '../utils/opening-preview.ts'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { TUTORIAL_OPENING_STEPS } from '../../core/config/tutorial.ts'
@@ -17,6 +19,7 @@ import { openingStepOf } from '../../core/systems/tutorial.ts'
 
 const store = useGameStore()
 const router = useRouter()
+const replay = ref(false)
 
 /** 当前开场步骤（4 = 开场已完成） */
 const step = computed(() => openingStepOf(store.save))
@@ -41,11 +44,21 @@ const currentStep = computed(() => {
 function goto(routeName: string) {
   void router.push({ name: routeName })
 }
+
+function replayFilm() {
+  // 新号通过回看页直链进入时，手动播放也消费这次建档的播放请求。
+  store.openingFilmPending = false
+  replay.value = true
+}
 </script>
 
 <template>
   <div class="page">
     <div class="page-title">新手引导</div>
+    <button class="btn btn-block btn-ghost film-link" data-testid="opening-replay" @click="replayFilm">
+      ▶　回看开场《{{ OPENING_TITLE }}》 · 45 秒
+    </button>
+    <OpeningFilm v-if="replay" replay @finish="replay = false" />
 
     <section class="panel">
       <p class="tiny muted" style="margin: 0; line-height: 1.8">
@@ -86,6 +99,7 @@ function goto(routeName: string) {
 </template>
 
 <style scoped>
+.film-link { margin-bottom: 10px; color: var(--c-gold-2); }
 .guide-step {
   opacity: 0.62;
 }

@@ -221,6 +221,8 @@ export const useGameStore = defineStore('game', () => {
    * 把存档的时间戳刷掉；登出 / 换账号时由 `invalidate()` 清掉。
    */
   const loaded = ref(false)
+  // 仅投递本次服务端建档事件。既不持久化，也不从引导步骤反推是否看过。
+  const openingFilmPending = ref(false)
   /** 战斗播放器倍速 */
   const battleSpeed = ref(1)
 
@@ -547,6 +549,7 @@ export const useGameStore = defineStore('game', () => {
   }
 
   async function load() {
+    openingFilmPending.value = false
     const account = useAccountStore()
     const accountId = account.user?.id ?? null
     const epoch = generation
@@ -634,6 +637,7 @@ export const useGameStore = defineStore('game', () => {
     } else {
       const created = await runAction({ type: 'save.create' })
       if (!created || !current()) return
+      openingFilmPending.value = true
     }
     if (!current()) return
     loaded.value = true
@@ -669,6 +673,7 @@ export const useGameStore = defineStore('game', () => {
    */
   function invalidate() {
     generation++
+    openingFilmPending.value = false
     reconnectTask = null
     heartbeatTask = null
     busy.value = false
@@ -1568,6 +1573,7 @@ export const useGameStore = defineStore('game', () => {
     idlePending,
     toast,
     loaded,
+    openingFilmPending,
     slot,
     battleSpeed,
     currentPoolId,

@@ -3,7 +3,7 @@
  * 素材按需下载。没到位或浏览器不支持时静音，不影响操作和战斗。
  */
 import { ref } from 'vue'
-import { bgmPath, GACHA_SFX_PATH, SFX_PATH, UI_SFX_PATH, type BgmTrack, type GachaSound, type SfxName, type UiSound } from '../../core/config/audio.ts'
+import { bgmPath, GACHA_SFX_PATH, OPENING_AUDIO, SFX_PATH, UI_SFX_PATH, type BgmTrack, type GachaSound, type SfxName, type UiSound } from '../../core/config/audio.ts'
 import { BGM_LOOP, GACHA_SPRITE, SFX_MARK, SFX_SPRITE, UI_SPRITE } from '../../core/config/audio-sprite.ts'
 import { ACCOUNT_STORAGE_KEYS } from '../../core/config/account.ts'
 import { storage } from '../../platform/storage.ts'
@@ -235,6 +235,59 @@ export function holdMusic(by: object) {
   if (holder?.by === by) return
   holder = { by }
   void syncMusic()
+}
+
+/** 影片的两条音轨与画面共用秒数。晚到、恢复播放都从当前帧切入。 */
+export function openingSound(settings: { music: boolean; sfx: boolean }, time: () => number) {
+  const owner = {}
+  holdMusic(owner)
+  unlock({ music: settings.music || settings.sfx }, uiSheet)
+  const audio = engine
+  const buffers: AudioBuffer[] = []
+  const sources: AudioBufferSourceNode[] = []
+  let playing = false
+  let disposed = false
+  function play(buffer: AudioBuffer) {
+    if (!playing || !audio || audio.ctx.state !== 'running') return
+    const offset = time()
+    if (offset >= buffer.duration) return
+    const source = audio.ctx.createBufferSource()
+    source.buffer = buffer
+    source.connect(audio.sfx)
+    source.start(0, offset)
+    sources.push(source)
+  }
+  function stop() {
+    playing = false
+    for (const source of sources.splice(0)) {
+      source.stop()
+      source.disconnect()
+    }
+  }
+  function start() {
+    if (disposed) return
+    stop()
+    playing = true
+    buffers.forEach(play)
+  }
+  const sync = () => { if (playing) start() }
+  audio?.ctx.addEventListener('statechange', sync)
+  if (audio) for (const key of ['music', 'sfx'] as const) {
+    if (settings[key]) void load(OPENING_AUDIO[key]).then(buffer => {
+      if (disposed) return
+      buffers.push(buffer)
+      play(buffer)
+    }).catch(() => { /* 分轨静音降级 */ })
+  }
+  return {
+    start, stop,
+    dispose() {
+      disposed = true
+      stop()
+      audio?.ctx.removeEventListener('statechange', sync)
+      releaseMusic(owner)
+    },
+  }
 }
 
 /** 停下战斗音乐，仍然占住，胜负短曲和结算期间保持安静。 */

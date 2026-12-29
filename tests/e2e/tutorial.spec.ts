@@ -30,6 +30,7 @@ async function bootNewAccount(page: Page, prefix = 'tut') {
   await seedSession(page, session)
   // 从**主入口**落地（开局 URL）⇒ 守卫按开场步骤重定向
   await page.goto('/#/')
+  await page.getByTestId('opening-skip').click()
   await page.waitForLoadState('networkidle')
   return session
 }
@@ -51,7 +52,7 @@ test.describe('开场三步', () => {
     // 落地就是招募页（**不是**远征页：守卫按开场步骤重定向）
     await expect(page).toHaveURL(/#\/gacha/)
     await expect(page.getByTestId('guide-card')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('守夜人')
+    await expect(page.getByTestId('guide-narrative')).toContainText('向别的时代求援')
 
     // 高亮框压在「购买并开包」按钮上
     await expect(page.getByTestId('guide-highlight')).toBeVisible()

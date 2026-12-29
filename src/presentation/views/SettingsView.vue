@@ -438,7 +438,7 @@ async function doReset() {
         查看合规与概率公示
       </button>
       <button class="btn btn-sm btn-ghost btn-block" style="margin-top: 6px" @click="router.push('/guide')">
-        查看新手引导
+        查看新手引导 · 回看开场
       </button>
     </section>
 

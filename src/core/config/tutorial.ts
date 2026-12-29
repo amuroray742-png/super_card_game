@@ -638,7 +638,7 @@ export const TUTORIAL_OPENING_STEPS: readonly TutorialOpeningStepDef[] = [
   {
     step: 1,
     title: '发出求援',
-    narrative: '天还没亮，守夜人把领队叫到车旁。闸板装好了。天一亮就得送上去。村里的井只剩最后一点水了。',
+    narrative: '村井快见底了。领队，向别的时代求援吧。',
     instruction: OPENING_STEP_1_INSTRUCTION,
     anchor: 'gacha-buy-pack_newbie_ten',
     route: 'gacha',

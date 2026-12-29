@@ -793,13 +793,11 @@ describe('模块教学 · 叙事引子（评审 §14 · B7：补机制收益锚�
     }
   })
 
-  it('开场三步的引子**照旧引用 plan.md**（不加锚：它们引的是原文）', () => {
-    // ⚠ 开场第 1 步的引子本来就超 30 字（它是 plan.md 的原文）
-    //   ⇒ 30 字上限只约束**模块表**的 18 条（设计稿 §8.1 的分工）。
+  it('即使跳过影片，第一步也要交代缺水和跨时代求援', () => {
     for (const step of TUTORIAL_OPENING_STEPS) {
       expect(step.narrative.length, `开场第 ${step.step} 步的引子被改动了`).toBeGreaterThan(0)
     }
-    expect(TUTORIAL_OPENING_STEPS[0].narrative).toContain('天还没亮')
+    expect(TUTORIAL_OPENING_STEPS[0].narrative).toMatch(/村井快见底.*向别的时代求援/)
   })
 })
 

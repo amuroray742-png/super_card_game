@@ -337,6 +337,7 @@ async function prepareIsolatedSave(page: Page, pull: boolean): Promise<void> {
   if (!pull) return
   // 打开召唤页 → 买新手十连包（新手保底会消耗资格并给出 1 位传说英灵）
   await page.goto(`${page.url().split('#')[0]}#/gacha`, { waitUntil: 'networkidle' })
+  if (await page.getByTestId('opening-skip').isVisible()) await page.getByTestId('opening-skip').click()
   await page.waitForTimeout(600)
   const buyBtn = page.getByTestId('gacha-buy-pack_newbie_ten')
   if ((await buyBtn.count()) > 0) {
@@ -403,6 +404,7 @@ async function setupAccount(context: BrowserContext, page: Page, opts: Options):
 
   const base = opts.url.replace(/\/$/, '')
   await page.goto(`${base}/#/gacha`, { waitUntil: 'networkidle' })
+  await page.getByTestId('opening-skip').click()
   await page.getByTestId('gacha-buy-pack_newbie_ten').click()
   // ⚠ 抽卡演出会**停在 SSR 爆点等玩家点击**（不会自己演完），
   //   不跳过的话「收下」按钮永远不出现，脚本会一直等到超时。
@@ -430,6 +432,7 @@ async function runGachaShelfScenario(
   await injectSession(context, opts)
   const base = opts.url.replace(/\/$/, '')
   await page.goto(`${base}/#/gacha`, { waitUntil: 'networkidle' })
+  await page.getByTestId('opening-skip').click()
   await page.getByTestId('gacha-shelf').waitFor({ state: 'visible', timeout: 15_000 })
   await page.waitForTimeout(600)
   await page.screenshot({ path: outPath })
@@ -465,6 +468,7 @@ async function runGachaRevealScenario(
   await injectSession(context, opts)
   const base = opts.url.replace(/\/$/, '')
   await page.goto(`${base}/#/gacha`, { waitUntil: 'networkidle' })
+  await page.getByTestId('opening-skip').click()
 
   // ⚠ **在点开之前**就把阶段记录器装上：
   //   序幕的几个阶段最短只有 170ms，晚一步装就永远错过。
@@ -3207,8 +3211,9 @@ async function main(): Promise<void> {
   try {
     browser = await chromium.launch()
     // 全新 context：localStorage 为空，与玩家存档完全隔离
+    const recordFilm = process.argv.includes('--opening-film') && process.argv.includes('--record')
     const context = await browser.newContext({
-      recordVideo: opts.recordGate ? { dir: tmpdir(), size: parseViewport(opts.viewport) } : undefined,
+      recordVideo: opts.recordGate || recordFilm ? { dir: tmpdir(), size: parseViewport(opts.viewport) } : undefined,
       viewport: parseViewport(opts.viewport),
       deviceScaleFactor: 2,
       isMobile: true,
@@ -3216,6 +3221,36 @@ async function main(): Promise<void> {
     })
     const page = await context.newPage()
 
+    // 真正走新号建档，按视频时间码留存镜头及影片结束后的真实教学。
+    if (process.argv.includes('--opening-film')) {
+      if (!opts.api) throw new Error('--opening-film 需要 --api 隔离后端地址')
+      assertSafeOrigin(opts.api)
+      const { PREVIEW_SHOTS } = await import('../../src/presentation/utils/opening-preview.ts')
+      await injectSession(context, opts)
+      await page.goto(opts.url + '/#/')
+      for (const [start, shot] of PREVIEW_SHOTS) {
+        const frame = page.locator(`[data-testid="opening-film"][data-shot="${shot}"]`)
+        await frame.waitFor({ state: 'visible', timeout: 12000 })
+        await page.waitForFunction(time => {
+          const video = document.querySelector<HTMLVideoElement>('[data-testid="opening-film"] video')
+          return video && video.currentTime >= time
+        }, start + (shot === 'hero' ? 2.4 : 0.9), { timeout: 8000 })
+        if (!(await frame.isVisible())) throw new Error(`错过开场镜头 ${shot}`)
+        await page.screenshot({ path: outPath.replace(/\.png$/, '-' + shot + '.png') })
+      }
+      await page.getByTestId('opening-film').waitFor({ state: 'detached' })
+      await page.getByTestId('guide-highlight').waitFor({ state: 'visible' })
+      await page.getByTestId('gacha-buy-pack_newbie_ten').waitFor({ state: 'visible' })
+      await page.screenshot({ path: outPath })
+      if (recordFilm) {
+        await page.waitForTimeout(2300)
+        const recording = page.video()!
+        await context.close()
+        await recording.saveAs(outPath.replace(/\.png$/, '.webm'))
+        await recording.delete()
+      }
+      return
+    }
     let resultPath = ''
     if (process.argv.includes('--mail') || process.argv.includes('--mail-admin')) {
       const { prepareMailCapture } = await import('./mail-fixture.ts')

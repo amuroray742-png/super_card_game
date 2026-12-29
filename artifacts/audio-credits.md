@@ -1,9 +1,10 @@
 # 音频来源与许可
 
-音乐和音效由下列素材加工或生成，都可商用，不含人声。成品在 [public/audio](../public/audio/)，共 4.83 MB。
+音乐和音效由下列素材加工或生成，都可商用，不含人声。成品在 [public/audio](../public/audio/)，共 5.55 MB。
 
 | 成品 | 来源 | 许可 |
 |---|---|---|
+| 开场 CG《井里有一条江》的 D 小调弓弦与拨弦、江涛、水滴、木轴、金属轻响、石块和风声 | [make_opening.py](../tools/audiogen/make_opening.py) 程序合成。运行 `python tools/audiogen/make_opening.py` 单独发布 `opening-music.mp3` 与 `opening-sfx.mp3` | 自制 |
 | 刀剑、枪、钝器、弓箭的出手和命中，格挡、破盾 | OpenGameArt，StarNinjas，[20 Sword Sound Effects (Attacks and Clashes)](https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes) | CC0 |
 | 同上，补充布料、金属和木质声 | OpenGameArt，Kenney，[50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | CC0 |
 | 五行、治疗、蓄力、首领、短旋律单音、胜负短曲 | [make_sfx.py](../tools/audiogen/make_sfx.py) 合成 | 自制 |

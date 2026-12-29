@@ -30,6 +30,7 @@ import { playDenied, playUi, setUiSoundSettings } from './utils/ui-sound.ts'
 import { richParts } from '../content/compliance/index.ts'
 import ChallengeReplay from './components/ChallengeReplay.vue'
 import GuideOverlay from './components/GuideOverlay.vue'
+import OpeningFilm from './components/OpeningFilm.vue'
 import MailButton from './components/MailButton.vue'
 import GameIcon from './components/GameIcon.vue'
 import { openingFinished } from '../core/systems/tutorial.ts'
@@ -154,7 +155,13 @@ const offlineChannels = computed(() =>
 
 /** 登录并载入存档后才有背景音乐和界面音效 */
 const soundReady = computed(() => account.isAuthenticated && store.loaded)
-watch(() => soundReady.value && store.save.settings.music ? ambientTrack(route.name) : undefined, setAmbientMusic, { immediate: true })
+const openingFilm = computed(() => store.openingFilmPending && route.name === 'gacha')
+const revealingGuide = ref(false)
+watch(openingFilm, (show, wasPlaying) => {
+  revealingGuide.value = false
+  if (wasPlaying && !show) store.openingFilmPending = false
+})
+watch(() => soundReady.value && !openingFilm.value && route.name !== 'login' && store.save.settings.music ? ambientTrack(route.name) : undefined, setAmbientMusic, { immediate: true })
 watch(() => {
   const { sfx, music } = store.save.settings
   return soundReady.value ? { sfx, music } : undefined
@@ -328,7 +335,8 @@ function goBackBare() {
         ⚠ **全局唯一挂载点**（与 `ChallengeReplay` 同款做法）——
           引导层要能指向任意页面上的元素 ⇒ 只能挂一份。
       -->
-      <GuideOverlay />
+      <OpeningFilm v-if="openingFilm" @reveal="revealingGuide = true" @finish="store.openingFilmPending = false" />
+      <GuideOverlay v-if="!openingFilm || revealingGuide" />
 
       <!-- 底部标签栏 -->
       <nav class="tabs">

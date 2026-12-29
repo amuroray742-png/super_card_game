@@ -191,8 +191,9 @@ test.describe('抽卡入口可达（核心闭环）', () => {
     // ⚠ 新号（未过开场）：落地判定把玩家送到**当前步骤的目标路由**
     await gotoNewAccount(page, '#/')
     await expect(page).toHaveURL(/#\/gacha/)
+    await page.getByTestId('opening-skip').click()
     await expect(page.getByTestId('guide-card')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('守夜人')
+    await expect(page.getByTestId('guide-narrative')).toContainText('向别的时代求援')
     // 引导层指向「购买并开包」按钮
     await expect(page.getByTestId('guide-highlight')).toBeVisible()
   })

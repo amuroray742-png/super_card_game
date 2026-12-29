@@ -4,7 +4,7 @@ import { pinia } from './pinia'
 import { useAccountStore } from './stores/account'
 import { useGameStore } from './stores/game'
 import { ACCOUNT_STORAGE_KEYS } from '../core/config/account.ts'
-import { TUTORIAL_OPENING_STEP_INDEX } from '../core/config/tutorial.ts'
+import { OPENING_SAFE_ROUTES, TUTORIAL_OPENING_STEP_INDEX } from '../core/config/tutorial.ts'
 import { openingBlocksBackKey, openingBlocksRoute, openingStepOf } from '../core/systems/tutorial.ts'
 import { reportClientError } from '../platform/client-error.ts'
 import { sessionFlags } from '../platform/storage.ts'
@@ -269,7 +269,9 @@ router.beforeEach(async (to) => {
       //   ⚠ 评审 §14 · B10：**只有第 1 步劫持**（首次付费前），
       //   第 2–3 步**放开返回键**（深链仍拦、底栏仍灰）⇒ 口径读 core，不在这里写死。
       const isBack = !isGateRedirect && isPop && name !== def.route && openingBlocksBackKey(step)
-      if (isLanding || isBack || openingBlocksRoute(name, step)) {
+      // 首次建档即使从营地或远征直链进入，也从求援开始。合规、设置和回看仍可直接访问。
+      const filmLanding = game.openingFilmPending && (OPENING_SAFE_ROUTES as readonly string[]).includes(name)
+      if (isLanding || filmLanding || isBack || openingBlocksRoute(name, step)) {
         gateRedirectTo = def.route
         // ⚠ `replace: true`：门禁改写的是**当前这条**历史记录，
         //   不是再压一条新的 ⇒ 返回键不会攒出一串「被拦过的地址」。
