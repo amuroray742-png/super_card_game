@@ -146,12 +146,17 @@ describe('伤害公式（§6.2）', () => {
 })
 
 describe('战斗结果', () => {
-  it('MVP 为伤害最高的单位', () => {
-    const result = runBattle(setup(77))
-    if (result.mvpId) {
-      const entries = Object.entries(result.damageById).sort((a, b) => b[1] - a[1])
-      expect(result.mvpId).toBe(entries[0][0])
-    }
+  it('我方伤害第一只在我方里选，对方打得再多也不算', () => {
+    const unit = (id: string, slot: number, atk: number, side: 'ally' | 'enemy' = 'ally') => makeBattleUnit({
+      id, slot, side, skills: [testAttack], hp: 500_000, maxHp: 500_000,
+      stats: { atk, def: 0, hp: 500_000, spd: 100, crit: 0, cdmg: 0, dodge: 0, hit: 1, res: 0 },
+    })
+    const result = simulateBattle(
+      [unit('weak', 0, 100), unit('strong', 1, 200)], [unit('boss', 0, 5000, 'enemy')], { mode: 'pve', seed: 5 }, 5,
+    )
+    expect(result.damageById.boss).toBeGreaterThan(result.damageById.strong)
+    expect(result.damageById.strong).toBeGreaterThan(result.damageById.weak)
+    expect(result.allyMvpId).toBe('strong')
   })
 
   it('战斗在最大回合数内结束', () => {

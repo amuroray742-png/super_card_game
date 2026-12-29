@@ -784,8 +784,7 @@ export interface BattleResult {
    *   公平性判据要量「先手到底值多少」，必须拿到这一项。
    */
   initiativeSide: 'ally' | 'enemy'
-  mvpId: string | null
-  /** 我方伤害最高的英灵。全场 mvpId 仍可属于对方。 */
+  /** 我方伤害最高的英灵。对方打得再多也不算 */
   allyMvpId?: string | null
   survivors: string[]
   /**

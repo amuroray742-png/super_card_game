@@ -409,6 +409,32 @@ test.describe('手动挑战主线关卡（挂机改版 v11）', () => {
     await expect(panel).toContainText('本次获得')
   })
 
+  test('首领伤害最高时，“表现最佳”仍是我方队员', async ({ page }) => {
+    // 150 个种子全胜，且每场都是首领伤害第一。改数值后要重新挑等级
+    await importFixture(page, 'btlbest', (save) => {
+      giveTeam(save, ['huatuo', 'turing', 'yuanchonghuan', 'libai', 'fuhao', 'zhugeliang'], 20)
+      save.campaign.clearedStage = 30
+    })
+    await page.goto('/#/expedition')
+    await expect(page.getByTestId('stage-detail-open')).toContainText(getStage(31).name)
+    const body = await waitForAction(page, 'campaign.challenge', {
+      trigger: () => page.getByTestId('campaign-challenge').click(),
+    })
+    const { win, roster, damageById } = body.replay as BattleResult
+    const byDamage = [...roster].sort((a, b) => (damageById[b.id] ?? 0) - (damageById[a.id] ?? 0))
+    expect(win).toBe(true)
+    expect(byDamage[0].side).toBe('enemy')
+
+    const best = byDamage.find((u) => u.side === 'ally')!
+    const panel = page.getByTestId('challenge-replay')
+    await panel.getByTestId('battle-skip').click()
+    const card = panel.getByTestId('battle-mvp')
+    await expect(card).toHaveAttribute('data-unit', best.id)
+    await expect(card).toContainText(best.name)
+    await expect(card.locator('img')).toHaveJSProperty('complete', true)
+    expect(await card.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  })
+
   test('战败：win=false、不发奖、不推进进度', async ({ page }) => {
     // ⚠ `openingDone: false`：主线一关都没通 ⇒ 战败后进度**仍然是 0**
     const { accountId } = await importFixture(

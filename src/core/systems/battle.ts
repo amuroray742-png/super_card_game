@@ -523,7 +523,6 @@ export function simulateBattle(
   }
 
   const damageEntries = Object.entries(damageById).sort((a, b) => b[1] - a[1])
-  const mvpId = damageEntries.length > 0 ? damageEntries[0][0] : null
   const allyMvpId = damageEntries.find(([id, amount]) => amount > 0 && allies.some(u => u.id === id))?.[0] ?? null
 
   // 每个单位的剩余血量（双方都有）——
@@ -539,7 +538,6 @@ export function simulateBattle(
     healById,
     hpById,
     initiativeSide,
-    mvpId,
     allyMvpId,
     survivors: all.filter((u) => u.side === 'ally' && u.alive).map((u) => u.id),
     roster: buildRoster(allies, all),

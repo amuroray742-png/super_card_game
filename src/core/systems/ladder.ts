@@ -197,7 +197,6 @@ function emptyBattleResult(): BattleResult {
     healById: {},
     hpById: {},
     initiativeSide: 'ally',
-    mvpId: null,
     survivors: [],
     roster: [],
   }

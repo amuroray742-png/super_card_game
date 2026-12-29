@@ -9,7 +9,7 @@ import { computed } from 'vue'
 import DuelMvp from './DuelMvp.vue'
 import type { BattleResult } from '../../core/model/types.ts'
 import type { DropTableDef } from '../../core/config/economy.ts'
-import { portraitPath, enemyArtPath, resourceIconPath } from '../../core/config/art.ts'
+import { portraitPath, resourceIconPath } from '../../core/config/art.ts'
 import { RESOURCE_DEFS } from '../../core/config/resources.ts'
 import { formatNumber } from '../utils/format'
 import { dropTableLines } from '../utils/reward-text'
@@ -36,15 +36,15 @@ const rosterById = computed(() => {
   return map
 })
 
+/** 只在我方里选，首领打得再多也不算 */
 const mvp = computed(() => {
-  const id = props.battle.mvpId
-  if (!id) return null
-  const unit = rosterById.value[id]
-  if (!unit) return null
-  return {
+  const id = props.battle.allyMvpId
+  const unit = id ? rosterById.value[id] : undefined
+  return unit && {
+    id: unit.id,
     name: unit.name,
-    art: unit.side === 'ally' || unit.mirror ? portraitPath(unit.defId) : enemyArtPath(unit.defId),
-    damage: props.battle.damageById[id] ?? 0,
+    art: portraitPath(unit.defId),
+    damage: props.battle.damageById[unit.id] ?? 0,
   }
 })
 
@@ -84,7 +84,7 @@ const aliveCount = computed(() => props.battle.survivors.length)
     <!-- MVP -->
     <p v-if="battle.tacticalHighlight" class="tiny" data-testid="battle-highlight">{{ battle.tacticalHighlight }}</p>
     <DuelMvp v-if="duel" :battle="battle" />
-    <div v-else-if="mvp" class="mvp">
+    <div v-else-if="mvp" class="mvp" data-testid="battle-mvp" :data-unit="mvp.id">
       <img :src="mvp.art" class="mvp-art" width="36" height="36" alt="" />
       <div class="mvp-info">
         <div class="tiny muted">表现最佳</div>
