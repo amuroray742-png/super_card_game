@@ -330,7 +330,8 @@ function layoutCard(): void {
   const b = box.value
   if (panel && b) {
     const vh = window.innerHeight
-    const tabH = 58
+    // 底栏高度随机型变，从卡片自己的 `bottom`（底栏 + 8px）反推，不另写一份
+    const tabH = parseFloat(getComputedStyle(panel).bottom) - 8
     const card = cardEl.value
     // ⚠ 折叠判定一律用**展开态高度**（见 expandedHeight 的注释：不自我反馈）
     const expandedH = card ? expandedHeight(card) : panel.offsetHeight

@@ -467,6 +467,7 @@ function goBackBare() {
 .tabs {
   flex: 0 0 auto;
   height: var(--tab-h);
+  padding-bottom: var(--safe-b);
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;

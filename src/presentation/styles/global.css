@@ -30,7 +30,9 @@
   --e-shui: #5b9bc0;
   --e-huo: #d9603b;
 
-  --tab-h: 58px;
+  /* iPhone 底部横条占的高度，没有横条的机型是 0 */
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --tab-h: calc(58px + var(--safe-b));
   --top-h: 48px;
 }
 
