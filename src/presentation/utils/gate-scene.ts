@@ -1,4 +1,5 @@
 import { ARCHETYPES } from '../../core/config/archetypes.ts'
+import { TRIOS } from '../../core/config/trios.ts'
 import type { CloseupMode } from '../../core/model/types.ts'
 import {
   GATE_ART,
@@ -63,6 +64,7 @@ import { drawCutin } from './gate-cutin.ts'
 import { blastAt, drawBlast } from './gate-detonate.ts'
 import { ensemblePose, duetAt, fullDuet } from './gate-ensemble.ts'
 import { drawDuet, landing, partnerTrails } from './gate-partner-effects.ts'
+import { drawTrio, drawTrioCutin, fullTrio, trioAt, trioRush } from './gate-trio.ts'
 import { ultimateChannel, ultimateImpact } from './gate-ultimate.ts'
 import { techniqueFlight, techniqueImpact, techniqueOrigin, techniquePose } from './gate-techniques.ts'
 import {
@@ -142,6 +144,9 @@ export async function prepareGate(
   for (const cue of plan.duets) {
     if (fullDuet(cue, mode, 1)) for (const key of cue.keys) sheets.add(GATE_ULTIMATE_ART[key].path)
   }
+  for (const cue of plan.trios) {
+    if (fullTrio(cue, mode, 1)) for (const key of cue.keys) sheets.add(GATE_ULTIMATE_ART[key].path)
+  }
   const keys = new Set(tl.roster.map((u) => gateSprite(u)!.atlas))
   const hasBoss = !!plan.boss
   const dungeon = gateDungeon(stageId)
@@ -188,7 +193,7 @@ export async function prepareGate(
   for (const { ultimate } of plan.ultimates) {
     if (!splashes.has(ultimate.art.path)) ultimate.wide = true
   }
-  for (const cue of plan.duets) {
+  for (const cue of [...plan.duets, ...plan.trios]) {
     if (cue.keys.some((key) => !splashes.has(GATE_ULTIMATE_ART[key].path))) cue.wide = true
   }
   const actors = new Map(
@@ -245,6 +250,7 @@ export async function prepareGate(
     const chief = bossMoment(plan.boss, state, t)
     const duet = duetAt(plan.duets, t)
     const blast = blastAt(plan.blasts, t)
+    const trio = trioAt(plan.trios, t)
     const fast = speed > 2
     const phase = duelPhase(plan, t, fast)
     if (phase?.kind === 'mvp') {
@@ -280,6 +286,7 @@ export async function prepareGate(
         ))
     const locked = !!(
       duet ||
+      trio ||
       (chief && ['fall', 'arrival', 'break', 'enrage', 'eased', 'summon'].includes(chief.phase))
     )
     const lens = cameraAt(
@@ -479,10 +486,11 @@ export async function prepareGate(
       const stance = moment && bossPose(moment, frame, !!fracture)
       // 普通远程出手和受击仍用本人的起势与落地姿态。腾空和终结技优先用独立出招帧。
       const teamSheet = !pose && !dedicated && !st.warning && stances.get(u.id)
-      const linked = duet && (duet.cue.actor === u || duet.cue.partner === u)
-      const resting = teamSheet
-        ? ensemblePose(u.slot, sprite.style, t, plan.arrival, speed, linked ? duet.p : undefined)
-        : undefined
+      const joined = trio?.actors.includes(u) && !cast
+      const rush = joined && !fast && !death ? trioRush(trio!, u, t, (id) => positions.get(id)!) : undefined
+      const linked = joined || (duet && (duet.cue.actor === u || duet.cue.partner === u))
+      const link = joined ? (rush ? 1 : 0) : linked ? duet!.p : undefined
+      const resting = teamSheet ? ensemblePose(u.slot, sprite.style, t, plan.arrival, speed, link) : undefined
       const facing = u.mirror && !pose && !dedicated && cheers.get(u.id)
       const sheet =
         attack ||
@@ -525,6 +533,7 @@ export async function prepareGate(
         (pose?.x ?? pos.x) +
         (kick?.x ?? 0) +
         stagger +
+        (rush?.x ?? 0) +
         (resting?.x ?? 0) * size +
         ((u.slot % 3) - 1) * size * 0.16 * retreatStep
       const advance = ally ? (u.slot < 3 ? 0.39 : 0.13) : boss ? 0.045 : 0.22
@@ -535,13 +544,14 @@ export async function prepareGate(
           (ally ? 1 : -1) * (-(ranged?.advance ?? launch * advance) * pos.height + entry * 22)
       // 援军落脚不能冲到自己的血条下方。攻击姿势和飞行轨迹仍按行动时刻绘制。
       const groundLimit = ranks && !ally && !boss ? Math.min(pos.y, ground) : ground
-      const feet = pos.minTop && !pose ? Math.max(groundLimit, pos.minTop + height + 1) : groundLimit
+      const feet =
+        (pos.minTop && !pose ? Math.max(groundLimit, pos.minTop + height + 1) : groundLimit) + (rush?.y ?? 0)
       const arrival = moment?.phase === 'arrival' && !fast ? moment.p : 1
       const drop =
         height *
         (0.19 * (1 - clamp(arrival / 0.43) ** 2) - 0.04 * Math.sin(Math.PI * clamp((arrival - 0.43) / 0.29)))
       const lift = resting
-        ? Math.min(resting.lift * size, pos.minTop ? Math.max(0, feet - pos.minTop - height) : Infinity)
+        ? Math.min(resting.lift * size, pos.minTop && !rush ? Math.max(0, feet - pos.minTop - height) : Infinity)
         : 0
       const y = pose
         ? pose.feet
@@ -789,6 +799,7 @@ export async function prepareGate(
         strike(c, hit, dest, t, fast)
       }
     }
+    if (trio) drawTrio(c, trio, t, centers, (id) => positions.get(id)!.size, fast)
     if (blast) drawBlast(c, blast, t, centers, positions.get(blast.target.id)!.size, fast)
     c.restore()
     for (const { entry: e, at } of recent) {
@@ -929,6 +940,8 @@ export async function prepareGate(
               ? ['引爆 · 吸收 ', '#b0edff']
               : e.kind === 'float-chain'
               ? ['连携 ', '#ffd98a']
+              : e.kind === 'float-trio'
+              ? ['合击 ', '#ffe9a6']
               : e.kind === 'float-shield'
                 ? ['盾 ', '#89d9ff']
                 : ['−', '#fff6e9']
@@ -941,7 +954,7 @@ export async function prepareGate(
       const bossFloat = e.targetId === plan.boss?.actor.id
       const floatX = bossFloat && !ranks?.flanks ? anchor.x - w * 0.248 : anchor.x
       const text = prefix + Math.round(e.value)
-      const blastFloat = e.kind === 'float-blast' || e.kind === 'float-blast-absorb'
+      const blastFloat = e.kind === 'float-blast' || e.kind === 'float-blast-absorb' || e.kind === 'float-trio'
       const fontSize =
         blastFloat || e.kind === 'float-crit' ? (blastFloat ? 24 : 21) + (fast ? 0 : Math.round(5 * (1 - clamp(e.progress * 6)))) : 15
       const size = Math.min(fontSize, Math.floor((w * (bossFloat ? 0.5 : 0.4)) / text.length))
@@ -953,10 +966,12 @@ export async function prepareGate(
     }
     if (combo && intro === undefined && chief?.phase !== 'fall') comboLabel(c, combo, t, w, h, fast)
     const link = recent.find(
-      ({ entry: e, at }) => (e.bond || (e.detonate && e.kind === 'tactic') || (e.chain && e.kind === 'followup')) && (!cast || at >= cast.at),
+      ({ entry: e, at }) => (e.bond || ((e.detonate || e.trio) && e.kind === 'tactic') || (e.chain && e.kind === 'followup')) && (!cast || at >= cast.at),
     )
     const caption = link?.entry.bond
       ? '羁绊 · ' + link.entry.bond.name
+      : link?.entry.trio
+      ? '合击 · ' + TRIOS[link.entry.trio].name
       : link?.entry.chain
         ? `${ARCHETYPES[link.entry.chain].name}连携 · ${tl.roster.find((u) => u.id === link.entry.actorId)?.name}`
         : link && plan.blasts.find((b) => b.at === link.at)?.caption
@@ -1013,6 +1028,8 @@ export async function prepareGate(
           16,
         )
     }
+    const trioShot = trio && t < trio.cut && fullTrio(trio, mode, speed)
+    if (trio && trioShot) drawTrioCutin(c, trio, t, w, h, splashes)
     if (field && phase?.kind === 'faceoff') faceoff(c, field, w, h, phase.p)
     if (phase?.kind === 'defeat') retreat(c, w, h, phase.p, tl.roster, positions)
     c.restore()
@@ -1031,6 +1048,7 @@ export async function prepareGate(
       combo: combo?.combo,
       bond: duet?.cue.name,
       blast: blast?.archetype,
+      trio: trio && (trioShot ? 'cutin' : 'strike'),
       duo: pairShot && duet && duet.p < 0.76,
     }
   }

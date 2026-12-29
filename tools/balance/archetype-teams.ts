@@ -3,6 +3,7 @@ import { HEROES, HERO_INDEX } from '../../src/core/config/heroes/index.ts'
 import { ARCHETYPE_LIST } from '../../src/core/config/archetypes.ts'
 import { STAGES, stageEncounter } from '../../src/core/config/stages.ts'
 import { PARTNER_BY_HERO } from '../../src/core/config/partners.ts'
+import { TRIO_LIST, type TrioDef } from '../../src/core/config/trios.ts'
 import { Rng } from '../../src/core/rng.ts'
 import { heroArchetypes } from '../../src/core/systems/archetype.ts'
 import { runBattle } from '../../src/core/systems/battle.ts'
@@ -128,5 +129,19 @@ export function partnerGain(members: readonly string[], teams: readonly string[]
     return squads.reduce((sum, team, i) => sum + linked[i] - bossCeiling(team, 5, 7), 0) / squads.length
   } finally {
     members.forEach((id) => PARTNER_BY_HERO.set(id, pair))
+  }
+}
+
+/** 一组群英合击值多少，算法同上。 */
+export function trioGain(trio: TrioDef, teams: readonly string[][], seeds = 5): number {
+  const squads = teams.map((team) => [...new Set([...trio.members, ...team])].slice(0, 6))
+  const list = TRIO_LIST as TrioDef[]
+  const all = [...list]
+  const linked = squads.map((team) => bossCeiling(team, seeds, 7))
+  list.length = 0
+  try {
+    return squads.reduce((sum, team, i) => sum + linked[i] - bossCeiling(team, seeds, 7), 0) / squads.length
+  } finally {
+    list.push(...all)
   }
 }

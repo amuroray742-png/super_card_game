@@ -1,5 +1,6 @@
 import type { BattleLogEntry, BattleUnit, SkillDef, StatusEffect } from '../model/types.ts'
 import { PARTNER_BY_HERO, type PartnerDef } from '../config/partners.ts'
+import { TRIOS } from '../config/trios.ts'
 import { ARCHETYPE_PARTNER as A } from '../config/economy.ts'
 import { formatNumber } from '../utils/format.ts'
 import { living } from './battle-grid.ts'
@@ -124,21 +125,30 @@ export function cleanse(unit: BattleUnit, poisonOnly = false) {
   return true
 }
 
+/** 带标记的伤害合计。打在护盾上的也算，全额吸收时 amount 就是吸收量 */
+function dealt(log: BattleLogEntry[], mark: (e: BattleLogEntry) => unknown) {
+  return log
+    .filter((e) => e.kind === 'damage' && mark(e))
+    .reduce((sum, e) => sum + e.amount + (e.absorbed ? 0 : (e.shieldState?.absorbed ?? 0)), 0)
+}
+
 export function tacticalHighlight(log: BattleLogEntry[], units: BattleUnit[]): string | undefined {
+  const trios = log
+    .filter((e) => e.trio && e.kind === 'tactic')
+    .map(({ trio }) => `合击「${TRIOS[trio!].name}」打出 ${formatNumber(dealt(log, (e) => e.trio === trio))} 点伤害`)
   const count = log.filter((e) => e.detonate && e.kind === 'tactic').length
   if (count) {
-    // 打在护盾上的也算，全额吸收时 amount 就是吸收量
-    const total = log
-      .filter((e) => e.detonate && e.kind === 'damage')
-      .reduce((sum, e) => sum + e.amount + (e.absorbed ? 0 : (e.shieldState?.absorbed ?? 0)), 0)
+    const total = dealt(log, (e) => e.detonate)
     const chains = log.filter((e) => e.chain && e.kind === 'followup').length
     const eased = log.filter((e) => e.bossCue === 'eased').length
     return (
       `引爆 ${count} 次，共打出 ${formatNumber(total)} 点伤害` +
       (chains ? `，连携 ${chains} 次` : '') +
-      (eased ? `，克制首领 ${eased} 次` : '')
+      (eased ? `，克制首领 ${eased} 次` : '') +
+      trios.map((text) => '，' + text).join('')
     )
   }
+  if (trios.length) return trios.join('，')
   const bond = log.find((e) => e.bond)
   if (bond) return bond.text
   const guard = log.find((e) => e.kind === 'guard')

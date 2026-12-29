@@ -137,6 +137,8 @@ export type BattleEffectKind =
   | 'float-blast'
   /** 流派连携跟上的一击 */
   | 'float-chain'
+  /** 群英合击，三人打在同一目标上的合成一个数 */
+  | 'float-trio'
   /** 引爆的重击被护盾全部吸收 */
   | 'float-blast-absorb'
   | 'float-absorb'
@@ -397,18 +399,23 @@ function indexEffects(events: TimelineEvent[]) {
         // 护盾吸收和生命损失必须分开，避免同窗支援/伤害被合并。
         const blast = !!e.detonate
         const chain = !!e.chain && !e.absorbed
-        const merged = !blast && !chain && floats.find(
-          (f) => f.targetId === e.targetId && !['float-blast', 'float-blast-absorb', 'float-chain'].includes(f.kind) && (f.kind === 'float-absorb') === !!e.absorbed &&
-            ev.at - f.at <= FLOAT_MERGE_MS,
+        const trio = !!e.trio && !e.absorbed
+        const merged = !blast && !chain && floats.find((f) =>
+          f.targetId === e.targetId &&
+          (trio || f.kind === 'float-trio'
+            ? trio && f.kind === 'float-trio'
+            : !['float-blast', 'float-blast-absorb', 'float-chain'].includes(f.kind) &&
+              (f.kind === 'float-absorb') === !!e.absorbed &&
+              ev.at - f.at <= FLOAT_MERGE_MS),
         )
         if (merged) {
           merged.value += e.amount
           merged.duration = Math.max(merged.duration, ev.at + FLOAT_MS - merged.at)
-          if (e.crit) merged.kind = 'float-crit'
+          if (e.crit && !trio) merged.kind = 'float-crit'
           break
         }
         const effect: BattleEffect = {
-          kind: blast ? (e.absorbed ? 'float-blast-absorb' : 'float-blast') : chain ? 'float-chain' : e.absorbed ? 'float-absorb' : e.crit ? 'float-crit' : 'float-damage',
+          kind: blast ? (e.absorbed ? 'float-blast-absorb' : 'float-blast') : chain ? 'float-chain' : trio ? 'float-trio' : e.absorbed ? 'float-absorb' : e.crit ? 'float-crit' : 'float-damage',
           targetId: e.targetId,
           actorId: e.actorId,
           value: e.amount,

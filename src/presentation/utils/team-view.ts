@@ -19,6 +19,7 @@
 import { HEROES, HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { ARCHETYPES } from '../../core/config/archetypes.ts'
 import { heroArchetypes, type TeamArchetype } from '../../core/systems/archetype.ts'
+import { TRIO_BY_HERO, TRIO_LIST, type TrioDef } from '../../core/config/trios.ts'
 import {
   FRONT_SLOTS,
   preferredSlotForRole,
@@ -166,12 +167,56 @@ export function archetypeMembers(save: SaveData, id: ArchetypeId, role: Archetyp
   const side = role === 'maker' ? 'makes' : 'uses'
   const order = { team: 0, owned: 1, missing: 2 }
   return HEROES.filter((h) => heroArchetypes(h)[side].includes(id))
-    .map((h): ArchetypeMember => ({
-      id: h.id,
-      name: h.name,
-      state: save.team.slots.includes(h.id) ? 'team' : save.heroes[h.id] ? 'owned' : 'missing',
-    }))
+    .map((h) => memberOf(save, h))
     .sort((a, b) => order[a.state] - order[b.state])
+}
+
+function memberOf(save: SaveData, { id, name }: HeroDef): ArchetypeMember {
+  return { id, name, state: save.team.slots.includes(id) ? 'team' : save.heroes[id] ? 'owned' : 'missing' }
+}
+
+export interface TrioProgress {
+  trio: TrioDef
+  members: ArchetypeMember[]
+  /** 还差几位没上阵 */
+  missing: number
+}
+
+export function trioProgress(save: SaveData, trio: TrioDef): TrioProgress {
+  const members = trio.members.map((id) => memberOf(save, HERO_INDEX.get(id)!))
+  return { trio, members, missing: members.filter((m) => m.state !== 'team').length }
+}
+
+/** 六组合击，已凑齐和差得少的排前面 */
+export function trioProgressList(save: SaveData): TrioProgress[] {
+  return TRIO_LIST.map((trio) => trioProgress(save, trio)).sort((a, b) => a.missing - b.missing)
+}
+
+/** 阵位页那一行：能放哪组合击，或者只差一位的那组差谁。离得远时不提。 */
+export function trioHint(save: SaveData): { title: string; detail: string } | undefined {
+  const list = trioProgressList(save)
+  const ready = list.filter((t) => !t.missing)
+  if (ready.length) {
+    return {
+      title: `可放合击「${ready.map((t) => t.trio.name).join('」「')}」`,
+      detail: names(ready[0].members) + (ready.length > 1 ? '等' : ''),
+    }
+  }
+  const near = list.filter((t) => t.missing === 1)
+  if (!near.length) return
+  // 手上有人能补的先说
+  const last = (t: TrioProgress) => t.members.find((m) => m.state !== 'team')!
+  const pick = near.find((t) => last(t).state === 'owned') ?? near[0]
+  return {
+    title: `合击「${pick.trio.name}」还差一位`,
+    detail: (last(pick).state === 'owned' ? '可以换上' : '可以招募') + last(pick).name,
+  }
+}
+
+/** 选人列表里的合击标签，同组已有人上阵才提示 */
+export function trioTag(save: SaveData, heroId: string): string | undefined {
+  const trio = TRIO_BY_HERO.get(heroId)
+  if (trio?.members.some((id) => id !== heroId && save.team.slots.includes(id))) return '合击 ' + trio.name
 }
 
 /** 选人列表里的分工标签 */

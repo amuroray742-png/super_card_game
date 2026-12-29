@@ -102,6 +102,9 @@ export type SkillEffect =
 /** 流派：队友制造状态，另一人引爆。依次为标定、灼毒、震慑、护盾 */
 export type ArchetypeId = 'designate' | 'dot' | 'stun' | 'shield'
 
+/** 群英合击：鸿门宴、赤壁、漠北之战、蜀汉名将、希腊师承、天文历算 */
+export type TrioId = 'hongmen' | 'chibi' | 'mobei' | 'shuhan' | 'xila' | 'tianwen'
+
 export interface SkillDef {
   id: string
   name: string
@@ -747,6 +750,8 @@ export interface BattleLogEntry {
   detonate?: { archetype: ArchetypeId; maker: string; splash?: boolean; shieldLeft?: number }
   /** 流派连携：引爆之后，同流派队友跟上的一击。宣告条目与那一击都带 */
   chain?: ArchetypeId
+  /** 群英合击。宣告条目与随后三人打出的伤害都带 */
+  trio?: TrioId
   impact?: { scope: SkillTarget; intended: string[]; actual: string[]; slots: number[] }
   telegraph?: { scope: SkillTarget; executeAtRound: number; column?: number }
 }

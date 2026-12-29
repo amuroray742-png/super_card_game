@@ -11,12 +11,13 @@ import { useAccountStore } from '../stores/account'
 import { storage } from '../../platform/storage.ts'
 import { GAME_TITLE } from '../../core/config/game-terms.ts'
 import { BATTLE } from '../../core/config/economy.ts'
-import { GATE_BOSS_DEMOS, GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE, WEAPON_DEMOS } from '../../core/config/art.ts'
+import { GATE_BOSS_DEMOS, GATE_DEMO_STAGES, GATE_SHOWCASE_STAGE, TRIO_DEMOS, WEAPON_DEMOS } from '../../core/config/art.ts'
 import { getChapter, getStage } from '../../core/config/stages.ts'
 import { getEnemy } from '../../core/config/enemies.ts'
 import { getHero } from '../../core/config/heroes/index.ts'
 import { CLOSEUP_MODES, type CloseupMode, type BattleResult } from '../../core/model/types.ts'
 import { DUNGEON_DEMOS, previewDuel, previewDungeonGate, previewGate, type GateDemoTeam } from '../../core/systems/gate-preview.ts'
+import { teamTrios } from '../../core/systems/trio.ts'
 import { LADDER_TIERS } from '../../core/config/ladder.ts'
 import { unlockBattleSound, unlockUiSound } from '../utils/battle-sound'
 import BattleCanvas from '../components/BattleCanvas.vue'
@@ -76,6 +77,12 @@ function playDungeon(stage: string) {
   showcaseSpeed.value = 1
   sample.value = { stage, battle: previewDungeonGate(stage, store.nextBattleSeed()), showcase: 'dungeon' }
 }
+
+const startAt = computed(() => {
+  const key = sample.value?.showcase
+  if (TRIO_DEMOS.some((team) => team.key === key)) return 'trio'
+  return !fromOpening.value && showcases.some((team) => team.key === key) ? 'ultimate' : undefined
+})
 
 function setSampleSpeed(value: number) {
   if (sample.value?.showcase) showcaseSpeed.value = value
@@ -322,6 +329,15 @@ async function doReset() {
           <span><span v-for="id in team.ids" :key="id">{{ getHero(id).name }}</span></span>
         </button>
       </div>
+      <b class="tiny">群英合击 · 从合击前开始</b>
+      <div class="trial-grid">
+        <button v-for="team in TRIO_DEMOS" :key="team.key" class="btn showcase-team"
+          :data-testid="'gate-demo-' + team.key" @click="playSample(GATE_SHOWCASE_STAGE, team.key)">
+          <b>{{ teamTrios(team.ids).map((trio) => trio.name).join('、') }}</b>
+          <span><span v-for="id in team.ids" :key="id">{{ getHero(id).name }}</span></span>
+        </button>
+      </div>
+      <p class="tiny muted">每队连放两组，间隔一回合。临时使用 1 倍速和每次特写。</p>
       <b class="tiny">六人终结技 · 连放试映</b>
       <label class="tiny showcase-opening">
         <input v-model="fromOpening" type="checkbox" data-testid="gate-from-opening" />
@@ -345,7 +361,7 @@ async function doReset() {
       </div>
       <template v-if="sample">
         <BattleCanvas :battle="sample.battle" :stage-id="sample.stage"
-          :start-at-ultimate="!!sample.showcase && showcases.some(team => team.key === sample?.showcase) && !fromOpening" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
+          :start-at="startAt" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
           :closeup="sample.showcase === 'boss' ? 'off' : sample.showcase ? 'all' : settings.closeup"
           :sfx="settings.sfx" :music="settings.music" @close="sample = undefined"
           @finished="sampleDone = true" @restarted="sampleDone = false" @speed-change="setSampleSpeed" />

@@ -19,10 +19,12 @@
  */
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useGameStore } from '../stores/game'
-import { arenaBondProgressList, bondProgressList, sortBondProgress } from '../utils/team-view.ts'
+import { arenaBondProgressList, bondProgressList, sortBondProgress, trioProgressList } from '../utils/team-view.ts'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock.ts'
 import ArchetypeLine from './ArchetypeLine.vue'
+import TrioLine from './TrioLine.vue'
 import { CHAIN_RULE } from '../../core/config/archetypes.ts'
+import { TRIO_RULE } from '../../core/config/trios.ts'
 import BondLine from './BondLine.vue'
 
 const props = defineProps<{ arena?: boolean }>()
@@ -59,6 +61,10 @@ onBeforeUnmount(() => unlockBodyScroll())
         <template v-else>
           <p class="tiny muted">{{ CHAIN_RULE }}</p>
           <ArchetypeLine v-for="a in store.archetypes" :id="a.id" :key="a.id" :team="a" />
+          <div class="panel-title trio-title"><span>群英合击</span></div>
+          <p class="tiny muted">{{ TRIO_RULE }}</p>
+          <TrioLine v-for="t in trioProgressList(store.save)" :key="t.trio.id" :progress="t" />
+          <div class="panel-title trio-title"><span>搭档</span></div>
         </template>
         <p v-if="!arena" class="tiny muted">指定两人同时上阵且存活时可联动，每对每回合至多一次。</p>
         <div v-if="list.length === 0" class="empty">暂无羁绊</div>

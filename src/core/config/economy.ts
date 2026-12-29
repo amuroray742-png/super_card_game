@@ -1572,6 +1572,20 @@ export const ARCHETYPE_PARTNER = {
   TURNS: 2,
 } as const
 
+/** 群英合击数值，按每组约强 3% 定。改动后跑 `npm run balance:archetype`。 */
+export const TRIO = {
+  /** 最早第几回合放 */
+  ROUND: 2,
+  /** 每一击的攻击倍率 */
+  STRIKE: { hongmen: 3, chibi: 4, mobei: 5, shuhan: 5.5, xila: 3, tianwen: 5 },
+  /** 灼烧每回合的伤害、降防、加攻、降攻和它们的持续回合 */
+  BURN: 0.18,
+  CORRODE: 0.3,
+  HEARTEN: 0.12,
+  WEAKEN: 0.25,
+  TURNS: 2,
+} as const
+
 /** PvE 个人战技与终结技的标定参数。 */
 export const PVE_TACTICS = {
   strike: 1.55, finisher: 2.5, columnRatio: 0.72, shieldStrike: 1.25,

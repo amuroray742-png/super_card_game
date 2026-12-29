@@ -21,6 +21,7 @@ import { planLeap, type Leap } from './gate-melee.ts'
 import { duetAt, fullDuet, planArrival, planDuets, type PartnerCue } from './gate-ensemble.ts'
 import { planBoss, type BossPlan, type summonRanks } from './gate-boss.ts'
 import { planBlasts } from './gate-detonate.ts'
+import { fullTrio, planTrios, trioAt, TRIO_FACTOR, type TrioCue } from './gate-trio.ts'
 
 export function canShowGate(stage: BattleStageId | undefined, roster: BattleUnitRosterEntry[]) {
   return hasGateScene(stage) && roster.length > 0 && roster.every((unit) => !!gateSprite(unit))
@@ -165,6 +166,7 @@ export function directGate(tl: BattleTimeline) {
   const contacts = planContacts(tl, casts)
   const arrival = planArrival(tl)
   const duets = planDuets(tl)
+  const trios = planTrios(tl)
   for (const cue of duets) {
     cue.wide = Object.values(projectState(tl, cue.at).units).some((unit) => unit.warning)
   }
@@ -177,8 +179,9 @@ export function directGate(tl: BattleTimeline) {
     strikes: [...contacts.values()],
     arrival,
     duets,
+    trios,
     blasts: planBlasts(tl),
-    pace: planPace(ultimates, contacts, duets, arrival, boss),
+    pace: planPace(ultimates, contacts, duets, trios, arrival, boss),
   }
 }
 
@@ -206,7 +209,7 @@ function planContacts(tl: BattleTimeline, casts: Cast[]) {
     if (!actor || !target) continue
     // 波及只算普通命中，免得一次引爆连停好几下
     const blast = e.detonate && !e.detonate.splash ? e.detonate.archetype : undefined
-    const kind = e.bossCue === 'thorns' ? 'thorns' : e.crit ? 'crit' : heavy.has(ev) || blast ? 'heavy' : 'normal'
+    const kind = e.bossCue === 'thorns' ? 'thorns' : e.crit ? 'crit' : heavy.has(ev) || blast || e.trio ? 'heavy' : 'normal'
     let combo = 1
     if (actor.side === 'ally' && target.side === 'enemy' && kind !== 'thorns' && !e.absorbed && e.actionId !== undefined) {
       if (round !== e.round || action !== e.actionId) counts.clear()
@@ -223,6 +226,7 @@ function planContacts(tl: BattleTimeline, casts: Cast[]) {
       combo,
       finisher: (actor.side === 'ally' || actor.mirror === true) && heavy.has(ev),
       ...(blast ? { blast } : {}),
+      ...(e.trio ? { trio: true } : {}),
     })
   }
   return hits
@@ -237,6 +241,8 @@ export interface Contact {
   finisher: boolean
   /** 引爆的是哪个流派 */
   blast?: ArchetypeId
+  /** 群英合击里的一击 */
+  trio?: boolean
 }
 
 // 在起跳前的 40ms 里展开立绘，战报仍只有一个时钟。命中窗口略微放慢，留出余光。
@@ -251,6 +257,7 @@ function planPace(
   ultimates: Cast[],
   contacts: Map<number, Contact>,
   duets: PartnerCue[],
+  trios: TrioCue[],
   arrival: ReturnType<typeof planArrival>,
   boss?: BossPlan,
 ) {
@@ -279,12 +286,12 @@ function planPace(
       { at: focus - 140, end: Math.min(cast.end, focus + 150), factor: 1.8, cast },
     ]
   })
-  // 将暴击和引爆后的 12ms 展开成 84ms。与首领阶段互斥的伤害事件共享同一条时间轴。
+  // 将暴击、引爆和合击后的 12ms 展开成 84ms。与首领阶段互斥的伤害事件共享同一条时间轴。
   const pauses = [...contacts.values()]
-    .filter((c) => c.kind === 'crit' || c.blast)
+    .filter((c) => c.kind === 'crit' || c.blast || c.trio)
     .map((c) => ({ at: c.at, end: c.at + 12, factor: 7 }))
   const cues = [...(boss?.cues ?? []), ...pauses, ...(arrival ? [arrival] : [])]
-  const points = [...new Set([...shots, ...cues, ...duets].flatMap((w) => [w.at, w.end]))].sort(
+  const points = [...new Set([...shots, ...cues, ...duets, ...trios.map(({ at, cut }) => ({ at, end: cut }))].flatMap((w) => [w.at, w.end]))].sort(
     (a, b) => a - b,
   )
   return points.slice(1).flatMap((end, i) => {
@@ -292,7 +299,9 @@ function planPace(
     const shot = shots.find((s) => s.at <= at && s.end > at)
     const factor = cues.reduce((f, c) => (c.at <= at && c.end > at ? Math.max(f, c.factor) : f), 1)
     const duet = duetAt(duets, at)?.cue
-    return shot || duet || factor > 1 ? [{ at, end, shot, duet, baseFactor: factor }] : []
+    const cue = trioAt(trios, at)
+    const trio = cue && at < cue.cut ? cue : undefined
+    return shot || duet || trio || factor > 1 ? [{ at, end, shot, duet, trio, baseFactor: factor }] : []
   })
 }
 
@@ -308,13 +317,14 @@ export function advanceGateTime(
   let left = elapsed * speed
   if (speed > 2) return Math.min(plan.tl.duration, t + left)
   for (let i = Math.max(0, startedCount(plan.pace, from) - 1); i < plan.pace.length; i++) {
-    const { at, end, shot, duet, baseFactor } = plan.pace[i]
+    const { at, end, shot, duet, trio, baseFactor } = plan.pace[i]
     if (at >= t + left) break
     if (end <= t) continue
     const factor = Math.max(
       baseFactor,
       shot && fullCut(shot.cast, mode, speed) ? shot.factor : 1,
       duet && fullDuet(duet, mode, speed) ? 2.8 : 1,
+      trio && fullTrio(trio, mode, speed) ? TRIO_FACTOR : 1,
     )
     if (factor === 1) continue
     if (t < at) {

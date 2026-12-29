@@ -215,6 +215,13 @@ export function soundCues(plan: GatePlan, from: number, to: number, speed: numbe
     else if (e.guarded && e.kind === 'damage') add('shield', 0.4, { rate: 1.25, pan })
 
     if (e.bond) add('bond', 0.9)
+    else if (e.trio && e.kind === 'tactic') {
+      // 三人依次入场各一声鼓，题字落下时一声钟。特写放慢了时间，倍速和关闭特写时鼓点收紧
+      const gap = speed > 2 ? 0.05 : 0.16
+      add('ult-charge', 1, { heavy: true, duck: true })
+      for (let i = 0; i < 3; i++) add('note-drum', 1, { rate: 0.8 + i * 0.16, delay: 0.05 + i * gap, pan: [-0.5, 0.5, 0][i] })
+      add('note-bell', 0.9, { rate: 0.75, delay: 0.05 + 4 * gap })
+    }
     else if (e.detonate && e.kind === 'tactic') {
       // 锁定声越来越急，接下一条的重击
       const [name, rate] = blastSounds[e.detonate.archetype].rise

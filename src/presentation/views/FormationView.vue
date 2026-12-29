@@ -39,6 +39,7 @@ import {
   filledSlotCount,
   formationSlotRows,
   nearestBond,
+  trioHint,
 } from '../utils/team-view.ts'
 import { formatNumber, formatPower } from '../utils/format'
 import { chargeRuleText } from '../../core/utils/charge.ts'
@@ -77,14 +78,15 @@ const bondProgress = computed(() => bondProgressList(store.bondStates))
 const activeBonds = computed(() => bondProgress.value.filter((b) => b.active).length)
 const nearest = computed(() => nearestBond(bondProgress.value))
 const archetype = computed(() => archetypeHint(store.save, store.archetypes))
+const trio = computed(() => trioHint(store.save))
 
 /** 自动编队方案（core 纯函数） */
 const autoPlan = computed(() => planAutoTeam(store.save))
 /** 方案凑成了哪一套，或者还差哪种人 */
-const autoArchetype = computed(() => {
+const autoHints = computed(() => {
   const { slots, heroIds } = autoPlan.value
   const save = { ...store.save, team: { ...store.save.team, slots } }
-  return archetypeHint(save, teamArchetypes(heroIds.map((id) => HERO_INDEX.get(id)!)))
+  return [archetypeHint(save, teamArchetypes(heroIds.map((id) => HERO_INDEX.get(id)!))), trioHint(save)]
 })
 
 /**
@@ -199,6 +201,15 @@ async function applyAuto(): Promise<void> {
       <b>{{ archetype.title }}</b> <span class="muted">{{ archetype.detail }} ›</span>
     </button>
 
+    <button
+      v-if="trio"
+      class="tiny formation-hint formation-archetype"
+      data-testid="formation-trio-hint"
+      @click="bondOpen = true"
+    >
+      <b>{{ trio.title }}</b> <span class="muted">{{ trio.detail }} ›</span>
+    </button>
+
     <!-- 羁绊提示：离激活最近的那条（铁律 #27：养成规则必须在玩家眼前） -->
     <div
       v-if="bondProgress.length > 0"
@@ -293,7 +304,11 @@ async function applyAuto(): Promise<void> {
           先凑齐一套流派（<b>制造者</b>、<b>利用者</b>和能治疗或加盾的人），再按战力补满 6 人。会覆盖当前阵容。
         </p>
         <p class="tiny" style="margin: 0 0 8px; line-height: 1.7" data-testid="formation-autofill-archetype">
-          <b style="color: var(--c-gold-2)">{{ autoArchetype.title }}</b> <span class="muted">{{ autoArchetype.detail }}</span>
+          <template v-for="hint in autoHints" :key="hint?.title">
+            <span v-if="hint" style="display: block">
+              <b style="color: var(--c-gold-2)">{{ hint.title }}</b> <span class="muted">{{ hint.detail }}</span>
+            </span>
+          </template>
         </p>
         <div class="row-between tiny" style="margin-bottom: 4px">
           <b>前排</b>

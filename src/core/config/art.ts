@@ -180,6 +180,15 @@ export const GATE_ULTIMATE_ART = {
   trigram:  { path: harmony, x: 0,   width: 766, height: 1024 },
   lute:     { path: harmony, x: 770, width: 766, height: 1024 },
 } satisfies Record<GateStyle | GateTechnique, { path: string; x: number; width: number; height: number }>
+/** 脸在专属立绘里的横向位置，三人合击特写按它把脸摆到窄框正中 */
+export const GATE_FACE_X: Partial<Record<GateStyle | GateTechnique, number>> = {
+  banquet: 0.62, scroll: 0.36, quake: 0.69,
+  fire: 0.6, trigram: 0.57, edict: 0.55,
+  dune: 0.48, falcon: 0.58, rush: 0.61,
+  dragon: 0.66, roar: 0.53, hawkeye: 0.33,
+  dialogue: 0.65, logic: 0.63, solar: 0.42,
+  cosmos: 0.71, lodestone: 0.54, orbit: 0.63,
+}
 export type MeleeStyle = 'cleave' | 'thrust' | 'crescent'
 export interface GateSprite {
   atlas: Exclude<keyof typeof GATE_ART, GateLandscape | 'leap' | 'techniques' | 'fracture'>
@@ -358,6 +367,12 @@ export const gateAttackFrame = gateStanceFrame
 export const WEAPON_DEMOS = [
   { key: 'blades', name: '跳斩与追射', ids: ['xiangyu', 'zhaoyun', 'zhangfei', 'libai', 'hanxin', 'liguang'] },
   { key: 'ranged', name: '机关与术法', ids: ['napoleon', 'luban', 'tesla', 'zhugeliang', 'wangzhaojun', 'huatuo'] },
+] as const
+/** 每队凑齐两组群英合击，依次在第二、第三回合放出 */
+export const TRIO_DEMOS = [
+  { key: 'feast', ids: ['fankuai', 'caocao', 'xiangyu', 'zhangliang', 'zhouyu', 'zhugeliang'] },
+  { key: 'steppe', ids: ['zhaoyun', 'zhangfei', 'weiqing', 'huoqingbing', 'huangzhong', 'liguang'] },
+  { key: 'sages', ids: ['alexander', 'aristotle', 'zhangheng', 'sugeliadi', 'shenkuo', 'zuchongzhi'] },
 ] as const
 /** 侧身、举手、面向玩家致意。只在胜利时载入。 */
 export function gateVictoryPath(key: GateStyle | GateTechnique) {

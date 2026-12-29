@@ -2004,6 +2004,7 @@
     - 引爆与连携的规则只在 `core/systems/archetype.ts`：每人每回合引爆一次，消耗别人留下的状态，全队每回合连携一次，竞技场不生效。演出、音效、战报和结算都读战报条目的 `detonate` 与 `chain`，表现层不自行判断。
     - 一键编队由 `planAutoTeam` 先凑制造者、利用者和保队的人，再按战力补满。确认框和阵位页共用 `archetypeHint`。
     - 改招式、引爆倍率或搭档数值后跑 `npm run balance:archetype`，再按顺序重标主线、副本和天梯。设置页的试映队伍、首领试映等级和端到端用例都要重新挑等级。
+    - 群英合击写在 `core/config/trios.ts`，规则在 `core/systems/trio.ts`，演出、音效、战报和结算只读条目的 `trio`。每人最多属于一组，由 `validate:config` 检查。平均只加约 3%，别为它改一键编队的取舍，参考队也不要凑齐任何一组。新增一组要登记立绘的脸部位置 `GATE_FACE_X` 和收尾纹样。
 
 99. **首领机制可以被对口流派克制，规则只在 `core/systems/boss-mechanics.ts`**：
     - 机制和对口流派写在 `config/enemies.ts` 的 `mechanic`，`counter` 填流派。首领被对口流派引爆后，机制减弱或失效 `BOSS_COUNTER.ROUNDS` 回合，全队受益。连续引爆只延长时间，不重复写战报。机制还没起作用时不算克制。
@@ -2025,7 +2026,7 @@ npm run balance:report   # 投放回收表：速度口径下逐章回收比 + �
 npm run balance:newplayer # 新号基线：真实新手资源下的首抽 / 首日成长 / 卡点 / 十连节奏
 npm run balance:ladder   # 三队天梯：逐层逐梯队实战通关率 + 三队养成成本 + 推进节奏
 npm run balance:camp     # 营地经营：每周结晶、升级节奏与收支
-npm run balance:archetype # 流派强度：完整一套、三人核心与纯输出队对比，以及 36 对搭档各值多少
+npm run balance:archetype # 流派强度：完整一套、三人核心与纯输出队对比，以及 36 对搭档、六组合击各值多少
 npm run balance:pvp      # 竞技对局样本：养成隔离 + 胜率偏差 + 先手偏差（合成样本）
 npm run validate:config  # 配置自洽性
 npm test                 # 单测（含十项 PvP 隔离断言）

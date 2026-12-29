@@ -46,7 +46,7 @@ import {
   type TempleStatus,
 } from '../utils/temple-filter.ts'
 import { heroPower, heroRuntime } from '../utils/hero-view.ts'
-import { archetypeTags, slotLabel } from '../utils/team-view.ts'
+import { archetypeTags, slotLabel, trioTag } from '../utils/team-view.ts'
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scroll-lock.ts'
 import { formatNumber, formatPower } from '../utils/format'
 import type { Element, Rarity, Role } from '../../core/model/types.ts'
@@ -419,6 +419,7 @@ onBeforeUnmount(() => unlockBodyScroll())
                 <span class="tag">{{ row.role }}</span>
                 <span class="tiny" :class="`el-${row.element}`">{{ row.element }}</span>
                 <span v-for="tag in archetypeTags(row.id)" :key="tag" class="tag tag-sr">{{ tag }}</span>
+                <span v-if="trioTag(store.save, row.id)" class="tag tag-ssr">{{ trioTag(store.save, row.id) }}</span>
               </div>
               <div class="tiny muted">
                 Lv{{ row.level }} · {{ '★'.repeat(row.star) }} · 推荐{{

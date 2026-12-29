@@ -25,6 +25,7 @@ import { RELIC_DEFS, RELIC_SETS } from '../src/core/systems/relic.ts'
 import { ENEMY_INDEX, getEnemy } from '../src/core/config/enemies.ts'
 import { PARTNERS } from '../src/core/config/partners.ts'
 import { ARCHETYPE_LIST } from '../src/core/config/archetypes.ts'
+import { TRIO_LIST } from '../src/core/config/trios.ts'
 import { heroArchetypes } from '../src/core/systems/archetype.ts'
 import { BONDS } from '../src/core/config/bonds.ts'
 import {
@@ -150,6 +151,10 @@ for (const a of ARCHETYPE_LIST) {
   const common = HEROES.filter(h => h.rarity !== 'SSR').map(heroArchetypes)
   if (!common.some(h => h.makes.includes(a.id)) || !common.some(h => h.uses.includes(a.id)))
     err('B/REF', `${a.name}要能只用 SR 及以下凑齐`)
+}
+checkUnique('群英合击成员', TRIO_LIST.flatMap((t) => t.members))
+for (const t of TRIO_LIST) {
+  for (const id of t.members) if (!HEROES.some((h) => h.id === id)) err('B/REF', `合击「${t.name}」的成员 ${id} 不在名册中`)
 }
 checkUnique('敌人', [...ENEMY_DEFS.keys()])
 checkUnique('BOSS', [...BOSS_DEFS.keys()])
@@ -1337,7 +1342,7 @@ console.log('='.repeat(78))
 console.log('《超级圣杯战争》配置校验')
 console.log('='.repeat(78))
 console.log(
-  `\n  英灵 ${HEROES.length} · 遗物 ${RELIC_DEFS.size} · 套装 ${RELIC_SETS.size} · PvE 搭档 ${PARTNERS.length} 对 · 竞技羁绊 ${BONDS.length}`,
+  `\n  英灵 ${HEROES.length} · 遗物 ${RELIC_DEFS.size} · 套装 ${RELIC_SETS.size} · PvE 搭档 ${PARTNERS.length} 对 · 群英合击 ${TRIO_LIST.length} 组 · 竞技羁绊 ${BONDS.length}`,
 )
 console.log(
   `  敌人 ${ENEMY_DEFS.size} · BOSS ${BOSS_DEFS.size} · 关卡 ${STAGES.length} · 卡池 ${POOLS.length} · 掉落表 ${Object.keys(DROP_TABLES).length}`,

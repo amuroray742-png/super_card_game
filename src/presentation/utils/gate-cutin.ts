@@ -28,8 +28,13 @@ function brush(c: Pen, w: number, h: number, color: string) {
   }
 }
 
-function lettering(c: Pen, w: number, ult: Ultimate, p: number) {
-  const [accent] = accents[ult.technique ?? ult.style]
+/** 书法题字：上方一行小字，正中大字，右侧一枚印章。 */
+export function lettering(
+  c: Pen,
+  w: number,
+  { accent, over, title, seal }: { accent: string; over: string; title: string; seal: string },
+  p: number,
+) {
   c.save()
   c.rotate(-0.074)
   c.translate(w * (1 - ease((p - 0.08) / 0.22)) * 0.55, 0)
@@ -40,7 +45,7 @@ function lettering(c: Pen, w: number, ult: Ultimate, p: number) {
   c.font = 'bold ' + Math.round(w * 0.058) + 'px ' + face
   c.textAlign = 'center'
   c.textBaseline = 'middle'
-  const n = Array.from(ult.actor.name).join(' ')
+  const n = Array.from(over).join(' ')
   const nameW = c.measureText(n).width
   c.fillStyle = '#171119'
   c.fillRect(-nameW / 2 - 12, -w * 0.26, nameW + 24, w * 0.095)
@@ -55,7 +60,7 @@ function lettering(c: Pen, w: number, ult: Ultimate, p: number) {
     c.fillRect(-3, -3, 6, 6)
     c.restore()
   }
-  const glyphs = Array.from(ult.name)
+  const glyphs = Array.from(title)
   const size = w * Math.min(0.188, 0.745 / glyphs.length)
   const gold = c.createLinearGradient(0, -size * 0.52, 0, size * 0.5)
   gold.addColorStop(0, '#fff6be')
@@ -80,13 +85,15 @@ function lettering(c: Pen, w: number, ult: Ultimate, p: number) {
   })
   c.translate((size * glyphs.length) / 2 + w * 0.018, -w * 0.062)
   c.fillStyle = '#a71e18'
-  c.fillRect(-w * 0.034, -3, w * 0.068, w * 0.155)
+  const stamp = Array.from(seal)
+  const sealH = w * (0.02 + 0.045 * stamp.length)
+  c.fillRect(-w * 0.034, -3, w * 0.068, sealH)
   c.lineWidth = 1
   c.strokeStyle = '#ffce87'
-  c.strokeRect(-w * 0.031, -2, w * 0.062, w * 0.149)
+  c.strokeRect(-w * 0.031, -2, w * 0.062, sealH - w * 0.006)
   c.font = 'bold ' + Math.round(w * 0.043) + 'px ' + face
   c.fillStyle = '#fff2c1'
-  Array.from('终结技').forEach((s, i) => c.fillText(s, 0, w * (0.023 + 0.045 * i)))
+  stamp.forEach((s, i) => c.fillText(s, 0, w * (0.023 + 0.045 * i)))
   c.restore()
 }
 
@@ -178,7 +185,7 @@ export function drawCutin(c: Pen, w: number, h: number, ult: Ultimate, p: number
   }
   c.save()
   c.translate(w / 2, titleY)
-  lettering(c, w, ult, p)
+  lettering(c, w, { accent: light, over: ult.actor.name, title: ult.name, seal: '终结技' }, p)
   c.restore()
   c.translate(w / 2, mid)
   c.rotate(-Math.atan(0.18))

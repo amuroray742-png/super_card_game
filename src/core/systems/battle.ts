@@ -39,6 +39,7 @@ import { ARCHETYPE, ARENA_CAPS, BATTLE, ELEMENT_BEATS } from '../config/economy.
 import { ARCHETYPES } from '../config/archetypes.ts'
 import { bossEased, bossGuard, counterBoss, settleBoss } from './boss-mechanics.ts'
 import { BattlePartners, cleanse, tacticalHighlight } from './partner-battle.ts'
+import { BattleTrios, trioStrikes, type TeamTrio } from './trio.ts'
 import {
   chainFollower,
   detonationTarget,
@@ -275,6 +276,7 @@ export function simulateBattle(
   const healById: Record<string, number> = {}
   const all = [...allies, ...enemies]
   const partners = ctx.mode === 'arena' ? undefined : new BattlePartners(all)
+  const trios = ctx.mode === 'arena' ? undefined : new BattleTrios(allies)
   /** 敌人出场序号：召唤物用它生成唯一 id（`def.id#序号`） */
   let enemySerial = all.filter((u) => u.side === 'enemy').length
 
@@ -299,7 +301,7 @@ export function simulateBattle(
   const reported = new Map<string, BattleCondition[]>()
   const changed = new Set<BattleUnit>()
   const push = (entry: BattleLogEntry) => {
-    if (entry.kind === 'skill') { actionId++; inAction = true }
+    if (entry.kind === 'skill' || (entry.trio && entry.kind === 'tactic')) { actionId++; inAction = true }
     // 竞技不启用搭档联动，仍需按行动关联镜像双方的出手与落点。
     if (inAction) entry.actionId = actionId
     if (entry.condition || entry.bond || entry.detonate || entry.skillStatus === 'cleanse' || entry.kind === 'death') {
@@ -340,6 +342,9 @@ export function simulateBattle(
       amount: 0,
       text: `第 ${round} 回合`,
     })
+
+    const trio = trios?.next(round)
+    if (trio) performTrio(trio, all, ctx, rng, hooks)
 
     // 行动顺序：按速度降序（同速按 id 稳定排序，保证可复现）
     const order = computeTurnOrder(all, allyFirstOnTie)
@@ -1044,6 +1049,43 @@ function performSkill(
       })
     }
   }
+}
+
+/** 群英合击：三人依次出手，再由第一人结算附加效果。不引爆，也不产蓄力。 */
+function performTrio(team: TeamTrio, all: BattleUnit[], ctx: BattleContext, rng: Rng, hooks: EffectHooks) {
+  const { trio, units } = team
+  const [lead] = units
+  const strikes = trioStrikes(team, all)
+  if (!strikes.length) return
+  const cast: BattleLogEntry = {
+    round: hooks.round,
+    kind: 'tactic',
+    actorId: lead.id,
+    targetId: strikes[0].target.id,
+    amount: 0,
+    trio: trio.id,
+    text: `${units.map((u) => u.name).join('、')}合击「${trio.name}」`,
+  }
+  hooks.push(cast)
+  for (const { source, target } of strikes) {
+    // 可能被反伤打倒
+    if (!living(source)) continue
+    // 单体合击打倒了目标，余下的人改打下一名
+    const aim = living(target) ? target : gridTargets(source, all, trio.target)[0]
+    if (aim) dealDamage(source, aim, trio.ratio, ctx, rng, tagged(hooks, aim, { trio: trio.id }))
+  }
+  if (!trio.effect || !living(lead)) return
+  const damage = (source: BattleUnit, target: BattleUnit, ratio: number) => {
+    dealDamage(source, target, ratio, ctx, rng, hooks)
+  }
+  applyEffect(trio.effect, lead, all, 1, ctx, rng, hooks, {
+    beneficiaries: [],
+    cast,
+    skillPower: 1,
+    scaleEffects: false,
+    state: { followUpUsed: false },
+    env: { ...hooks, ctx, rng, dealDamage: damage },
+  })
 }
 
 /** 满格却没放宝具的原因。 */

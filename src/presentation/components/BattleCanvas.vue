@@ -57,8 +57,8 @@ const props = defineProps<{
   /** 挑战页已有全屏覆盖层，保留在层内，预览窗口和试映才需要移到 body。 */
   inChallenge?: boolean
   closeup?: CloseupMode
-  /** 专项试映定位到本场首次终结技前。正常预览和挑战从开场播放。 */
-  startAtUltimate?: boolean
+  /** 专项试映定位到本场首次终结技或合击前。正常预览和挑战从开场播放。 */
+  startAt?: 'ultimate' | 'trio'
   /** 名册里的单人试映只播放这一段。 */
   previewActor?: string
   sfx?: boolean
@@ -93,7 +93,7 @@ let mounted = false
 const clip = computed(() => props.previewActor && timeline.value ? ultimateClip(timeline.value, props.previewActor) : null)
 function startTime() {
   if (clip.value) return clip.value.start
-  const first = props.startAtUltimate && timeline.value?.events.find(ev => ev.entry.charge?.spent)
+  const first = props.startAt && timeline.value?.events.find(({ entry: e }) => props.startAt === 'trio' ? e.trio : e.charge?.spent)
   return first ? Math.max(0, first.at - 360) : 0
 }
 
@@ -291,6 +291,8 @@ function draw() {
       else delete el.dataset.bond
       if (frame.blast) el.dataset.blast = frame.blast
       else delete el.dataset.blast
+      if (frame.trio) el.dataset.trio = frame.trio
+      else delete el.dataset.trio
       if (frame.duo) el.dataset.duo = 'true'
       else delete el.dataset.duo
       if (frame.boss) {
@@ -530,6 +532,10 @@ function drawFloats(c: CanvasRenderingContext2D, effects: BattleEffect[]) {
       color = '#9fd8f0'
       size = 21
       text = `引爆 · 吸收 ${Math.round(e.value)}`
+    } else if (e.kind === 'float-trio') {
+      color = '#ffe9a6'
+      size = 21
+      text = `合击 ${Math.round(e.value)}`
     } else if (e.kind === 'float-damage') {
       color = '#f0e6d2'
     } else if (e.kind === 'float-heal') {

@@ -20,19 +20,26 @@ for (const team of WEAPON_DEMOS) {
     await page.getByTestId('gate-demo-' + team.key).click()
     const screen = page.locator('.gate-stage'),
       canvas = screen.locator('.battle-canvas')
-    // 灼毒挂上后很快被队友引爆，只亮一秒多，要提前等着
-    const poisoned = team.key === 'ranged' && page.waitForSelector('.gate-stage canvas[data-conditions]', { timeout: 14000 })
+    // 远程出手每次只亮 0.1 秒左右，命中和灼毒也很短。toHaveAttribute 和 waitForSelector 隔半秒以上才看一次，
+    // 会错过，只有 waitForFunction 逐帧检查
+    const flash = (name: string, pattern: string) =>
+      page.waitForFunction(
+        ([name, pattern]) =>
+          new RegExp(pattern).test(document.querySelector('.gate-stage .battle-canvas')?.getAttribute(name) ?? ''),
+        [name, pattern],
+        { timeout: 15000 },
+      )
+    const seen = Promise.all([
+      flash('data-weapon', team.key === 'blades' ? 'crescent|arrow|thrust|serpent|cleave|lance' : 'fan|bird|arc|pistol|music|vial'),
+      flash('data-element', '金|木|水|火|土'),
+      ...(team.key === 'ranged' ? [flash('data-conditions', '.')] : []),
+    ])
     await expect(canvas).toHaveAttribute('data-renderer', /webgl|layers/)
     await expect(canvas).toHaveAttribute('data-speed', '1')
-    await expect(canvas).toHaveAttribute(
-      'data-weapon',
-      team.key === 'blades' ? /crescent|arrow|thrust|serpent|cleave|lance/ : /fan|bird|arc|pistol|music|vial/,
-    )
+    await seen
     expect(paths.has(missing)).toBe(true)
     for (const other of WEAPON_DEMOS)
       if (other !== team) for (const id of other.ids) expect(paths.has(path(id)!)).toBe(false)
-    await expect(canvas).toHaveAttribute('data-element', /金|木|水|火|土/, { timeout: 15000 })
-    await poisoned
     await screen.getByText('重播', { exact: true }).click()
     await expect(canvas).toHaveAttribute('data-round', '1')
     await expect(canvas).not.toHaveAttribute('data-conditions', /.+/)
