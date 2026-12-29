@@ -833,7 +833,6 @@ watch(immersive, async (active, _, onCleanup) => {
   await nextTick()
   if (!mounted) return
   handleResize()
-  if (gate.value && !active) canvas.value?.closest('.battle-box')?.scrollIntoView({ block:'start' })
 }, { immediate: true })
 
 /** 切到后台时停在原处，回来接着播 */

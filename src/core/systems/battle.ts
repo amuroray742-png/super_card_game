@@ -274,6 +274,7 @@ export function simulateBattle(
 
   const damageById: Record<string, number> = {}
   const healById: Record<string, number> = {}
+  const takenById: Record<string, number> = {}
   const all = [...allies, ...enemies]
   const partners = ctx.mode === 'arena' ? undefined : new BattlePartners(all)
   const trios = ctx.mode === 'arena' ? undefined : new BattleTrios(allies)
@@ -333,7 +334,7 @@ export function simulateBattle(
 
   while (round < maxRounds) {
     round++
-    const hooks: EffectHooks = { round, push, damageById, healById, partners, all }
+    const hooks: EffectHooks = { round, push, damageById, healById, takenById, partners, all }
     push({
       round,
       kind: 'round',
@@ -536,6 +537,7 @@ export function simulateBattle(
     log,
     damageById,
     healById,
+    takenById,
     hpById,
     initiativeSide,
     allyMvpId,
@@ -933,6 +935,14 @@ interface EffectHooks {
   push: (e: BattleLogEntry) => void
   damageById: Record<string, number>
   healById: Record<string, number>
+  takenById: Record<string, number>
+}
+
+/** 扣血，同时记双方的账。 */
+function loseHp(unit: BattleUnit, sourceId: string, amount: number, hooks: EffectHooks) {
+  unit.hp -= amount
+  hooks.damageById[sourceId] = (hooks.damageById[sourceId] ?? 0) + amount
+  hooks.takenById[unit.id] = (hooks.takenById[unit.id] ?? 0) + amount
 }
 
 /**
@@ -1178,8 +1188,7 @@ function settleDot(
   hooks: EffectHooks,
 ) {
   const { amount, guarded, note } = guardedHit(target, burst, hooks)
-  target.hp -= amount
-  hooks.damageById[source.id] = (hooks.damageById[source.id] ?? 0) + amount
+  loseHp(target, source.id, amount, hooks)
   hooks.push({
     round: hooks.round,
     kind: 'damage',
@@ -1655,8 +1664,7 @@ export function dealDamage(
     }
   }
 
-  target.hp -= amount
-  hooks.damageById[source.id] = (hooks.damageById[source.id] ?? 0) + amount
+  loseHp(target, source.id, amount, hooks)
   hooks.push({
     round: hooks.round,
     kind: 'damage',
@@ -1689,8 +1697,7 @@ function reflectThorns(source: BattleUnit, target: BattleUnit, dealt: number, de
   const hurt = reflect - absorbed
   source.shield -= absorbed
   if (absorbed && source.shield <= 0) source.shieldFrom = undefined
-  source.hp -= hurt
-  hooks.damageById[target.id] = (hooks.damageById[target.id] ?? 0) + hurt
+  loseHp(source, target.id, hurt, hooks)
   hooks.push({
     round: hooks.round,
     kind: 'damage',
@@ -1747,8 +1754,7 @@ function applyDot(unit: BattleUnit, ctx: BattleContext, hooks: EffectHooks) {
   for (const dot of dots) {
     if (!unit.alive) return
     const { amount, guarded } = guardedHit(unit, dot.value, hooks)
-    unit.hp -= amount
-    hooks.damageById[dot.sourceId] = (hooks.damageById[dot.sourceId] ?? 0) + amount
+    loseHp(unit, dot.sourceId, amount, hooks)
     hooks.push({
       round: hooks.round,
       kind: 'dot',

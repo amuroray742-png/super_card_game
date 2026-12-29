@@ -763,6 +763,8 @@ export interface BattleResult {
   log: BattleLogEntry[]
   damageById: Record<string, number>
   healById: Record<string, number>
+  /** 每个单位掉的血，不含护盾挡下的。旧的竞技凭据里没有 */
+  takenById?: Record<string, number>
   /**
    * 每个单位的**剩余血量**（按单位 id）。
    *
@@ -1107,7 +1109,7 @@ export type TutorialEvent =
    * **跳过事件**（评审 §14 · B8）。
    *
    * ⚠ 带 `moduleId` ⇒ 守卫据此**精确匹配**：
-   *   跳过「营地名册」不会连带完成图鉴 / 背包 / 重整（否则一次跳过清掉四条）。
+   *   跳过「卡牌收藏」不会连带完成图鉴 / 背包 / 重整（否则一次跳过清掉四条）。
    */
   | { type: 'tutorial.skipped'; moduleId: string }
 

@@ -1559,6 +1559,22 @@ export const BOSS_COUNTER = {
   ENRAGE_LEFT: 0.3,
 } as const
 
+/**
+ * 战斗评价的三项目标：最多阵亡 lost 人，以及两条回合线。只影响结算展示，不影响奖励。
+ * 回合线按参考队伍实测的胜场分布定：刚好打得过多半是 B，练高一截才稳拿 S。
+ */
+export const BATTLE_REVIEW = {
+  GOALS: {
+    normal: { lost: 0, rounds: [7, 4] },
+    boss: { lost: 0, rounds: [20, 12] },
+    ladder: { lost: 0, rounds: [24, 18] },
+    arena: { lost: 2, rounds: [8, 4] },
+  },
+  /** 战败时敌方剩余生命不超过多少算「只差一点」「还差一截」 */
+  LOSS_CLOSE: 0.1,
+  LOSS_FAR: 0.4,
+} as const
+
 /** 主线搭档数值，按单对约强 5% 定。改动后跑 `npm run balance:archetype`。 */
 export const ARCHETYPE_PARTNER = {
   /** 标定：引爆的人再补一击的倍率 */

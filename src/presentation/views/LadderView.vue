@@ -14,9 +14,11 @@ import { resourceName } from '../../core/config/resources.ts'
 import { computed, ref, watch, nextTick, shallowRef } from 'vue'
 import DuelReplay from '../components/DuelReplay.vue'
 import DuelMvp from '../components/DuelMvp.vue'
+import BattleStats from '../components/BattleStats.vue'
 import { unlockBattleSound } from '../utils/battle-sound'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
+import { reviewBattle } from '../../core/systems/battle-review.ts'
 import { LADDER_TIERS } from '../../core/config/ladder.ts'
 import { HERO_INDEX } from '../../core/config/heroes/index.ts'
 import { getEnemy } from '../../core/config/enemies.ts'
@@ -140,6 +142,9 @@ function reveal() {
   playing.value = []
   nextTick(() => summary.value?.scrollIntoView({block:'start'}))
 }
+
+/** 每队的战果和评价 */
+const reports = computed(() => result.value?.squads.map((sq) => ({ sq, review: reviewBattle(sq.result, 'ladder') })) ?? [])
 
 function replay(index: number) {
   unlockBattleSound(store.save.settings)
@@ -341,17 +346,22 @@ function enemyNames(squadId: string): string[] {
         <span>挑战结果</span>
         <span class="tag" :class="result.wins >= 3 ? 'tag-sr' : ''">{{ result.wins }} / 3 胜</span>
       </div>
-      <div v-for="sq in result.squads" :key="sq.index" class="enemy-row">
+      <div v-for="{ sq, review } in reports" :key="sq.index" class="enemy-row">
         <div class="row-between tiny">
           <b>第 {{ sq.index + 1 }} 队 · {{ sq.enemySquadName }}</b>
-          <span class="tag" :class="sq.win ? 'tag-sr' : ''">{{ sq.win ? '胜利' : '失败' }}</span>
+          <span class="tag" :class="sq.win ? 'tag-sr' : ''" data-testid="ladder-verdict">{{ sq.win ? `胜利 · 评价 ${review.grade}` : '失败' }}</span>
         </div>
         <div v-if="sq.result.roster.length" class="row-between tiny muted" style="margin-top: 2px">
           <span>回合 {{ sq.result.rounds }} · 我方存活 {{ sq.result.survivors.length }} 人</span>
           <button v-if="sq.result.log.length" class="btn btn-sm" :data-testid="'ladder-replay-'+sq.index" @click="replay(sq.index)">重播本场</button>
         </div>
         <div v-else class="tiny muted">空队未出战</div>
+        <p v-if="review.reason && sq.result.roster.length" class="tiny muted squad-reason">{{ review.reason }}</p>
         <DuelMvp :battle="sq.result" />
+        <details v-if="sq.result.roster.length" class="squad-data">
+          <summary class="tiny">战斗数据</summary>
+          <BattleStats :review="review" />
+        </details>
       </div>
       <div class="row-between tiny" style="margin-top: 8px">
         <span class="muted">段位分</span>
@@ -507,6 +517,16 @@ function enemyNames(squadId: string): string[] {
 
 .enemy-row:last-child {
   border-bottom: none;
+}
+
+.squad-reason {
+  margin: 2px 0 0;
+}
+
+.squad-data summary {
+  padding: 4px 0;
+  color: var(--c-gold-2);
+  cursor: pointer;
 }
 
 .season-note {

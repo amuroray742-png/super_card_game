@@ -31,6 +31,7 @@ function hooks() {
       push: (e: BattleLogEntry) => log.push(e),
       damageById: {} as Record<string, number>,
       healById: {} as Record<string, number>,
+      takenById: {} as Record<string, number>,
     },
   }
 }

@@ -6,7 +6,7 @@
 import { resourceName } from '../../core/config/resources.ts'
 import { computed, ref, nextTick, shallowRef } from 'vue'
 import DuelReplay from '../components/DuelReplay.vue'
-import DuelMvp from '../components/DuelMvp.vue'
+import BattleResultPanel from '../components/BattleResultPanel.vue'
 import TeamBondSheet from '../components/TeamBondSheet.vue'
 import { unlockBattleSound } from '../utils/battle-sound'
 import { useRouter } from 'vue-router'
@@ -62,7 +62,7 @@ const playing = ref(false)
 const summary = ref<HTMLElement>()
 function reveal() {
   playing.value = false
-  nextTick(() => summary.value?.scrollIntoView({block:'nearest'}))
+  nextTick(() => summary.value?.scrollIntoView({block:'start'}))
 }
 function replay() {
   unlockBattleSound(store.save.settings)
@@ -296,21 +296,8 @@ function setName(ids: (string | null)[] | undefined): string {
     <!-- 对战结果 -->
     <DuelReplay v-if="playing && match" field="arena" :rounds="[{ index: 0, result: match.result }]" @done="reveal" />
     <section v-else-if="match" ref="summary" class="panel" data-testid="arena-result">
-      <div class="panel-title">
-        <span>对战结果</span>
-        <span class="tag" :class="match.result.win ? 'tag-sr' : ''">
-          {{ match.result.win ? '胜利' : '失败' }}
-        </span>
-      </div>
-      <DuelMvp :battle="match.result" />
-      <div class="row-between tiny">
-        <span class="muted">对手</span>
-        <b>{{ match.opponentName }}</b>
-      </div>
-      <div class="row-between tiny">
-        <span class="muted">回合数</span>
-        <b>{{ match.result.rounds }}</b>
-      </div>
+      <div class="panel-title"><span>对战结果 · {{ match.opponentName }}</span></div>
+      <BattleResultPanel :battle="match.result" duel="arena" />
       <div v-if="verdictText" class="row-between tiny">
         <span class="muted">判定方式</span>
         <b>{{ verdictText }}</b>
@@ -319,10 +306,6 @@ function setName(ids: (string | null)[] | undefined): string {
       <div v-if="store.arenaReplayed" class="row-between tiny">
         <span class="muted">结算状态</span>
         <b class="warn-text">已结算过 · 未重复计分</b>
-      </div>
-      <div class="row-between tiny">
-        <span class="muted">我方存活</span>
-        <b>{{ match.result.survivors.length }} / {{ match.result.roster.filter(u => u.side === 'ally').length }}</b>
       </div>
       <div class="row-between tiny">
         <span class="muted">对手人数</span>

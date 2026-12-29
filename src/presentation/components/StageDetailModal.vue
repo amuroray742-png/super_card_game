@@ -273,8 +273,12 @@ async function setIdleTarget() {
         <template v-if="preview">
           <div class="panel-title" style="margin-top: 12px">
             <span>战斗预览</span>
-            <span v-if="previewFinished" class="tag" :class="preview.win ? 'tag-sr' : ''">{{ preview.win ? '胜利' : '失败' }}</span>
           </div>
+          <BattleResultPanel
+            v-if="previewFinished"
+            :battle="preview"
+            :drops="drops ?? undefined"
+          />
           <BattleCanvas
             :battle="preview"
             :speed="store.battleSpeed"
@@ -288,12 +292,6 @@ async function setIdleTarget() {
             :skip-anim="store.save.settings.skipAnim"
             @finished="onPreviewFinished"
             @speed-change="onSpeedChange"
-          />
-          <BattleResultPanel
-            v-if="previewFinished"
-            class="result-wrap"
-            :battle="preview"
-            :drops="drops ?? undefined"
           />
         </template>
       </template>
@@ -360,10 +358,6 @@ async function setIdleTarget() {
   display: flex;
   flex-direction: column;
   gap: 5px;
-}
-
-.result-wrap {
-  margin-top: 10px;
 }
 
 /* 机制规则 */

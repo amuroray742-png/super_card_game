@@ -42,8 +42,7 @@ test.describe('《待旦》核心链路', () => {
   test('首屏加载并显示底部标签栏', async ({ page }) => {
     await gotoApp(page)
     await expect(page).toHaveTitle('待旦')
-    // ⚠ 资源/背包版本 v10：第 4 个标签「铸造」升级为「背包」（路径 /forge 与路由名保留）
-    for (const label of ['远征', '营地', '阵位', '背包', '传承']) {
+    for (const label of ['远征', '卡牌', '阵位', '背包', '传承']) {
       await expect(page.getByRole('button', { name: label, exact: false }).first()).toBeVisible()
     }
     await page.getByRole('navigation').getByRole('button', { name: /远征/ }).click()

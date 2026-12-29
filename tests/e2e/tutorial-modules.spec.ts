@@ -155,9 +155,9 @@ test.describe('模块教学 01 · 主线补给', () => {
   })
 })
 
-// ─────────────────────────── 2 · 营地名册 ───────────────────────────
+// ─────────────────────────── 2 · 卡牌收藏 ───────────────────────────
 
-test.describe('模块教学 02 · 营地名册', () => {
+test.describe('模块教学 02 · 卡牌收藏', () => {
   test('点一名队员看速览并「看过了」⇒ 教学完成', async ({ page }) => {
     const { accountId } = await moduleFixture(page, 'tmTemple', (save) => {
       giveTeam(save, [FIRE_HERO, 'xiangyu'], 30)
@@ -809,7 +809,7 @@ test.describe('同页多条教学：各自记录进度、互不阻塞', () => {
 // ─────────────────────────── 跳过（评审 §14 · B8） ───────────────────────────
 
 test.describe('模块教学 · 跳过（纯查看型降级为「路过才提示」）', () => {
-  test('营地名册：点「跳过」⇒ 这条教学完成，且不再提示', async ({ page }) => {
+  test('卡牌收藏：点「跳过」⇒ 这条教学完成，且不再提示', async ({ page }) => {
     const { accountId } = await moduleFixture(page, 'tmSkipTemple', (save) => {
       giveTeam(save, [FIRE_HERO, 'xiangyu'], 30)
     })
@@ -848,7 +848,7 @@ test.describe('模块教学 · 跳过（纯查看型降级为「路过才提示�
     ).not.toHaveAttribute('aria-disabled', 'true')
   })
 
-  test('跳过「营地名册」**不会**连带完成图鉴 / 背包 / 重整', async ({ page }) => {
+  test('跳过「卡牌收藏」**不会**连带完成图鉴 / 背包 / 重整', async ({ page }) => {
     const { accountId } = await moduleFixture(page, 'tmSkipScope', (save) => {
       giveTeam(save, [FIRE_HERO, 'xiangyu'], 30)
     })

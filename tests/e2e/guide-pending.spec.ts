@@ -173,7 +173,7 @@ test.describe('未完成的教学 · 入口', () => {
 
     // 标题取 **core 模块表**（唯一一份；用例里不另写一遍文案）
     const def = TUTORIAL_MODULE_INDEX.get('temple_roster')
-    expect(def, '「营地名册」不在模块表里').toBeTruthy()
+    expect(def, '「卡牌收藏」不在模块表里').toBeTruthy()
     await expect(page.getByTestId('guide-pending-item-temple_roster')).toContainText(def!.title)
   })
 
@@ -192,7 +192,7 @@ test.describe('未完成的教学 · 入口', () => {
 
     // ⚠ 入口**不是「进入模块」** ⇒ 教学进度不许有任何变化
     expect(doneMap(await serverSaveOf(token))).toEqual(before)
-    expect(before.temple_roster, '夹具本该让「营地名册」处于未完成').toBe(false)
+    expect(before.temple_roster, '夹具本该让「卡牌收藏」处于未完成').toBe(false)
   })
 
   test('遗物两条是**唯一**未完成时，入口**仍然出现**（不许因为仓库统计没到位就整个隐藏）', async ({ page }) => {

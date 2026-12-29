@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { giveTeam, importFixture, postAction, waitForAction } from './helpers'
 import { GATE_ART } from '../../src/core/config/art.ts'
 import { BATTLE } from '../../src/core/config/economy.ts'
+import { reviewBattle } from '../../src/core/systems/battle-review.ts'
 import type { LadderChallengeResult, ArenaSettleResult } from '../../src/core/systems/actions.ts'
 const ids = BATTLE.GATE_DEMO.map((u) => u.id)
 
@@ -37,6 +38,12 @@ test('竞技场双阵营切镜、看收尾、重播与幂等记录使用同一�
   await expect(page.getByTestId('arena-result')).toHaveCount(0)
   await expect(page.getByTestId('duel-mvp')).toHaveAttribute('data-unit', body.replay!.allyMvpId!)
   await expect(page.getByTestId('arena-result')).toContainText('+' + result.match.pointsDelta)
+  const { verdict, grade } = reviewBattle(body.replay!, 'arena')
+  await expect(page.getByTestId('battle-verdict')).toHaveText(verdict)
+  await expect(page.getByTestId('battle-grade')).toHaveCount(grade ? 1 : 0)
+  await expect(page.getByTestId('battle-stats').locator('tbody tr')).toHaveCount(6)
+  // 结算不能把整个页面撑出屏幕
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)).toBeLessThanOrEqual(0)
   await page.getByTestId('arena-replay').click()
   await expect(canvas).toHaveAttribute('data-duel', 'faceoff')
   await page.getByTestId('challenge-replay-close').click()
@@ -85,6 +92,11 @@ test('天梯跳过空队，逐场跳过、单场重播和提前退出均不再�
   }
   await expect(page.getByTestId('ladder-result')).toContainText('空队未出战')
   await expect(page.getByTestId('duel-mvp')).toHaveCount(2)
+  await expect(page.getByTestId('ladder-verdict')).toHaveText(
+    value.squads.map((s) => (s.win ? `胜利 · 评价 ${reviewBattle(s.result, 'ladder').grade}` : '失败')),
+  )
+  await page.getByText('战斗数据').first().click()
+  await expect(page.getByTestId('battle-stats').first()).toBeVisible()
   await expect(page.getByTestId('ladder-replay-1')).toHaveCount(0)
   await page.getByTestId('ladder-replay-2').click()
   await expect(page.locator('.gate-head')).toContainText('第3队')

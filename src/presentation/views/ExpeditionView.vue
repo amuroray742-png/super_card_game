@@ -330,9 +330,9 @@ async function challenge() {
       <div class="row-between">当前 {{ Math.floor(powerGap.have).toLocaleString('zh-CN') }} <span>推荐 {{ Math.ceil(powerGap.need).toLocaleString('zh-CN') }}</span></div>
       <p v-if="powerGap.enough">已达到推荐战力，可以继续挑战。</p>
       <p v-else-if="powerGap.empty">先把队员放入阵位，再回来挑战。</p>
-      <p v-else>还差 {{ Math.ceil(powerGap.need - powerGap.have).toLocaleString('zh-CN') }} 战力。{{ teamCount < TEAM_SIZE ? '有空缺阵位，优先补齐队伍。' : '可在营地训练出战队员，或调整阵位激活羁绊。' }}</p>
+      <p v-else>还差 {{ Math.ceil(powerGap.need - powerGap.have).toLocaleString('zh-CN') }} 战力。{{ teamCount < TEAM_SIZE ? '有空缺阵位，优先补齐队伍。' : '可以训练出战队员，或调整阵位激活羁绊。' }}</p>
       <div class="grid-2">
-        <button class="btn" @click="router.push('/temple')">前往营地</button>
+        <button class="btn" @click="router.push('/temple')">训练队员</button>
         <button class="btn btn-primary" @click="router.push('/formation')">调整阵位</button>
       </div>
     </dialog>

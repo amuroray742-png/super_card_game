@@ -2845,7 +2845,7 @@ const TUTORIAL_SHOTS: readonly TutorialShot[] = [
   },
   {
     id: 'module-temple',
-    label: '模块教学 · 营地名册',
+    label: '模块教学 · 卡牌收藏',
     build: buildModuleFixture,
     entry: '/temple',
     landed: /#\/temple/,
@@ -2857,17 +2857,17 @@ const TUTORIAL_SHOTS: readonly TutorialShot[] = [
         const aria = await page.getByTestId(id).getAttribute('aria-disabled')
         if (aria === 'true') {
           throw new Error(
-            `[引导 · 营地名册] 「${id}」不该被教学锁住（信息获取型功能不锁，B4），实际 aria-disabled="true"`,
+            `[引导 · 卡牌收藏] 「${id}」不该被教学锁住（信息获取型功能不锁，B4），实际 aria-disabled="true"`,
           )
         }
       }
       // ⚠ 而且**真的能用**：搜索框早先被锁时是 readonly ⇒ 只看 aria 不够
       const readonly = await page.getByTestId('temple-search').getAttribute('readonly')
       if (readonly !== null) {
-        throw new Error('[引导 · 营地名册] 搜索框不该是 readonly（B4：信息获取型功能不锁）')
+        throw new Error('[引导 · 卡牌收藏] 搜索框不该是 readonly（B4：信息获取型功能不锁）')
       }
-      // ⚠ 评审 §14 · B8：「营地名册」是**纯查看型**教学 ⇒ 说明卡里应当有「跳过」
-      await assertSkipButton(page, true, '[引导 · 营地名册]')
+      // ⚠ 评审 §14 · B8：「卡牌收藏」是**纯查看型**教学 ⇒ 说明卡里应当有「跳过」
+      await assertSkipButton(page, true, '[引导 · 卡牌收藏]')
     },
   },
   {
@@ -2952,7 +2952,7 @@ const TUTORIAL_SHOTS: readonly TutorialShot[] = [
  * ## 验什么
  *
  * 七个状态 × 两档视口：开场三步 + 四条模块教学
- * （营地名册 / 主线补给 / 补给线 / 镜像试炼 / 队伍重整），
+ * （卡牌收藏 / 主线补给 / 补给线 / 镜像试炼 / 队伍重整），
  * 每个状态都**量**一次引导层（`assertGuideLayout`）：
  * 高亮框压在目标上、目标完整可见、说明卡不溢出视口、说明卡不盖住目标、
  * **叙事引子没有被裁掉**（评审 §14 · B7）。

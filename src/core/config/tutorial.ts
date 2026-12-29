@@ -220,7 +220,7 @@ export type TutorialModuleEntry =
 export interface TutorialModuleDef {
   /** 模块 id（存档里用它记进度） */
   id: TutorialModuleId
-  /** 展示名（「营地名册」这类） */
+  /** 展示名（「卡牌收藏」这类） */
   title: string
   /** 叙事引子：守夜人 / 营地口吻，一行，≤ 30 字 */
   narrative: string
@@ -310,7 +310,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
   },
   {
     id: 'temple_roster',
-    title: '营地名册',
+    title: '卡牌收藏',
     narrative: '名册是你自己写的，得认得清上面的人。认准了才好派他上场。',
     instruction: '点一名队员查看速览，看他的定位、五行和是否上阵。',
     anchors: ['temple-hero'],
@@ -694,7 +694,7 @@ export const OPENING_WHITELIST_ROUTES = ['login', 'compliance', 'settings', 'gui
 /**
  * 开场期间**底栏放行**的两个入口（细化稿 §5.0）。
  *
- * ⚠ 远征 = 开场的落点；营地 = 名册（新手在开场期间能看的页面很少）。
+ * ⚠ 远征 = 开场的落点；卡牌 = 收藏页（新手在开场期间能看的页面很少）。
  *   其余入口**灰掉并给一句说明**（不隐藏、不静默拒绝）。
  */
 export const OPENING_SAFE_ROUTES = ['expedition', 'temple'] as const

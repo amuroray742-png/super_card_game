@@ -30,8 +30,6 @@ import { TEAM_SIZE } from '../../core/systems/team.ts'
 import { heroRuntime, heroPower } from '../utils/hero-view.ts'
 import { formatPower } from '../utils/format.ts'
 import GameIcon from '../components/GameIcon.vue'
-import CampTabs from '../components/CampTabs.vue'
-import { campUnlocked } from '../../core/systems/camp.ts'
 import {
   DEFAULT_TEMPLE_FILTERS,
   activeFilterCount,
@@ -53,13 +51,12 @@ const store = useGameStore()
 const route = useRoute()
 const router = useRouter()
 const guide = useGuideStore()
-const settled = computed(() => campUnlocked(store.save))
 
-// ⚠ 「营地名册」教学由**营地页承载**（入口路由 `temple`）。
+// 「卡牌收藏」教学由这一页承载（入口路由 `temple`）。
 useGuideModule('temple_roster')
 
 /**
- * ⚠ **营地名册教学不再锁搜索与筛选**（评审 §14 · B4，2026-12-08）。
+ * ⚠ **卡牌收藏教学不再锁搜索与筛选**（评审 §14 · B4，2026-12-08）。
  *
  * ⚠ **为什么**：限制的价值在**防误操作**（会消耗资源 / 改变状态的动作），
  *   不在「教学」—— 锁住搜索与筛选这类**信息获取型**功能，
@@ -211,7 +208,7 @@ onMounted(() => {
     () => document.querySelector('.hero-grid-tight') !== null,
   )
   /**
-   * ⚠ **进营地页就补一次仓库统计**（与副本页 / 遗物册页同一口径）。
+   * ⚠ **进这一页就补一次仓库统计**（与副本页 / 遗物册页同一口径）。
    *
    * ⚠ **为什么必须在这里拉**：客户端镜像里 `save.relics` 只有**已装备**件 ⇒
    *   「持有遗物」「有可强化的遗物」「强化补给已解锁」这三个谓词
@@ -230,9 +227,8 @@ onMounted(() => {
     <div class="sticky-top">
       <!-- 概览行：收藏进度 + 每日入口 + 召唤入口（核心循环入口不许只剩纯文案） -->
       <div class="temple-overview">
-        <div class="roster-label" :class="{ settled }">
-        <CampTabs v-if="settled" active="temple" />
-        <h1 v-else>营地名册</h1>
+        <div class="roster-label">
+        <h1>卡牌收藏</h1>
         <span class="temple-count" data-testid="temple-owned-count">
           {{ ownedCount }}<span class="muted"> / {{ totalCount }}</span>
         </span>
@@ -385,7 +381,7 @@ onMounted(() => {
  * 「未完成的教学」入口（概览行里，紧挨「每日」）。
  *
  * ⚠ **不占额外高度**：概览行是**吸顶**的，加一行会把英灵网格压出首屏
- *   （营地页有「首屏至少 6 位英灵完整可见」的契约）⇒ 只能挤在同一行里。
+ *   （这一页有「首屏至少 6 位英灵完整可见」的契约）⇒ 只能挤在同一行里。
  */
 .temple-pending {
   flex: 0 0 auto;
@@ -404,16 +400,6 @@ onMounted(() => {
 .temple-gacha {
   flex: 0 0 auto;
   white-space: nowrap;
-}
-
-/** 有切换控件时，收藏数移到它下面，给右侧按钮留位置 */
-.roster-label.settled .temple-count {
-  display: block;
-  margin-top: 3px;
-  font-size: 12px;
-}
-.roster-label.settled .temple-bar {
-  display: none;
 }
 
 /** 名字 + 星级同行（名字过长时省略，星级不被挤掉） */

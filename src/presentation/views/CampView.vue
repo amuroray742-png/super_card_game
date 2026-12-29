@@ -17,7 +17,6 @@ import CampBuildingSheet from '../components/CampBuildingSheet.vue'
 import CampGoods from '../components/CampGoods.vue'
 import CampOrdersSheet from '../components/CampOrdersSheet.vue'
 import CampScene from '../components/CampScene.vue'
-import CampTabs from '../components/CampTabs.vue'
 
 const store = useGameStore()
 const router = useRouter()
@@ -68,7 +67,7 @@ async function finishStory(s: CampStoryDef) {
     <div class="view">
       <CampScene ref="scene" :camp="camp" class="view-scene" @open="sheet = $event" />
       <header class="town-head">
-        <CampTabs active="camp" />
+        <h1>聚落</h1>
         <div class="week" data-testid="camp-week" :title="`每周前 ${CAMP.WEEKLY_CRYSTAL_ORDERS} 份委托给裂隙结晶，周一零点重置`">
           <span>本周结晶 <b>{{ camp.weekDelivered * CAMP.ORDER_CRYSTALS }}</b>/{{ CAMP.WEEKLY_CRYSTAL_ORDERS * CAMP.ORDER_CRYSTALS }}</span>
           <div class="bar"><i :style="{ width: `${weekPct}%` }" /></div>
@@ -143,6 +142,13 @@ async function finishStory(s: CampStoryDef) {
 }
 .town-head > * {
   pointer-events: auto;
+}
+.town-head h1 {
+  margin: 0;
+  color: #fff1ce;
+  font: 700 21px/34px var(--display-font);
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 5px #000;
 }
 .week {
   flex: 0 1 118px;

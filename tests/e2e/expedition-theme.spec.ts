@@ -17,7 +17,8 @@ for (const stage of [STAGES[1], STAGES.at(-1)!]) {
     await expect(page.getByTestId('stage-detail-open')).toContainText(stage.name)
     expect(await page.locator('.stage').evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain(expeditionArt(stage.id))
     await expect(page.getByTestId('idle-claim-all')).toBeInViewport({ ratio: 1 })
-    await expect(page.locator('.tabs svg')).toHaveCount(5)
+    // 通关第 1 章后多一个「营地」
+    await expect(page.locator('.tabs svg')).toHaveCount(stage.id > 31 ? 6 : 5)
     await page.getByTestId('power-guidance').click()
     const advice = page.getByRole('dialog', { name: '队伍战力与成长建议' })
     await expect(advice).toContainText(Math.ceil(stage.powerRequired).toLocaleString('zh-CN'))

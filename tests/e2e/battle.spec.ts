@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import type { BattleResult } from '../../src/core/model/types.ts'
+import { reviewBattle } from '../../src/core/systems/battle-review.ts'
+import { formatNumber } from '../../src/core/utils/format.ts'
 import { FIRST_CLEAR_CRYSTALS } from '../../src/core/config/economy.ts'
 import { getStage } from '../../src/core/config/stages.ts'
 import { EXP_BOOK } from '../../src/core/config/economy.ts'
@@ -140,13 +142,11 @@ test.describe('战斗演出（关卡详情弹窗 · §6.3 数值型轻演出）'
     await page.getByRole('button', { name: '跳过', exact: true }).click()
     const panel = page.locator('.result-panel')
     await expect(panel).toBeVisible()
-    await expect(panel).toContainText('战后结算')
     await expect(panel).toContainText('回合数')
     await expect(panel).toContainText('存活')
     await expect(panel).toContainText('伤害统计')
     await expect(panel).toContainText('掉落')
-    // 胜败标签二选一
-    await expect(panel.locator('.tag').first()).toHaveText(/胜利|失败/)
+    await expect(panel.getByTestId('battle-outcome')).toHaveText(/胜利|失败/)
   })
 
   test('推征页的「详情」就地开弹窗，URL 不变', async ({ page }) => {
@@ -184,7 +184,6 @@ test.describe('战斗演出（关卡详情弹窗 · §6.3 数值型轻演出）'
     await page.getByRole('button', { name: '战斗预览', exact: true }).click()
 
     await expect(page.locator('.result-panel')).toBeVisible()
-    await expect(page.locator('.result-panel')).toContainText('战后结算')
     // 时间轴被推到末尾
     await expect(page.locator('canvas.battle-canvas')).toHaveAttribute('data-progress', '1.0000')
   })
@@ -431,9 +430,65 @@ test.describe('手动挑战主线关卡（挂机改版 v11）', () => {
     const card = panel.getByTestId('battle-mvp')
     await expect(card).toHaveAttribute('data-unit', best.id)
     await expect(card).toContainText(best.name)
-    await expect(card.locator('img')).toHaveJSProperty('complete', true)
-    expect(await card.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    const art = panel.locator('.banner img')
+    await expect(art).toHaveJSProperty('complete', true)
+    expect(await art.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   })
+
+  // 两档等级各 150 个种子结果都一样。改数值后要重新挑
+  for (const { level, win } of [{ level: 15, win: true }, { level: 5, win: false }]) {
+    test(`360×640 第一屏给出${win ? '胜利评价' : '战败原因'}和每名队员的数据`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 640 })
+      await importFixture(page, win ? 'btlgrade' : 'btlreason', (save) => {
+        giveTeam(save, ['xiangyu', 'libai', 'huatuo', 'zhugeliang', 'fuhao', 'turing'], level)
+        save.campaign.clearedStage = 30
+      })
+      await page.goto('/#/expedition')
+      await expect(page.getByTestId('stage-detail-open')).toContainText(getStage(31).name)
+      const body = await waitForAction(page, 'campaign.challenge', {
+        trigger: () => page.getByTestId('campaign-challenge').click(),
+      })
+      const battle = body.replay as BattleResult
+      const review = reviewBattle(battle)
+      expect(battle.win).toBe(win)
+      const panel = page.getByTestId('challenge-replay').locator('.result-panel')
+      await expect(panel).toHaveCount(0)
+      await page.getByTestId('battle-skip').click()
+
+      await expect(panel.getByTestId('battle-outcome')).toHaveText(win ? '胜利' : '失败')
+      await expect(panel.getByTestId('battle-verdict')).toHaveText(review.verdict)
+      if (win) {
+        expect(review.grade).toBe('B')
+        await expect(panel.getByTestId('battle-grade')).toHaveAccessibleName('评价 B')
+        await expect(panel.getByTestId('battle-goals').locator('.met')).toHaveCount(1)
+        await expect(panel.getByTestId('battle-goals').locator('li')).toHaveCount(3)
+      } else {
+        await expect(panel.getByTestId('battle-reason')).toHaveText(review.reason!)
+        await expect(panel.getByTestId('battle-grade')).toHaveCount(0)
+      }
+
+      // 六名队员各一行，数字与服务端一致
+      const rows = panel.getByTestId('battle-stats').locator('tbody tr')
+      await expect(rows).toHaveCount(6)
+      for (const [i, u] of review.units.entries()) {
+        await expect(rows.nth(i)).toHaveAttribute('data-unit', u.id)
+        await expect(rows.nth(i)).toContainText(u.name)
+        await expect(rows.nth(i).locator('td')).toHaveText(
+          [u.damage, u.taken, u.healed].map((n) => (n ? formatNumber(n) : '—')),
+        )
+        await expect(rows.nth(i).getByText('倒下')).toHaveCount(u.alive ? 0 : 1)
+        expect(await rows.nth(i).locator('.who span').evaluate((el) => el.scrollWidth <= el.clientWidth), u.name).toBe(true)
+      }
+
+      // 结算排在播放控制和战报前面，不用滚动就能看到
+      for (const part of [panel.locator('.banner'), panel.locator('.facts'), panel.locator('.rewards'), rows.last()])
+        await expect(part).toBeInViewport({ ratio: 1 })
+      const top = (await panel.boundingBox())!
+      const player = (await page.locator('.battle-box').boundingBox())!
+      expect(player.y).toBeGreaterThanOrEqual(top.y + top.height)
+      expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)).toBeLessThanOrEqual(0)
+    })
+  }
 
   test('战败：win=false、不发奖、不推进进度', async ({ page }) => {
     // ⚠ `openingDone: false`：主线一关都没通 ⇒ 战败后进度**仍然是 0**

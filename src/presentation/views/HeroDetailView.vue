@@ -616,7 +616,7 @@ const skillDungeon = computed(() => {
   <div class="page hero-detail" ref="root">
     <div v-if="!def" class="empty">
       未找到该队员<br />
-      <span class="tiny">请返回营地重新选择</span>
+      <span class="tiny">请从「卡牌」页重新选择</span>
     </div>
 
     <template v-else>

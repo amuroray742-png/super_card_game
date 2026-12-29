@@ -227,14 +227,33 @@ async function retry() {
     <div v-if="!player?.immersive" class="overlay-head">
       <div class="row" style="gap: 6px; min-width: 0">
         <b class="tiny">{{ title }}</b>
-        <span v-if="battleDone" class="tag" :class="replay.win ? 'tag-sr' : ''">{{ replay.win ? '胜利' : '失败' }}</span>
+        <span v-if="!replay.battle" class="tag" :class="replay.win ? 'tag-sr' : ''">{{ replay.win ? '胜利' : '失败' }}</span>
         <span v-if="battleDone && replay.firstClear" class="tag tag-sr">首通</span>
       </div>
       <button class="btn btn-sm btn-ghost" data-testid="challenge-replay-close" @click="close">收起</button>
     </div>
 
-    <!-- 主体：演出 + 结算 + 奖励 -->
+    <!-- 主体：结算在上，播放控制和战报在下 -->
     <div class="overlay-body">
+      <component :is="replay.battle ? BattleResultPanel : 'div'" v-if="battleDone" :battle="replay.battle">
+        <!--
+          ⚠ 回放缺席时（服务端这次没回传）也要把**结算事实**讲清楚：
+          玩家看到的仍是同一场战斗的结果与奖励，只是没有演出可播。
+        -->
+        <p v-if="!replay.battle" class="tiny muted" style="margin: 0 0 8px">
+          本场回放数据已过保留期，不再重播演出；战斗结果与奖励不受影响。
+        </p>
+        <!-- 实发奖励（服务端回包里的那一份，不是掉落表预览） -->
+        <div class="rewards">
+          <span class="muted">本次获得</span>
+          <span v-if="rewardRows.length === 0">无产出</span>
+          <span v-for="row in rewardRows" :key="row.key" class="res-label">
+            <img v-if="row.iconKey" class="res-icon" :src="resourceIconPath(row.iconKey)" alt="" width="16" height="16" />{{ row.label }}
+            <b>×{{ formatNumber(row.value) }}</b>
+          </span>
+        </div>
+      </component>
+
       <!-- 战斗演出（画面是时间的纯函数，倍速 / 跳过都由 BattleCanvas 负责） -->
       <BattleCanvas
         v-if="replay.battle"
@@ -253,36 +272,6 @@ async function retry() {
         @close="close"
         @speed-change="onSpeedChange"
       />
-
-      <!-- 战后结算 -->
-      <BattleResultPanel v-if="finished && replay.battle" class="result-wrap" :battle="replay.battle" />
-
-      <!--
-        ⚠ 回放缺席时（服务端这次没回传）也要把**结算事实**讲清楚：
-        玩家看到的仍是同一场战斗的结果与奖励，只是没有演出可播。
-      -->
-      <p v-if="!replay.battle" class="tiny muted" style="margin: 0 0 8px">
-        本场回放数据已过保留期，不再重播演出；战斗结果与奖励不受影响。
-      </p>
-
-      <!-- 实发奖励（服务端回包里的那一份，不是掉落表预览） -->
-      <div v-if="battleDone" class="rewards">
-        <div class="tiny muted" style="margin-bottom: 4px">本次获得</div>
-        <div v-if="rewardRows.length === 0" class="tiny muted">无产出</div>
-        <div v-for="row in rewardRows" :key="row.key" class="row-between tiny">
-          <span class="muted res-label">
-            <img
-              v-if="row.iconKey"
-              class="res-icon"
-              :src="resourceIconPath(row.iconKey)"
-              :alt="row.label"
-              width="16"
-              height="16"
-            />{{ row.label }}
-          </span>
-          <b>{{ formatNumber(row.value) }}</b>
-        </div>
-      </div>
     </div>
 
     <!--
@@ -349,13 +338,14 @@ async function retry() {
 .first-drop b { color: var(--c-text); }
 .first-drop .btn { margin-left: auto; flex-shrink: 0; text-decoration: none; }
 
-.result-wrap {
-  margin-top: 10px;
-}
-
 .rewards {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--c-line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+.rewards b {
+  color: var(--c-gold-2);
 }
 </style>

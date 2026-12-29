@@ -28,12 +28,36 @@ const serverSave = async (page: Page, token: string) => {
   return JSON.parse((await res.json()).payload) as SaveData
 }
 
-test('未通关第 1 章：没有切换，直接访问回到名册', async ({ page }) => {
+test('未通关第 1 章：底栏没有营地，直接访问回到卡牌页', async ({ page }) => {
   await importFixture(page, 'camplock', (s) => heroes(s, 30))
   await page.goto('/#/camp')
   await expect(page).toHaveURL(/#\/temple/)
   await expect(page.getByTestId('temple-owned-count')).toBeVisible()
-  await expect(page.getByTestId('camp-switch-camp')).toHaveCount(0)
+  await expect(page.getByTestId('tab-temple')).toHaveClass(/on/)
+  await expect(page.getByTestId('tab-camp')).toHaveCount(0)
+})
+
+test('底栏直达：任何页面点一下「卡牌」就是全部队员，营地单独一个入口', async ({ page }) => {
+  await importFixture(page, 'cardstab', opened)
+  await page.goto('/#/formation')
+  await expect(page.getByTestId('formation-power')).toBeVisible()
+  await page.getByTestId('tab-temple').click()
+  await expect(page).toHaveURL(/#\/temple/)
+  await expect(page.getByTestId('temple-owned-count')).toContainText('24')
+  await page.getByTestId('tab-camp').click()
+  await expect(page).toHaveURL(/#\/camp/)
+  await expect(page.getByTestId('camp-scene')).toBeVisible()
+  await expect(page.getByTestId('tab-camp')).toHaveClass(/on/)
+  await expect(page.getByTestId('tab-temple')).not.toHaveClass(/on/)
+  // 六个入口在 360 宽上都完整可点
+  const tabs = page.locator('nav.tabs .tab')
+  await expect(tabs).toHaveCount(6)
+  for (const tab of await tabs.all()) {
+    const box = (await tab.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(56)
+    expect(box.x + box.width).toBeLessThanOrEqual(360.5)
+    expect(await tab.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
 })
 
 test('首次进入：红点、开场白、开放，再经教学交付第一份委托', async ({ page }) => {
@@ -42,7 +66,7 @@ test('首次进入：红点、开场白、开放，再经教学交付第一份�
     markModulesDone(s, Object.keys(s.tutorial.modules).filter((id) => id !== 'camp'))
   }, { tutorialDone: false })
   await expect(page.getByTestId('camp-dot')).toBeVisible()
-  await page.getByTestId('tab-temple').click()
+  await page.getByTestId('tab-camp').click()
   await expect(page).toHaveURL(/#\/camp/)
   await expect(page.getByTestId('camp-opening')).toContainText('姜满')
   await page.getByTestId('camp-open').click()

@@ -16,7 +16,7 @@
  *
  * ## 确认通道（`tutorial.ack`）
  *
- * 纯查看型教学（营地名册 / 背包物资 / 图鉴 / 队伍重整）在服务端**没有**
+ * 纯查看型教学（卡牌收藏 / 背包物资 / 图鉴 / 队伍重整）在服务端**没有**
  * 对应业务动作 ⇒ 它们的完成凭证由 `tutorial.ack` 带上来：
  * 客户端声明「我确认了」，服务端校验**目标确实属于玩家**后落库。
  *
@@ -416,7 +416,7 @@ export function advanceTutorial(save: SaveData, event: TutorialEvent, now: numbe
     if (!def.completeOn.includes(event.type)) continue
     // ⚠ 评审 §14 · B8：**跳过只完成被跳过的那一条**。
     //   四条纯查看型教学的 `completeOn` 都含 `'tutorial.skipped'`
-    //   ⇒ 不加这一条判断的话，跳过「营地名册」会把图鉴 / 背包 / 重整一起带过去。
+    //   ⇒ 不加这一条判断的话，跳过「卡牌收藏」会把图鉴 / 背包 / 重整一起带过去。
     //   ⇒ 这里按事件自带的 `moduleId` 精确匹配（**通用规则**，不逐模块写守卫）。
     if (event.type === 'tutorial.skipped' && event.moduleId !== def.id) continue
     const guard = MODULE_GUARDS[def.id]
@@ -579,7 +579,7 @@ export type TutorialAckOutcome =
  * ## 为什么需要这条通道
  *
  * 服务端**没有**「玩家看了某个界面」这种凭证 ⇒ 纯查看型教学
- * （营地名册 / 背包物资 / 图鉴 / 队伍重整）的完成凭证
+ * （卡牌收藏 / 背包物资 / 图鉴 / 队伍重整）的完成凭证
  * 只能由客户端发一条确认动作上来。
  * 没有它 ⇒ 教学进度刷新即丢（铁律 #11：进度必须落库）。
  *

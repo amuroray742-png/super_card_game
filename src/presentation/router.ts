@@ -109,7 +109,7 @@ export const router = createRouter({
     { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
     { path: '/expedition', name: 'expedition', component: () => import('./views/ExpeditionView.vue'), meta: { tab: 'expedition' } },
     { path: '/temple', name: 'temple', component: () => import('./views/TempleView.vue'), meta: { tab: 'temple' } },
-    { path: '/camp', name: 'camp', component: () => import('./views/CampView.vue'), meta: { tab: 'temple' } },
+    { path: '/camp', name: 'camp', component: () => import('./views/CampView.vue'), meta: { tab: 'camp' } },
     { path: '/formation', name: 'formation', component: () => import('./views/FormationView.vue'), meta: { tab: 'formation' } },
     // ⚠ **实施修正（资源/背包版本 v10）**：「铸造」页升级为「背包」。
     //   路径 `/forge` 与路由名 `forge` **全部保留**（E2E / 截图工具 / 任务跳转都不用改），
@@ -134,7 +134,7 @@ export const router = createRouter({
      *
      * ⚠ **不加 `meta.tab`** ⇒ `App.vue` 的 `.top-back` 自动出现（返回按钮白拿），
      *   且底部标签栏不高亮它（它不是标签页）。
-     * ⚠ **开场期间不可达**：开场门禁只放行远征 / 营地 / 当前步骤的目标路由
+     * ⚠ **开场期间不可达**：开场门禁只放行远征 / 卡牌 / 当前步骤的目标路由
      *   （`openingAllowedRoutes`）⇒ 这一页在开场三步里会被守卫重定向回当前步骤。
      *   因此远征页的入口**只在开场完成后出现**（不做「点了没反应」的死按钮）。
      */

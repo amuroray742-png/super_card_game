@@ -1,125 +1,78 @@
 <script setup lang="ts">
 /**
- * 战后结算（§6.3「结算：回合数 / 伤害统计 / MVP 英灵 / 掉落」）。
- *
- * 数据全部来自 core 产出的 `BattleResult` 与 `DROP_TABLES`：
- * 表现层只读、只排版，不做任何判定（AGENTS.md 铁律 #16）。
+ * 战后结算：胜负、评价、每名队员的数据。
+ * 规则和数字都来自 core 的 `reviewBattle`，这里只排版。插槽放在评价和数据之间，用来放奖励。
  */
-import { computed } from 'vue'
-import DuelMvp from './DuelMvp.vue'
+import { computed, onMounted, ref } from 'vue'
 import type { BattleResult } from '../../core/model/types.ts'
 import type { DropTableDef } from '../../core/config/economy.ts'
+import { reviewBattle } from '../../core/systems/battle-review.ts'
 import { portraitPath, resourceIconPath } from '../../core/config/art.ts'
 import { RESOURCE_DEFS } from '../../core/config/resources.ts'
 import { formatNumber } from '../utils/format'
 import { dropTableLines } from '../utils/reward-text'
-
-/**
- * 掉落表里的道具条目（展示用）。
- *
- * ⚠ 与关卡详情页**共用同一份口径**（`dropTableLines`）——
- *   两处各写一套必然对不上（铁律 #4）。
- */
-const dropItems = computed(() => dropTableLines(props.drops))
+import BattleStats from './BattleStats.vue'
 
 const props = defineProps<{
   battle: BattleResult
-  duel?: boolean
-  /** 掉落表（只读展示） */
+  duel?: 'arena' | 'ladder'
+  /** 掉落表（只读展示），与关卡详情页共用一份口径 */
   drops?: DropTableDef
 }>()
 
-/** id → 名册条目（MVP / 伤害统计都要用人名与立绘） */
-const rosterById = computed(() => {
-  const map: Record<string, (typeof props.battle.roster)[number]> = {}
-  for (const u of props.battle.roster) map[u.id] = u
-  return map
-})
+const review = computed(() => reviewBattle(props.battle, props.duel))
+const mvp = computed(() => review.value.units.find((u) => u.mvp))
+const dropItems = computed(() => dropTableLines(props.drops))
 
-/** 只在我方里选，首领打得再多也不算 */
-const mvp = computed(() => {
-  const id = props.battle.allyMvpId
-  const unit = id ? rosterById.value[id] : undefined
-  return unit && {
-    id: unit.id,
-    name: unit.name,
-    art: portraitPath(unit.defId),
-    damage: props.battle.damageById[unit.id] ?? 0,
-  }
-})
-
-/** 伤害统计 Top5 */
-const damageRows = computed(() => {
-  const rows = Object.entries(props.battle.damageById)
-    .map(([id, value]) => {
-      const u = rosterById.value[id]
-      return { id, value, name: (u?.mirror ? '镜像·' : '') + (u?.name ?? id) }
-    })
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 5)
-  const max = rows.length > 0 ? rows[0].value : 0
-  return rows.map((r) => ({ ...r, ratio: max > 0 ? r.value / max : 0 }))
-})
-
-/** 存活我方人数 */
-const aliveCount = computed(() => props.battle.survivors.length)
+const root = ref<HTMLElement>()
+onMounted(() => root.value?.scrollIntoView({ block: 'start' }))
 </script>
 
 <template>
-  <div class="result-panel">
-    <div class="row-between">
-      <span class="result-title">战后结算</span>
-      <span class="tag" :class="battle.win ? 'tag-sr' : ''">{{ battle.win ? '胜利' : '失败' }}</span>
-    </div>
-
-    <div class="row-between tiny">
-      <span class="muted">回合数</span>
-      <b>{{ battle.rounds }}</b>
-    </div>
-    <div class="row-between tiny">
-      <span class="muted">存活</span>
-      <b>{{ aliveCount }} / {{ battle.roster.filter((u) => u.side === 'ally').length }}</b>
-    </div>
-
-    <!-- MVP -->
-    <p v-if="battle.tacticalHighlight" class="tiny" data-testid="battle-highlight">{{ battle.tacticalHighlight }}</p>
-    <DuelMvp v-if="duel" :battle="battle" />
-    <div v-else-if="mvp" class="mvp" data-testid="battle-mvp" :data-unit="mvp.id">
-      <img :src="mvp.art" class="mvp-art" width="36" height="36" alt="" />
-      <div class="mvp-info">
-        <div class="tiny muted">表现最佳</div>
-        <b>{{ mvp.name }}</b>
-        <div class="tiny muted">造成 {{ formatNumber(mvp.damage) }} 点伤害</div>
+  <section ref="root" class="result-panel" :class="battle.win ? 'won' : 'lost'" aria-label="战后结算">
+    <header class="banner">
+      <img v-if="mvp" class="hero" :src="portraitPath(mvp.defId)" alt="" />
+      <div class="outcome">
+        <h2 data-testid="battle-outcome">{{ battle.win ? '胜利' : '失败' }}</h2>
+        <b data-testid="battle-verdict">{{ review.verdict }}</b>
+        <p v-if="review.reason" data-testid="battle-reason">{{ review.reason }}</p>
+        <p v-if="mvp" :data-testid="duel ? 'duel-mvp' : 'battle-mvp'" :data-unit="mvp.id">
+          表现最佳 <b>{{ mvp.name }}</b>
+        </p>
       </div>
-    </div>
-
-    <!-- 伤害统计 -->
-    <div v-if="damageRows.length > 0" class="stats">
-      <div class="tiny muted" style="margin-bottom: 4px">伤害统计</div>
-      <div v-for="row in damageRows" :key="row.id" class="stat-row">
-        <span class="stat-name">{{ row.name }}</span>
-        <div class="stat-bar">
-          <i :style="{ width: `${row.ratio * 100}%` }"></i>
-        </div>
-        <span class="stat-value">{{ formatNumber(row.value) }}</span>
+      <div v-if="review.grade" class="grade" :class="review.grade" data-testid="battle-grade" :aria-label="`评价 ${review.grade}`">
+        {{ review.grade }}<small>评价</small>
       </div>
-    </div>
+    </header>
+
+    <ul v-if="review.goals.length" class="goals" data-testid="battle-goals">
+      <li v-for="goal in review.goals" :key="goal.text" :class="{ met: goal.met }">
+        <span aria-hidden="true">{{ goal.met ? '✓' : '✗' }}</span><span class="sr-only">{{ goal.met ? '达成' : '未达成' }}</span>{{ goal.text }}
+      </li>
+    </ul>
+
+    <dl class="facts">
+      <div><dt>回合数</dt><dd>{{ battle.rounds }}</dd></div>
+      <div><dt>存活</dt><dd>{{ battle.survivors.length }}/{{ review.units.length }}</dd></div>
+      <div><dt>总伤害</dt><dd>{{ formatNumber(review.damage) }}</dd></div>
+      <div><dt>每回合伤害</dt><dd>{{ formatNumber(review.damagePerRound) }}</dd></div>
+    </dl>
+
+    <slot />
+
+    <BattleStats :review="review" />
+    <p v-if="review.threat" class="note">敌方伤害最高：{{ review.threat.name }}，{{ formatNumber(review.threat.damage) }}</p>
+    <p v-if="battle.tacticalHighlight" class="note gold" data-testid="battle-highlight">{{ battle.tacticalHighlight }}</p>
 
     <!-- 掉落预览 -->
-    <!-- ⚠ 资源名称一律取 `core/config/resources.ts` / `core/config/items.ts` 的登记表，不就地写中文名（铁律 #8） -->
-    <div v-if="drops" class="stats">
-      <div class="tiny muted" style="margin-bottom: 4px">掉落</div>
+    <div v-if="drops" class="drops">
+      <div class="tiny muted">掉落</div>
       <div class="row-between tiny">
         <span class="muted res-label">
           <img class="res-icon" :src="resourceIconPath('silver')" :alt="RESOURCE_DEFS.silver.name" width="16" height="16" />{{ RESOURCE_DEFS.silver.name }}
         </span>
         <b>{{ formatNumber(drops.silver[0]) }} ~ {{ formatNumber(drops.silver[1]) }}</b>
       </div>
-      <!--
-        ⚠ **实施修正（资源/背包版本 v10）**：经验池退役 → 掉落**经验书**；
-          术式结晶 / 遗物强化石 / 英灵印记退役 → 不再投放。
-          掉落表里每一类道具**各自独立**掷概率，因此这里展示「概率 + 数量」。
-      -->
       <div v-for="row in dropItems" :key="row.key" class="row-between tiny">
         <span class="muted res-label">
           <img class="res-icon" :src="resourceIconPath(row.iconKey ?? 'silver')" :alt="row.label" width="16" height="16" />{{ row.label }}
@@ -127,85 +80,158 @@ const aliveCount = computed(() => props.battle.survivors.length)
         <b>{{ row.text }}</b>
       </div>
     </div>
-  </div>
+  </section>
 </template>
 
 <style scoped>
 .result-panel {
-  padding: 10px 12px;
-  border: 1px solid var(--c-line);
-  border-radius: 10px;
-  background: var(--c-bg-2);
-}
-
-.result-title {
-  font-weight: 700;
-}
-
-.mvp {
-  display: flex;
-  align-items: center;
+  position: relative;
+  --tone: #ffdc9c;
+  display: grid;
   gap: 8px;
-  margin-top: 8px;
-  padding: 6px 8px;
+  margin-bottom: 10px;
+  padding: 0 10px 10px;
+  scroll-margin-top: 12px;
+  border: 1px solid #8a6b3f;
   border-radius: 8px;
-  background: var(--c-panel);
+  background: linear-gradient(#2a2620, #171c21 60%);
+  overflow: hidden;
 }
-
-.mvp-art {
-  border-radius: 6px;
-  border: 1px solid var(--c-line-2);
-  object-fit: cover;
+.result-panel.lost {
+  --tone: #b9c6d3;
+  border-color: #4c5a68;
+  background: linear-gradient(#232a33, #14191f 60%);
 }
-
-.mvp-info {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.35;
-}
-
-.stats {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--c-line);
-}
-
-.stat-row {
+.banner {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 0;
+  min-height: 98px;
+  margin-inline: -10px;
+  padding: 8px 12px 8px 104px;
+  background: linear-gradient(100deg, #6b4a22, #3a2c1c 55%, transparent);
+  border-bottom: 1px solid #ffffff1c;
 }
-
-.stat-name {
-  width: 64px;
-  flex: none;
-  font-size: 12px;
-  color: var(--c-text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.lost .banner {
+  background: linear-gradient(100deg, #3a4654, #262f3a 55%, transparent);
 }
-
-.stat-bar {
-  flex: 1;
-  height: 6px;
-  border-radius: 3px;
-  background: #151310;
-  overflow: hidden;
-}
-
-.stat-bar i {
-  display: block;
+.hero {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 104px;
   height: 100%;
-  background: linear-gradient(90deg, rgba(200, 169, 81, 0.55), rgba(200, 169, 81, 0.95));
+  object-fit: cover;
+  object-position: 50% 8%;
+  mask-image: linear-gradient(90deg, #000 62%, transparent);
 }
-
-.stat-value {
-  width: 52px;
-  flex: none;
-  text-align: right;
+.lost .hero {
+  filter: saturate(0.45) brightness(0.85);
+}
+.outcome {
+  flex: 1;
+  min-width: 0;
+  color: var(--tone);
+  line-height: 1.4;
+}
+h2 {
+  display: inline;
+  margin: 0 8px 0 0;
+  font: 700 28px/1.15 var(--display-font);
+  letter-spacing: 0.12em;
+}
+p {
+  margin: 0;
   font-size: 12px;
+}
+.outcome p {
   color: var(--c-text);
+}
+.outcome p b {
+  color: var(--tone);
+}
+.grade {
+  --quality: var(--r-n);
+  flex: none;
+  display: grid;
+  justify-items: center;
+  width: 58px;
+  color: var(--quality);
+  font: italic 700 50px/0.95 Georgia, serif;
+  text-shadow: 0 2px 10px #000a;
+  animation: stamp 0.32s ease-out;
+}
+.grade small {
+  margin-top: 3px;
+  font: 400 11px/1.2 var(--display-font);
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+}
+.grade.S {
+  --quality: var(--r-ssr);
+}
+.grade.A {
+  --quality: var(--r-sr);
+}
+.grade.B {
+  --quality: var(--r-r);
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grade {
+    animation: none;
+  }
+}
+.goals {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  white-space: nowrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--c-text-mute);
+}
+.goals span:first-child {
+  margin-right: 3px;
+}
+.goals .met {
+  color: #f6dfae;
+}
+.goals .met span:first-child {
+  color: var(--c-green);
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  padding: 4px 0;
+  border-block: 1px solid #ffffff14;
+  text-align: center;
+}
+dt {
+  color: var(--c-text-mute);
+  font-size: 11px;
+}
+dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.note {
+  color: var(--c-text-dim);
+}
+.note.gold {
+  color: var(--c-gold-2);
+}
+.drops {
+  padding-top: 6px;
+  border-top: 1px solid #ffffff14;
 }
 </style>

@@ -436,7 +436,7 @@ select {
   z-index: 150;
   display: flex;
   flex-direction: column;
-  background: rgba(10, 9, 8, 0.96);
+  background: #0b0d10;
 }
 
 /** 覆盖层头部（关卡名 + 状态 + 收起） */

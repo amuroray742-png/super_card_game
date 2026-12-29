@@ -40,23 +40,23 @@ const route = useRoute()
 const router = useRouter()
 const booted = ref(false)
 
+/** key 就是路由名。聚落开放后才有「营地」 */
 const TABS = [
-  { key: 'expedition', label: '远征', to: '/expedition' },
-  { key: 'temple', label: '营地', to: '/temple' },
-  { key: 'formation', label: '阵位', to: '/formation' },
-  // ⚠ **实施修正（资源/背包版本 v10）**：「铸造」升级为「背包」。
-  //   路径与路由名 `forge` 全部保留（E2E / 截图工具 / 任务跳转都不用改），
-  //   列数仍是 5 → 360px 窄机型零回归。
-  { key: 'forge', label: '背包', to: '/forge' },
-  { key: 'legacy', label: '传承', to: '/legacy' },
+  { key: 'expedition', label: '远征' },
+  { key: 'camp', label: '营地' },
+  { key: 'temple', label: '卡牌' },
+  { key: 'formation', label: '阵位' },
+  { key: 'forge', label: '背包' },
+  { key: 'legacy', label: '传承' },
 ] as const
+const tabs = computed(() => TABS.filter((t) => t.key !== 'camp' || campUnlocked(store.save)))
 
 const activeTab = computed(() => (route.meta.tab as string) ?? '')
 
 /**
  * **开场期间的底栏放行**（细化稿 §5.0）。
  *
- * ⚠ 放行的入口 = 当前步骤的目标路由 + 已完成步骤的路由 + 远征 / 营地；
+ * ⚠ 放行的入口 = 当前步骤的目标路由 + 已完成步骤的路由 + 远征 / 卡牌；
  *   其余入口**灰掉并给一句说明**（不隐藏、不静默拒绝）。
  * ⚠ 口径取自 core 的 `openingAllowedRoutes`（**唯一一份**，表现层不自己推导）。
  */
@@ -74,13 +74,12 @@ function tabBlocked(key: string): boolean {
   return !allowed.has(key)
 }
 
-function onTab(tab: { key: string; to: string }) {
-  if (tabBlocked(tab.key)) {
+function onTab(key: string) {
+  if (tabBlocked(key)) {
     store.notify('先完成当前的引导步骤', 'warn')
     return
   }
-  // 聚落开放后，「营地」直接进聚落
-  void router.push(tab.key === 'temple' && campUnlocked(store.save) ? '/camp' : tab.to)
+  void router.push({ name: key })
 }
 
 /** 未登录 → 裸布局（无资源条、无标签栏） */
@@ -334,17 +333,17 @@ function goBackBare() {
       <!-- 底部标签栏 -->
       <nav class="tabs">
         <button
-          v-for="t in TABS"
+          v-for="t in tabs"
           :key="t.key"
           class="tab"
           :class="{ on: activeTab === t.key, blocked: tabBlocked(t.key) }"
           :data-testid="`tab-${t.key}`"
           :aria-disabled="tabBlocked(t.key) ? 'true' : undefined"
-          @click="onTab(t)"
+          @click="onTab(t.key)"
         >
           <GameIcon :name="t.key" :size="23" />
           <span>{{ t.label }}</span>
-          <i v-if="t.key === 'temple' && store.campAlert" class="alert-dot" data-testid="camp-dot" aria-label="聚落有事可做" />
+          <i v-if="t.key === 'camp' && store.campAlert" class="alert-dot" data-testid="camp-dot" aria-label="聚落有事可做" />
         </button>
       </nav>
     </template>
@@ -469,7 +468,8 @@ function goBackBare() {
   flex: 0 0 auto;
   height: var(--tab-h);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   border-top: 1px solid var(--c-line);
   background: rgba(20, 18, 15, 0.96);
   backdrop-filter: blur(8px);

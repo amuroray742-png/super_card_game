@@ -130,7 +130,7 @@ describe('教程状态 · 推导（deriveTutorialState）', () => {
   it('触发谓词与状态代理**必须不同**（相同 ⇒ 该模块一次都不会出现）', () => {
     const save = makeSave()
     giveHero(save)
-    // 触发谓词成立（有队员 ⇒ 营地名册该提示了）
+    // 触发谓词成立（有队员 ⇒ 卡牌收藏该提示了）
     expect(moduleTriggered(save, 'temple_roster', NOW)).toBe(true)
     // 但「看过速览」没有状态凭证 ⇒ 不能直接判定完成
     expect(moduleProgressOf(save, 'temple_roster').done).toBe(false)
@@ -674,7 +674,7 @@ describe('模块教学 · 跳过（纯查看型降级为「路过才提示」）
     expect(skippable.sort()).toEqual([...VIEW_ONLY].sort())
   })
 
-  it('跳过「营地名册」**不会**连带完成图鉴 / 背包 / 重整', () => {
+  it('跳过「卡牌收藏」**不会**连带完成图鉴 / 背包 / 重整', () => {
     const save = makeSave()
     giveHero(save)
     const { ctx } = makeCtx(save)
@@ -720,7 +720,7 @@ describe('模块教学 · 跳过（纯查看型降级为「路过才提示」）
 
   it('教学还没触发 ⇒ 不能跳过（不许提前把没出现的教学标记完成）', () => {
     const save = makeSave()
-    // 没有队员 ⇒ 「营地名册」尚未触发
+    // 没有队员 ⇒ 「卡牌收藏」尚未触发
     expect(moduleTriggered(save, 'temple_roster', NOW)).toBe(false)
     const { ctx } = makeCtx(save)
     const res = applyAction(save, { type: 'tutorial.ack', moduleId: 'temple_roster', skipped: true }, ctx)

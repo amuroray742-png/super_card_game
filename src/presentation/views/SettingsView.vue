@@ -360,12 +360,12 @@ async function doReset() {
         </button>
       </div>
       <template v-if="sample">
+        <BattleResultPanel v-if="sampleDone" :battle="sample.battle" :duel="sample.showcase === 'duel' ? 'arena' : undefined" />
         <BattleCanvas :battle="sample.battle" :stage-id="sample.stage"
           :start-at="startAt" :speed="sample.showcase ? showcaseSpeed : store.battleSpeed"
           :closeup="sample.showcase === 'boss' ? 'off' : sample.showcase ? 'all' : settings.closeup"
           :sfx="settings.sfx" :music="settings.music" @close="sample = undefined"
           @finished="sampleDone = true" @restarted="sampleDone = false" @speed-change="setSampleSpeed" />
-        <BattleResultPanel v-if="sampleDone" :battle="sample.battle" :duel="sample.showcase === 'duel'" />
       </template>
     </section>
 

@@ -51,7 +51,7 @@ export function clickSound(e: ClickEffect): UiSound | undefined {
 }
 
 const PANELS = '.mask, .sheet-mask, .cleanup-confirm-mask'
-const TABS = '.tab, .tab-btn, .hero-nav button, .camp-switch button'
+const TABS = '.tab, .tab-btn, .hero-nav button'
 /** 战斗和召唤演出有自己的声音 */
 const QUIET = '.battle-box, .reveal'
 
