@@ -127,7 +127,7 @@ export const DAILY_TASKS: readonly TaskDef[] = [
   },
   {
     id: 'd_signin',
-    title: '每日签到',
+    title: '签到',
     metric: 'signIn',
     period: 'daily',
     target: 1,

@@ -235,6 +235,16 @@ test.describe('核心页面入口可达（铁律 #10）', () => {
     await expect(page).toHaveURL(/#\/codex/)
     await expect(page.getByText('图鉴').first()).toBeVisible()
   })
+
+  test('传承页能输入兑换码，无效的码会说明原因', async ({ page }) => {
+    await gotoApp(page, '#/legacy')
+    await page.getByTestId('code-open').click()
+    const sheet = page.getByTestId('code-sheet')
+    await sheet.getByLabel('兑换码').fill('NO-SUCH-CODE')
+    await sheet.getByRole('button', { name: '兑换', exact: true }).click()
+    await expect(page.locator('.toast')).toContainText('兑换码')
+    await expect(sheet).toBeVisible()
+  })
 })
 
 test.describe('新手保底（§7.3 第 3 条）', () => {

@@ -63,7 +63,8 @@ async function measure(page: Page) {
   })
 }
 
-const SCREENS: { name: string; path: string; ready: string; open?: string }[] = [
+/** `ready` 是这一屏的主操作，不用滚就要看得到 */
+const SCREENS: { name: string; path: string; ready: string | RegExp; open?: string }[] = [
   { name: '远征', path: '/expedition', ready: 'campaign-challenge' },
   { name: '远征的挂机明细', path: '/expedition', ready: 'idle-total', open: 'idle-detail-open' },
   { name: '阵位', path: '/formation', ready: 'formation-autofill' },
@@ -72,6 +73,14 @@ const SCREENS: { name: string; path: string; ready: string; open?: string }[] = 
   { name: '背包的材料', path: '/forge?tab=items', ready: 'backpack-item-expBookSmall' },
   { name: '背包的材料说明', path: '/forge?tab=items', ready: 'backpack-item-expBookSmall', open: 'backpack-item-expBookSmall' },
   { name: '背包的碎片', path: '/forge?tab=shards', ready: 'backpack-shard-xiangyu' },
+  { name: '招募', path: '/gacha', ready: 'gacha-buy-pack_newbie_ten' },
+  { name: '技能副本', path: '/dungeon?kind=skill', ready: /^dungeon-challenge-/ },
+  { name: '强化副本', path: '/dungeon?kind=enhance&tier=relicStoneTier3', ready: 'dungeon-go-relic-dungeon' },
+  { name: '遗物副本', path: '/dungeon?kind=relic', ready: /^dungeon-challenge-/ },
+  { name: '没解锁的遗物副本', path: '/dungeon?kind=relic', ready: /^dungeon-challenge-/, open: 'dungeon-variant-relicJunHeng' },
+  { name: '每日', path: '/daily', ready: 'daily-signin' },
+  { name: '每日的本周目标', path: '/daily', ready: 'daily-signin', open: 'daily-period-weekly' },
+  { name: '传承', path: '/legacy', ready: 'legacy-rebirth' },
 ]
 
 for (const guided of [false, true]) {
@@ -85,7 +94,7 @@ for (const guided of [false, true]) {
         await openDungeonChannel(token, 'relic', 'relicZhanTan')
         await page.goto('/#' + screen.path)
         await page.reload()
-        await expect(page.getByTestId(screen.ready)).toBeVisible()
+        await expect(page.getByTestId(screen.ready)).toBeInViewport({ ratio: 1 })
         if (screen.open) await page.getByTestId(screen.open).click()
         // 数据、图片和引导气泡都到位后再量
         await page.waitForTimeout(1200)

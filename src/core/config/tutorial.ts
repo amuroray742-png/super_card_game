@@ -166,7 +166,7 @@ export const TUTORIAL_MODULES: readonly TutorialModuleDef[] = [
     id: 'daily_signin',
     title: '每日签到',
     narrative: '每天来一趟，营地记着你的名字。断一天，就从头再记。',
-    instruction: '签到领今天的奖励',
+    instruction: '点签到领奖励',
     anchors: ['daily-signin'],
     route: 'daily',
     completeOn: 'daily.signed',
