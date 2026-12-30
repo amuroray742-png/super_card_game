@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { ARENA_CAPS } from '../../src/core/config/economy.ts'
-import { registerAccount, seedSession, skipGachaReveal, uniqueUsername , buyPack, importFixture, } from './helpers'
+import type { PackOpenResult } from '../../src/core/systems/actions.ts'
+import { registerAccount, seedSession, skipGachaReveal, uniqueUsername , buyPack, importFixture, waitForAction, } from './helpers'
 
 /**
  * 端到端冒烟用例（§15.2）。
@@ -78,12 +79,22 @@ test.describe('《待旦》核心链路', () => {
 
   test('抽卡页展示概率表与保底信息', async ({ page }) => {
     await gotoApp(page, '#/gacha')
-    await expect(page.getByText('招募卡包', { exact: true })).toBeVisible()
-    const crystalIcon = page.getByAltText('裂隙结晶')
+    const crystalIcon = page.getByTestId('gacha-buy-pack_newbie_ten').getByAltText('裂隙结晶')
     await expect(crystalIcon).toHaveAttribute('src', '/resources/rift-crystal.webp')
     await expect.poll(() => crystalIcon.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
-    await expect(page.getByText(/基础概率|概率/).first()).toBeVisible()
-    await expect(page.getByText(/保底|90/).first()).toBeVisible()
+    await expect(page.getByTestId('gacha-promise')).toContainText('保底')
+    await page.getByTestId('gacha-rates-open').click()
+    const rates = page.getByTestId('gacha-rates')
+    await expect(rates).toContainText('基础概率')
+    await expect(rates).toContainText('综合概率')
+    await expect(rates.locator('tbody tr').first()).toContainText('0.60%')
+    await expect(rates).toContainText('每 90 次至少 1 位，还差 90 次')
+    await page.getByTestId('gacha-sheet-close').click()
+    // 换池后名单跟着换
+    await page.getByTestId('gacha-shelf-china').click()
+    await page.getByTestId('gacha-roster-open').click()
+    await expect(page.getByTestId('gacha-roster')).toContainText('华夏招募')
+    await expect(page.getByTestId('gacha-roster')).not.toContainText('拿破仑')
   })
 
   test('营地页可进入队员详情', async ({ page }) => {
@@ -186,7 +197,7 @@ test.describe('抽卡入口可达（核心闭环）', () => {
     await page.getByTestId('opening-skip').click()
     await expect(page.getByTestId('guide-card')).toBeVisible()
     await expect(page.getByTestId('guide-instruction')).toContainText('招募第一批队员')
-    // 引导层指向「购买并开包」按钮
+    // 引导层指向招募按钮
     await expect(page.getByTestId('guide-highlight')).toBeVisible()
   })
 })
@@ -233,8 +244,10 @@ test.describe('新手保底（§7.3 第 3 条）', () => {
     await expect(standard.locator('tbody tr').first().locator('td').nth(2)).toHaveText('100.00%')
     await page.goto('/#/gacha')
     const ssrRate = page.locator('.rate-table tbody tr').first().locator('td').nth(2)
+    await page.getByTestId('gacha-rates-open').click()
     await expect(ssrRate).toHaveText('100.00%')
-    // 资格未消耗时，新手包「初临之赐」在货架上可见
+    await page.getByTestId('gacha-sheet-close').click()
+    // 资格未消耗时有新手卡池
     await expect(page.getByTestId('gacha-shelf-newbie')).toBeVisible()
 
     await buyPack(page)
@@ -248,11 +261,14 @@ test.describe('新手保底（§7.3 第 3 条）', () => {
 
     await page.getByRole('button', { name: '收下' }).click()
 
-    // 召唤历史出现 SSR 记录
+    // 招募记录里有 SSR
+    await page.getByTestId('gacha-records-open').click()
     await expect(page.locator('.hist-row .tag-ssr').first()).toBeVisible()
+    await page.getByTestId('gacha-sheet-close').click()
 
-    // 资格消耗后新手包从货架消失
+    // 资格消耗后新手卡池消失
     await expect(page.getByTestId('gacha-shelf-newbie')).toHaveCount(0)
+    await page.getByTestId('gacha-rates-open').click()
     await expect(ssrRate).toHaveText('11.69%')
     await page.goto('/#/compliance')
     await expect(standard.locator('tbody tr').first().locator('td').nth(2)).toHaveText('11.69%')
@@ -264,8 +280,9 @@ test.describe('抽卡只扣裂隙结晶（逐抽计价）', () => {
     await gotoApp(page, '#/gacha')
 
     const tenBtn = page.getByTestId('gacha-buy-pack_standard_ten')
-    const crystals = page.getByTestId('gacha-crystals')
+    const crystals = page.locator('.res-item[data-res="crystals"] b')
 
+    await page.getByTestId('gacha-shelf-standard').click()
     // ⚠ 资源/背包版本 v10：抽卡券退役 → 新手资源只有结晶（6,000 = 20 抽）
     await expect(tenBtn).toContainText('3,000')
     await expect(crystals).toHaveText('6,000')
@@ -294,8 +311,9 @@ test.describe('抽卡只扣裂隙结晶（逐抽计价）', () => {
 
     const singleBtn = page.getByTestId('gacha-buy-pack_standard_single')
     const tenBtn = page.getByTestId('gacha-buy-pack_standard_ten')
-    const crystals = page.getByTestId('gacha-crystals')
+    const crystals = page.locator('.res-item[data-res="crystals"] b')
 
+    await page.getByTestId('gacha-shelf-standard').click()
     await expect(crystals).toHaveText('6,000')
     await expect(tenBtn).toContainText('3,000')
     await expect(singleBtn).toContainText('300')
@@ -317,7 +335,7 @@ test.describe('抽卡演出（分级演出）', () => {
     // 还没抽：没有结算弹窗
     await expect(page.locator('.dialog')).toHaveCount(0)
 
-    await buyPack(page)
+    const opened = await waitForAction(page, 'gacha.openPack', { trigger: () => buyPack(page) })
 
     // 演出层出现，且带「跳过」
     const reveal = page.getByTestId('gacha-reveal')
@@ -349,7 +367,7 @@ test.describe('抽卡演出（分级演出）', () => {
     await expect(holdHint).toBeVisible()
 
     // 每个实际抽到的 SSR 都有自己的停顿，须逐个放行。
-    const ssrCount = await page.locator('.hist-row .tag-ssr').count()
+    const ssrCount = (opened.result as PackOpenResult).items.filter((item) => item.rarity === 'SSR').length
     expect(ssrCount).toBeGreaterThanOrEqual(1)
     for (let i = 0; i < ssrCount; i++) {
       await expect(holdHint).toBeVisible({ timeout: 15000 })
@@ -400,7 +418,10 @@ async function pullTen(page: Page): Promise<string[]> {
   await skipGachaReveal(page)
   await page.getByRole('button', { name: '收下' }).click()
   await expect(page.locator('.dialog')).toHaveCount(0)
-  return page.locator('.hist-row').allTextContents()
+  await page.getByTestId('gacha-records-open').click()
+  const names = await page.locator('.hist-row').allTextContents()
+  await page.getByTestId('gacha-sheet-close').click()
+  return names
 }
 
 test.describe('抽卡随机性（铁律 #24）', () => {
@@ -409,7 +430,7 @@ test.describe('抽卡随机性（铁律 #24）', () => {
 
     // 第一次十连：新手保底只替换第 10 张，前 9 张是纯随机产出
     const first = await pullTen(page)
-    await expect(page.locator('.hist-row')).toHaveCount(10)
+    expect(first).toHaveLength(10)
 
     const second = await pullTen(page)
     expect(second.slice(0, 9)).not.toEqual(first.slice(0, 9))

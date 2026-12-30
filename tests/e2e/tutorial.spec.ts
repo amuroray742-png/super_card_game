@@ -67,7 +67,7 @@ test.describe('开场三步', () => {
 
   test('第 1 步能看到新手保底和概率公示', async ({ page }) => {
     await bootNewAccount(page)
-    await expect(page.getByTestId('gacha-shelf-newbie')).toContainText('首次十连享 1 位传说队员保底')
+    await expect(page.getByTestId('gacha-promise')).toHaveText('首次十连享 1 位传说队员保底')
     await page.getByTestId('guide-compliance').click()
     await expect(page).toHaveURL(/#\/compliance/)
     await expect(page.getByTestId('guide-layer')).toHaveCount(0)

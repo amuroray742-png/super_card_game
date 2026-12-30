@@ -1,0 +1,248 @@
+/* 招募页：卡池标签、立绘扇面、保底和两个购买按钮，一屏放完 */
+.gacha.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding-top: 0;
+  overflow-x: clip;
+  background: radial-gradient(ellipse 90% 46% at 50% 42%, var(--pack-base), transparent);
+}
+.pool-tabs {
+  display: flex;
+  flex: none;
+  margin: 0 -12px;
+  border-bottom: 1px solid #a98349;
+  background: linear-gradient(#141f2b, #0e1720);
+}
+.pool-tabs button {
+  flex: 1;
+  height: 48px;
+  border-bottom: 3px solid transparent;
+  color: var(--c-text-dim);
+  font-size: 15px;
+}
+.pool-tabs button[aria-pressed='true'] {
+  border-color: #ffdc95;
+  background: linear-gradient(transparent, #e8a34a33);
+  color: #ffe6b0;
+  font-weight: 700;
+}
+
+.faces {
+  position: relative;
+  flex: 1 1 260px;
+  width: 100%;
+  min-height: 260px;
+  margin-bottom: 6px;
+  container-type: size;
+}
+.faces figure {
+  position: absolute;
+  top: 7%;
+  left: 50%;
+  height: min(84cqh, 78cqw);
+  aspect-ratio: 3 / 4;
+  margin: 0;
+  z-index: calc(5 - var(--far));
+  transform-origin: 50% 130%;
+  transform: translateX(calc(-50% + var(--at) * 21cqw)) translateY(calc(var(--far) * 3%))
+    rotate(calc(var(--at) * 5deg)) scale(calc(1 - var(--far) * 0.13));
+  filter: brightness(calc(1 - var(--far) * 0.24));
+}
+.faces img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 1px solid var(--r-ssr);
+  border-radius: 9px;
+  box-shadow:
+    0 0 0 3px #1b140ccc,
+    0 12px 26px #000a;
+}
+.faces figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 26px 0 9px;
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(transparent, #0b1016e6);
+  color: #fff1ce;
+  font: 700 21px var(--display-font);
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+.faces .size {
+  position: absolute;
+  right: 0;
+  bottom: 2px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 8px 0 12px;
+  border: 1px solid #94754c;
+  border-radius: 16px;
+  background: #101a23e6;
+  color: #ffe6b0;
+  font-size: 14px;
+}
+
+.promise {
+  margin: 4px 0 8px;
+  color: #ffe6b0;
+  font-size: 15px;
+  text-align: center;
+}
+.promise b {
+  color: #fff4d8;
+  font-size: 19px;
+}
+.pool-links {
+  display: flex;
+  justify-content: center;
+  gap: 26px;
+  margin-bottom: 8px;
+}
+.pool-links button {
+  min-height: 34px;
+  padding: 0 6px;
+  color: var(--c-text-dim);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.pool-buy {
+  display: flex;
+  gap: 10px;
+}
+.pool-buy .btn {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  align-content: center;
+  height: 58px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1.35;
+}
+.pool-buy .btn-primary {
+  flex: 1.5;
+}
+.pool-buy span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 14px;
+}
+.pool-buy img {
+  border-radius: 50%;
+}
+.pool-buy .lack {
+  color: #ffbaa2;
+}
+.pool-buy .btn-primary .lack {
+  color: #86290f;
+}
+
+/* 公示、记录和名单抽屉 */
+.rate-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.rate-table th {
+  padding: 6px;
+  color: var(--c-text-dim);
+  font-weight: 500;
+}
+.rate-table td {
+  padding: 7px 6px;
+  border-top: 1px solid var(--c-line);
+}
+.rate-table :is(th, td) + :is(th, td) {
+  text-align: right;
+}
+.rate-table :is(th, td):first-child {
+  text-align: left;
+}
+.rate-table .out {
+  opacity: 0.5;
+}
+.rule-rows {
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+.rule-rows div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 7px 6px;
+  border-top: 1px solid var(--c-line);
+}
+.rule-rows dt {
+  flex: none;
+  color: var(--c-text-dim);
+}
+.rule-rows dd {
+  margin: 0;
+  text-align: right;
+}
+.rule-notes {
+  margin: 10px 0 0;
+  padding: 0 6px;
+  color: var(--c-text-dim);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.rule-notes p {
+  margin: 0 0 5px;
+}
+.hist-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 4px;
+  border-top: 1px solid var(--c-line);
+  font-size: 14px;
+}
+.hist-row span:last-child {
+  margin-left: auto;
+  color: var(--c-text-dim);
+}
+.roster + .roster {
+  margin-top: 14px;
+}
+.roster h3 {
+  margin: 0 0 7px;
+  font-size: 14px;
+}
+.roster div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gacha .tag {
+  font-size: 13px;
+}
+
+/* 结算 */
+.new-hero-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.new-hero {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 84px;
+  color: var(--c-gold-2);
+  font-size: 13px;
+  text-align: center;
+}
+.shard-rows {
+  font-size: 14px;
+  line-height: 1.8;
+}

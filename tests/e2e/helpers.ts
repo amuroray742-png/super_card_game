@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { IDLE } from '../../src/core/config/economy.ts'
 import { dungeonStageId, type DungeonKind, type DungeonVariantId } from '../../src/core/config/dungeons.ts'
+import { getPack } from '../../src/core/config/packs.ts'
 import { TUTORIAL_MODULES } from '../../src/core/config/tutorial.ts'
 import type { ActionRequest, ActionResponse } from '../../src/core/systems/action-protocol.ts'
 import type { IdleActionResult } from '../../src/core/systems/actions.ts'
@@ -726,7 +727,7 @@ export async function skipGachaReveal(page: Page): Promise<void> {
 }
 
 /**
- * 购买并开一个卡包（**唯一的付费入口**）。
+ * 购买并开一个卡包（**唯一的付费入口**）。招募页一次只显示一个卡池，先切到这个包所在的卡池。
  *
  * ⚠ 卡包 id 是 data-testid 的一部分（`gacha-buy-<packId>`），
  *   新手保底资格用掉后新手包会从货架消失 —— 用例要固定用哪个包就写死 id。
@@ -739,6 +740,7 @@ export async function buyPack(page: Page, packId?: string): Promise<void> {
     const newbie = page.getByTestId('gacha-buy-pack_newbie_ten')
     id = (await newbie.isVisible().catch(() => false)) ? 'pack_newbie_ten' : 'pack_standard_ten'
   }
+  await page.getByTestId(`gacha-shelf-${getPack(id).poolId}`).click()
   await page.getByTestId(`gacha-buy-${id}`).click()
 }
 
