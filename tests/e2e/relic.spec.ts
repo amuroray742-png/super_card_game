@@ -16,6 +16,7 @@ import {
   serverRelics,
   waitForAction,
   openHeroDetailFromTemple,
+  pickRelics,
 } from './helpers'
 
 /**
@@ -372,18 +373,16 @@ test.describe('遗物挂机通道', () => {
 
     await page.goto('/#/expedition')
     await page.waitForLoadState('networkidle')
-    // ⚠ **推征页一屏化（v13）**：遗物通道不再有独立的「可领 N 次」按钮——
-    //   领取统一走「全部领取（N 次）」（动作层只有 `idle.tick` 一个口径）。
-    //   **次数仍然写在遗物通道行里**，取的是服务端口径（铁律 #62：界面只能少写）。
+    // 领取统一走远征页的「领取」。每条通道的次数写在补给抽屉里，
+    // 取的是服务端口径（铁律 #62：界面只能少写）。
+    await page.getByTestId('idle-detail-open').click()
     const row = page.getByTestId('idle-channel-relic')
     await expect(row).toBeVisible()
 
     // 通道行里写的次数 ≤ 今日剩余额度（额度按「件」计，每次掷奖至少出 1 件）
-    const label = (await row.innerText()) ?? ''
-    const matched = /可结算\s*(\d+)\s*次/.exec(label)
-    expect(matched, `遗物通道行里读不到「可结算 N 次」：${label}`).toBeTruthy()
-    const shown = Number(matched?.[1] ?? '0')
+    const shown = Number(await row.locator('[data-rolls]').getAttribute('data-rolls'))
     expect(shown).toBeLessThanOrEqual(RELIC_DROP.DAILY_CAP)
+    await page.getByTestId('idle-detail-close').click()
 
     // 实际领取到的件数也不会超过额度
     const settlement = await claimIdleThroughUi(page)
@@ -512,7 +511,7 @@ test.describe('遗物图标', () => {
     // 铸造页：每件遗物都有图标
     await page.goto('/#/forge')
     await page.waitForLoadState('networkidle')
-    const icons = page.locator('.relic-cell img.relic-icon')
+    const icons = page.locator('.relic-cell > img')
     await expect(icons.first()).toBeVisible()
     const cellCount = await page.locator('.relic-cell').count()
     expect(await icons.count()).toBe(cellCount)
@@ -705,10 +704,8 @@ test.describe('仓库批量操作与锁定', () => {
     const beforeBatch = await relicTotal(page)
 
     // 勾选前两件 → 批量分解
-    const checks = page.getByTestId('relic-check')
-    await checks.nth(0).check()
-    await checks.nth(1).check()
-    await expect(page.getByText('已选 2 件')).toBeVisible()
+    await pickRelics(page, 2)
+    await expect(page.getByTestId('relic-batch-decompose')).toContainText('2')
 
     await page.getByTestId('relic-batch-decompose').click()
 
@@ -727,13 +724,8 @@ test.describe('仓库批量操作与锁定', () => {
     await page.goto('/#/forge')
     await page.waitForLoadState('networkidle')
 
-    const checks = page.getByTestId('relic-check')
-    // ⚠ 必须先等**渲染出来**：SPA 走 hash 路由，`networkidle` 立刻满足，
-    //   但遗物列表可能还没挂上 ⇒ `check()` 会一直等它出现，
-    //   那几秒正好跨过 `IDLE.SECONDS_PER_ROLL`（6 秒）的掷奖周期
-    //   ⇒ 服务端在下一次动作入口结算时会多发一笔挂机收益，把「净减少 = 花费」打偏。
-    await expect(checks.first()).toBeVisible()
-    await checks.nth(0).check()
+    // 先选好再取基准，中间不能等，否则会混进一次挂机收益
+    await pickRelics(page, 1)
 
     // ⚠ 资源基准取**服务端权威状态**（不取本地缓存）——原因见 `authoritativeBefore`。
     //   基准必须是**被测动作之前最后一个**服务端动作 ⇒ 两者之间只剩一次点击。

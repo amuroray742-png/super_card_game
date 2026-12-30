@@ -376,17 +376,6 @@ onBeforeUnmount(() => unlockBodyScroll())
 </template>
 
 <style scoped>
-.filter-seg {
-  padding: 6px 0;
-}
-
-.filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 5px;
-}
-
 .cleanup-preview {
   margin-top: 10px;
   padding: 8px 0;

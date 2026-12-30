@@ -66,23 +66,9 @@ const emit = defineEmits<{
 
 const store = useGameStore()
 
-/**
- * ⚠ **遗物详情承载两条模块教学**（细化稿 §6.4 第 11 / 12 条）：
- *
- * - 「遗物装备与仓库」—— 教「给一名队员装上一件适配的遗物」；
- * - 「遗物强化」—— 教「强化要花对应档位强化石 + 银两」。
- *
- * ⚠ 抽屉（仓库点开）与整页（`/relic/:uid`）**共用这一个组件** ⇒ 承载一次就够。
- */
 useGuideModule('relic_equip')
 useGuideModule('relic_upgrade')
 
-/**
- * ⚠ **分解**在「遗物装备与仓库」教学未完成时被挡住：
- *   分解与批量分解**由玩家自行决定**，教学只要求装备（细化稿 §6.4 第 11 条）。
- *   ⚠ 服务端动作 `relic.decompose` / `relic.decomposeBatch` / `relic.decomposeByFilter`
- *     也一并被 core 拒收（`isActionRestricted`）—— 界面置灰只是第一层。
- */
 const decomposeLock = useGuideRestriction('relic.decompose')
 
 /**
@@ -479,7 +465,7 @@ async function unequipFrom(heroId: string) {
     >
       分解
     </button>
-    <p v-if="decomposeLock.restricted.value" class="guide-lock-hint">{{ decomposeLock.hint }}</p>
+    <p v-if="decomposeLock.restricted.value" class="guide-lock-hint">{{ decomposeLock.hint.value }}</p>
     <p class="tiny muted" style="margin: 6px 0 0">
       分解后该遗物将被移除，装备于队员身上的对应槽位会同时清空，返还银两（不返还副本材料）。
     </p>

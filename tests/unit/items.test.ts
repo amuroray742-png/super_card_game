@@ -11,8 +11,6 @@ import { describe, expect, it } from 'vitest'
 import {
   ITEM_DEFS,
   ITEM_IDS,
-  ITEM_CATEGORY_NAMES,
-  ITEM_CATEGORY_ORDER,
   ITEM_LIST,
   ITEM_BY_ELEMENT,
   RELIC_STONE_ITEM_BY_TIER,
@@ -40,6 +38,8 @@ describe('道具登记表', () => {
       expect(def.name.trim(), `${id} 名称`).not.toBe('')
       expect(def.desc.trim(), `${id} 描述`).not.toBe('')
       expect(def.source.trim(), `${id} 来源`).not.toBe('')
+      expect(itemDesc(id).length, `${id} 的用途要一眼看完`).toBeLessThanOrEqual(24)
+      expect(def.source.length, `${id} 的来源要一眼看完`).toBeLessThanOrEqual(24)
     }
   })
 
@@ -70,20 +70,13 @@ describe('道具登记表', () => {
 })
 
 describe('道具分类', () => {
-  it('分类名全部登记（背包页的标签取这里）', () => {
-    for (const category of ITEM_CATEGORY_ORDER) {
-      expect(ITEM_CATEGORY_NAMES[category], `${category} 未登记名称`).toBeTruthy()
-    }
-  })
-
-  it('每个道具都落在某个已登记的分类里', () => {
+  it('每个道具都能按分类找到', () => {
     for (const id of ITEM_IDS) {
-      expect(ITEM_CATEGORY_ORDER, `${id} 的分类不在展示顺序里`).toContain(ITEM_DEFS[id].category)
       expect(itemsOfCategory(ITEM_DEFS[id].category).map((d) => d.id)).toContain(id)
     }
   })
 
-  it('三种分类各有道具（背包页 5 个分类里除遗物与碎片外的 3 类）', () => {
+  it('三种分类各有道具', () => {
     expect(itemsOfCategory('skillMat')).toHaveLength(ELEMENTS.length)
     expect(itemsOfCategory('relicStone')).toHaveLength(RELIC.STONE_TIERS.length)
     expect(itemsOfCategory('expBook')).toHaveLength(2)

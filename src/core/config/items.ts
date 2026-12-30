@@ -57,30 +57,20 @@ export type ItemId = (typeof ITEM_IDS)[number]
 
 export type ItemCategory = 'skillMat' | 'relicStone' | 'expBook'
 
-/** 分类展示名（背包页的分类标签） */
-export const ITEM_CATEGORY_NAMES: Record<ItemCategory, string> = {
-  skillMat: '技能材料',
-  relicStone: '强化材料',
-  expBook: '训练手册',
-}
-
-/** 分类在背包页的展示顺序 */
-export const ITEM_CATEGORY_ORDER: readonly ItemCategory[] = ['skillMat', 'relicStone', 'expBook'] as const
-
 // ─────────────────────────── 定义 ───────────────────────────
 
 export interface ItemDef {
   id: ItemId
   /** 展示名（全局唯一） */
   name: string
-  /** 作用描述；可含 `{key}` 占位符，取值见 `ITEM_TEXT_VARS` */
+  /** 用途，一句话；可含 `{key}` 占位符，取值见 `ITEM_TEXT_VARS` */
   desc: string
   category: ItemCategory
   /** 图标 key（必须落在 `RESOURCE_ICON_KEYS`） */
   iconKey: ResourceIconKey
   /** 同类内的稳定排序（数量相同的条目按它 + id 排列，设计稿 §4） */
   sort: number
-  /** 来源提示（设计稿 §4「可使用的英灵和对应副本」「适用等级、可强化的遗物和来源」） */
+  /** 从哪里获得 */
   source: string
 }
 
@@ -94,27 +84,25 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   expBookSmall: {
     id: 'expBookSmall',
     name: '基础训练手册',
-    desc: '所有队员均可使用。每本提供 {expBookSmallExp} 点经验，可从主线关卡和挂机补给获得。',
+    desc: '给一名队员 {expBookSmallExp} 点经验',
     category: 'expBook',
     iconKey: 'expBookSmall',
     sort: 1,
-    source: '主线普通关 / 章末首领',
+    source: '主线关卡、挂机补给',
   },
   expBookLarge: {
     id: 'expBookLarge',
     name: '进阶训练手册',
-    desc: '所有队员均可使用。每本提供 {expBookLargeExp} 点经验。'
-      + '中后期主线掉落占比更高。',
+    desc: '给一名队员 {expBookLargeExp} 点经验',
     category: 'expBook',
     iconKey: 'expBookLarge',
     sort: 2,
-    source: '主线普通关 / 章末首领（中后期占比更高）',
+    source: '主线关卡、挂机补给，后期章节更多',
   },
   skillMatGold: {
     id: 'skillMatGold',
     name: '金系技能材料',
-    desc: '金属性队员升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
-      + `在「${DUNGEON_LABELS.skill} · 金」中刷取。`,
+    desc: '金属性队员升级技能时使用',
     category: 'skillMat',
     iconKey: 'skillMatGold',
     sort: 11,
@@ -123,8 +111,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   skillMatWood: {
     id: 'skillMatWood',
     name: '木系技能材料',
-    desc: '木属性队员升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
-      + `在「${DUNGEON_LABELS.skill} · 木」中刷取。`,
+    desc: '木属性队员升级技能时使用',
     category: 'skillMat',
     iconKey: 'skillMatWood',
     sort: 12,
@@ -133,8 +120,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   skillMatWater: {
     id: 'skillMatWater',
     name: '水系技能材料',
-    desc: '水属性队员升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
-      + `在「${DUNGEON_LABELS.skill} · 水」中刷取。`,
+    desc: '水属性队员升级技能时使用',
     category: 'skillMat',
     iconKey: 'skillMatWater',
     sort: 13,
@@ -143,8 +129,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   skillMatFire: {
     id: 'skillMatFire',
     name: '火系技能材料',
-    desc: '火属性队员升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
-      + `在「${DUNGEON_LABELS.skill} · 火」中刷取。`,
+    desc: '火属性队员升级技能时使用',
     category: 'skillMat',
     iconKey: 'skillMatFire',
     sort: 14,
@@ -153,8 +138,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   skillMatEarth: {
     id: 'skillMatEarth',
     name: '土系技能材料',
-    desc: '土属性队员升级技能所需材料，Lv{skillOverSegmentStart} 及以前每级 {skillMaterialCost} 个，Lv{skillOverSegmentStart} 之后每级按 ×{skillCostGrowth} 递增（另需 {skillSilverCost} 银两）。'
-      + `在「${DUNGEON_LABELS.skill} · 土」中刷取。`,
+    desc: '土属性队员升级技能时使用',
     category: 'skillMat',
     iconKey: 'skillMatEarth',
     sort: 15,
@@ -163,8 +147,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   relicStoneTier1: {
     id: 'relicStoneTier1',
     name: '初阶强化石',
-    desc: '遗物强化材料，用于把遗物强化到 Lv{relicStoneTier1Max}（含），每级消耗 {relicStoneCost} 个'
-      + `（另需 {relicSilverCost} 银两）。在「${DUNGEON_LABELS.enhance} · 初阶」中刷取。`,
+    desc: '把遗物强化到 Lv{relicStoneTier1Max}',
     category: 'relicStone',
     iconKey: 'relicStoneTier1',
     sort: 21,
@@ -173,8 +156,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   relicStoneTier2: {
     id: 'relicStoneTier2',
     name: '中阶强化石',
-    desc: '遗物强化材料，用于把遗物强化到 Lv{relicStoneTier2Min}~{relicStoneTier2Max}，每级消耗 {relicStoneCost} 个'
-      + `（另需 {relicSilverCost} 银两）。在「${DUNGEON_LABELS.enhance} · 中阶」中刷取。`,
+    desc: '把遗物从 Lv{relicStoneTier1Max} 强化到 Lv{relicStoneTier2Max}',
     category: 'relicStone',
     iconKey: 'relicStoneTier2',
     sort: 22,
@@ -183,8 +165,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   relicStoneTier3: {
     id: 'relicStoneTier3',
     name: '高阶强化石',
-    desc: '遗物强化材料，用于把遗物强化到 Lv{relicStoneTier3Min}~{relicStoneTier3Max}，每级消耗 {relicStoneCost} 个'
-      + `（另需 {relicSilverCost} 银两）。在「${DUNGEON_LABELS.enhance} · 高阶」中刷取。`,
+    desc: '把遗物从 Lv{relicStoneTier2Max} 强化到 Lv{relicStoneTier3Max}',
     category: 'relicStone',
     iconKey: 'relicStoneTier3',
     sort: 23,
@@ -271,24 +252,10 @@ export function isExpBook(id: ItemId): boolean {
 export const ITEM_TEXT_VARS = {
   expBookSmallExp: EXP_BOOK.small.exp,
   expBookLargeExp: EXP_BOOK.large.exp,
-  skillMaterialCost: SKILL.MATERIAL_PER_LEVEL,
   skillSilverCost: SKILL.SILVER_PER_LEVEL,
-  /**
-   * 技能**淬炼段**的起点等级（标准段与淬炼段的分界）。
-   *
-   * ⚠ **实施修正（技能材料阀门）**：升到 `OVER_SEGMENT_START` 为止每级恒定，
-   *   之后每级按 `skillCostGrowth` 递增 ⇒ 描述里必须把这条规则写出来，
-   *   否则玩家只会看到「价格莫名其妙变贵了」（铁律 #27）。
-   */
-  skillOverSegmentStart: SKILL.OVER_SEGMENT_START,
-  /** 淬炼段每级的价格倍数 */
-  skillCostGrowth: SKILL.COST_GROWTH,
-  relicStoneCost: RELIC.STONES_PER_LEVEL,
   relicSilverCost: RELIC.SILVER_PER_LEVEL,
   relicStoneTier1Max: RELIC.STONE_TIERS[0].maxLevel,
-  relicStoneTier2Min: RELIC.STONE_TIERS[1].minLevel,
   relicStoneTier2Max: RELIC.STONE_TIERS[1].maxLevel,
-  relicStoneTier3Min: RELIC.STONE_TIERS[2].minLevel,
   relicStoneTier3Max: RELIC.STONE_TIERS[2].maxLevel,
   legacyEmblemToSilver: LEGACY_CONVERSION.emblemToSilver,
 } as const

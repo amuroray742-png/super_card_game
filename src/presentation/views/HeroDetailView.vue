@@ -8,7 +8,7 @@ import HeroPartner from '../components/HeroPartner.vue'
 import ArchetypeLine from '../components/ArchetypeLine.vue'
 import { heroArchetypes } from '../../core/systems/archetype.ts'
 import BondLine from '../components/BondLine.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { HERO_INDEX } from '../../core/config/heroes/index.ts'
@@ -43,33 +43,16 @@ import { heroFinalStats, heroRuntime } from '../utils/hero-view.ts'
 import { bondProgressList } from '../utils/team-view.ts'
 import { formatNumber, formatPercent } from '../utils/format'
 import { useGuideModule } from '../utils/useGuideModule'
-import { useGuideRestriction } from '../utils/useGuideRestriction'
 import type { RelicInstance, HeroRuntime, FinalStats } from '../../core/model/types.ts'
 
 const store = useGameStore()
 const route = useRoute()
 const router = useRouter()
 
-/**
- * ⚠ **队员详情承载三条模块教学**（细化稿 §6.4 第 7 / 8 / 9 条）：
- *
- * - 「队员升星」（`upgrade-star`）；
- * - 「技能升级」（`hero-skill-upgrade`）；
- * - 「训练进阶」（`break-realm`，只在撞到进阶门槛时才有那个按钮）。
- *
- * ⚠ **三条各���记录进度、互不阻塞**：引导层按「锚点在页面上指得到」挑
- *   当前该提示哪一条（升星的条件不成立就不会触发，天然让位给技能升级）。
- */
+useGuideModule('hero_train')
 useGuideModule('hero_star')
 useGuideModule('skill_upgrade')
 useGuideModule('realm_break')
-
-/**
- * ⚠ **自动装备**在「遗物装备与仓库」教学未完成时被挡住
- * （细化稿 §6.4 第 11 条：分解与批量分解由玩家自行决定，教学只要求装备）。
- * ⚠ 服务端动作 `relic.autoEquip` 也一并被 core 拒收（`isActionRestricted`）。
- */
-const autoEquipLock = useGuideRestriction('relic.autoEquip')
 
 // 章节导航定位同一份内容，滚动和教学引导都能直接命中原控件。
 const root = ref<HTMLElement>()
@@ -96,6 +79,9 @@ onMounted(() => {
   scroller = root.value?.closest('.body') ?? null
   scroller?.addEventListener('scroll', syncSection, {passive: true})
   if (scroller) scroller.scrollTop = 0
+  // 从背包或远征提示过来时，直接停在要操作的那一块
+  const target = route.query.train ? '[data-books]' : route.query.star ? '[data-testid=upgrade-star]' : ''
+  if (target) void nextTick(() => jump('growth', target))
 })
 onBeforeUnmount(() => scroller?.removeEventListener('scroll', syncSection))
 
@@ -519,7 +505,9 @@ watch(heroId, () => {
   relicAdvice.value = null
   pickerOpen.value = false
   menuSlot.value = confirmRelic.value = null
-  selectedBook.value = EXP_BOOK.small.id
+  const books = bookList.value
+  const book = books.find((b) => b.id === route.query.train) ?? books.find((b) => store.save.items[b.id] > 0)
+  selectedBook.value = book?.id ?? EXP_BOOK.small.id
   feedCount.value = 1
   activeSection.value = 'stats'
   // 在教学锚点定位前回到页首，避免覆盖引导滚动。
@@ -744,7 +732,7 @@ const skillDungeon = computed(() => {
                 v-for="book in bookList"
                 :key="book.id"
                 class="btn btn-sm"
-                :class="{ 'btn-primary': selectedBook === book.id }"
+                :class="{ picked: selectedBook === book.id }"
                 :data-book="book.id"
                 :disabled="(store.save.items[book.id] ?? 0) <= 0"
                 @click="selectedBook = book.id"
@@ -965,17 +953,14 @@ const skillDungeon = computed(() => {
           class="btn btn-sm btn-block"
           style="margin-top: 8px"
           data-testid="relic-recommend"
-          :class="{ 'is-restricted': autoEquipLock.restricted.value }"
-          :aria-disabled="autoEquipLock.restricted.value ? 'true' : undefined"
           :disabled="!relicAdvice || relicAdvice.gain <= 0"
-          @click="autoEquipLock.guard() || applyRecommendation()"
+          @click="applyRecommendation"
         >
           <template v-if="relicAdvice && relicAdvice.gain > 0">
             一键推荐装备（战力 +{{ formatNumber(relicAdvice.gain) }}）
           </template>
           <template v-else>一键推荐装备</template>
         </button>
-        <p v-if="autoEquipLock.restricted.value" class="guide-lock-hint">{{ autoEquipLock.hint }}</p>
         <div v-if="relicAdvice && relicAdvice.gain <= 0" class="tiny muted" style="margin-top: 4px">
           当前已是最优配置（仓库里没有更强的遗物可换）。
         </div>

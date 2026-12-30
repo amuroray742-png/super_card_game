@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { DUNGEON_LABELS } from '../../core/config/game-terms.ts'
 /**
  * **套装与保底**（L2 二级页，背包页 v14 一屏化）。
  *
@@ -153,6 +152,9 @@ onMounted(() => {
 <template>
   <div class="page">
     <div class="page-title">套装与保底</div>
+    <p class="quota" data-testid="relic-daily-quota">
+      今日还能挂机获得 <b>{{ quotaLeft }}</b> 件，手动挑战不限
+    </p>
 
     <!-- 套装（进度 + 档位合一：两者都遍历 12 个套装，分成两块等于把 24 行摆一页） -->
     <section class="panel">
@@ -205,9 +207,6 @@ onMounted(() => {
           <span class="muted">再 {{ pityRemain(stage.id) }} 件必出 SSR</span>
         </div>
       </div>
-      <p class="tiny muted" style="margin: 8px 0 0">
-        今日剩余遗物额度 {{ quotaLeft }} 件 · 手动挑战{{ DUNGEON_LABELS.relic }}不受额度限制
-      </p>
     </section>
 
     <!-- 套装效果：编队当前生效几项（**core 独家口径**） -->
@@ -224,6 +223,15 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.quota {
+  margin: 0 0 10px;
+  color: var(--c-text-dim);
+  font-size: 14px;
+}
+
+.quota b {
+  color: var(--c-gold-2);
+}
 .set-block {
   padding: 8px 0;
   border-bottom: 1px solid var(--c-line);

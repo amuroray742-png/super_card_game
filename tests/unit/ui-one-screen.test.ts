@@ -157,24 +157,8 @@ describe('背包页：主操作在首屏（AGENTS.md 铁律 #69）', () => {
     expect(tpl, '仓库模板里找不到遗物详情抽屉的接线').toContain('RelicDetailSheet')
   })
 
-  it('「可使用的英灵」不许再平铺成整列列表', () => {
-    const tpl = templateTextOf(readFileSync(BACKPACK, 'utf-8'))
-    // 旧写法：直接遍历 ownedHeroes 铺一整列（随玩家拥有量线性变长）
-    expect(
-      tpl,
-      '「可使用的英灵」又变回整列列表了 ⇒ 它应当收进抽屉，L1 只留一行摘要',
-    ).not.toContain('v-for="hero in store.ownedHeroes"')
-    // 摘要入口必须还在（养成链路要够得着，铁律 #27）
-    expect(tpl, '「可使用的英灵」抽屉的入口不见了').toContain('backpack-usable-heroes-open')
-  })
-
-  it('经验书分类不许再把英灵平铺成 chip（旧版是长度不设限的 chip 列表，吃掉首屏）', () => {
-    const tpl = templateTextOf(readFileSync(BACKPACK, 'utf-8'))
-    expect(
-      tpl,
-      '经验书分类又把英灵平铺成 chip 了 ⇒ 应当是「当前英灵 + 换」按钮 + 抽屉',
-    ).not.toMatch(/v-for="hero in[^>]*class="chip"/)
-    expect(tpl, '换人入口不见了').toContain('backpack-feed-pick-hero')
+  it('训练只在队员详情页做，背包不再放一套', () => {
+    expect(readFileSync(BACKPACK, 'utf-8')).not.toContain('feedBooks')
   })
 
   it('遗物详情**只有一份 UI**：抽屉与 `/relic/:uid` 页共用同一个内容组件', () => {
@@ -193,11 +177,8 @@ describe('背包页：主操作在首屏（AGENTS.md 铁律 #69）', () => {
     ).toContain('RelicDetailContent')
   })
 
-  it('全局样式里留着吸顶 / 吸底条 / 抽屉选择行 / 横滚筛选行的底座', () => {
-    const css = readFileSync(GLOBAL_CSS, 'utf-8')
-    for (const cls of ['.sticky-top', '.sticky-bar', '.picker-row', '.scroll-row']) {
-      expect(css, `全局样式里少了 ${cls}`).toContain(cls)
-    }
+  it('全局样式里留着抽屉选择行', () => {
+    expect(readFileSync(GLOBAL_CSS, 'utf-8')).toContain('.picker-row')
   })
 })
 
@@ -268,9 +249,9 @@ describe('圣殿页：主操作在首屏 + 速览抽屉（AGENTS.md 铁律 #70�
     expect(readFileSync(PEEK, 'utf-8')).toContain('temple-peek-detail')
   })
 
-  it('全局样式里留着抽屉「列变体」与圣殿页的底座', () => {
+  it('全局样式里留着抽屉「列变体」', () => {
     const css = readFileSync(GLOBAL_CSS, 'utf-8')
-    for (const cls of ['.sheet-col', '.sheet-body', '.sheet-foot', '.hero-grid-tight']) {
+    for (const cls of ['.sheet-col', '.sheet-body', '.sheet-foot']) {
       expect(css, `全局样式里少了 ${cls}`).toContain(cls)
     }
     // ⚠ `.sheet` 不能被改成「固定底栏」版 —— 遗物抽屉依赖它整体滚动
@@ -431,18 +412,9 @@ describe('阵位页：整页零滚动 + 三个抽屉（AGENTS.md 铁律 #71）',
     expect(readFileSync(PRESET, 'utf-8'), '预设抽屉缺固定底栏').toContain('sheet-foot')
   })
 
-  it('全局样式里留着阵位页的底座，且 `.sheet` 仍是「整体滚动」版', () => {
+  it('选人行样式在全局，且 `.sheet` 仍是「整体滚动」版', () => {
     const css = readFileSync(GLOBAL_CSS, 'utf-8')
-    for (const cls of [
-      '.formation-head',
-      '.formation-actions',
-      '.formation-slots',
-      '.formation-slot',
-      '.formation-hint',
-      '.formation-pick-row',
-    ]) {
-      expect(css, `全局样式里少了 ${cls}`).toContain(cls)
-    }
+    expect(css).toContain('.formation-pick-row')
     // ⚠ `.sheet` 不能被改成「固定底栏」版 —— 遗物抽屉依赖它整体滚动
     const sheet = /\.sheet\s*\{([^}]*)\}/.exec(stripCssComments(css))
     expect(sheet, 'global.css 里找不到 `.sheet` 规则').toBeTruthy()

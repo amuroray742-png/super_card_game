@@ -100,7 +100,7 @@ async function serverTotal(token: string): Promise<number> {
 /** 打开背包的遗物分类并拉起清理抽屉 */
 async function openCleanupSheet(page: Page): Promise<void> {
   await page.goto('/#/forge?tab=relics')
-  await expect(page.getByTestId('relic-total')).toBeVisible()
+  await expect(page.getByTestId('relic-open').first()).toBeVisible()
   await dismissOfflineReport(page)
   await page.getByTestId('relic-cleanup-open').click()
   await expect(page.getByTestId('relic-cleanup-sheet')).toBeVisible()

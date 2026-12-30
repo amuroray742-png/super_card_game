@@ -309,7 +309,8 @@ test.describe('挂机通道（多通道并行）', () => {
     // 推征页看得到这条通道的目标
     await page.goto('/#/expedition')
     await page.waitForLoadState('networkidle')
-    await expect(page.getByTestId('idle-channel-skill')).toContainText('已开启')
+    await page.getByTestId('idle-detail-open').click()
+    await expect(page.getByTestId('idle-channel-skill')).toHaveAttribute('data-enabled', 'true')
     await expect(page.getByTestId('idle-channel-skill')).toContainText('火')
   })
 
@@ -367,7 +368,9 @@ test.describe('挂机通道（多通道并行）', () => {
     // 推征页的主线卡显示的是**最新通关关卡**的名字
     await page.goto('/#/expedition')
     await page.waitForLoadState('networkidle')
+    await page.getByTestId('idle-detail-open').click()
     await expect(page.getByTestId('idle-channel-main')).toContainText(getStage(5).name)
+    await page.getByTestId('idle-detail-close').click()
 
     // 手动挑战推进到第 6 关 → 跟随目标跟着走（目标本身仍是 null）
     await waitForAction(page, 'campaign.challenge', {
@@ -379,6 +382,8 @@ test.describe('挂机通道（多通道并行）', () => {
     await expect
       .poll(async () => (await cachedSaveOf(page, accountId))?.idle?.channels?.main?.target, { timeout: 10_000 })
       .toEqual({ kind: 'main', stageId: null })
+    await dismissReplay(page)
+    await page.getByTestId('idle-detail-open').click()
     await expect(page.getByTestId('idle-channel-main')).toContainText(getStage(6).name)
   })
 })

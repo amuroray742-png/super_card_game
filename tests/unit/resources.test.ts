@@ -60,13 +60,10 @@ describe('资源登记表', () => {
     // 占位符取值直接引用配置常量，不写死
     expect(RESOURCE_TEXT_VARS.gachaCost).toBe(GACHA.COST_SINGLE)
     expect(RESOURCE_TEXT_VARS.tenPullCount).toBe(GACHA.TEN_PULL_COUNT)
-    expect(RESOURCE_TEXT_VARS.skillMaterialCost).toBe(SKILL.MATERIAL_PER_LEVEL)
     expect(RESOURCE_TEXT_VARS.skillSilverCost).toBe(SKILL.SILVER_PER_LEVEL)
-    expect(RESOURCE_TEXT_VARS.relicStoneCost).toBe(RELIC.STONES_PER_LEVEL)
     expect(RESOURCE_TEXT_VARS.relicSilverCost).toBe(RELIC.SILVER_PER_LEVEL)
     // 强化石分三档，档位区间取自 RELIC.STONE_TIERS（不是淬炼段边界——两套口径）
     expect(RESOURCE_TEXT_VARS.relicStoneTier1Max).toBe(RELIC.STONE_TIERS[0].maxLevel)
-    expect(RESOURCE_TEXT_VARS.relicStoneTier2Min).toBe(RELIC.STONE_TIERS[1].minLevel)
     expect(RESOURCE_TEXT_VARS.relicStoneTier3Max).toBe(RELIC.STONE_TIERS[2].maxLevel)
 
     // 渲染后的文案里确实出现了当前配置值（而不是模板里的旧数字）
