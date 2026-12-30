@@ -1,21 +1,4 @@
-/**
- * 新手引导状态机单测（细化稿 §4 / §11.1）。
- *
- * ## 守什么
- *
- * 1. **推导**（`deriveTutorialState`）：四种存档现状 → 四种开场步骤；
- *    触发谓词与状态代理**必须不同**（否则该模块一次都不会出现）。
- * 2. **推进**（`advanceTutorial`）：只由事件推进；同一事件重放**不重复推进**；
- *    动作失败**不推进**。
- * 3. **守卫**：同一个事件在不同上下文下是否算数
- *    （`idle.claimed` 只认 `main`；`dungeon.cleared` 三种副本都算
- *    —— 评审 §14 · B6 把三条副本教学合并成一条「补给线」）。
- * 4. **限制语义**：完成前只限制**该模块自身**的常规功能；
- *    纯查看型教学（还没有确认通道）**不施加限制**（否则是死路）。
- * 5. **回归护栏**：
- *    - 受限动作里**不得**出现开场必需动作（锁了玩家永远走不完开场）；
- *    - 队伍重整**不碰**教学状态（完成状态是账号级记录）。
- */
+/** 新手引导的规则：从存档推断进度、由事件推进、何时提示、锁住哪些动作。 */
 import { describe, expect, it } from 'vitest'
 import { createNewSave, normalizeSave } from '../../src/core/save/schema.ts'
 import { createHeroState } from '../../src/core/systems/growth.ts'
@@ -23,31 +6,25 @@ import { performRebirth } from '../../src/core/systems/rebirth.ts'
 import { Rng } from '../../src/core/rng.ts'
 import { applyAction, type ActionContext, type GameActionType } from '../../src/core/systems/actions.ts'
 import {
+  actionLockHint,
   advanceTutorial,
   deriveOpeningStep,
   deriveTutorialState,
   eventForAction,
-  isActionRestricted,
   moduleProgressOf,
-  moduleRestrictedActions,
   moduleTriggered,
   normalizeImportedTutorialState,
   openingBlocksBackKey,
   openingBlocksRoute,
   openingStepOf,
-  restrictedUiIds,
 } from '../../src/core/systems/tutorial.ts'
 import {
-  ACTION_RESTRICTION_POLICY,
   TUTORIAL_MODULES,
   TUTORIAL_MODULE_IDS,
   TUTORIAL_MODULE_INDEX,
   TUTORIAL_OPENING_STEPS,
 } from '../../src/core/config/tutorial.ts'
-import { GACHA } from '../../src/core/config/economy.ts'
-import { NEWBIE_GUARANTEE_TEXT, POOL_NEWBIE } from '../../src/core/config/pools.ts'
-import { formatNumber } from '../../src/core/utils/format.ts'
-import { parseGameAction } from '../../src/core/systems/action-protocol.ts'
+import { POOL_NEWBIE } from '../../src/core/config/pools.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
 
 const NOW = 1_700_000_000_000
@@ -87,7 +64,7 @@ function makeCtx(save: SaveData) {
 // ─────────────────────────── 推导 ───────────────────────────
 
 describe('教程状态 · 推导（deriveTutorialState）', () => {
-  it('新号：开场停在第 1 步「招募远征队」，19 条模块全部未完成', () => {
+  it('新号：开场停在第 1 步「招募远征队」，模块引导全部未完成', () => {
     const save = makeSave()
     const state = deriveTutorialState(save)
     expect(state.openingStep).toBe(1)
@@ -130,10 +107,10 @@ describe('教程状态 · 推导（deriveTutorialState）', () => {
   it('触发谓词与状态代理**必须不同**（相同 ⇒ 该模块一次都不会出现）', () => {
     const save = makeSave()
     giveHero(save)
-    // 触发谓词成立（有队员 ⇒ 卡牌收藏该提示了）
-    expect(moduleTriggered(save, 'temple_roster', NOW)).toBe(true)
-    // 但「看过速览」没有状态凭证 ⇒ 不能直接判定完成
-    expect(moduleProgressOf(save, 'temple_roster').done).toBe(false)
+    // 触发谓词成立（有队员 ⇒ 该提示排天梯阵容了）
+    expect(moduleTriggered(save, 'ladder', NOW)).toBe(true)
+    // 但还没存过天梯阵容 ⇒ 不能直接判定完成
+    expect(moduleProgressOf(save, 'ladder').done).toBe(false)
   })
 })
 
@@ -304,7 +281,7 @@ describe('教程状态 · 事件守卫', () => {
 describe('教程状态 · 模块触发', () => {
   it('条件不足 ⇒ 不触发', () => {
     const save = makeSave()
-    expect(moduleTriggered(save, 'temple_roster', NOW)).toBe(false)
+    expect(moduleTriggered(save, 'ladder', NOW)).toBe(false)
     expect(moduleTriggered(save, 'arena_mirror', NOW)).toBe(false)
     expect(moduleTriggered(save, 'main_idle', NOW)).toBe(false)
   })
@@ -313,7 +290,7 @@ describe('教程状态 · 模块触发', () => {
     const save = makeSave()
     giveHero(save)
     save.team.slots[0] = 'xiangyu'
-    expect(moduleTriggered(save, 'temple_roster', NOW)).toBe(true)
+    expect(moduleTriggered(save, 'ladder', NOW)).toBe(true)
     expect(moduleTriggered(save, 'arena_mirror', NOW)).toBe(true)
   })
 
@@ -329,9 +306,9 @@ describe('教程状态 · 模块触发', () => {
   it('已完成 ⇒ 不再触发', () => {
     const save = makeSave()
     giveHero(save)
-    advanceTutorial(save, { type: 'codex.viewed', heroId: 'xiangyu' }, NOW)
-    expect(moduleProgressOf(save, 'codex').done).toBe(true)
-    expect(moduleTriggered(save, 'codex', NOW)).toBe(false)
+    advanceTutorial(save, { type: 'ladder.squadsSaved' }, NOW)
+    expect(moduleProgressOf(save, 'ladder').done).toBe(true)
+    expect(moduleTriggered(save, 'ladder', NOW)).toBe(false)
   })
 
   /**
@@ -378,77 +355,49 @@ describe('教程状态 · 模块触发', () => {
   })
 })
 
-// ─────────────────────────── 限制语义 ───────────────────────────
+// ─────────────────────────── 锁 ───────────────────────────
 
-describe('教程状态 · 限制语义', () => {
-  it('受限动作**不得**包含开场必需动作（锁了玩家就走不完开场）', () => {
-    for (const action of ['gacha.openPack', 'campaign.challenge', 'team.setSlot', 'team.setSlots'] as GameActionType[]) {
-      expect(ACTION_RESTRICTION_POLICY[action]).toBe('never')
-    }
+describe('教程状态 · 锁', () => {
+  it('只锁分解遗物和队伍重整，并说明要先做什么', () => {
+    const locked = TUTORIAL_MODULES.filter((m) => m.lock)
+    expect(locked.map((m) => m.id)).toEqual(['relic_equip', 'rebirth'])
+    expect(locked.flatMap((m) => m.lock!.actions)).toEqual([
+      'relic.decompose', 'relic.decomposeBatch', 'relic.decomposeByFilter', 'rebirth.do',
+    ])
+    for (const m of locked) expect(m.lock!.hint).toMatch(/先/)
   })
 
-  it('受限动作**不得**包含各模块「自己的完成动作」（否则是死路）', () => {
-    const completing: Record<string, GameActionType> = {
-      main_idle: 'idle.claimOffline',
-      team_preset: 'team.savePreset',
-      tactic_prefs: 'team.setTactics',
-      hero_train: 'hero.feedBooks',
-      hero_star: 'hero.upgradeStar',
-      skill_upgrade: 'hero.upgradeSkill',
-      realm_break: 'hero.breakRealm',
-      relic_equip: 'relic.equip',
-      relic_upgrade: 'relic.upgrade',
-      daily_signin: 'daily.signIn',
-      daily_tasks: 'daily.claimTask',
-      arena_mirror: 'arena.settle',
-      ladder: 'arena.ladderSaveSquads',
-    }
-    for (const [moduleId, action] of Object.entries(completing)) {
-      const def = TUTORIAL_MODULES.find((m) => m.id === moduleId)!
-      expect(def.restricted).not.toContain(action)
-      expect(ACTION_RESTRICTION_POLICY[action]).toBe('never')
-    }
+  it('第一次装上遗物前不能分解，装上后解除', () => {
+    const save = makeSave()
+    giveHero(save)
+    expect(actionLockHint(save, 'relic.decompose', NOW)).toBeNull()
+    expect(actionLockHint(save, 'relic.decompose', NOW, { relicTotal: 1 })).toContain('装上一件遗物')
+    advanceTutorial(save, { type: 'relic.equipped', heroId: 'xiangyu', slot: 0 }, NOW)
+    expect(actionLockHint(save, 'relic.decompose', NOW, { relicTotal: 1 })).toBeNull()
   })
 
-  it('纯查看型教学的完成凭证（确认通道）永不受限 ⇒ 不会死路', () => {
+  it('引导没做完时，服务端拒绝重整并说明原因，看过说明后放行', () => {
+    const save = makeSave()
+    giveHero(save)
+    save.heroes.xiangyu.level = 120
+    save.campaign.clearedStage = 5 * 31
+    const { ctx } = makeCtx(save)
+    const res = applyAction(save, { type: 'rebirth.do' }, ctx)
+    expect(res).toMatchObject({ ok: false, code: 'TUTORIAL_RESTRICTED', message: expect.stringContaining('看过了') })
+    expect(applyAction(save, { type: 'tutorial.ack', moduleId: 'rebirth' }, ctx).ok).toBe(true)
+    expect(applyAction(save, { type: 'rebirth.do' }, ctx).ok).toBe(true)
+  })
+
+  it('其他功能在引导期间都能用', () => {
     const save = makeSave()
     giveHero(save)
     save.team.slots[0] = 'xiangyu'
-    // 背包 / 名册 / 图鉴的触发条件都成立
-    expect(moduleTriggered(save, 'backpack_items', NOW)).toBe(true)
-    expect(moduleTriggered(save, 'temple_roster', NOW)).toBe(true)
-    // ⚠ 它们限制的是**别的**功能（使用物资 —— 会消耗资源），不是确认通道本身
-    expect(restrictedUiIds(save, NOW)).toContain('backpack.use')
-    // ⚠ 评审 §14 · B4：**信息获取型**功能（搜索 / 筛选 / 切换）不再受限
-    expect(restrictedUiIds(save, NOW) as string[]).not.toContain('temple.filter')
-    expect(restrictedUiIds(save, NOW) as string[]).not.toContain('backpack.filter')
-    expect(restrictedUiIds(save, NOW) as string[]).not.toContain('codex.switch')
-    // ⚠ **确认通道永不受限** ⇒ 玩家发得出确认（锁住就是死路，铁律 #22）
-    expect(isActionRestricted(save, 'tutorial.ack', NOW)).toBe(false)
-    // 这两条纯查看型教学**没有服务端动作** ⇒ 不会锁掉别的动作
-    expect(moduleRestrictedActions(save, 'backpack_items', NOW)).toHaveLength(0)
-    expect(moduleRestrictedActions(save, 'temple_roster', NOW)).toHaveLength(0)
-  })
-
-  it('条件成立但未完成 ⇒ 该模块自己的常规功能被限制，其他模块不受影响', () => {
-    const save = makeSave()
-    giveHero(save)
-    save.team.slots[0] = 'xiangyu'
-    // 编队预设：保存预设的教学进行中 ⇒ 应用 / 删除预设被锁
-    expect(moduleTriggered(save, 'team_preset', NOW)).toBe(true)
-    expect(moduleRestrictedActions(save, 'team_preset', NOW)).toContain('team.applyPreset')
-    expect(isActionRestricted(save, 'team.applyPreset', NOW)).toBe(true)
-    // 别的模块不受牵连
-    expect(isActionRestricted(save, 'rebirth.do', NOW)).toBe(false)
-  })
-
-  it('教学完成 ⇒ 限制解除', () => {
-    const save = makeSave()
-    giveHero(save)
-    save.team.slots[0] = 'xiangyu'
-    advanceTutorial(save, { type: 'preset.saved' }, NOW)
-    expect(moduleRestrictedActions(save, 'team_preset', NOW)).toHaveLength(0)
-    expect(isActionRestricted(save, 'team.applyPreset', NOW)).toBe(false)
+    save.campaign.clearedStage = 1
+    const free: GameActionType[] = [
+      'idle.setChannel', 'team.applyPreset', 'team.removePreset', 'relic.autoEquip', 'relic.upgradeBatch',
+      'arena.ladderChallenge', 'hero.feedBooks', 'dungeon.challenge',
+    ]
+    for (const action of free) expect(actionLockHint(save, action, NOW, { relicTotal: 1, relicMaxLevel: 1 })).toBeNull()
   })
 })
 
@@ -518,16 +467,6 @@ describe('教程状态 · 回归护栏', () => {
     expect(openingStepOf(save)).toBe(4)
   })
 
-  it('动作限制策略表**穷举**每个动作类型（新增动作必须显式归类）', () => {
-    const policyKeys = Object.keys(ACTION_RESTRICTION_POLICY).sort()
-    // 策略表用 `satisfies Record<GameActionType, ...>` 约束 ⇒ 漏一个就编译不过；
-    // 这里再断言一次「没有多余键」（配置表写错 key 也会被抓住）。
-    expect(policyKeys.length).toBeGreaterThan(0)
-    for (const key of policyKeys) {
-      expect(['restrictable', 'never']).toContain(ACTION_RESTRICTION_POLICY[key as GameActionType])
-    }
-  })
-
   it('模块表与开场步骤表**互不重名**（id 唯一）', () => {
     const ids = TUTORIAL_MODULES.map((m) => m.id)
     expect(new Set(ids).size).toBe(ids.length)
@@ -544,65 +483,25 @@ describe('教程状态 · 回归护栏', () => {
     }
   })
 
-  it('信息获取型能力（搜索 / 筛选 / 切换）**不再**被教学限制（评审 §14 · B4）', () => {
-    // ⚠ **为什么**：限制的价值在**防误操作**（会消耗资源 / 改变状态的动作），
-    //   不在「教学」—— 锁住搜索 / 筛选 / 切换这类**信息获取型**功能，
-    //   是在**阻止玩家获取信息**（反向教学）：
-    //   玩家想搜某个队员，搜索却被锁，而锁的理由是「你还没看过名册」。
-    // ⇒ 这条护栏把「意图」写成断言：以后谁想把它们加回来，单测会拦下。
-    for (const def of TUTORIAL_MODULES) {
-      for (const id of def.restrictedUi) {
-        expect(id, `${def.id} 还在锁信息获取型功能`).not.toMatch(/search|filter|switch/)
-      }
-    }
-    // ⚠ **但消耗型入口照旧锁着**（背包物资未完成 ⇒ 不能用物资）
-    const save = makeSave()
-    giveHero(save)
-    expect(restrictedUiIds(save, NOW) as string[]).toContain('backpack.use')
-  })
 })
 
-// ─────────────────────────── 开场文案的口径（评审 §14 · B1 / B2） ───────────────────────────
+// ─────────────────────────── 气泡文案 ───────────────────────────
 
-describe('开场文案 · 单一数据源', () => {
-  it('第 1 步的价格与保底都**从配置派生**（不写死）', () => {
-    const step = TUTORIAL_OPENING_STEPS.find((s) => s.step === 1)
-    expect(step, '开场第 1 步不在步骤表里').toBeTruthy()
-    // ⚠ 价格：派生自 `GACHA`（铁律 #4：口径只有一份）
-    expect(step!.instruction).toContain(formatNumber(GACHA.COST_SINGLE * GACHA.TEN_PULL_COUNT))
-    // ⚠ 保底：与**货架公示**共用同一句（两处各写一遍就可能对不上）
-    expect(step!.instruction).toContain(NEWBIE_GUARANTEE_TEXT)
-    expect(POOL_NEWBIE.desc).toContain(NEWBIE_GUARANTEE_TEXT)
-    // ⚠ 保底必须**讲出来**（第 1 步一次花掉 50% 起始资源 ⇒ 花钱那一刻就要有确定性）
-    expect(NEWBIE_GUARANTEE_TEXT).toContain('保底')
-  })
-
-  it('第 2 步只教**一件事**：指向「一键编队」（技巧下限）', () => {
-    const step = TUTORIAL_OPENING_STEPS.find((s) => s.step === 2)
-    expect(step, '开场第 2 步不在步骤表里').toBeTruthy()
-    expect(step!.instruction).toContain('一键编队')
-    // ⚠ 锚点也是「一键编队」⇒ 文案与指针说的是同一件事
-    expect(step!.anchor).toBe('formation-autofill')
-  })
-})
-
-// ─────────────────────────── 落地提示（评审 §14 · B9） ───────────────────────────
-
-describe('模块教学 · 落地提示', () => {
-  it('「遗物强化」登记了落地提示（锚点在抽屉里，直达目标是仓库）', () => {
-    const def = TUTORIAL_MODULE_INDEX.get('relic_upgrade')
-    expect(def, '「遗物强化」不在模块表里').toBeTruthy()
-    expect(def!.landingHint, '「遗物强化」没有落地提示').toBeTruthy()
-    // ⚠ 锚点候选里必须有仓库上找得到的那个（否则落地后指不到任何东西）
-    expect(def!.anchors).toContain('relic-open')
-  })
-
-  it('**只有**需要它的模块才有落地提示（不写「无」占位）', () => {
-    for (const def of TUTORIAL_MODULES) {
-      if (def.landingHint !== undefined) {
-        expect(def.landingHint.trim().length, `${def.id} 的落地提示是空串`).toBeGreaterThan(0)
-      }
+describe('气泡文案', () => {
+  it('只写一句短操作，没有句号', () => {
+    for (const { title, instruction } of [...TUTORIAL_OPENING_STEPS, ...TUTORIAL_MODULES]) {
+      expect(instruction.length, title).toBeGreaterThan(0)
+      expect(instruction.length, title).toBeLessThanOrEqual(16)
+      expect(instruction, title).not.toMatch(/[。；]/)
     }
+  })
+
+  it('新手保底写在货架的卡池说明里', () => {
+    expect(POOL_NEWBIE.desc).toContain('首次十连享 1 位传说队员保底')
+  })
+
+  it('第 2 步的文字和指向都是一键编队', () => {
+    expect(TUTORIAL_OPENING_STEPS[1]).toMatchObject({ anchor: 'formation-autofill', instruction: expect.stringContaining('一键编队') })
   })
 })
 
@@ -615,8 +514,6 @@ describe('模块 id 合并 · 三条副本教学 ⇒ 一条「补给线」', () 
     expect(ids).not.toContain('dungeon_skill')
     expect(ids).not.toContain('dungeon_relic')
     expect(ids).not.toContain('dungeon_enhance')
-    // ⚠ 条目数跟着少两条（20 → 18）：少 2 次打断、少 2 个角标
-    expect(TUTORIAL_MODULES).toHaveLength(19)
   })
 
   /**
@@ -647,124 +544,11 @@ describe('模块 id 合并 · 三条副本教学 ⇒ 一条「补给线」', () 
     expect(imported.modules.dungeon_supply?.done).toBe(true)
   })
 
-  it('**真的**不认识的 id 仍然丢弃（别名表不是黑洞）', () => {
+  it('不认识的和已下线的 id 都丢弃', () => {
     const raw = JSON.parse(JSON.stringify(makeSave())) as Record<string, unknown>
-    raw.tutorial = { openingStep: 4, modules: { not_a_module: { started: true, done: true } } }
+    raw.tutorial = { openingStep: 4, modules: { not_a_module: { started: true, done: true }, codex: { started: true, done: true } } }
     const normalized = normalizeSave(raw)
     expect(Object.keys(normalized.tutorial.modules)).toHaveLength(0)
-  })
-})
-
-// ─────────────────────────── 跳过（评审 §14 · B8） ───────────────────────────
-
-describe('模块教学 · 跳过（纯查看型降级为「路过才提示」）', () => {
-  /** 四条纯查看型教学（它们不教任何操作 ⇒ 强制「看过了」没有机制价值） */
-  const VIEW_ONLY = ['temple_roster', 'backpack_items', 'codex', 'rebirth'] as const
-
-  it('配置：四条纯查看型教学都标了可跳过，且把跳过事件列为完成凭证', () => {
-    for (const id of VIEW_ONLY) {
-      const def = TUTORIAL_MODULE_INDEX.get(id)!
-      expect(def.skippable, `「${def.title}」没标 skippable`).toBe(true)
-      expect(def.completeOn as readonly string[]).toContain('tutorial.skipped')
-    }
-  })
-
-  it('配置：**别的**教学一律不可跳过（跳过不能变成绕限制的后门）', () => {
-    const skippable = TUTORIAL_MODULES.filter((d) => d.skippable).map((d) => d.id)
-    expect(skippable.sort()).toEqual([...VIEW_ONLY].sort())
-  })
-
-  it('跳过「卡牌收藏」**不会**连带完成图鉴 / 背包 / 重整', () => {
-    const save = makeSave()
-    giveHero(save)
-    const { ctx } = makeCtx(save)
-    const res = applyAction(save, { type: 'tutorial.ack', moduleId: 'temple_roster', skipped: true }, ctx)
-    expect(res.ok, '跳过应当成功').toBe(true)
-    expect(moduleProgressOf(save, 'temple_roster').done).toBe(true)
-    expect(moduleProgressOf(save, 'backpack_items').done, '背包教学被连带完成了').toBe(false)
-    expect(moduleProgressOf(save, 'codex').done, '图鉴教学被连带完成了').toBe(false)
-    expect(moduleProgressOf(save, 'rebirth').done, '重整教学被连带完成了').toBe(false)
-  })
-
-  it('跳过 ⇒ 该教学不再限制它锁住的功能（背包「使用物资」解锁）', () => {
-    const save = makeSave()
-    giveHero(save)
-    expect(restrictedUiIds(save, NOW) as string[]).toContain('backpack.use')
-    const { ctx } = makeCtx(save)
-    const res = applyAction(save, { type: 'tutorial.ack', moduleId: 'backpack_items', skipped: true }, ctx)
-    expect(res.ok).toBe(true)
-    expect(restrictedUiIds(save, NOW) as string[]).not.toContain('backpack.use')
-  })
-
-  it('跳过**不需要目标**（不必先「看过某个队员 / 某件物资」）', () => {
-    const save = makeSave()
-    giveHero(save)
-    const { ctx } = makeCtx(save)
-    const res = applyAction(save, { type: 'tutorial.ack', moduleId: 'temple_roster', skipped: true }, ctx)
-    expect(res.ok).toBe(true)
-    // 对照：普通确认**必须**给目标（服务端要校验归属）
-    const res2 = applyAction(save, { type: 'tutorial.ack', moduleId: 'codex' }, ctx)
-    expect(res2.ok, '没有目标的普通确认应当被拒').toBe(false)
-  })
-
-  it('不可跳过的教学 ⇒ 服务端拒绝（`main_idle`）', () => {
-    const save = makeSave()
-    giveHero(save)
-    save.team.slots[0] = 'xiangyu'
-    save.campaign.clearedStage = 1
-    const { ctx } = makeCtx(save)
-    const res = applyAction(save, { type: 'tutorial.ack', moduleId: 'main_idle', skipped: true }, ctx)
-    expect(res.ok).toBe(false)
-    expect(moduleProgressOf(save, 'main_idle').done).toBe(false)
-  })
-
-  it('教学还没触发 ⇒ 不能跳过（不许提前把没出现的教学标记完成）', () => {
-    const save = makeSave()
-    // 没有队员 ⇒ 「卡牌收藏」尚未触发
-    expect(moduleTriggered(save, 'temple_roster', NOW)).toBe(false)
-    const { ctx } = makeCtx(save)
-    const res = applyAction(save, { type: 'tutorial.ack', moduleId: 'temple_roster', skipped: true }, ctx)
-    expect(res.ok).toBe(false)
-    expect(moduleProgressOf(save, 'temple_roster').done).toBe(false)
-  })
-
-  it('协议层：`skipped` 只认布尔（字符串 / 数字一律判非法）', () => {
-    const parsed = parseGameAction({ type: 'tutorial.ack', moduleId: 'codex', skipped: true })
-    expect(parsed?.type === 'tutorial.ack' ? parsed.skipped : undefined).toBe(true)
-    expect(parseGameAction({ type: 'tutorial.ack', moduleId: 'codex', skipped: 'true' })).toBeNull()
-    expect(parseGameAction({ type: 'tutorial.ack', moduleId: 'codex', skipped: 1 })).toBeNull()
-  })
-
-  it('跳过「队伍重整」⇒ 它锁住的「实际重整」随之解锁', () => {
-    const save = makeSave()
-    giveHero(save)
-    // ⚠ 重整条件：任一队员 Lv120 **且** 通关第 5 章（每章 31 关）
-    save.heroes.xiangyu.level = 120
-    save.campaign.clearedStage = 5 * 31
-    expect(moduleTriggered(save, 'rebirth', NOW), '重整教学应当已触发').toBe(true)
-    // 未完成 ⇒ 实际重整被挡住（界面 + 服务端动作两层）
-    expect(restrictedUiIds(save, NOW) as string[]).toContain('rebirth.confirm')
-    expect(isActionRestricted(save, 'rebirth.do', NOW)).toBe(true)
-
-    const { ctx } = makeCtx(save)
-    const res = applyAction(save, { type: 'tutorial.ack', moduleId: 'rebirth', skipped: true }, ctx)
-    expect(res.ok).toBe(true)
-    expect(moduleProgressOf(save, 'rebirth').done).toBe(true)
-    // ⚠ 跳过 ⇒ 两层锁都解除
-    expect(restrictedUiIds(save, NOW) as string[]).not.toContain('rebirth.confirm')
-    expect(isActionRestricted(save, 'rebirth.do', NOW)).toBe(false)
-  })
-
-  it('跳过「图鉴」⇒ 只完成图鉴那一条（其余三条不受影响）', () => {
-    const save = makeSave()
-    giveHero(save)
-    const { ctx } = makeCtx(save)
-    const res = applyAction(save, { type: 'tutorial.ack', moduleId: 'codex', skipped: true }, ctx)
-    expect(res.ok).toBe(true)
-    expect(moduleProgressOf(save, 'codex').done).toBe(true)
-    expect(moduleProgressOf(save, 'temple_roster').done).toBe(false)
-    expect(moduleProgressOf(save, 'backpack_items').done).toBe(false)
-    expect(moduleProgressOf(save, 'rebirth').done).toBe(false)
   })
 })
 

@@ -572,22 +572,7 @@ export function parseGameAction(raw: unknown): GameAction | null {
     }
     case 'tutorial.ack': {
       const moduleId = str(raw.moduleId)
-      if (!moduleId || moduleId.length > 64) return null
-      const out: Extract<GameAction, { type: 'tutorial.ack' }> = { type: 'tutorial.ack', moduleId }
-      // 目标可选：需要目标的模块（队员 / 物资）没给就由 core 拒绝
-      if (raw.targetId !== undefined && raw.targetId !== null) {
-        const targetId = str(raw.targetId)
-        if (!targetId || targetId.length > 64) return null
-        out.targetId = targetId
-      }
-      // ⚠ 「跳过」标记（评审 §14 · B8）：**只认布尔**。
-      //   传字符串 / 数字一律判非法 ⇒ 不能靠 `"true"` 之类糊弄过去
-      //   （真值字符串会被当成跳过 ⇒ 客户端就能绕开「是否可跳过」的校验）。
-      if (raw.skipped !== undefined && raw.skipped !== null) {
-        if (typeof raw.skipped !== 'boolean') return null
-        out.skipped = raw.skipped
-      }
-      return out
+      return moduleId && moduleId.length <= 64 ? { type: 'tutorial.ack', moduleId } : null
     }
     default:
       return null

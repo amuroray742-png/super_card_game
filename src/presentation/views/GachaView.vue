@@ -148,13 +148,7 @@ const result = ref<{ shards: Record<string, number>; newHeroes: string[] } | nul
 const revealItems = ref<RevealItem[] | null>(null)
 const revealPack = ref<PackDef | null>(null)
 
-/**
- * **开包演出 / 结果弹窗打开时，引导层让位**（细化稿 §7.4）。
- *
- * ⚠ 必须让位：这两层都是全屏的，引导层的说明卡浮在上面会挡住点击，
- *   而且它指向的锚点（购买按钮）在演出期间根本没意义。
- * ⚠ 让位**不是取消**：弹窗关掉后引导层回到原步骤，不重置进度。
- */
+// 开包演出和结果弹窗打开时，引导气泡让位
 watch(
   () => revealItems.value,
   (v) => (v ? guide.suspend('gacha-reveal') : guide.resume('gacha-reveal')),

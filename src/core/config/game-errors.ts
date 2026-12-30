@@ -89,25 +89,9 @@ export const GAME_ERROR_CODES = {
   MATERIAL_UNLOCKED: 'MATERIAL_UNLOCKED',
   /** 旧档的一次性分配权益已经分配过了 */
   LEGACY_ALREADY_ALLOCATED: 'LEGACY_ALREADY_ALLOCATED',
-  /**
-   * 教学确认通道调用不合法。
-   *
-   * ⚠ `tutorial.ack` 的几种拒绝理由共用这一个码（服务端会带更具体的 message）：
-   *   ① 该教学**没有**确认通道（只有纯查看型教学才有）；
-   *   ② 该教学**当前未触发**（前置条件不成立）；
-   *   ③ 确认目标**不属于玩家**（没拥有的队员 / 物资）；
-   *   ④ 该教学**不支持跳过**（评审 §14 · B8：没标 `skippable` 的教学不许跳）；
-   *   ⑤ 跳过**配置有误**（标了可跳过，但 `completeOn` 没列 `'tutorial.skipped'`）。
-   */
+  /** 这条引导不能直接确认，或当前没有开启 */
   TUTORIAL_ACK_INVALID: 'TUTORIAL_ACK_INVALID',
-  /**
-   * 该功能被**教学限制**挡住（教学未完成）。
-   *
-   * ⚠ **绝不静默拒绝**（细化稿 §6.3）：失败要带一句解释，
-   *   玩家点了要知道「先完成这一步的引导」，而不是「操作失败」。
-   * ⚠ 服务端是**唯一**能拦住的地方（客户端置灰只是第一层，
-   *   深链 / 旧客户端 / 脚本都能绕过界面）⇒ 这一层必须真的拒收。
-   */
+  /** 引导没做完，先拦住不可逆的动作。服务端会带上具体要先做什么。 */
   TUTORIAL_RESTRICTED: 'TUTORIAL_RESTRICTED',
   /** 聚落还没开放 */
   CAMP_LOCKED: 'CAMP_LOCKED',

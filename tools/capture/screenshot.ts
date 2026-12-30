@@ -66,7 +66,7 @@
  *   --url http://127.0.0.1:4188 --out artifacts/art-preview/dungeon.png
  *
  * # 背包页「主操作在首屏」场景（背包页一屏化 v14）
- * #   导入前置 → 5 个分类逐个**量**主操作按钮的底边，超出首屏直接报错
+ * #   导入前置 → 3 个标签逐个**量**主操作的底边，超出首屏直接报错
  * #   ⚠ 预览端口必须 4188（CORS 白名单只放行它，用别的端口会落离线模式）
  * npx tsx tools/capture/screenshot.ts --backpack-one-screen --viewport 360x640 \
  *   --api http://127.0.0.1:8792 --url http://127.0.0.1:4188 \
@@ -112,8 +112,7 @@
  * npx tsx tools/capture/screenshot.ts --chapter-route --api http://127.0.0.1:8791 \
  *   --url http://127.0.0.1:4188 --out artifacts/art-preview/chapter-route.png
  *
- * # 「未完成的教学」场景（R6）：导入前置（教学未完成）→ 营地页「未完成的教学」入口
- * #   → 点开底部抽屉 → **量**概览行横向溢出 / 「前往招募」在不在首屏 / 抽屉溢不溢出视口
+ * # 未完成的引导：导入前置（引导未完成）→ 设置页打开清单 → 量抽屉有没有溢出视口、清单能不能滚
  * npx tsx tools/capture/screenshot.ts --guide-pending --api http://127.0.0.1:8791 \
  *   --url http://127.0.0.1:4188 --out artifacts/art-preview/guide-pending.png
  * ```
@@ -143,7 +142,7 @@ import {
 import { buildChapterRouteFixture, importChapterRouteFixture } from './chapter-route-fixture.ts'
 import { TUTORIAL_MODULE_INDEX } from '../../src/core/config/tutorial.ts'
 import { dungeonStageId, dungeonStagesOf } from '../../src/core/config/dungeons.ts'
-import { ITEM_BY_ELEMENT, RELIC_STONE_ITEM_BY_TIER } from '../../src/core/config/items.ts'
+import { ITEM_IDS } from '../../src/core/config/items.ts'
 import type { SaveData } from '../../src/core/model/types.ts'
 
 /** 隔离预览服务默认端口（与 dev server 刻意不同） */
@@ -234,11 +233,7 @@ interface Options {
    * → 打开 `/chapter-route` → **量** 11 个节点一屏放不放得下 + 状态色对不对。
    */
   chapterRoute: boolean
-  /**
-   * **「未完成的教学」场景**（R6 · 细化稿 §6.6）：导入前置（教学未完成）
-   * → 营地页「未完成的教学」入口 + 底部抽屉清单
-   * → **量**概览行横向溢出 / 「前往招募」在不在首屏 / 抽屉有没有溢出视口 / 清单可不可滚。
-   */
+  /** 未完成的引导：设置页打开清单，量抽屉有没有溢出视口、清单能不能滚。 */
   guidePending: boolean
   /** 浏览器兼容性测量模式（Safari 引擎 / 微信 UA / 低端 Android + 4G 首屏） */
   compat: boolean
@@ -574,15 +569,13 @@ async function runGachaTicketScenario(
  *   挂机不创造时间，一次掷奖 = `IDLE.SECONDS_PER_ROLL` 秒，
  *   而在线时长按 3 倍倍率计量 ⇒ 实际要等几个心跳周期。
  *
- * ⚠ 按钮上的次数是**服务端账本的真值**（心跳回执带回），
+ * ⚠ 补给条上的次数是**服务端账本的真值**（心跳回执带回），
  *   所以这里直接读它 —— 读不到非 0 就说明还没攒够，继续等。
  */
 async function waitForClaimable(page: Page, timeoutMs = 90_000): Promise<number> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    const text = await page.getByTestId('idle-claim-all').innerText().catch(() => '')
-    const matched = /(\d+)\s*次/.exec(text)
-    const rolls = matched ? Number(matched[1]) : 0
+    const rolls = Number(await page.getByTestId('idle-total').getAttribute('data-rolls').catch(() => 0))
     if (rolls > 0) return rolls
     await page.waitForTimeout(1000)
   }
@@ -1106,20 +1099,6 @@ async function runStagesOneScreenScenario(
     }
     await page.waitForTimeout(400)
 
-    // ⚠ 引导说明卡是**贴底的固定层**（不占 `.body` 的流式高度），但会挡住截图 ⇒ 收掉
-    //   ⚠ 「收起」现在会留下一行**摘要行**（点它能再展开）⇒ 只点按钮**不彻底**
-    //   ⇒ 收完再把整个引导层摘掉，别让摘要行压住截图底部
-    const dismiss = page.getByTestId('guide-dismiss')
-    if (await dismiss.isVisible().catch(() => false)) {
-      await dismiss.click({ timeout: 3000 }).catch(() => {})
-      await page.waitForTimeout(300)
-    }
-    await page
-      .evaluate(() => {
-        document.querySelector('[data-testid="guide-layer"]')?.remove()
-      })
-      .catch(() => {})
-
     const tag = `[关卡一览 · ${mode.key}]`
     const report = async (label: string, printRows = false) => {
       const m = await measure()
@@ -1300,30 +1279,7 @@ async function runChapterRouteScenario(
   return ''
 }
 
-/**
- * **背包页「主操作在首屏」场景**（背包页一屏化 v14）。
- *
- * ## 为什么背包页的口径与推征页不同
- *
- * 推征页是「一屏决策页」⇒ 整页不许有纵向滚动。
- * 背包页是**列表型**页面（仓库 60 件 / 碎片按英灵分堆）⇒ 列表可以滚，
- * 但**主操作必须在首屏**——旧版「强化 +1」排在 1760px 的网格下面，
- * 手机上要滚 3 屏才摸得到。
- *
- * ## 这个场景量什么
- *
- * 逐个分类量「主操作按钮的底边」：
- * - 遗物：去遗物副本 / 图鉴摘要行；
- * - 技能材料：5 个「去副本」；
- * - 强化材料：3 个「去副本」；
- * - 经验书：「投喂」；
- * - 卡碎片：前 4 行碎片。
- *
- * ⚠ 底栏是 `.body` 的 flex 兄弟节点（**不叠内容**）⇒ 首屏底边 = 视口高 − 底栏高。
- *
- * ⚠ 走**导入前置**（同背包场景）：遗物 60 件 + 五行材料 + 三档强化石 +
- *   两种经验书 + 同名碎片一次到位 —— 不依赖真实时间与随机掉落。
- */
+/** 逐个标签量主操作的底边，超出首屏直接报错；再拍遗物详情和套装页。 */
 async function runBackpackOneScreenScenario(
   context: BrowserContext,
   page: Page,
@@ -1348,39 +1304,10 @@ async function runBackpackOneScreenScenario(
       })
     }, ids)
 
-  /** 分类 → 该分类要量的主操作（testid） */
-  // ⚠ 道具 id 一律走 core 的唯一口径（`ITEM_BY_ELEMENT` / `RELIC_STONE_ITEM_BY_TIER`），
-  //   **不在脚本里就地写字符串 id**（铁律 #8）。
   const PLAN: { tab: string; ids: string[]; shot: string }[] = [
-    {
-      tab: 'relics',
-      ids: ['relic-go-dungeon', 'relic-atlas-open'],
-      shot: '-relics.png',
-    },
-    {
-      tab: 'skillMat',
-      ids: (['金', '木', '水', '火', '土'] as const).map(
-        (el) => `backpack-go-dungeon-${ITEM_BY_ELEMENT[el]}`,
-      ),
-      shot: '-skillMat.png',
-    },
-    {
-      tab: 'relicStone',
-      ids: (['relicStoneTier1', 'relicStoneTier2', 'relicStoneTier3'] as const).map(
-        (tier) => `backpack-go-dungeon-${RELIC_STONE_ITEM_BY_TIER[tier]}`,
-      ),
-      shot: '-relicStone.png',
-    },
-    {
-      tab: 'expBook',
-      ids: ['backpack-feed'],
-      shot: '-expBook.png',
-    },
-    {
-      tab: 'shards',
-      ids: ['backpack-only-starable'],
-      shot: '-shards.png',
-    },
+    { tab: 'relics', ids: ['relic-go-dungeon', 'relic-atlas-open'], shot: '-relics.png' },
+    { tab: 'items', ids: ITEM_IDS.map((id) => `backpack-item-${id}`), shot: '-items.png' },
+    { tab: 'shards', ids: ['backpack-tab-shards'], shot: '-shards.png' },
   ]
 
   for (const step of PLAN) {
@@ -1388,8 +1315,6 @@ async function runBackpackOneScreenScenario(
     await page.waitForTimeout(800)
 
     const measured = await measure(step.ids)
-    // ⚠ 底栏是 `nav.tabs`（App.vue）；**背包页自己也有一块 `.tabs`**（分类 pill 行），
-    //   用 `.tabs` 会量到 pill 行 ⇒ 首屏底边算大 26px ⇒ 断言形同虚设。
     const tabBar = await page
       .locator('nav.tabs')
       .first()
@@ -1449,7 +1374,7 @@ async function runBackpackOneScreenScenario(
 async function fillFormationSlots(page: Page, base: string, count = 6): Promise<void> {
   await page.goto(`${base}/#/formation`, { waitUntil: 'networkidle' })
   for (let slot = 0; slot < count; slot++) {
-    // 第一位队员上阵后主线说明卡会挡住后排，先用游戏内按钮收起。
+    // 引导气泡可能挡住后排，先关掉
     const dismiss = page.getByTestId('guide-dismiss')
     if (await dismiss.isVisible()) await dismiss.click()
     await page.getByTestId(`formation-slot-${slot}`).click()
@@ -1521,11 +1446,9 @@ async function runFormationOneScreenScenario(
 
   const ids = [
     'formation-power',
-    'formation-team-count',
-    'formation-bond-open',
+    'formation-hint',
+    'formation-more',
     'formation-autofill',
-    'formation-preset-open',
-    'formation-expedition',
     ...Array.from({ length: 6 }, (_, i) => `formation-slot-${i}`),
   ]
   const measured = await page.evaluate((testIds) => {
@@ -1557,6 +1480,7 @@ async function runFormationOneScreenScenario(
   await page.waitForTimeout(300)
 
   // 羁绊抽屉（写清「还差几个」）
+  await page.getByTestId('formation-more').click()
   await page.getByTestId('formation-bond-open').click()
   await page.getByTestId('team-bond-sheet').waitFor({ state: 'visible', timeout: 10_000 })
   await page.waitForTimeout(500)
@@ -1565,6 +1489,7 @@ async function runFormationOneScreenScenario(
   await page.waitForTimeout(300)
 
   // 预设抽屉（预设带战力）
+  await page.getByTestId('formation-more').click()
   await page.getByTestId('formation-preset-open').click()
   await page.getByTestId('team-preset-sheet').waitFor({ state: 'visible', timeout: 10_000 })
   await page.waitForTimeout(500)
@@ -1784,7 +1709,7 @@ async function runTempleOneScreenScenario(
       const r = el.getBoundingClientRect()
       return { id, bottom: Math.round(r.bottom), visible: r.height > 0 }
     })
-  }, ['temple-owned-count', 'daily-entry', 'temple-filter-open'])
+  }, ['temple-owned-count', 'temple-gacha', 'temple-filter-open'])
 
   for (const m of measured) {
     if (!m.visible) throw new Error(`「${m.id}」在圣殿页里找不到`)
@@ -1928,8 +1853,7 @@ async function runRelicScenario(
   await page.waitForTimeout(400)
   await page.screenshot({ path: outPath.replace(/\.png$/, '-set-progress.png') })
 
-  // ③ 每日额度（挂机通道的防通胀闸门）—— 仍在仓库的吸顶工具条里
-  await page.goto(`${base}/#/forge`, { waitUntil: 'networkidle' })
+  // ③ 今日额度
   await page.getByTestId('relic-daily-quota').scrollIntoViewIfNeeded()
   await page.waitForTimeout(300)
   await page.screenshot({ path: outPath.replace(/\.png$/, '-daily-quota.png') })
@@ -2002,6 +1926,7 @@ async function runRelicScenario(
   //   前置存档已经把遗物通道挂在第一个遗物副本关卡上（见 `relic-fixture.ts`），
   //   所以这里要看到「遗物 · <变体> · <难度> · <地名>」的目标行。
   await page.goto(`${base}/#/expedition`, { waitUntil: 'networkidle' })
+  await page.getByTestId('idle-detail-open').click()
   const relicChannel = page.getByTestId('idle-channel-relic')
   await relicChannel.waitFor({ state: 'visible', timeout: 10_000 })
   await relicChannel.scrollIntoViewIfNeeded()
@@ -2011,19 +1936,7 @@ async function runRelicScenario(
   return ''
 }
 
-/**
- * 背包场景（资源/背包版本 v10）：导入前置存档 → 背包 5 分类 + 五行筛选 + 副本页。
- *
- * 截图用于验收四件事：
- * 1. **5 个分类**都在（遗物 / 技能材料 / 强化材料 / 经验书 / 卡碎片），
- *    分类与筛选条件写在 URL 上（分享链接能还原同一屏）；
- * 2. **道具名称与数量**来自登记表（`ITEM_DEFS`），不是就地写的中文串；
- * 3. **材料 → 副本直达入口**摆在玩家眼前（铁律 #27「养成规则必须在玩家眼前」）；
- * 4. **副本页**的变体 / 难度 / 每胜产量与「设为挂机去向」。
- *
- * ⚠ 走「导入前置」而不是真去刷副本：副本一场要真实等 6 秒，
- *   而截图要的是「5 个分类都有货」的**版面**，不是产出速度。
- */
+/** 背包场景：材料格子、物品详情、选队员、碎片、套装页，再从材料直达副本。 */
 async function runBackpackScenario(
   context: BrowserContext,
   page: Page,
@@ -2035,49 +1948,32 @@ async function runBackpackScenario(
   await injectSession(context, opts, session)
   const base = opts.url.replace(/\/$/, '')
 
-  // ① 技能材料分类（五行筛选 + 「去副本」直达入口）
-  await page.goto(`${base}/#/forge?tab=skillMat`, { waitUntil: 'networkidle' })
-  await page.getByTestId('backpack-tab-skillMat').waitFor({ state: 'visible', timeout: 10_000 })
-  await page.waitForTimeout(600)
+  const shoot = async (name: string) => {
+    await page.waitForTimeout(600)
+    await page.screenshot({ path: outPath.replace(/\.png$/, name), fullPage: opts.fullPage })
+  }
+  await page.goto(`${base}/#/forge?tab=items`, { waitUntil: 'networkidle' })
+  await page.getByTestId('backpack-item-expBookSmall').waitFor({ state: 'visible', timeout: 10_000 })
   await assertResourceBarFullyVisible(page)
-  await page.screenshot({ path: outPath.replace(/\.png$/, '-skillMat.png'), fullPage: opts.fullPage })
+  await shoot('-items.png')
+  await page.getByTestId('backpack-item-expBookSmall').click()
+  await shoot('-item.png')
+  await page.getByTestId('backpack-item-use').click()
+  await shoot('-item-hero.png')
 
-  // ② 切到「火」筛选（筛选项在 URL 上）
-  await page.getByTestId('backpack-element-火').click()
-  await page.waitForTimeout(500)
-  await page.screenshot({ path: outPath.replace(/\.png$/, '-skillMat-fire.png'), fullPage: opts.fullPage })
-
-  // ③ 强化材料分类（三档强化石）
-  await page.goto(`${base}/#/forge?tab=relicStone`, { waitUntil: 'networkidle' })
-  await page.getByTestId('backpack-tab-relicStone').waitFor({ state: 'visible', timeout: 10_000 })
-  await page.waitForTimeout(600)
-  await page.screenshot({ path: outPath.replace(/\.png$/, '-relicStone.png'), fullPage: opts.fullPage })
-
-  // ④ 经验书分类（面额 + 投喂入口）
-  await page.goto(`${base}/#/forge?tab=expBook`, { waitUntil: 'networkidle' })
-  await page.getByTestId('backpack-tab-expBook').waitFor({ state: 'visible', timeout: 10_000 })
-  await page.waitForTimeout(600)
-  await page.screenshot({ path: outPath.replace(/\.png$/, '-expBook.png'), fullPage: opts.fullPage })
-
-  // ⑤ 卡碎片分类（点一下跳英灵页）
   await page.goto(`${base}/#/forge?tab=shards`, { waitUntil: 'networkidle' })
-  await page.getByTestId('backpack-tab-shards').waitFor({ state: 'visible', timeout: 10_000 })
-  await page.waitForTimeout(600)
-  await page.screenshot({ path: outPath.replace(/\.png$/, '-shards.png'), fullPage: opts.fullPage })
+  await page.locator('[data-testid^="backpack-shard-"]').first().waitFor({ state: 'visible', timeout: 10_000 })
+  await shoot('-shards.png')
 
-  // ⑤b L2「套装与保底」（参考信息下沉后的那一页 —— 背包页一屏化 v14）
   await page.goto(`${base}/#/forge/sets`, { waitUntil: 'networkidle' })
   await page.getByTestId('relic-set-row-set_zhanshen').waitFor({ state: 'visible', timeout: 10_000 })
-  await page.waitForTimeout(600)
-  await page.screenshot({ path: outPath.replace(/\.png$/, '-sets.png'), fullPage: opts.fullPage })
+  await shoot('-sets.png')
 
-  // ⑥ 材料 → 副本直达（点「去副本」应当真的跳到副本页）
-  await page.goto(`${base}/#/forge?tab=skillMat`, { waitUntil: 'networkidle' })
-  await page.getByTestId('backpack-go-dungeon-skillMatFire').waitFor({ state: 'visible', timeout: 10_000 })
-  await page.getByTestId('backpack-go-dungeon-skillMatFire').click()
+  await page.goto(`${base}/#/forge?tab=items`, { waitUntil: 'networkidle' })
+  await page.getByTestId('backpack-item-skillMatFire').click()
+  await page.getByTestId('backpack-item-go').click()
   await page.getByTestId('dungeon-kind-skill').waitFor({ state: 'visible', timeout: 10_000 })
-  await page.waitForTimeout(600)
-  await page.screenshot({ path: outPath.replace(/\.png$/, '-dungeon.png'), fullPage: opts.fullPage })
+  await shoot('-dungeon.png')
 
   // ⑦ 强化副本页（三档石 + 每胜产量 + 设为挂机通道）
   //    ⚠ 挂机改版 v11：副本页是「独立关卡」（存档 v12 共 42 关）平铺，
@@ -2566,408 +2462,51 @@ async function expectEnabled(locator: import('@playwright/test').Locator, label:
 
 // ─────────────────────────── 新手引导场景（P3 截图验收） ───────────────────────────
 
-/** 一组要验收的引导状态 */
-interface TutorialShot {
-  /** 状态 id（截图文件名与日志用） */
-  id: string
-  /** 给人看的名字 */
-  label: string
-  /** 造前置存档 */
-  build: (now: number) => SaveData
-  /** 落地路由（`'/'` = 走主入口，让门禁自己重定向到当前步骤） */
-  entry: string
-  /** 期望落在的路由（守卫重定向之后） */
-  landed: RegExp
-  /** 引导锚点（`data-guide-anchor` 或 `data-testid`，与引导层的解析顺序一致） */
-  anchor: string
-  /** 量完之后的额外判定（合规触点等） */
-  check?: (m: GuideMeasure, tag: string) => void
-  /** 页面上的额外断言（受限项置灰 + 解释） */
-  extra?: (page: Page) => Promise<void>
-}
+/** 要验收的引导状态：存档、落地页和气泡该指着的目标 */
+const TUTORIAL_SHOTS = [
+  { id: 'opening-1', build: buildOpeningStep1Fixture, entry: '/', landed: /#\/gacha/, anchor: 'gacha-buy-pack_newbie_ten' },
+  { id: 'opening-2', build: buildOpeningStep2Fixture, entry: '/', landed: /#\/formation/, anchor: 'formation-autofill' },
+  { id: 'opening-3', build: buildOpeningStep3Fixture, entry: '/', landed: /#\/expedition/, anchor: 'campaign-challenge' },
+  { id: 'module-idle', build: buildModuleFixture, entry: '/expedition', landed: /#\/expedition/, anchor: 'idle-claim-all' },
+  { id: 'module-dungeon', build: buildModuleFixture, entry: '/dungeon?kind=relic', landed: /#\/dungeon/, anchor: 'dungeon-challenge-relic' },
+  { id: 'module-arena', build: buildModuleFixture, entry: '/arena', landed: /#\/arena/, anchor: 'arena-challenge' },
+  { id: 'module-legacy', build: buildRebirthFixture, entry: '/legacy', landed: /#\/legacy/, anchor: 'legacy-rebirth' },
+] as const
 
-/** 矩形（`getBoundingClientRect` 的子集） */
-interface GuideRect {
-  top: number
-  bottom: number
-  left: number
-  right: number
-  width: number
-  height: number
-}
-
-/** 引导层的量测结果（一次 `page.evaluate` 的回包） */
-interface GuideMeasure {
-  vw: number
-  vh: number
-  /** 说明卡是否折叠成一行（实在放不下时目标优先，细化稿 §7.6） */
-  compact: boolean
-  card: GuideRect | null
-  highlight: GuideRect | null
-  target: GuideRect | null
-  /** 说明卡与目标元素的重叠面积（px²） */
-  overlap: number
-  cardOverflowY: string
-  narrative: string
-  /** 叙事引子**被裁掉**了（内容高度 > 可见高度 ⇒ compact 折叠时第二行没了） */
-  narrativeClipped: boolean
-  /** 叙事引子的内容高度 / 可见高度（px） */
-  narrativeScrollHeight: number
-  narrativeClientHeight: number
-  /**
-   * **compact 变体下**引子会不会被裁掉（探针：临时把卡片折叠成一行再量）。
-   *
-   * ⚠ 这是**兜底态**（实在放不下时目标优先）：引子被压成**一行**是 A-2 修复时的既定口径
-   *   ⇒ 这里只**记**下来（不报错），但要看得见，不能靠眼睛猜。
-   */
-  narrativeClippedIfCompact: boolean
-  /** 高亮框自己报告的锚点 id（`data-guide-anchor-id`） */
-  anchorOnHighlight: string
-  /** 说明卡里的「概率与保底公示」入口 */
-  hasComplianceEntry: boolean
-  /** 页面里有没有「概率公示」面板（合规触点的兜底） */
-  pageHasRates: boolean
-}
-
-/**
- * 量一次引导层（说明卡 / 高亮框 / 目标元素）。
- *
- * ⚠ 回调里**不能定义具名函数**（`const f = () => {}`）——
- *   esbuild 的 keepNames 会把它改写成 `__name(f, "f")`，而浏览器里没有 `__name`
- *   ⇒ `page.evaluate` 直接抛 `ReferenceError`（本文件开包演出场景踩过）。
- *   所以这里用一次 `.map` 把几个矩形一起取出来。
- */
-async function measureGuide(page: Page, anchor: string): Promise<GuideMeasure> {
-  return page.evaluate((id) => {
-    const rects = [
+/** 量气泡：完整留在屏幕内，圈对目标，没有压住目标 */
+async function measureGuide(page: Page, anchor: string, tag: string): Promise<string> {
+  const { vw, vh, bubble, ring, target, shown, compliance } = await page.evaluate((id) => {
+    const [bubble, ring, target] = [
       '[data-testid="guide-card"]',
       '[data-testid="guide-highlight"]',
-      `[data-guide-anchor="${id}"]`,
-      `[data-testid="${id}"]`,
+      `[data-guide-anchor="${id}"], [data-testid="${id}"]`,
     ].map((sel) => {
-      const el = document.querySelector(sel)
-      if (!el) return null
-      const r = el.getBoundingClientRect()
-      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }
+      const r = document.querySelector(sel)?.getBoundingClientRect()
+      return r && { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
     })
-    const card = rects[0]
-    const highlight = rects[1]
-    // ⚠ 与引导层的解析顺序一致：先 `data-guide-anchor`，再退回 `data-testid`
-    const target = rects[2] ?? rects[3]
-    const cardEl = document.querySelector('[data-testid="guide-card"]')
-    const narrativeEl = document.querySelector('[data-testid="guide-narrative"]')
-    // ⚠ **compact 变体探针**：临时把卡片折叠成一行，量引子会不会被吃掉
-    //   （A-2 的既定口径：兜底态里引子/说明各压成一行 ⇒ 长引子会被截断）。
-    //   ⇒ 这里量出来**记在日志里**，不靠眼睛猜。
-    let clippedIfCompact = false
-    const hadCompact = cardEl?.classList.contains('compact') ?? false
-    if (cardEl && narrativeEl) {
-      cardEl.classList.add('compact')
-      clippedIfCompact = narrativeEl.scrollHeight > narrativeEl.clientHeight + 1
-      if (!hadCompact) cardEl.classList.remove('compact')
-    }
     return {
       vw: window.innerWidth,
       vh: window.innerHeight,
-      compact: cardEl?.classList.contains('compact') ?? false,
-      card,
-      highlight,
+      bubble,
+      ring,
       target,
-      overlap:
-        card && target
-          ? Math.max(0, Math.min(card.right, target.right) - Math.max(card.left, target.left)) *
-            Math.max(0, Math.min(card.bottom, target.bottom) - Math.max(card.top, target.top))
-          : 0,
-      cardOverflowY: cardEl ? getComputedStyle(cardEl).overflowY : '',
-      narrative: document.querySelector('[data-testid="guide-narrative"]')?.textContent?.trim() ?? '',
-      // ⚠ **引子有没有被裁掉**：compact 折叠时引子被压成**一行**（`-webkit-line-clamp: 1`）
-      //   ⇒ 引子写长了（A-2 那类「教学信息被删除」）⇒ 这里量出来，不靠眼睛看。
-      narrativeClipped: narrativeEl ? narrativeEl.scrollHeight > narrativeEl.clientHeight + 1 : false,
-      narrativeScrollHeight: narrativeEl?.scrollHeight ?? 0,
-      narrativeClientHeight: narrativeEl?.clientHeight ?? 0,
-      narrativeClippedIfCompact: clippedIfCompact,
-      anchorOnHighlight:
-        document.querySelector('[data-testid="guide-highlight"]')?.getAttribute('data-guide-anchor-id') ?? '',
-      hasComplianceEntry: !!document.querySelector('[data-testid="guide-compliance"]'),
-      pageHasRates: document.body.innerText.includes('概率公示'),
+      shown: document.querySelector('[data-testid="guide-highlight"]')?.getAttribute('data-guide-anchor-id'),
+      compliance: !!document.querySelector('[data-testid="guide-compliance"]'),
     }
   }, anchor)
+  if (!bubble || !ring || !target || shown !== anchor) throw new Error(`${tag} 气泡指着「${shown}」，应该是「${anchor}」`)
+  if (Math.abs(ring.top - target.top) > 1 || Math.abs(ring.left - target.left) > 1) throw new Error(`${tag} 描边没有对上目标`)
+  for (const [name, r] of [['气泡', bubble], ['目标', target]] as const) {
+    if (r.left < 0 || r.right > vw || r.top < 0 || r.bottom > vh) throw new Error(`${tag} ${name}超出屏幕`)
+  }
+  if (bubble.bottom > target.top && bubble.top < target.bottom) throw new Error(`${tag} 气泡压住了目标`)
+  if (anchor === 'gacha-buy-pack_newbie_ten' && !compliance) throw new Error(`${tag} 缺少概率公示入口`)
+  return `气泡 ${Math.round(bubble.right - bubble.left)}x${Math.round(bubble.bottom - bubble.top)}`
 }
 
 /**
- * 引导层的版面不变量（细化稿 §7.5 / §7.6 / §11.3）。
- *
- * 任何一条不成立都**直接报错**（不是警告）：
- * 「说明卡盖住目标」= 玩家点不到被指向的按钮；「说明卡溢出」= 文案被裁掉。
- */
-function assertGuideLayout(m: GuideMeasure, shot: TutorialShot, tag: string): void {
-  if (!m.card || m.card.width <= 0 || m.card.height <= 0) {
-    throw new Error(`${tag} 说明卡没出现（教学应当触发：${shot.label}）`)
-  }
-  if (!m.highlight) {
-    throw new Error(`${tag} 高亮框没出现（锚点「${shot.anchor}」指不到 ⇒ 降级成无高亮说明卡了）`)
-  }
-  if (!m.target) {
-    throw new Error(`${tag} 目标元素找不到：${shot.anchor}`)
-  }
-  if (m.anchorOnHighlight !== shot.anchor) {
-    throw new Error(`${tag} 高亮框指向的锚点是「${m.anchorOnHighlight}」，期望「${shot.anchor}」`)
-  }
-
-  // ① 高亮框中心压在目标上
-  const cx = m.highlight.left + m.highlight.width / 2
-  const cy = m.highlight.top + m.highlight.height / 2
-  if (cx < m.target.left - 1 || cx > m.target.right + 1 || cy < m.target.top - 1 || cy > m.target.bottom + 1) {
-    throw new Error(`${tag} 高亮框没压在目标上（中心 ${Math.round(cx)},${Math.round(cy)}）`)
-  }
-
-  // ② 目标完整可见（不在可视区 ⇒ 玩家看不到指针指向的东西）
-  if (m.target.top < -1 || m.target.bottom > m.vh + 1 || m.target.left < -1 || m.target.right > m.vw + 1) {
-    throw new Error(
-      `${tag} 目标元素不在可视区内（top ${Math.round(m.target.top)} / bottom ${Math.round(m.target.bottom)} / 视口 ${m.vw}x${m.vh}）`,
-    )
-  }
-
-  // ③ 说明卡不溢出视口
-  if (m.card.left < -1 || m.card.right > m.vw + 1 || m.card.top < -1 || m.card.bottom > m.vh + 1) {
-    throw new Error(
-      `${tag} 说明卡溢出视口（top ${Math.round(m.card.top)} / bottom ${Math.round(m.card.bottom)} / 视口 ${m.vw}x${m.vh}）`,
-    )
-  }
-
-  // ④ 说明卡高度上限 min(38vh, 210px)，超出内部滚动（折叠成一行时除外）
-  const cap = Math.min(m.vh * 0.38, 210)
-  if (!m.compact) {
-    if (m.card.height > cap + 1) {
-      throw new Error(`${tag} 说明卡高 ${Math.round(m.card.height)}px，超过上限 ${Math.round(cap)}px`)
-    }
-    if (m.cardOverflowY !== 'auto') {
-      throw new Error(`${tag} 说明卡应当内部可滚动（overflow-y: auto），实际「${m.cardOverflowY}」`)
-    }
-  }
-
-  // ⑤ 说明卡不许盖住目标（细化稿 §7.6：目标优先）
-  if (m.overlap > 1) {
-    throw new Error(`${tag} 说明卡盖住了目标元素「${shot.anchor}」（重叠 ${Math.round(m.overlap)}px²）`)
-  }
-
-  // ⑥ 叙事引子必须来自 core 的模块表（表现层不许自己写文案）
-  if (!m.narrative) {
-    throw new Error(`${tag} 说明卡没有叙事引子`)
-  }
-
-  // ⑦ 叙事引子**不许被裁掉**（评审 §14 · B7：引子补了机制收益锚 ⇒ 更长 ⇒
-  //   compact 折叠成一行时可能把后半句吃掉 ⇒ 教学信息被删除，A-2 那类问题）
-  if (m.narrativeClipped) {
-    throw new Error(
-      `${tag} 叙事引子被裁掉了（内容 ${m.narrativeScrollHeight}px / 可见 ${m.narrativeClientHeight}px）`,
-    )
-  }
-}
-
-/**
- * **量一次「跳过」按钮**（评审 §14 · B8）。
- *
- * ⚠ **必须量，不能靠眼睛看**：说明卡里多了一个按钮 ⇒
- *   它可能被卡片裁掉、被挤出视口、或被别的浮层盖住（点不到）。
- *   窄机型 360×640 才是真考场。
- *
- * @param expectPresent 这条教学**是否应当**出现「跳过」按钮
- *   （纯查看型教学为 true；其余教学为 false —— 「跳过」不能变成绕限制的后门）
- */
-async function assertSkipButton(page: Page, expectPresent: boolean, tag: string): Promise<void> {
-  const btn = page.getByTestId('guide-skip')
-  const count = await btn.count()
-  if (!expectPresent) {
-    if (count > 0) throw new Error(`${tag} 不该出现「跳过」按钮（这条教学不可跳过）`)
-    return
-  }
-  if (count === 0) throw new Error(`${tag} 「跳过」按钮没出现（纯查看型教学应当可跳过）`)
-  const box = await btn.evaluate((el) => {
-    const r = el.getBoundingClientRect()
-    return {
-      top: r.top,
-      bottom: r.bottom,
-      left: r.left,
-      right: r.right,
-      width: r.width,
-      height: r.height,
-      vw: window.innerWidth,
-      vh: window.innerHeight,
-    }
-  })
-  if (box.width < 24 || box.height < 16) {
-    throw new Error(`${tag} 「跳过」按钮太小（${Math.round(box.width)}×${Math.round(box.height)}）`)
-  }
-  if (box.left < -1 || box.right > box.vw + 1 || box.top < -1 || box.bottom > box.vh + 1) {
-    throw new Error(
-      `${tag} 「跳过」按钮被裁掉了（left ${Math.round(box.left)} / right ${Math.round(box.right)} / 视口 ${box.vw}x${box.vh}）`,
-    )
-  }
-  // ⚠ **点得到**：说明卡自身不吃点击（只有里面的按钮吃）⇒ 按钮必须是最上面那个
-  const hittable = await btn.evaluate((el) => {
-    const r = el.getBoundingClientRect()
-    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-    return hit === el || (!!hit && el.contains(hit))
-  })
-  if (!hittable) throw new Error(`${tag} 「跳过」按钮被别的东西盖住了（点不到）`)
-}
-
-const TUTORIAL_SHOTS: readonly TutorialShot[] = [
-  {
-    id: 'opening-1',
-    label: '开场第 1 步 · 招募远征队',
-    build: buildOpeningStep1Fixture,
-    entry: '/',
-    landed: /#\/gacha/,
-    anchor: 'gacha-buy-pack_newbie_ten',
-    check: (m, tag) => {
-      // 合规触点：说明卡带「概率与保底公示」入口（细化稿 §8.7）
-      if (m.hasComplianceEntry) return
-      // 折叠成一行时入口被收掉 ⇒ 必须由招募页自己的「概率公示」面板兜底
-      if (!m.pageHasRates) {
-        throw new Error(`${tag} 说明卡折叠成一行，且招募页没有「概率公示」面板 ⇒ 合规触点不可达`)
-      }
-      console.log(`${tag} 说明卡折叠成一行：合规触点由招募页的「概率公示」面板承担（卡片内的入口被折叠掉）`)
-    },
-  },
-  {
-    id: 'opening-2',
-    label: '开场第 2 步 · 编队出发',
-    build: buildOpeningStep2Fixture,
-    entry: '/',
-    landed: /#\/formation/,
-    anchor: 'formation-autofill',
-  },
-  {
-    id: 'opening-3',
-    label: '开场第 3 步 · 打通营地外沿',
-    build: buildOpeningStep3Fixture,
-    entry: '/',
-    landed: /#\/expedition/,
-    anchor: 'campaign-challenge',
-  },
-  {
-    id: 'module-temple',
-    label: '模块教学 · 卡牌收藏',
-    build: buildModuleFixture,
-    entry: '/temple',
-    landed: /#\/temple/,
-    anchor: 'temple-hero',
-    extra: async (page) => {
-      // ⚠ 评审 §14 · B4：教学未完成时，**信息获取型**功能（搜索 / 筛选）**不再置灰**
-      //   —— 教学锁的应该是「会消耗资源 / 改变状态」的动作，不该挡住玩家查资料。
-      for (const id of ['temple-search', 'temple-filter-open']) {
-        const aria = await page.getByTestId(id).getAttribute('aria-disabled')
-        if (aria === 'true') {
-          throw new Error(
-            `[引导 · 卡牌收藏] 「${id}」不该被教学锁住（信息获取型功能不锁，B4），实际 aria-disabled="true"`,
-          )
-        }
-      }
-      // ⚠ 而且**真的能用**：搜索框早先被锁时是 readonly ⇒ 只看 aria 不够
-      const readonly = await page.getByTestId('temple-search').getAttribute('readonly')
-      if (readonly !== null) {
-        throw new Error('[引导 · 卡牌收藏] 搜索框不该是 readonly（B4：信息获取型功能不锁）')
-      }
-      // ⚠ 评审 §14 · B8：「卡牌收藏」是**纯查看型**教学 ⇒ 说明卡里应当有「跳过」
-      await assertSkipButton(page, true, '[引导 · 卡牌收藏]')
-    },
-  },
-  {
-    id: 'module-idle',
-    label: '模块教学 · 主线补给',
-    build: buildModuleFixture,
-    entry: '/expedition',
-    landed: /#\/expedition/,
-    anchor: 'idle-claim-all',
-    extra: async (page) => {
-      // ⚠ 「主线补给」**教的是操作** ⇒ 不可跳过（跳过会变成绕开限制的后门）
-      await assertSkipButton(page, false, '[引导 · 主线补给]')
-    },
-  },
-  {
-    id: 'module-dungeon',
-    label: '模块教学 · 补给线（副本三通道合并成一条）',
-    build: buildModuleFixture,
-    entry: '/dungeon?kind=relic',
-    landed: /#\/dungeon/,
-    // ⚠ 评审 §14 · B6：三条副本教学合并成一条「补给线」，
-    //   但**锚点仍按通道分列** ⇒ 玩家在遗物通道，指针就该落在遗物通道的关卡上。
-    anchor: 'dungeon-challenge-relic',
-    extra: async (page) => {
-      // ⚠ 文案必须取 **core 模块表**里「补给线」那一条（表现层不另写一遍）。
-      const def = TUTORIAL_MODULE_INDEX.get('dungeon_supply')
-      if (!def) throw new Error('[引导 · 补给线] core 模块表里没有 dungeon_supply')
-      const narrative = (await page.getByTestId('guide-narrative').textContent()) ?? ''
-      if (!narrative.includes(def.narrative)) {
-        throw new Error(`[引导 · 补给线] 引子不是 core 模块表里的那句：${narrative}`)
-      }
-      // ⚠ **指针不串页**：在遗物通道就不许落在技能 / 强化通道的锚点上。
-      const anchorId = await page.getByTestId('guide-highlight').getAttribute('data-guide-anchor-id')
-      if (anchorId !== 'dungeon-challenge-relic') {
-        throw new Error(`[引导 · 补给线] 指针落在了别的通道上：${anchorId}`)
-      }
-      // ⚠ 「补给线」教的是**操作**（打副本拿材料）⇒ 不可跳过
-      await assertSkipButton(page, false, '[引导 · 补给线]')
-    },
-  },
-  {
-    id: 'module-arena',
-    label: '模块教学 · 竞技场 · 镜像试炼',
-    build: buildModuleFixture,
-    entry: '/arena',
-    landed: /#\/arena/,
-    // ⚠ 评审 §14 · B7：这一条的引子**正好 30 字**（上限）⇒ 必进截图（不然它从没被画过）
-    anchor: 'arena-challenge',
-    extra: async (page) => {
-      const def = TUTORIAL_MODULE_INDEX.get('arena_mirror')
-      if (!def) throw new Error('[引导 · 镜像试炼] core 模块表里没有 arena_mirror')
-      const narrative = (await page.getByTestId('guide-narrative').textContent()) ?? ''
-      if (!narrative.includes(def.narrative)) {
-        throw new Error(`[引导 · 镜像试炼] 引子不是 core 模块表里的那句：${narrative}`)
-      }
-    },
-  },
-  {
-    id: 'module-legacy',
-    label: '模块教学 · 队伍重整',
-    build: buildRebirthFixture,
-    entry: '/legacy',
-    landed: /#\/legacy/,
-    // ⚠ 评审 §14 · B7：这一条的引子**正好 30 字**（上限）⇒ 必进截图
-    anchor: 'legacy-rebirth',
-    extra: async (page) => {
-      const def = TUTORIAL_MODULE_INDEX.get('rebirth')
-      if (!def) throw new Error('[引导 · 队伍重整] core 模块表里没有 rebirth')
-      const narrative = (await page.getByTestId('guide-narrative').textContent()) ?? ''
-      if (!narrative.includes(def.narrative)) {
-        throw new Error(`[引导 · 队伍重整] 引子不是 core 模块表里的那句：${narrative}`)
-      }
-      // ⚠ 「队伍重整」也是**纯查看型**（可跳过）⇒ 说明卡里应当有「跳过」
-      await assertSkipButton(page, true, '[引导 · 队伍重整]')
-    },
-  },
-]
-
-/**
- * **新手引导场景**（细化稿 §11.3 · P3 截图验收）。
- *
- * ## 验什么
- *
- * 七个状态 × 两档视口：开场三步 + 四条模块教学
- * （卡牌收藏 / 主线补给 / 补给线 / 镜像试炼 / 队伍重整），
- * 每个状态都**量**一次引导层（`assertGuideLayout`）：
- * 高亮框压在目标上、目标完整可见、说明卡不溢出视口、说明卡不盖住目标、
- * **叙事引子没有被裁掉**（评审 §14 · B7）。
- *
- * ## 三条纪律
- *
- * 1. **先导入、再打开页面**：`save.import` 只对「服务端还没有存档」的账号开放
- *    ⇒ 每个状态各注册一个新账号（`tools/capture/tutorial-fixture.ts`）。
- * 2. **每个状态一个全新 context**：`injectSession` 只在上下文里还没有会话时注入
- *    （refresh token 是一次性轮换的），而且 localStorage 按 origin 隔离。
- * 3. **不传 `--viewport` 就两档都跑**：360×640（最窄机型）与 430×932（默认）。
+ * 新手引导：开场三步和四条模块引导，小屏、大屏各一张。
+ * 每个状态用新账号和新的浏览器环境，先导入存档再打开页面。
  */
 async function runTutorialScenario(
   context: BrowserContext,
@@ -3002,28 +2541,16 @@ async function runTutorialScenario(
         await injectSession(ctx, opts, session)
 
         await p.goto(`${base}/#${shot.entry}`, { waitUntil: 'networkidle' })
-        await p.getByTestId('guide-card').waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {
-          throw new Error(`${tag} 15 秒内没等到说明卡（教学没触发？${shot.label}）`)
+        // 主线补给要攒够一次挂机才会提示
+        await p.getByTestId('guide-card').waitFor({ state: 'visible', timeout: 20_000 }).catch(() => {
+          throw new Error(`${tag} 20 秒内没等到引导气泡`)
         })
-        // 等避让与让位的重排轮（最多 3 轮 rAF）落定
         await p.waitForTimeout(800)
 
         if (!shot.landed.test(p.url())) {
           throw new Error(`${tag} 期望落在 ${shot.landed}，实际 ${p.url()}`)
         }
-        const measured = await measureGuide(p, shot.anchor)
-        assertGuideLayout(measured, shot, tag)
-        shot.check?.(measured, tag)
-        await shot.extra?.(p)
-
-        console.log(
-          `${tag} ${shot.label}：说明卡 ${Math.round(measured.card!.width)}x${Math.round(measured.card!.height)}`
-            + `${measured.compact ? '（折叠成一行）' : ''}`
-            + ` · 目标底边 ${Math.round(measured.target!.bottom)}px`
-            + ` · 重叠 ${Math.round(measured.overlap)}px²`
-            // ⚠ 兜底态（compact）里引子压成一行 ⇒ 长的引子会被截断 ⇒ **记下来，别靠眼睛猜**
-            + ` · 兜底态引子${measured.narrativeClippedIfCompact ? '会被截断（既定口径：目标优先）' : '仍完整'}`,
-        )
+        console.log(`${tag} ${await measureGuide(p, shot.anchor, tag)}`)
         await p.screenshot({ path: `${stem}-${shot.id}-${vp.width}x${vp.height}.png` })
       } finally {
         await ctx.close()
@@ -3039,16 +2566,8 @@ async function runTutorialScenario(
 }
 
 /**
- * **「未完成的教学」场景**（R6 · 细化稿 §6.6）。
- *
- * ## 验什么
- *
- * 营地页概览行里多了一个入口 ⇒ 它**不能**把这一行撑破（撑破了「前往招募」就被推出屏幕外，
- * 核心循环入口消失，铁律 #10），抽屉本身**不能溢出视口**，清单**必须能滚**
- * （待完成的教学可能十几条 ⇒ 列表下半截被裁掉就点不到了）。
- *
- * ⚠ 前置存档用 `buildModuleFixture`（已过开场 + 有队员 + 20 条教学全部未完成）
- *   ⇒ 清单是「最长」的那种情形。
+ * 未完成的引导：设置页打开清单，抽屉不能溢出视口，超出一屏时必须能滚。
+ * 前置存档用 `buildModuleFixture`，引导全部未完成，清单最长。
  */
 async function runGuidePendingScenario(
   context: BrowserContext,
@@ -3068,7 +2587,7 @@ async function runGuidePendingScenario(
       ]
 
   for (const vp of viewports) {
-    const tag = `[未完成的教学 · ${vp.width}x${vp.height}]`
+    const tag = `[未完成的引导 · ${vp.width}x${vp.height}]`
     const ctx = await browser.newContext({
       viewport: vp,
       deviceScaleFactor: 2,
@@ -3081,68 +2600,8 @@ async function runGuidePendingScenario(
       await importTutorialFixture(opts.api, session.accessToken, buildModuleFixture(Date.now()))
       await injectSession(ctx, opts, session)
 
-      await p.goto(`${base}/#/temple`, { waitUntil: 'networkidle' })
-      // ⚠ hash 导航是**同文档导航** ⇒ 必须等目标元素真的出现（AGENTS.md 铁律 #13）
+      await p.goto(`${base}/#/settings`, { waitUntil: 'networkidle' })
       await p.getByTestId('guide-pending-entry').waitFor({ state: 'visible', timeout: 15_000 })
-
-      const overview = await p.evaluate(() => {
-        const row = document.querySelector('.temple-overview') as HTMLElement | null
-        const gacha = Array.from(document.querySelectorAll('button')).find(
-          (el) => el.textContent?.trim() === '前往招募',
-        ) as HTMLElement | null
-        const entry = document.querySelector('[data-testid="guide-pending-entry"]') as HTMLElement | null
-        const rect = gacha?.getBoundingClientRect()
-        // ⚠ 评审 §14 · B5：可见角标是**圆点** ⇒ 量它真的渲染出来了、且没贴着文字
-        const dot = document.querySelector('[data-testid="guide-pending-dot"]') as HTMLElement | null
-        const dotRect = dot?.getBoundingClientRect()
-        let textRight = -1
-        if (entry) {
-          const walker = document.createTreeWalker(entry, NodeFilter.SHOW_TEXT)
-          const first = walker.nextNode()
-          if (first) {
-            const range = document.createRange()
-            range.selectNodeContents(first)
-            textRight = range.getBoundingClientRect().right
-          }
-        }
-        return {
-          overflow: row ? row.scrollWidth - row.clientWidth : -1,
-          gachaBottom: rect ? rect.bottom : -1,
-          // ⚠ flex 行里按钮默认可压缩 ⇒ 文字可能被**折行**（不是裁掉 ⇒ 量高度才量得出来）
-          gachaHeight: rect ? rect.height : -1,
-          // ⚠ 入口 chip 同理：被压扁 ⇒ 文字被裁
-          entryClip: entry ? entry.scrollWidth - entry.clientWidth : -1,
-          dotSize: dotRect ? Math.min(dotRect.width, dotRect.height) : -1,
-          dotGap: dotRect && textRight >= 0 ? dotRect.left - textRight : -1,
-        }
-      })
-      if (overview.overflow > 0) {
-        throw new Error(
-          `${tag} 概览行横向溢出 ${overview.overflow}px（加了入口把「前往招募」推出屏幕外了）`,
-        )
-      }
-      if (overview.gachaHeight > 36) {
-        throw new Error(
-          `${tag} 「前往招募」被压成 ${Math.round(overview.gachaHeight)}px 高（文字折行了 ⇒ CTA 破相）`,
-        )
-      }
-      if (overview.entryClip > 0) {
-        throw new Error(`${tag} 「未完成的教学」入口被挤掉了 ${overview.entryClip}px（文字被裁）`)
-      }
-      // ⚠ **圆点口径**（B5）：角标不是数字 ⇒ 必须真的有一颗可见的圆点，
-      //   而且它和「教学」文字之间得留出间距（贴在一起会看成「教学•」的一坨）。
-      if (overview.dotSize < 6) {
-        throw new Error(`${tag} 入口上的圆点没渲染出来（尺寸 ${overview.dotSize.toFixed(1)}px）`)
-      }
-      if (overview.dotGap >= 0 && overview.dotGap < 2) {
-        throw new Error(
-          `${tag} 圆点贴着「教学」文字（间距 ${overview.dotGap.toFixed(1)}px）⇒ 看着像一坨`,
-        )
-      }
-      if (overview.gachaBottom > vp.height) {
-        throw new Error(`${tag} 「前往招募」落在首屏之外（底边 ${Math.round(overview.gachaBottom)}px）`)
-      }
-      await p.screenshot({ path: `${stem}-entry-${vp.width}x${vp.height}.png` })
 
       // 点开抽屉
       await p.getByTestId('guide-pending-entry').click()
@@ -3174,10 +2633,8 @@ async function runGuidePendingScenario(
       }
 
       console.log(
-        `${tag} 概览行溢出 ${overview.overflow}px · 「前往招募」底边 ${Math.round(overview.gachaBottom)}px`
-          + ` · 清单 ${sheet.rows} 条 · 抽屉 ${Math.round(sheet.bottom - sheet.top)}px`
-          + ` · 主体可滚 ${sheet.scrollable ? '是' : '否'}`
-          + ` · 圆点 ${overview.dotSize.toFixed(1)}px（与文字间距 ${overview.dotGap.toFixed(1)}px）`,
+        `${tag} 清单 ${sheet.rows} 条 · 抽屉 ${Math.round(sheet.bottom - sheet.top)}px`
+          + ` · 主体可滚 ${sheet.scrollable ? '是' : '否'}`,
       )
       await p.screenshot({ path: `${stem}-sheet-${vp.width}x${vp.height}.png` })
     } finally {

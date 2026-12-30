@@ -47,7 +47,7 @@ test.describe('《待旦》核心链路', () => {
       await expect(page.getByRole('button', { name: label, exact: false }).first()).toBeVisible()
     }
     await page.getByRole('navigation').getByRole('button', { name: /远征/ }).click()
-    await expect(page.getByText('挂机补给', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('idle-total')).toBeVisible()
     await page.getByTestId('stage-detail-open').click()
     await expect(page.getByText(/天还没亮，闸板已经装车/)).toBeVisible()
   })
@@ -103,7 +103,7 @@ test.describe('《待旦》核心链路', () => {
     // ⚠ 阵位页 v16：删掉了 `.page-title`「阵位」⇒ 不能再拿正文文案断言，
     //   改用页面自己的 testid（底栏 tab 也有「阵位」两个字，会误命中）。
     await expect(page.getByTestId('formation-power')).toBeVisible()
-    await expect(page.getByTestId('formation-team-count')).toBeVisible()
+    await expect(page.getByTestId('formation-power')).toBeVisible()
   })
 
   test('合规页包含竞技产出隔离与无付费声明', async ({ page }) => {
@@ -135,18 +135,9 @@ test.describe('抽卡入口可达（核心闭环）', () => {
     await expect(page.getByText('概率公示').first()).toBeVisible()
   })
 
-  test('背包页列出 5 个分类，并给出材料 → 副本的直达入口', async ({ page }) => {
-    await gotoApp(page, '#/forge')
-    for (const tab of ['relics', 'skillMat', 'relicStone', 'expBook', 'shards']) {
-      await expect(page.getByTestId(`backpack-tab-${tab}`)).toBeVisible()
-    }
-    await page.getByTestId('backpack-tab-skillMat').click()
-    await expect(page.getByTestId('backpack-go-dungeon-skillMatGold')).toBeVisible()
-  })
-
-  test('营地页提供招募入口', async ({ page }) => {
+  test('卡牌页提供招募入口', async ({ page }) => {
     await gotoApp(page, '#/temple')
-    await expect(page.getByRole('button', { name: '前往招募', exact: true })).toBeVisible()
+    await expect(page.getByTestId('temple-gacha')).toBeVisible()
   })
 
   test('顶部资源条只显示图标与数量，不再显示资源名称', async ({ page }) => {
@@ -194,7 +185,7 @@ test.describe('抽卡入口可达（核心闭环）', () => {
     await expect(page).toHaveURL(/#\/gacha/)
     await page.getByTestId('opening-skip').click()
     await expect(page.getByTestId('guide-card')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('招募远征队')
+    await expect(page.getByTestId('guide-instruction')).toContainText('招募第一批队员')
     // 引导层指向「购买并开包」按钮
     await expect(page.getByTestId('guide-highlight')).toBeVisible()
   })
@@ -206,8 +197,8 @@ test.describe('核心页面入口可达（铁律 #10）', () => {
    *   玩家只能手敲 URL —— 核心循环在游戏内完全不可达。
    *   这条用例守的是「从主界面点得进去」，不是「路由存在」。
    */
-  test('营地页可进入每日页', async ({ page }) => {
-    await gotoApp(page, '#/temple')
+  test('远征页可进入每日页', async ({ page }) => {
+    await gotoApp(page, '#/expedition')
     const entry = page.getByTestId('daily-entry')
     await expect(entry).toBeVisible()
     await entry.click()

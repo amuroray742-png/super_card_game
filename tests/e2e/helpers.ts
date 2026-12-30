@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { IDLE } from '../../src/core/config/economy.ts'
+import { dungeonStageId, type DungeonKind, type DungeonVariantId } from '../../src/core/config/dungeons.ts'
 import { TUTORIAL_MODULES } from '../../src/core/config/tutorial.ts'
 import type { ActionRequest, ActionResponse } from '../../src/core/systems/action-protocol.ts'
 import type { IdleActionResult } from '../../src/core/systems/actions.ts'
@@ -183,6 +184,15 @@ export async function postActionStatus(
   })
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>
   return { status: res.status, body }
+}
+
+/** 打通一个副本并设成挂机目标。导入的存档不带副本通关记录，只能走真实动作 */
+export async function openDungeonChannel(token: string, kind: DungeonKind, variant: DungeonVariantId): Promise<void> {
+  const id = dungeonStageId(variant, 'easy')
+  const won = await postAction(token, `open-${id}`, { type: 'dungeon.challenge', stageId: id })
+  expect((won.result as { win?: boolean })?.win, `没打赢 ${id}`).toBe(true)
+  const set = await postAction(token, `set-${id}`, { type: 'idle.setChannel', channel: kind, dungeonStageId: id })
+  expect(set.ok, `没能把 ${id} 设成挂机目标`).toBe(true)
 }
 
 /** 走界面注册 */
@@ -475,8 +485,22 @@ export async function dismissOfflineReport(page: Page): Promise<void> {
   await expect(dialog).toHaveCount(0)
 }
 
+/** 打开阵位页「更多」里的一项 */
+export async function openFormationMore(
+  page: Page,
+  item: 'preset-open' | 'order-open' | 'bond-open' | 'view',
+): Promise<void> {
+  await page.getByTestId('formation-more').click()
+  await page.getByTestId('formation-' + item).click()
+}
+
+/** 远征页补给条上的可领次数（服务端口径） */
+export async function claimableRolls(page: Page): Promise<number> {
+  return Number(await page.getByTestId('idle-total').getAttribute('data-rolls'))
+}
+
 /**
- * **领取挂机收益**（推征页唯一的「全部领取」入口）。
+ * **领取挂机收益**（远征页唯一的「领取」入口）。
  *
  * ⚠ 挂机改版 v11 的关键差异：
  *   - 动作是 `idle.tick`，**不带任何负载**——次数由服务端的**时间账本**决定，
@@ -624,8 +648,16 @@ async function leaveForge(page: Page): Promise<void> {
   await page.getByTestId('formation-power').waitFor({ state: 'visible', timeout: 10_000 })
 }
 
+/** 进入多选并勾选前几件遗物 */
+export async function pickRelics(page: Page, count: number): Promise<void> {
+  await expect(page.getByTestId('relic-open').first()).toBeVisible()
+  await page.getByTestId('relic-select').click()
+  for (let i = 0; i < count; i++) await page.getByTestId('relic-open').nth(i).click()
+  await expect(page.locator('.relic-cell.on')).toHaveCount(count)
+}
+
 /**
- * 仓库总件数（铸造页上显示的是**服务端**统计）。
+ * 仓库总件数。
  *
  * ⚠ 存档分包后，客户端镜像里**只有已装备遗物**（≤36 件），
  * 「仓库里有几件」不能看本地缓存——那会永远显示 0 或几十。
@@ -642,16 +674,13 @@ export async function relicTotal(page: Page): Promise<number> {
     // ⚠ 必须等阵位页**渲染完**再回来，否则这次「离开」可能被路由取消（见 leaveForge）
     await leaveForge(page)
   }
-  // ⚠ **读服务端回包，不要从 DOM 上刮数字**：
-  //   `relic-total` 一进页面就渲染（先是 0），只等「可见」会读到**还没刷新的 0**
-  //   → 偶发失败（实测踩到过一次「仓库多了一件却断言 0」）。
-  //   这里等仓库请求真的回来，直接取权威 `total`（与 `serverRelics` 同一套路）。
+  // 件数以仓库接口的回包为准
   const [response] = await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === '/api/relics'),
     page.goto('/#/forge'),
   ])
   const body = (await response.json()) as ServerRelicPage
-  await page.getByTestId('relic-total').waitFor({ state: 'visible', timeout: 8000 })
+  await page.getByTestId('relic-go-dungeon').waitFor({ state: 'visible', timeout: 8000 })
   return body.total
 }
 
@@ -722,78 +751,15 @@ export async function buyPackAndCollect(page: Page, packId?: string): Promise<vo
   await collect.click()
 }
 
-/**
- * **守住「说明卡不压住它指的那个按钮」**（界面不变量）。
- *
- * ⚠ **为什么要有这条**：引导层的说明卡是**贴底**的，而且**整张卡都吃点击**
- *   （2026-12-14 真机首测后改的：卡面不透明，点上去不该穿透到底下的按钮）⇒
- *   一旦卡片压住目标按钮，点击会被**截走**
- *   （Playwright 报「intercepts pointer events」；历史上「遗物回收」那条偶发失败就是这个形状：
- *   **单跑绿、全量跑红**，而原始报错与 trace 已不可查 ⇒ 只能靠这条断言把机制钉住）。
- * ⇒ 这条断言把「点击被截走」当场变成**一条能指到根因的失败**
- *   （报错里带压住目标的按钮 id 与重叠面积），
- *   而不是留到全量跑里随机出现、且报错文本指不到根因。
- *
- * ⚠ **量法**：先等排版稳定（连续两帧卡片矩形一致 ⇒ 抬升动画已结束），
- *   再量「卡片矩形」与目标按钮的交集 —— 卡片本体也吃点击，所以它算遮挡。
- *   两个例外不算遮挡：
- *   ① 卡片带 `.is-pass-through`（卡片**整个盖住**目标时的降级形态，点击本就该穿过去）；
- *   ② 卡片里的**按钮**永远吃点击（穿不穿透都吃）⇒ 这一项无论如何都量。
- *
- * @param targetTestId 目标按钮的 testid（引导层指着、用例要点的那一个）
- */
-export async function expectGuideNotCovering(page: Page, targetTestId: string): Promise<void> {
-  const res = await page.evaluate(async ({ tid }: { tid: string }) => {
-    const rectOf = (el: Element): { top: number; bottom: number; left: number; right: number } => {
-      const r = el.getBoundingClientRect()
-      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
-    }
-    const overlap = (
-      a: { top: number; bottom: number; left: number; right: number },
-      b: { top: number; bottom: number; left: number; right: number },
-    ): number => {
-      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left)
-      const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
-      return w > 0 && h > 0 ? w * h : 0
-    }
-    // 等排版稳定：连续两帧卡片矩形一致 ⇒ 抬升动画结束
-    let prev = ''
-    for (let i = 0; i < 60; i += 1) {
-      await new Promise((r) => requestAnimationFrame(r))
-      const card = document.querySelector('[data-testid="guide-card"]')
-      const cur = card ? JSON.stringify(rectOf(card)) : 'none'
-      if (cur === prev) break
-      prev = cur
-    }
-    const target = document.querySelector(`[data-testid="${tid}"]`)
-    if (!target) return { state: 'missing' as const, area: 0, who: '' }
-    const tr = rectOf(target)
-    const card = document.querySelector('[data-testid="guide-card"]')
-    let area = 0
-    let who = ''
-    if (card) {
-      // ① 卡片本体：吃点击（`.is-pass-through` = 整个盖住目标的降级态，点击本就该穿过去）
-      if (!card.classList.contains('is-pass-through')) {
-        const ov = overlap(rectOf(card), tr)
-        if (ov > 0) {
-          area = ov
-          who = 'guide-card'
-        }
-      }
-      // ② 卡片里的按钮：**穿不穿透都吃点击** ⇒ 任何时候都要量
-      for (const b of Array.from(card.querySelectorAll('button'))) {
-        const ov = overlap(rectOf(b), tr)
-        if (ov > area) {
-          area = ov
-          who = b.getAttribute('data-testid') ?? 'button'
-        }
-      }
-    }
-    return { state: area > 0 ? ('covered' as const) : ('ok' as const), area, who }
-  }, { tid: targetTestId })
-
-  expect(
-    res.state,
-    `说明卡（${res.who}）压住了目标按钮「${targetTestId}」（重叠 ${Math.round(res.area)}px²）⇒ 点击会被截走`,
-  ).toBe('ok')
+/** 引导气泡没有压住它指着的目标，否则点目标会点到气泡上 */
+export async function expectGuideNotCovering(page: Page, anchorId: string): Promise<void> {
+  const target = page.locator(`[data-guide-anchor="${anchorId}"], [data-testid="${anchorId}"]`).first()
+  await expect
+    .poll(async () => {
+      const [a, b] = await Promise.all([page.getByTestId('guide-card').boundingBox(), target.boundingBox()])
+      if (!a || !b) return '气泡或目标不在页面上'
+      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+      return apart ? 'ok' : '气泡压住了目标'
+    })
+    .toBe('ok')
 }

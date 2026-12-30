@@ -242,9 +242,6 @@ async function trainAndRetry(): Promise<void> {
 
 <style scoped>
 /*
- * 战败兜底面板：挂在回放覆盖层里（z-index 150）⇒ 在引导层（145）之上，
- * 不会被引导层的说明卡压住。
- *
  * ⚠ 它是 `.overlay` 的**直接 flex 子项**（不在可滚动的 `.overlay-body` 里）⇒
  *   战斗一播完，出口就**始终看得见**，玩家不用先滚一屏。
  */

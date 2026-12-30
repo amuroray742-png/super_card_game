@@ -1,19 +1,4 @@
-/**
- * 「确认落库」通道的**真实后端**链路单测（临时内存库）。
- *
- * ## 为什么要有这层
- *
- * core 层的单测只证明「纯函数算得对」；教学进度**必须落库**，
- * 而落库只发生在服务端（铁律 #11：只有服务端能写存档）。
- * ⇒ 这里用**真实后端**（`buildApp` + `:memory:` 库）跑一遍：
- * 发动作 → 服务端执行 → 存档写进库 → 再拉回来确认进度真的在。
- *
- * ## 守什么
- *
- * 1. 确认动作真的能落库（拉回来的存档里 `done === true`）；
- * 2. 确认被拒时**存档一个字节都没变**（业务失败 ⇒ 原子性）；
- * 3. 确认**不产生任何资源变化**（教学不给资源、不改战力）。
- */
+/** 「看过了」走真实后端：写进库、被拒时不改存档、同一请求重放只算一次。 */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildApp, type AppBundle } from '../../../server/src/app.ts'
 import { createNewSave } from '../../../src/core/save/schema.ts'
@@ -70,72 +55,57 @@ async function pullSave(token: string) {
   return JSON.parse(body.payload)
 }
 
-/** 建档并塞进一名队员（纯查看型教学的触发前提） */
-async function withHero(username: string) {
+/** 建一份可以重整的存档：队员 120 级，打完第五章 */
+async function withRebirth(username: string) {
   const acc = await signUp(username)
   const created = await post(acc.accessToken, 'create-1', { type: 'save.create' })
   expect(created.body.ok).toBe(true)
 
   const now = Date.now()
   const save = createNewSave(now, 42)
-  save.heroes.xiangyu = createHeroState('xiangyu', now)
+  save.heroes.xiangyu = { ...createHeroState('xiangyu', now), level: 120 }
+  save.campaign.clearedStage = 5 * 31
   writeSave(bundle.db, acc.user.id, serialize(save), now, now)
   return acc
 }
 
 describe('确认通道 · 真实后端', () => {
   it('确认成功 ⇒ 教学进度真的落进服务端存档', async () => {
-    const acc = await withHero('alice')
+    const acc = await withRebirth('alice')
     const res = await post(acc.accessToken, 'ack-1', {
       type: 'tutorial.ack',
-      moduleId: 'temple_roster',
-      targetId: 'xiangyu',
+      moduleId: 'rebirth',
     })
     expect(res.status).toBe(200)
     expect(res.body.ok).toBe(true)
 
     // 从库里读（不是从回包里读）：进度必须真的落了库
     const stored = deserialize(readSave(bundle.db, acc.user.id)!.payload)
-    expect(stored.tutorial.modules.temple_roster).toMatchObject({
+    expect(stored.tutorial.modules.rebirth).toMatchObject({
       done: true,
       started: true,
-      doneBy: 'temple.rosterViewed',
+      doneBy: 'rebirth.explained',
     })
-    expect(stored.tutorial.modules.temple_roster.doneAt).toBeGreaterThan(0)
+    expect(stored.tutorial.modules.rebirth.doneAt).toBeGreaterThan(0)
 
     // 客户端拉回来的镜像里也是完成状态
     const mirror = await pullSave(acc.accessToken)
-    expect(mirror?.tutorial.modules.temple_roster.done).toBe(true)
+    expect(mirror?.tutorial.modules.rebirth.done).toBe(true)
   })
 
-  it('确认被拒 ⇒ 存档**一个字节都没变**（业务失败 ⇒ 原子性）', async () => {
-    const acc = await withHero('bob')
-    const before = readSave(bundle.db, acc.user.id)!.payload
-
-    const res = await post(acc.accessToken, 'ack-bad', {
-      type: 'tutorial.ack',
-      moduleId: 'temple_roster',
-      targetId: 'not_owned_hero',
-    })
-    expect(res.status).toBe(200)
-    expect(res.body.ok).toBe(false)
-    expect(res.body.code).toBe('TUTORIAL_ACK_INVALID')
-
-    const after = readSave(bundle.db, acc.user.id)!.payload
-    expect(deserialize(after).tutorial.modules.temple_roster.done).toBe(false)
-    // 存档内容（除时间戳外）未被这次失败动作改写
-    const beforeSave = deserialize(before)
-    const afterSave = deserialize(after)
-    expect(afterSave.tutorial.modules.temple_roster).toEqual(beforeSave.tutorial.modules.temple_roster)
+  it('不能直接确认的引导被拒，进度不变', async () => {
+    const acc = await withRebirth('bob')
+    const res = await post(acc.accessToken, 'ack-bad', { type: 'tutorial.ack', moduleId: 'main_idle' })
+    expect(res.body).toMatchObject({ ok: false, code: 'TUTORIAL_ACK_INVALID' })
+    expect(deserialize(readSave(bundle.db, acc.user.id)!.payload).tutorial.modules.main_idle.done).toBe(false)
   })
 
   it('确认**不产生任何资源变化**（教学不给资源、不改战力）', async () => {
-    const acc = await withHero('carol')
+    const acc = await withRebirth('carol')
     const before = deserialize(readSave(bundle.db, acc.user.id)!.payload)
     await post(acc.accessToken, 'ack-1', {
       type: 'tutorial.ack',
-      moduleId: 'temple_roster',
-      targetId: 'xiangyu',
+      moduleId: 'rebirth',
     })
     const after = deserialize(readSave(bundle.db, acc.user.id)!.payload)
     expect(after.player.silver).toBe(before.player.silver)
@@ -144,8 +114,8 @@ describe('确认通道 · 真实后端', () => {
   })
 
   it('同一个 actionId 重放 ⇒ 只落库一次（幂等日志生效）', async () => {
-    const acc = await withHero('dave')
-    const action = { type: 'tutorial.ack', moduleId: 'temple_roster', targetId: 'xiangyu' }
+    const acc = await withRebirth('dave')
+    const action = { type: 'tutorial.ack', moduleId: 'rebirth' }
     const first = await post(acc.accessToken, 'same-ack', action)
     expect(first.body.ok).toBe(true)
     const second = await post(acc.accessToken, 'same-ack', action)
@@ -153,6 +123,6 @@ describe('确认通道 · 真实后端', () => {
     expect(second.body.replayed).toBe(true)
 
     const stored = deserialize(readSave(bundle.db, acc.user.id)!.payload)
-    expect(stored.tutorial.modules.temple_roster.done).toBe(true)
+    expect(stored.tutorial.modules.rebirth.done).toBe(true)
   })
 })

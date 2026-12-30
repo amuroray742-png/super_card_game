@@ -54,19 +54,10 @@ test('抽屉停在底栏上沿', async ({ page }) => {
   expect((await rect(page, '[data-testid="temple-peek-sheet"]')).bottom).toBeLessThanOrEqual(SAFE_BOTTOM - 57.5)
 })
 
-test('引导卡贴在底栏上面，要避让时正好停在目标上方 8px', async ({ page }) => {
-  await importFixture(page, 'safeguide', (save) => giveTeam(save, ['xiangyu'], 30), { tutorialDone: false })
+test('没有目标可指时，引导气泡停在底栏上面', async ({ page }) => {
+  await importFixture(page, 'safeguide', (save) => giveTeam(save, ['xiangyu'], 30), { openingDone: false })
   await showHomeIndicator(page)
-
-  // 营地页的目标在上半屏，卡片不用避让
   await page.goto('/#/temple')
-  await expect(page.getByTestId('guide-highlight')).toBeVisible()
-  await expect.poll(async () => (await rect(page, '.guide-card')).bottom).toBeCloseTo(SAFE_BOTTOM - 58 - 8, 0)
-
-  // 远征页的「全部领取」在卡片原来的位置上，卡片要抬到它上面
-  await page.goto('/#/expedition')
-  await expect(page.locator('[data-guide-anchor-id="idle-claim-all"]')).toBeVisible()
-  await expect
-    .poll(async () => (await rect(page, '.guide-highlight')).top - (await rect(page, '.guide-card')).bottom)
-    .toBeCloseTo(8, 0)
+  await expect(page.getByTestId('guide-go')).toBeVisible()
+  await expect.poll(async () => (await rect(page, '.guide-bubble')).bottom).toBeCloseTo(SAFE_BOTTOM - 58 - 12, 0)
 })

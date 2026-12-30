@@ -38,7 +38,7 @@ test.describe('登录系统', () => {
     await expect(page.getByTestId('opening-film')).toHaveAttribute('data-shot', 'ladder')
     await page.getByTestId('opening-skip').click()
     await expect(page.getByTestId('guide-card')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('招募远征队')
+    await expect(page.getByTestId('guide-instruction')).toContainText('招募第一批队员')
     // 进入游戏后才有资源条与标签栏
     await expect(page.locator('.res-bar')).toBeVisible()
   })

@@ -7,19 +7,7 @@ import { BATTLE } from '../../src/core/config/economy.ts'
 import { Rng } from '../../src/core/rng.ts'
 import '../../src/core/config/relics.ts'
 
-/**
- * **把全部模块教学标记为「已完成」**（玩法单测的前置存档口径）。
- *
- * ⚠ **为什么需要它**：P2 起，教学未完成时**相关玩法动作会被 core 真的拒收**
- *   （`isActionRestricted`，铁律 #11：只有服务端能拦）。
- *   而触发谓词是**存档状态**谓词（「有遗物」「有队员」「主线有可结算次数」……），
- *   玩法单测造的前置存档几乎总会**恰好触发**某条教学
- *   ⇒ 不标掉教学，用例会挂在「动作被教学挡住」上，而不是挂在它真正要测的东西上。
- *
- * ⚠ **只给玩法用例用**：教学本身的用例不要调它（那会绕过被测逻辑）。
- * ⚠ 这里改的是**内存里的存档对象**，不经过导入路径
- *   （`save.import` 会按导入后的现状**重新推导**教学状态，不接受客户端上传的进度）。
- */
+/** 把引导全部标记为完成，否则分解遗物、队伍重整会被服务端拒绝。引导自己的用例不要用。 */
 export function markTutorialDone(save: SaveData): void {
   const state = save.tutorial ?? (save.tutorial = { openingStep: 4, modules: {} })
   state.openingStep = 4

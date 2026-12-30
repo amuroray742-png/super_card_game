@@ -4,10 +4,11 @@
  * 存档读写一律经 src/platform/storage.ts，表现层不直接访问 localStorage；
  * 后端通信一律经 src/platform/account.ts。
  */
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { useAccountStore } from '../stores/account'
+import { useGuideStore } from '../stores/guide'
 import { storage } from '../../platform/storage.ts'
 import { GAME_TITLE } from '../../core/config/game-terms.ts'
 import { BATTLE } from '../../core/config/economy.ts'
@@ -22,10 +23,18 @@ import { LADDER_TIERS } from '../../core/config/ladder.ts'
 import { unlockBattleSound, unlockUiSound } from '../utils/battle-sound'
 import BattleCanvas from '../components/BattleCanvas.vue'
 import BattleResultPanel from '../components/BattleResultPanel.vue'
+import GuidePendingSheet from '../components/GuidePendingSheet.vue'
 import pkg from '../../../package.json'
 
 const store = useGameStore()
 const account = useAccountStore()
+const guide = useGuideStore()
+/** 还没做的引导，做完一条少一条 */
+const guideListOpen = ref(false)
+onMounted(() => {
+  // 遗物相关的引导要看仓库，本机缓存里只有已装备的几件
+  if (!store.relicStatsLoaded) void store.loadRelicStats()
+})
 const router = useRouter()
 
 const VERSION = pkg.version
@@ -239,6 +248,21 @@ async function doReset() {
       </button>
     </section>
 
+    <!-- 引导 -->
+    <section class="panel">
+      <div class="panel-title"><span>引导</span></div>
+      <button
+        v-if="guide.modules.length > 0" class="btn btn-block guide-pending"
+        data-testid="guide-pending-entry" @click="guideListOpen = true"
+      >
+        未完成的引导 · {{ guide.modules.length }} 条
+      </button>
+      <button class="btn btn-ghost btn-block" data-testid="settings-guide" @click="router.push('/guide')">
+        回看新手引导与开场
+      </button>
+      <GuidePendingSheet v-if="guideListOpen" @close="guideListOpen = false" />
+    </section>
+
     <!-- 战斗 -->
     <section class="panel">
       <div class="panel-title"><span>战斗</span></div>
@@ -437,9 +461,6 @@ async function doReset() {
       <button class="btn btn-sm btn-ghost btn-block" style="margin-top: 10px" @click="router.push('/compliance')">
         查看合规与概率公示
       </button>
-      <button class="btn btn-sm btn-ghost btn-block" style="margin-top: 6px" @click="router.push('/guide')">
-        查看新手引导 · 回看开场
-      </button>
     </section>
 
     <!-- 重置二次确认 -->
@@ -475,6 +496,7 @@ async function doReset() {
 </template>
 
 <style scoped>
+.guide-pending { margin-bottom: 8px; }
 .chips {
   display: flex;
   gap: 6px;

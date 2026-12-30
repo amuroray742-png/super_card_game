@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { TUTORIAL_OPENING_STEPS } from '../../src/core/config/tutorial.ts'
 import {
   buyPackAndCollect,
   cachedSaveOf,
@@ -25,6 +26,8 @@ import {
  *
  * ⚠ **走 UI，不打 `POST /api/action`**（铁律 #26）：只测动作层会漏掉界面不变量。
  */
+const OPENING = TUTORIAL_OPENING_STEPS.map((s) => s.instruction)
+
 async function bootNewAccount(page: Page, prefix = 'tut') {
   const session = await registerAccount(uniqueUsername(prefix))
   await seedSession(page, session)
@@ -52,7 +55,7 @@ test.describe('开场三步', () => {
     // 落地就是招募页（**不是**远征页：守卫按开场步骤重定向）
     await expect(page).toHaveURL(/#\/gacha/)
     await expect(page.getByTestId('guide-card')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('招募远征队')
+    await expect(page.getByTestId('guide-instruction')).toHaveText(OPENING[0])
 
     // 高亮框压在「购买并开包」按钮上
     await expect(page.getByTestId('guide-highlight')).toBeVisible()
@@ -62,14 +65,12 @@ test.describe('开场三步', () => {
     await expect(page.getByTestId('guide-compliance')).toBeVisible()
   })
 
-  test('第 1 步把新手保底**讲出来**（花钱那一刻就有确定性）', async ({ page }) => {
+  test('第 1 步能看到新手保底和概率公示', async ({ page }) => {
     await bootNewAccount(page)
-
-    // ⚠ 开场第 1 步一次花掉 50% 起始资源（6,000 里的 3,000）
-    //   ⇒ 「不知道这钱换来了什么」是第一分钟的负向感受
-    //   ⇒ 新手池**本来就有保底** ⇒ 在花钱那一刻把它讲出来（评审 §14 · B1 便宜版）
-    const instruction = await page.getByTestId('guide-instruction').innerText()
-    expect(instruction).toContain('保底')
+    await expect(page.getByTestId('gacha-shelf-newbie')).toContainText('首次十连享 1 位传说队员保底')
+    await page.getByTestId('guide-compliance').click()
+    await expect(page).toHaveURL(/#\/compliance/)
+    await expect(page.getByTestId('guide-layer')).toHaveCount(0)
   })
 
   test('深链不能跳过开场 ⇒ 被重定向回当前步骤', async ({ page }) => {
@@ -176,7 +177,8 @@ test.describe('开场三步', () => {
 
     // 招募完成 ⇒ 开场进入第 2 步；玩家还在招募页 ⇒ 说明卡给「前往阵位」
     await expect(page.getByTestId('guide-go')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('护送闸板出发')
+    await expect(page.getByTestId('guide-instruction')).toHaveText(OPENING[1])
+    await expect(page.getByTestId('guide-highlight')).toHaveCount(0)
 
     await page.getByTestId('guide-go').click()
     await expect(page).toHaveURL(/#\/formation/)
@@ -199,7 +201,7 @@ test.describe('开场三步', () => {
     await expect(page.getByTestId('formation-autofill-dialog')).toBeVisible()
     await page.getByTestId('formation-autofill-apply').click()
     await expect(page.getByTestId('guide-go')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('渠首那头')
+    await expect(page.getByTestId('guide-instruction')).toHaveText(OPENING[2])
 
     await page.getByTestId('guide-go').click()
     await expect(page).toHaveURL(/#\/expedition/)
@@ -237,78 +239,15 @@ test.describe('开场三步', () => {
     await expect(toast).toContainText(power)
   })
 
-  test('「收起」只折叠说明卡，不推进教学', async ({ page }) => {
+  test('点 × 只收起气泡，换个页面又会提示下一步', async ({ page }) => {
     await bootNewAccount(page)
-    await expect(page.getByTestId('guide-card')).toBeVisible()
-
     await page.getByTestId('guide-dismiss').click()
-    await expect(page.getByTestId('guide-card')).toHaveCount(0)
-    // 步骤没变：仍在第 1 步（去招募）
-    await expect(page.getByTestId('guide-go')).toHaveCount(0)
+    await expect(page.getByTestId('guide-layer')).toHaveCount(0)
     await expect(page).toHaveURL(/#\/gacha/)
-  })
-
-  test('「收起」留下摘要行且能再展开（信息被折叠，不是被删除）', async ({ page }) => {
-    await bootNewAccount(page)
-    await expect(page.getByTestId('guide-card')).toBeVisible()
-    const narrative = (await page.getByTestId('guide-narrative').innerText()).trim()
-
-    await page.getByTestId('guide-dismiss').click()
-
-    // ⚠ 完整卡片收起了，但**摘要行还在**
-    //   （早先的实现是「卡片直接消失、只剩一个点不动的金色高亮框」
-    //   ⇒ 框在、字没了 ⇒ 教学信息被删除而不是转移）
-    await expect(page.getByTestId('guide-card')).toHaveCount(0)
-    await expect(page.getByTestId('guide-card-collapsed')).toBeVisible()
-    await expect(page.getByTestId('guide-chip-text')).toContainText(narrative.slice(0, 6))
-
-    // 高亮框仍在 ⇒ 目标仍然被指着（不是「玩家看到一堆看不懂的框」）
+    await page.getByTestId('tab-temple').click()
+    await expect(page.getByTestId('guide-go')).toHaveText('前往招募')
+    await page.getByTestId('guide-go').click()
     await expect(page.getByTestId('guide-highlight')).toBeVisible()
-
-    // 点「展开」能再展开完整说明（含功能说明）
-    await page.getByTestId('guide-expand').click()
-    await expect(page.getByTestId('guide-card')).toBeVisible()
-    await expect(page.getByTestId('guide-instruction')).toBeVisible()
-
-    // 收起 / 展开都**不推进教学**（仍在第 1 步）
-    await expect(page).toHaveURL(/#\/gacha/)
-  })
-
-  test('功能说明任何时候都在（compact 折叠也不删它）', async ({ page }) => {
-    await bootNewAccount(page)
-    await expect(page.getByTestId('guide-card')).toBeVisible()
-    await expect(page.getByTestId('guide-instruction')).toBeVisible()
-    await expect(page.getByTestId('guide-instruction')).not.toHaveText('')
-
-    // ⚠ **强制进入 compact**：把目标顶到屏幕最上方 + 把说明卡撑到放不下
-    //   ⇒ 触发「目标优先」的折叠分支
-    //   （真实界面里它很罕见：需要「目标很高 + 位置很靠上」）
-    await page.addStyleTag({
-      content: `
-        [data-guide-anchor="gacha-buy-pack_newbie_ten"],
-        [data-testid="gacha-buy-pack_newbie_ten"] {
-          position: fixed !important;
-          top: 4px !important;
-          left: 4px !important;
-        }
-        .guide-card { max-height: none !important; }
-        .guide-instruction { font-size: 40px !important; line-height: 2.2 !important; }
-      `,
-    })
-    await page.evaluate(() => window.dispatchEvent(new Event('scroll')))
-    await page.setViewportSize({ width: 360, height: 641 })
-
-    await expect(page.getByTestId('guide-card')).toHaveAttribute('data-compact', 'true')
-    // ⚠ 折叠后**说明仍在**（只是压成一行）—— 早先的实现是整行删掉
-    await expect(page.getByTestId('guide-instruction')).toBeVisible()
-    await expect(page.getByTestId('guide-instruction')).not.toHaveText('')
-
-    // ⚠ **折叠状态必须稳定**（不许来回抖）：
-    //   早先的判定拿「当前卡片高度」⇒ 折叠 ⇒ 卡片变矮 ⇒ 不再重叠 ⇒ 取消折叠 ⇒ 又重叠…
-    //   最终停在哪一相取决于「还能重排几轮」⇒ 同一份用例**单跑绿、全量跑红**。
-    await page.waitForTimeout(800)
-    await expect(page.getByTestId('guide-card')).toHaveAttribute('data-compact', 'true')
-    await expect(page.getByTestId('guide-instruction')).toBeVisible()
   })
 })
 

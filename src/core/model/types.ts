@@ -1055,7 +1055,6 @@ export type TutorialEventType =
   | 'team.saved'
   | 'stage.cleared'
   | 'idle.claimed'
-  | 'item.viewed'
   | 'hero.fed'
   | 'hero.starred'
   | 'hero.realmBroken'
@@ -1067,14 +1066,10 @@ export type TutorialEventType =
   | 'relic.upgraded'
   | 'daily.signed'
   | 'task.claimed'
-  | 'temple.rosterViewed'
-  | 'codex.viewed'
   | 'arena.settled'
   | 'ladder.squadsSaved'
   | 'rebirth.explained'
   | 'camp.delivered'
-  /** 评审 §14 · B8：玩家明确表示「这条教学不用教我」⇒ 教学被跳过（并记为完成） */
-  | 'tutorial.skipped'
 
 /**
  * 教学事件（业务动作成功后由动作层抛出）。
@@ -1087,7 +1082,6 @@ export type TutorialEvent =
   | { type: 'team.saved' }
   | { type: 'stage.cleared'; stageId: number }
   | { type: 'idle.claimed'; channels: readonly IdleChannelKind[] }
-  | { type: 'item.viewed'; itemId: string }
   | { type: 'hero.fed'; heroId: string }
   | { type: 'hero.starred'; heroId: string }
   | { type: 'hero.realmBroken'; heroId: string }
@@ -1099,19 +1093,10 @@ export type TutorialEvent =
   | { type: 'relic.upgraded'; uid: string }
   | { type: 'daily.signed' }
   | { type: 'task.claimed'; taskId: string }
-  | { type: 'temple.rosterViewed'; heroId: string }
-  | { type: 'codex.viewed'; heroId: string }
   | { type: 'arena.settled' }
   | { type: 'ladder.squadsSaved' }
   | { type: 'rebirth.explained' }
   | { type: 'camp.delivered' }
-  /**
-   * **跳过事件**（评审 §14 · B8）。
-   *
-   * ⚠ 带 `moduleId` ⇒ 守卫据此**精确匹配**：
-   *   跳过「卡牌收藏」不会连带完成图鉴 / 背包 / 重整（否则一次跳过清掉四条）。
-   */
-  | { type: 'tutorial.skipped'; moduleId: string }
 
 /** 营地物资（只在营地内使用，不进背包） */
 export type CampGoodId = 'campGrain' | 'campWood' | 'campRation' | 'campHotMeal'

@@ -331,9 +331,7 @@ function goBackBare() {
       <ChallengeReplay />
 
       <!--
-        引导层（描边高亮 + 底部说明卡）。
-        ⚠ **全局唯一挂载点**（与 `ChallengeReplay` 同款做法）——
-          引导层要能指向任意页面上的元素 ⇒ 只能挂一份。
+        引导气泡，要能指向任意页面上的元素，所以只挂一份。
       -->
       <OpeningFilm v-if="openingFilm" @reveal="revealingGuide = true" @finish="store.openingFilmPending = false" />
       <GuideOverlay v-if="!openingFilm || revealingGuide" />
@@ -418,7 +416,7 @@ function goBackBare() {
   padding: 0 7px;
 }
 .top:has(.mail-button) .res-bar { gap: 2px 6px; }
-.top:has(.mail-button) .res-item { gap: 3px; font-size: clamp(11px, 3.3vw, 13px); }
+.top:has(.mail-button) .res-item { gap: 3px; font-size: clamp(12px, 3.3vw, 13px); }
 .top-back,
 .top-extra {
   flex: 0 0 auto;

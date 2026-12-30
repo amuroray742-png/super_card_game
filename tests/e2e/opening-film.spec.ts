@@ -39,7 +39,7 @@ test('首登播放 60 秒《收帆》，暂停后接着播，三人接力后交�
     await expect(film).toHaveAttribute('data-shot', shot)
   }
   await expect(film).toHaveCount(0)
-  await expect(page.getByTestId('guide-narrative')).toContainText('援军守住了车。领队，招募远征队')
+  await expect(page.getByTestId('guide-instruction')).toContainText('招募第一批队员')
   await expect(page.getByTestId('guide-highlight')).toBeVisible()
   await expect(page.getByTestId('gacha-buy-pack_newbie_ten')).toBeEnabled()
   const after = await cachedSaveOf(page, session.user.id)
@@ -60,7 +60,7 @@ test('跳过只关闭影片，换设备仍在第一步，回看后留在原页',
     await expect(other.getByTestId('guide-card')).toBeVisible()
     await expect(other.getByTestId('opening-film')).toHaveCount(0)
     await other.goto('/#/settings')
-    await other.getByRole('button', { name: /查看新手引导/ }).click()
+    await other.getByTestId('settings-guide').click()
     await other.getByTestId('opening-replay').click()
     await expect(other.getByTestId('opening-film')).toHaveAttribute('data-shot', 'ladder')
     await other.getByTestId('opening-skip').click()

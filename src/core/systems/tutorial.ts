@@ -1,26 +1,8 @@
 /**
- * **新手引导的纯逻辑层**（细化稿 §4）。
+ * 新手引导的规则。进度在存档里，只有服务端能写，这里都是纯函数。
  *
- * ## 权威归属
- *
- * 教学进度存在**存档**里（`save.tutorial`，存档 v15 起），**只有服务端能写**
- * （AGENTS.md 铁律 #11）。本模块的函数是 core 里的纯函数：
- * 不碰 DOM、不碰 localStorage、不读时钟（时间由调用方注入）。
- *
- * ## 两条推进路径
- *
- * - **事件**（主路径）：业务动作成功后由动作层抛 `TutorialEvent`，
- *   `advanceTutorial` 据此推进 —— 与业务结果**同一事务**落库。
- * - **状态代理**（兜底）：迁移 / 导入时用 `deriveTutorialState` 从存档现状反推，
- *   让旧档能接续（细化稿 §4.7）。
- *
- * ## 确认通道（`tutorial.ack`）
- *
- * 纯查看型教学（卡牌收藏 / 背包物资 / 图鉴 / 队伍重整）在服务端**没有**
- * 对应业务动作 ⇒ 它们的完成凭证由 `tutorial.ack` 带上来：
- * 客户端声明「我确认了」，服务端校验**目标确实属于玩家**后落库。
- *
- * ⚠ **完成状态不会消失**：每日 / 每周 / 赛季 / 队伍重整都不碰 `save.tutorial`。
+ * 平时由业务动作成功后的事件推进。迁移和导入时没有事件，用 `deriveTutorialState` 从存档现状推断。
+ * 队伍重整的说明没有对应动作，由 `tutorial.ack` 确认。
  */
 import type {
   HeroState,
@@ -31,7 +13,7 @@ import type {
   TutorialState,
 } from '../model/types.ts'
 import type { GameAction } from './actions.ts'
-import { ACTION_RESTRICTION_POLICY, TUTORIAL_MODULES, TUTORIAL_MODULE_INDEX, TUTORIAL_OPENING_STEPS, TUTORIAL_OPENING_STEP_INDEX, OPENING_SAFE_ROUTES, OPENING_WHITELIST_ROUTES, resolveTutorialModuleId, type RestrictableActionType, type TutorialAckEventType, type TutorialModuleDef, type TutorialModuleId } from '../config/tutorial.ts'
+import { TUTORIAL_MODULES, TUTORIAL_MODULE_INDEX, TUTORIAL_OPENING_STEPS, TUTORIAL_OPENING_STEP_INDEX, OPENING_SAFE_ROUTES, OPENING_WHITELIST_ROUTES, resolveTutorialModuleId, type TutorialModuleId } from '../config/tutorial.ts'
 import { GAME_ERROR_CODES, type GameErrorCode } from '../config/game-errors.ts'
 import { HERO_INDEX } from '../config/heroes/index.ts'
 import { DUNGEON_INDEX, DUNGEON_STAGE_INDEX, DUNGEON_VARIANTS, type DungeonKind } from '../config/dungeons.ts'
@@ -239,30 +221,8 @@ const MODULE_TRIGGERS: Record<
   TutorialModuleId,
   (save: SaveData, now: number, facts?: TutorialFacts) => boolean
 > = {
-  /**
-   * ⚠ **主线补给的触发谓词 = 「主线已开线」（首胜 ⇒ `clearedStage >= 1`）**，
-   *   **不是**设计稿 §6.4.1 总表里那一格的「主线通道有可结算次数」。
-   *
-   * 换口径的三条理由（缺一条就不该换）：
-   *
-   * ① **单调性**：触发谓词必须**单调不减**（招到人、拿到遗物、通关数只增）。
-   *   「有可结算次数」**不是**单调的 —— 一趟车到货、又被玩家别的动作结算掉，
-   *   它就从「≥1」掉回「0」⇒ **说明卡会在玩家眼前凭空消失**
-   *   （违反设计稿 §10.4「条件失效时教学不丢」）。
-   * ② **客户端根本算不出来**：「可结算次数」的真值在**服务端账本**里
-   *   （心跳回执的 `pending`）；存档镜像里的 `effectiveMs` 是**上一次结算后的余数**
-   *   ⇒ 客户端拿它当谓词，这条教学**一次都不会出现**（实测如此）。
-   * ③ **服务端也得判得了同一个值**：`isActionRestricted` 在 `applyAction` 入口判，
-   *   而服务端在进动作**之前**已经结清了挂机账本（`prepare`）
-   *   ⇒ 那一刻「可结算次数」恒为 0，闸门永远不生效（客户端 / 服务端两套口径）。
-   *
-   * ⇒ 落地口径：**首胜（= 开场完成）⇒ 主线补给教学出现**
-   *   （与设计稿 §5.0「开场完成 → 触发『主线补给』模块教学」一致）；
-   *   完成判定仍然是「回执含 main 通道的**实际**结算」（§6.4.2，空结算不推进）。
-   *   玩家点「全部领取」时若车还没到，等下一趟即可 —— 不是死路（按钮始终可点）。
-   */
+  // 用首胜而不是「有补给可领」：触发条件只能从不满足变成满足，可领次数会来回变，客户端也算不准
   main_idle: (s) => s.campaign.clearedStage >= 1,
-  temple_roster: (s) => Object.keys(s.heroes).length > 0,
   team_preset: (s) => hasTeam(s),
   tactic_prefs: (s) =>
     s.team.slots.some((id) => {
@@ -270,7 +230,6 @@ const MODULE_TRIGGERS: Record<
       const def = HERO_INDEX.get(id)
       return !!def && tacticOptionsFor(def).some((o) => o.available)
     }),
-  backpack_items: (s) => Object.values(s.items).some((n) => n > 0),
   hero_train: (s) =>
     hasExpBook(s) && Object.values(s.heroes).some((h) => h.level < LEVEL.MAX),
   hero_star: (s) =>
@@ -295,7 +254,6 @@ const MODULE_TRIGGERS: Record<
   },
   daily_signin: (s, now) => openingStepOf(s) === 4 && s.daily.lastSignInDay !== dayIndex(now),
   daily_tasks: (s, now) => hasClaimableTask(s, now),
-  codex: (s) => Object.keys(s.heroes).length > 0,
   arena_mirror: (s) => hasTeam(s),
   ladder: (s) => Object.keys(s.heroes).length > 0,
   rebirth: (s) => previewRebirth(s).eligible,
@@ -311,7 +269,7 @@ const MODULE_TRIGGERS: Record<
  *   状态代理回答「玩家是不是**已经做过**了」。
  *   两者写成同一个 ⇒ 该模块永远直接判定完成 ⇒ 教学一次都不会出现。
  *
- * ⚠ 没有可靠凭证的模块（纯查看型 / 主线补给）**不写代理**：
+ * ⚠ 没有可靠凭证的模块（主线补给）**不写代理**：
  *   按 `plan.md` 的口径「缺少凭证时在下一次符合条件且玩家进入时触发」。
  */
 const MODULE_COMPLETE_BY: Partial<Record<TutorialModuleId, (save: SaveData) => boolean>> = {
@@ -388,14 +346,8 @@ export function deriveTutorialState(save: SaveData): TutorialState {
 }
 
 /**
- * **推进教学**（业务动作成功后调用，**同一事务内**）。
- *
- * ⚠ 只有动作成功才调 ⇒ 失败的��作不会推进教学（「操作失败了教学却过了」）。
- * ⚠ **幂等**：同一事件重放不会二次推进（`done` 已为 true 时直接跳过）。
- *
- * @param save 存档（**原地修改**）
- * @param event 业务事件
- * @param now 服务端时钟（毫秒），用于记录完成时间
+ * 推进引导。只在业务动作成功后、同一事务内调用，做完的不会重复记。
+ * 原地修改存档。
  */
 export function advanceTutorial(save: SaveData, event: TutorialEvent, now: number): void {
   const state = save.tutorial ?? (save.tutorial = { openingStep: 1, modules: {} })
@@ -413,12 +365,7 @@ export function advanceTutorial(save: SaveData, event: TutorialEvent, now: numbe
     const progress = state.modules[def.id] ?? { started: false, done: false }
     state.modules[def.id] = progress
     if (progress.done) continue
-    if (!def.completeOn.includes(event.type)) continue
-    // ⚠ 评审 §14 · B8：**跳过只完成被跳过的那一条**。
-    //   四条纯查看型教学的 `completeOn` 都含 `'tutorial.skipped'`
-    //   ⇒ 不加这一条判断的话，跳过「卡牌收藏」会把图鉴 / 背包 / 重整一起带过去。
-    //   ⇒ 这里按事件自带的 `moduleId` 精确匹配（**通用规则**，不逐模块写守卫）。
-    if (event.type === 'tutorial.skipped' && event.moduleId !== def.id) continue
+    if (def.completeOn !== event.type) continue
     const guard = MODULE_GUARDS[def.id]
     if (guard && !guard(event)) continue
     progress.started = true
@@ -455,78 +402,22 @@ export function moduleTriggered(
   return MODULE_TRIGGERS[moduleId](save, now, facts)
 }
 
-/**
- * 某条模块教学在未完成时**受限的服务端动作**。
- *
- * ⚠ **限制闸门待开的模块一律返回空**（`restrictionPending`）：
- *   纯查看型教学的完成凭证来自 `tutorial.ack` 动作，
- *   表现层的引导层还没接线时玩家**发不出**这个确认
- *   ⇒ 此时锁住玩家就是死路（AGENTS.md 铁律 #22）。
- */
-export function moduleRestrictedActions(
-  save: SaveData,
-  moduleId: TutorialModuleId,
-  now: number,
-  facts?: TutorialFacts,
-): readonly RestrictableActionType[] {
-  const def = TUTORIAL_MODULE_INDEX.get(moduleId)
-  if (!def) return []
-  if (def.restrictionPending) return []
-  if (!moduleTriggered(save, moduleId, now, facts)) return []
-  return def.restricted
-}
-
-/** 某个动作此刻是否被教学限制 */
-export function isActionRestricted(
+/** 这个动作此刻被哪条引导拦住，返回给玩家的解释；没拦住返回 null */
+export function actionLockHint(
   save: SaveData,
   actionType: string,
   now: number,
   facts?: TutorialFacts,
-): boolean {
-  for (const def of TUTORIAL_MODULES) {
-    if (!(def.restricted as readonly string[]).includes(actionType)) continue
-    if ((moduleRestrictedActions(save, def.id, now, facts) as readonly string[]).includes(actionType)) {
-      return true
-    }
-  }
-  return false
-}
-
-/** 当前受限的**表现层能力** id 集合 */
-export function restrictedUiIds(
-  save: SaveData,
-  now: number,
-  facts?: TutorialFacts,
-): readonly string[] {
-  const out: string[] = []
-  for (const def of TUTORIAL_MODULES) {
-    if (def.restrictionPending) continue
-    if (!moduleTriggered(save, def.id, now, facts)) continue
-    out.push(...def.restrictedUi)
-  }
-  return out
+): string | null {
+  const def = TUTORIAL_MODULES.find(
+    (m) => (m.lock?.actions as readonly string[] | undefined)?.includes(actionType) && moduleTriggered(save, m.id, now, facts),
+  )
+  return def?.lock?.hint ?? null
 }
 
 /**
- * **导入档的教学进度归一化**（`save.import` 路径专用）。
- *
- * ## 口径
- *
- * - **只接受「已完成」**：`done === true` 才认；
- *   「做到一半」没有凭证可校验 ⇒ 不认（那部分仍按 `fallback` 的推导结果）。
- * - **开场步骤不继承**：它有**硬凭证**（存档现状：有首胜 / 有编队 / 有招募）
- *   ⇒ 一律取 `fallback` 里推导出来的那个。
- * - **不补发任何奖励**：教学完成只影响「是否受限」，不给资源（铁律 #11）。
- *
- * ## 为什么允许继承模块进度
- *
- * 教学进度是**玩家自己的体验**（他确实学过这些功能了），而且它**只解除限制、
- * 不给好处** ⇒ 继承它不可能被用来刷资源。
- * 反过来，「一律重新推导」会让**一份老存档导入后被从头教一遍**，
- * 而教学期间还会真的锁住相关玩法（细化稿 §6.3）⇒ 玩家会莫名其妙地「功能被锁了」。
- *
- * @param raw 导入档里带的教学进度（形状不可信 ⇒ 全字段校验）
- * @param fallback 按存档现状推导出来的教学进度（不可信输入之外的兜底）
+ * 导入存档时沿用模块引导里「已完成」的记录，免得老玩家又被从头教一遍，不补发奖励。
+ * 开场步骤一律按存档现状（`fallback`）推导。
  */
 export function normalizeImportedTutorialState(
   raw: unknown,
@@ -553,132 +444,24 @@ export function normalizeImportedTutorialState(
   return { ...fallback, modules }
 }
 
-// ─────────────────────────── 确认落库通道 ───────────────────────────
+// ─────────────────────────── 「看过了」 ───────────────────────────
 
-/**
- * **纯查看型事件 → 事件的构造器**（确认通道专用）。
- *
- * ⚠ `Record` 穷举 `TutorialAckEventType` ⇒ 新增一种纯查看型事件而忘了写构造器，
- *   **编译不过**（不会静默漏掉一条教学）。
- */
-const ACK_EVENT_BUILDERS: Record<TutorialAckEventType, (target: string) => TutorialEvent | null> = {
-  'temple.rosterViewed': (t) => (t ? { type: 'temple.rosterViewed', heroId: t } : null),
-  'codex.viewed': (t) => (t ? { type: 'codex.viewed', heroId: t } : null),
-  'item.viewed': (t) => (t ? { type: 'item.viewed', itemId: t } : null),
-  'rebirth.explained': () => ({ type: 'rebirth.explained' }),
-}
-
-/** 确认通道的校验结果 */
 export type TutorialAckOutcome =
-  | { ok: true; /** 本次是否真的完成了这条教学（此前已完成 ⇒ false） */ completed: boolean }
+  | { ok: true; /** 本次是否真的完成了这条引导（此前已完成 ⇒ false） */ completed: boolean }
   | { ok: false; code: GameErrorCode; message: string }
 
-/**
- * **「确认落库」通道（`tutorial.ack` 动作）的服务端校验**。
- *
- * ## 为什么需要这条通道
- *
- * 服务端**没有**「玩家看了某个界面」这种凭证 ⇒ 纯查看型教学
- * （卡牌收藏 / 背包物资 / 图鉴 / 队伍重整）的完成凭证
- * 只能由客户端发一条确认动作上来。
- * 没有它 ⇒ 教学进度刷新即丢（铁律 #11：进度必须落库）。
- *
- * ## 服务端能校验什么
- *
- * ① 该教学**确实有**确认通道 —— 普通模块不能用 ack 走捷径；
- * ② 该教学**当前确实触发** —— 前置条件不成立就不该确认；
- * ③ 确认目标**确实属于玩家** —— 没拥有的队员 / 物资一律拒绝。
- *
- * ⚠ 服务端**无法**校验「玩家真的看了那个界面」（那只有客户端知道），
- *   所以这条通道的口径是「客户端声明 + 服务端校验归属」。
- *
- * @param targetId 确认时指明的目标（队员 id / 物资 id；`target: 'none'` 时可空）
- * @param skipped 是否是「跳过」这条教学（评审 §14 · B8）
- */
-export function ackTutorialModule(
-  save: SaveData,
-  moduleId: string,
-  targetId: string | null,
-  now: number,
-  skipped = false,
-): TutorialAckOutcome {
+/** 校验 `tutorial.ack`：这条引导存在、允许确认、当前已经触发。进度由 `advanceTutorial` 统一写。 */
+export function ackTutorialModule(save: SaveData, moduleId: string, now: number): TutorialAckOutcome {
   const def = TUTORIAL_MODULE_INDEX.get(moduleId as TutorialModuleId)
-  if (!def) {
-    return { ok: false, code: GAME_ERROR_CODES.NOT_FOUND, message: '教学模块不存在' }
+  if (!def) return { ok: false, code: GAME_ERROR_CODES.NOT_FOUND, message: '教学模块不存在' }
+  if (!def.ack) {
+    return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '该教学不能直接确认' }
   }
-  // ── 跳过分支（评审 §14 · B8）──
-  if (skipped) {
-    // ① 只允许跳过**被标记为可跳过**的教学
-    //    ⇒ 否则「跳过」就变成了绕开教学限制的后门（服务端必须拦）
-    if (!def.skippable) {
-      return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '该教学不支持跳过' }
-    }
-    // ② 配置护栏：可跳过的教学必须真的把 `'tutorial.skipped'` 列为完成凭证
-    //    ⇒ 否则点了「跳过」教学却不完成 ⇒ 玩家还是被锁（死路）
-    if (!def.completeOn.includes('tutorial.skipped')) {
-      return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '该教学的跳过配置有误' }
-    }
-    // 幂等：已完成就什么都不做（不算失败，也不重复落库）
-    if (moduleProgressOf(save, def.id).done) return { ok: true, completed: false }
-    // 前置条件不成立 ⇒ 这条教学当前没有开启（跳过的前提与确认一致）
-    if (!MODULE_TRIGGERS[def.id](save, now)) {
-      return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '该教学当前没有开启' }
-    }
-    // ⚠ **不校验目标归属**：跳过不需要「看过某个队员 / 某件物资」
-    return { ok: true, completed: true }
-  }
-  const ack = def.ack
-  if (!ack) {
-    return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '该教学没有确认通道' }
-  }
-  // ⚠ 配置护栏：通道的事件类型必须真的能完成这条模块。
-  //   否则玩家点了「知道了」却什么都没发生 ⇒ 永远点不完（死路）。
-  if (!def.completeOn.includes(ack.event)) {
-    return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '该教学的确认通道配置有误' }
-  }
-  // 幂等：已完成就什么都不做（不算失败，也不重复落库）
   if (moduleProgressOf(save, def.id).done) return { ok: true, completed: false }
-  // 前置条件不成立 ⇒ 这条教学当前没有开启
-  if (!MODULE_TRIGGERS[def.id](save, now)) {
+  if (!moduleTriggered(save, def.id, now)) {
     return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '该教学当前没有开启' }
   }
-  // 目标归属校验：确认的东西必须是玩家**已经拥有**的
-  if (ack.target === 'hero') {
-    if (!targetId || !save.heroes[targetId]) {
-      return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '确认目标不存在' }
-    }
-  } else if (ack.target === 'item') {
-    if (!targetId || (save.items[targetId as ItemId] ?? 0) <= 0) {
-      return { ok: false, code: GAME_ERROR_CODES.TUTORIAL_ACK_INVALID, message: '确认目标不存在' }
-    }
-  }
   return { ok: true, completed: true }
-}
-
-/**
- * **确认通道 → 教学事件**（供 `eventForAction` 取用）。
- *
- * ⚠ 目标缺失时返回 `null`：事件负载里必须有目标，
- *   写一个空 id 进去会让回看与排障看到一条假的记录。
- */
-export function ackEventOf(
-  save: SaveData,
-  moduleId: string,
-  targetId: string | null,
-  skipped = false,
-): TutorialEvent | null {
-  const def = TUTORIAL_MODULE_INDEX.get(moduleId as TutorialModuleId)
-  if (!def) return null
-  // 已完成的模块不再产出事件（`advanceTutorial` 本来也会跳过，但这里早一步更省）
-  if (moduleProgressOf(save, def.id).done) return null
-  // ⚠ 跳过分支（评审 §14 · B8）：产出**带模块 id** 的跳过事件
-  //   ⇒ `advanceTutorial` 据此只完成被跳过的**那一条**教学。
-  if (skipped) {
-    if (!def.skippable) return null
-    return { type: 'tutorial.skipped', moduleId: def.id }
-  }
-  if (!def.ack) return null
-  return ACK_EVENT_BUILDERS[def.ack.event](targetId ?? '')
 }
 
 // ─────────────────────────── 动作 → 事件 ───────────────────────────
@@ -692,10 +475,6 @@ function field(result: unknown, key: string): unknown {
 /**
  * **动作 → 教学事件**（动作成功后由分发器调用）。
  *
- * ⚠ 事件由**既有业务动作**产生；唯一的例外是 `tutorial.ack`
- *   —— 纯查看型教学在服务端**没有**对应业务动作，
- *   它的完成凭证只能由这条**确认通道**带上来（细化稿 §10.2 的唯一例外）。
- *
  * @returns 该动作对应的事件；没有对应事件时返回 `null`
  */
 export function eventForAction(
@@ -704,8 +483,10 @@ export function eventForAction(
   save: SaveData,
 ): TutorialEvent | null {
   switch (action.type) {
-    case 'tutorial.ack':
-      return ackEventOf(save, action.moduleId, action.targetId ?? null, action.skipped === true)
+    case 'tutorial.ack': {
+      const ack = TUTORIAL_MODULE_INDEX.get(action.moduleId as TutorialModuleId)?.ack
+      return ack ? { type: ack } : null
+    }
     case 'gacha.openPack':
       return { type: 'gacha.opened' }
     case 'team.setSlot':
@@ -777,7 +558,3 @@ export function eventForAction(
       return null
   }
 }
-
-/** 动作限制策略表（供表现层查询「这个动作能不能被教学锁」） */
-export { ACTION_RESTRICTION_POLICY }
-export type { TutorialModuleDef }

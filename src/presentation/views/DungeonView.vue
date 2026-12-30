@@ -58,30 +58,10 @@ import { ITEM_DEFS } from '../../core/config/items.ts'
 import { resourceIconPath } from '../../core/config/art.ts'
 import { formatNumber, formatPower } from '../utils/format'
 import { useGuideModule } from '../utils/useGuideModule'
-import { useGuideRestriction } from '../utils/useGuideRestriction'
 
 const store = useGameStore()
 const route = useRoute()
 const router = useRouter()
-
-/**
- * ⚠ **副本页承载的模块教学**（评审 §14 · B6 后只剩**一条**「补给线」）：
- *   声明与锚点口径见下方 `useGuideModule('dungeon_supply')` 处。
- */
-
-/**
- * ⚠ **设为挂机通道**在教学未完成时被挡住（§6.4 第 10 条「补给线」）。
- * ⚠ 服务端动作 `idle.setChannel` 也一并被 core 拒收（`isActionRestricted`）。
- */
-const setChannelLock = useGuideRestriction('dungeon.setChannel')
-
-/**
- * ⚠ **未解锁的挑战按钮**在教学未完成时额外置灰并给一句解释。
- *
- * ⚠ 未解锁本身就已经是灰的（`:disabled`）⇒ 这里补的是**教学口径的那一句解释**，
- *   避免玩家把「没解锁」误当成「引导坏了」。
- */
-const lockedChallengeLock = useGuideRestriction('dungeon.challenge.locked')
 
 function queryValue(key: string): string | undefined {
   const raw = route.query[key]
@@ -103,16 +83,7 @@ const kind = computed<DungeonKind>(() => {
   return 'skill'
 })
 
-/**
- * ⚠ **副本页承载一条模块教学**「补给线」（评审 §14 · B6：三条副本教学合并成一条）。
- *
- * ⚠ **锚点仍按通道分开**（`dungeon-challenge-skill` / `-relic` / `-enhance`）
- *   —— 共用一个锚点会**串页**（技能通道的指针落到遗物通道的关卡上）；
- *   ⇒ 模块表登记成**候选表**，表现层取**当前 tab 指得到的那个**。
- *
- * ⚠ 模块 id **不拼**（`dungeon_${kind}`）：表里只有一条 ⇒ 拼出来的 id 会指向不存在的模块
- *   （表现层会**静默承载不到任何东西**）。
- */
+// 三种副本各有锚点，当前标签里看得见哪个就指哪个
 useGuideModule('dungeon_supply')
 
 /**
@@ -269,18 +240,6 @@ const firstChallengeableStageId = computed<string | null>(() => {
       : stages.value
   for (const stage of list) {
     if (unlockOf(stage).unlocked) return stage.id
-  }
-  return null
-})
-
-/** 当前通道里第一个**未解锁**的关卡（教学口径的解释只挂这一处） */
-const firstLockedStageId = computed<string | null>(() => {
-  const list: readonly DungeonStageDef[] =
-    kind.value === 'relic'
-      ? relicVariants.value.flatMap((v) => dungeonStagesOfVariant(v.id))
-      : stages.value
-  for (const stage of list) {
-    if (!unlockOf(stage).unlocked) return stage.id
   }
   return null
 })
@@ -583,13 +542,6 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
 
           <p v-if="!unlockOf(stage).unlocked" class="tiny warn-text" style="margin: 4px 0 0">
             {{ unlockOf(stage).reason }}
-            <!-- ⚠ 教学未完成时补一句解释（只在第一个被挡住的关卡上，避免 42 关刷屏） -->
-            <span
-              v-if="lockedChallengeLock.restricted.value && stage.id === firstLockedStageId"
-              class="guide-lock-hint"
-            >
-              {{ lockedChallengeLock.hint }}
-            </span>
             <!-- ⚠ 遗物副本按**主线进度**解锁 → 被挡住时给一条出路（否则是死路提示）。
                  ⚠ 按钮**只挂一处**（第一个被挡住的关卡），否则同一个 testid 会命中 18 个元素。 -->
             <button
@@ -610,8 +562,6 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
               :data-intro-challenge="focusIntro && stage.id === FIRST_RELIC_STAGE.id ? '' : undefined"
               :data-testid="`dungeon-challenge-${stage.id}`"
               :data-guide-anchor="stage.id === firstChallengeableStageId ? `dungeon-challenge-${kind}` : undefined"
-              :class="{ 'is-restricted': lockedChallengeLock.restricted.value && !unlockOf(stage).unlocked }"
-              :aria-disabled="lockedChallengeLock.restricted.value && !unlockOf(stage).unlocked ? 'true' : undefined"
               :disabled="!unlockOf(stage).unlocked"
               @click="challenge(stage)"
             >
@@ -621,10 +571,8 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
               class="btn btn-sm btn-ghost"
               style="flex: 1"
               :data-testid="`dungeon-set-channel-${stage.id}`"
-              :class="{ 'is-restricted': setChannelLock.restricted.value }"
-              :aria-disabled="setChannelLock.restricted.value ? 'true' : undefined"
               :disabled="!isCleared(stage)"
-              @click="setChannelLock.guard() || setAsIdleChannel(stage)"
+              @click="setAsIdleChannel(stage)"
             >
               {{ isIdleTarget(stage) ? '已挂机' : '设为挂机通道' }}
             </button>
@@ -686,13 +634,6 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
 
           <p v-if="!unlockOf(stage).unlocked" class="tiny warn-text" style="margin: 4px 0 0">
             {{ unlockOf(stage).reason }}
-            <!-- ⚠ 教学未完成时补一句解释（只在第一个被挡住的关卡上，避免 42 关刷屏） -->
-            <span
-              v-if="lockedChallengeLock.restricted.value && stage.id === firstLockedStageId"
-              class="guide-lock-hint"
-            >
-              {{ lockedChallengeLock.hint }}
-            </span>
             <!-- ⚠ 强化副本被遗物解锁线挡住时，当场给一条出路（否则是死路提示）。
                  ⚠ 按钮**只挂一处**（第一个被挡住的强化关卡），否则同一个 testid 会命中 9 个元素。 -->
             <button
@@ -713,8 +654,6 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
               :data-suggested-challenge="stage.id === suggestedStageId ? '' : undefined"
               :data-testid="`dungeon-challenge-${stage.id}`"
               :data-guide-anchor="stage.id === firstChallengeableStageId ? `dungeon-challenge-${kind}` : undefined"
-              :class="{ 'is-restricted': lockedChallengeLock.restricted.value && !unlockOf(stage).unlocked }"
-              :aria-disabled="lockedChallengeLock.restricted.value && !unlockOf(stage).unlocked ? 'true' : undefined"
               :disabled="!unlockOf(stage).unlocked"
               @click="challenge(stage)"
             >
@@ -724,10 +663,8 @@ async function setAsIdleChannel(stage: DungeonStageDef) {
               class="btn btn-sm btn-ghost"
               style="flex: 1"
               :data-testid="`dungeon-set-channel-${stage.id}`"
-              :class="{ 'is-restricted': setChannelLock.restricted.value }"
-              :aria-disabled="setChannelLock.restricted.value ? 'true' : undefined"
               :disabled="!isCleared(stage)"
-              @click="setChannelLock.guard() || setAsIdleChannel(stage)"
+              @click="setAsIdleChannel(stage)"
             >
               {{ isIdleTarget(stage) ? '已挂机' : '设为挂机通道' }}
             </button>

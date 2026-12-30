@@ -1504,31 +1504,9 @@ export const useGameStore = defineStore('game', () => {
       : runAction<'mail.claim'>({ type: 'mail.claim', id }, true)
   }
 
-  /**
-   * **教学确认通道**（`tutorial.ack`）。
-   *
-   * ⚠ 纯查看型教学（卡牌收藏 / 背包物资 / 图鉴 / 队伍重整）在服务端**没有**对应
-   *   业务动作 ⇒ 它们的完成凭证只能由这条动作带上来（铁律 #11：进度必须落库）。
-   * ⚠ 服务端会校验「模块存在 / 有确认通道 / 当前已触发 / 目标属于玩家」，
-   *   客户端只负责发意图（不自己判定）。
-   */
-  async function ackTutorial(moduleId: string, targetId?: string | null) {
-    const action: Extract<GameAction, { type: 'tutorial.ack' }> = { type: 'tutorial.ack', moduleId }
-    if (targetId) action.targetId = targetId
-    return runAction(action)
-  }
-
-  /**
-   * **跳过一条教学**（评审 §14 · B8）。
-   *
-   * ⚠ **复用确认通道**（`tutorial.ack` + `skipped: true`），**不新增动作类型**：
-   *   服务端仍走同一套校验（模块存在 / 已触发 / 标记了可跳过），
-   *   跳过完成后该教学锁住的功能随之解除。
-   *
-   * ⚠ 客户端**不自己判定**能不能跳（那是 core 的口径）⇒ 这里只发意图。
-   */
-  async function skipTutorial(moduleId: string) {
-    return runAction({ type: 'tutorial.ack', moduleId, skipped: true })
+  /** 引导里点「看过了」 */
+  function ackTutorial(moduleId: string) {
+    return runAction({ type: 'tutorial.ack', moduleId })
   }
 
   /** 兑换一次性兑换码 */
@@ -1671,7 +1649,6 @@ export const useGameStore = defineStore('game', () => {
     claimTask,
     claimMail,
     ackTutorial,
-    skipTutorial,
     now,
     redeemCode,
     exportSaveText,

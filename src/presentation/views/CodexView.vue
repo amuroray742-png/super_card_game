@@ -11,30 +11,10 @@ import { ENEMIES } from '../../core/config/enemies.ts'
 import { RELIC_DEFS, RELIC_SETS } from '../../core/systems/relic.ts'
 import '../../core/config/relics.ts'
 import { formatNumber } from '../utils/format'
-import { useGuideModule } from '../utils/useGuideModule'
-import GuideAckButton from '../components/GuideAckButton.vue'
 import type { Rarity } from '../../core/model/types.ts'
 
 const store = useGameStore()
 const router = useRouter()
-
-/**
- * ⚠ **图鉴承载「图鉴」这一条模块教学**（细化稿 §6.4 第 15 条）。
- *
- * ⚠ 完成走**确认通道**（`tutorial.ack`）：服务端没有「玩家看了某个界面」这种凭证
- *   ⇒ 档案抽屉里放一个「看过了」按钮，进度才能落库（铁律 #11）。
- */
-useGuideModule('codex')
-
-/**
- * ⚠ **图鉴教学不再锁筛选与换册**（评审 §14 · B4，2026-12-08）。
- *
- * ⚠ **为什么**：限制的价值在**防误操作**（会消耗资源 / 改变状态的动作），
- *   不在「教学」—— 锁住筛选 / 换册这类**信息获取型**功能，
- *   是在阻止玩家查资料（反向教学）。
- * ⇒ 图鉴这条现在**只提示、不锁任何东西**；
- *   教学本身照旧：进图鉴 ⇒ 说明卡 ⇒ 打开一名已收录队员的档案 ⇒ 「看过了」落库。
- */
 
 type Tab = 'heroes' | 'relics' | 'enemies'
 const tab = ref<Tab>('heroes')
@@ -76,19 +56,6 @@ const heroList = computed(() =>
 function rarityFilterOk(rarity: Rarity): boolean {
   return heroRarityFilter.value === '全部' || rarity === heroRarityFilter.value
 }
-
-/**
- * **第一名「已收录」的队员 id**（引导锚点落在这里）。
- *
- * ⚠ 不能落在第一格：图鉴列出的是**全部**队员（含未解锁的）
- *   ⇒ 指向没收录的人，确认通道会被服务端拒收（「确认目标不存在」）。
- */
-const firstOwnedHeroId = computed<string | null>(() => {
-  for (const h of heroList.value) {
-    if (owned(h.id)) return h.id
-  }
-  return null
-})
 
 function owned(heroId: string): boolean {
   return !!store.save.heroes[heroId]
@@ -213,7 +180,6 @@ onMounted(() => {
           class="hero-cell"
           :class="{ locked: !owned(h.id) }"
           :data-testid="`codex-hero-${h.id}`"
-          :data-guide-anchor="h.id === firstOwnedHeroId ? 'codex-hero' : undefined"
           @click="owned(h.id) ? openArchive(h.id) : router.push(`/hero/${h.id}`)"
         >
           <img
@@ -302,13 +268,7 @@ onMounted(() => {
         </div>
       </section>
     </template>
-    <!--
-      队员档案抽屉（图鉴教学的落点）。
-
-      ⚠ 「图鉴」这条是**纯查看型**教学：服务端没有「玩家看了某个界面」这种凭证
-      ⇒ 必须有**一个明确的「看过了」动作**（发 `tutorial.ack`），
-      否则教学进度刷新即丢（铁律 #11）。
-    -->
+    <!-- 队员档案抽屉 -->
     <div v-if="archiveDef" class="sheet-mask" @click.self="archiveId = null">
       <div class="sheet" data-testid="codex-archive">
         <div class="panel-title">
@@ -329,12 +289,6 @@ onMounted(() => {
           {{ archiveDef.era }} · {{ archiveDef.region }}。传记与完整属性在队员详情页。
         </p>
         <div class="row" style="gap: 8px">
-          <GuideAckButton
-            v-if="archiveOwned"
-            module-id="codex"
-            :target-id="archiveDef.id"
-            label="看过了"
-          />
           <button
             class="btn btn-sm btn-primary"
             style="flex: 1"

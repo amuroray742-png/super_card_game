@@ -26,15 +26,6 @@ import { useGuideModule } from '../utils/useGuideModule'
 const store = useGameStore()
 const router = useRouter()
 
-/**
- * ⚠ **每日页承载两条模块教学**（细化稿 §6.4 第 13 / 14 条）：
- *   「每日签到」与「任务与周目标」。
- *
- * ⚠ **同页两个模块互不阻塞**（各记各的进度）：
- *   引导层按「锚点在页面上指得到」挑当前该提示哪一条 ——
- *   签到按钮在、任务领取按钮也在 ⇒ 先提示签到那条（模块表顺序在前），
- *   签到完成后同一次进入就轮到任务那条。
- */
 useGuideModule('daily_signin')
 useGuideModule('daily_tasks')
 

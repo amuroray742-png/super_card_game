@@ -515,8 +515,7 @@ export function createNewSave(now: number, seed = 0): SaveData {
       taskDay: 0,
       taskWeek: 0,
     },
-    // ⚠ 新手引导状态（存档 v15）：开场从第 1 步「招募远征队」起，
-    //   20 条模块教学全部待触发（新建档没有任何「已做过」的凭证）。
+    // 开场从第 1 步「招募远征队」起，模块引导都没做过
     tutorial: { openingStep: 1, modules: {} },
     camp: emptyCamp(),
   }

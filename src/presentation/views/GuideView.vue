@@ -1,21 +1,12 @@
 <script setup lang="ts">
-/**
- * 新手引导的**回看页**。
- *
- * ⚠ **不再是进度真相源**（铁律 #11：只有服务端能写存档）：
- *   进度一律读服务端存档里的 `save.tutorial.openingStep`；
- *   本页**没有**「下一步 / 开始游戏」这类会改状态的按钮 ——
- *   教学只能由真实的业务动作推进。
- *
- * ⚠ 文案一律取 `core/config/tutorial.ts`（**唯一一份**，细化稿 §8.3）。
- */
+/** 引导回看：开场三步、开场影片和各处引导的故事。只查阅，不推进进度。 */
 import { computed, ref } from 'vue'
 import OpeningFilm from '../components/OpeningFilm.vue'
 import { OPENING_DURATION_SECONDS, OPENING_TITLE } from '../utils/opening-preview.ts'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
-import { TUTORIAL_OPENING_STEPS } from '../../core/config/tutorial.ts'
-import { openingStepOf } from '../../core/systems/tutorial.ts'
+import { TUTORIAL_MODULES, TUTORIAL_OPENING_STEPS } from '../../core/config/tutorial.ts'
+import { moduleProgressOf, openingStepOf } from '../../core/systems/tutorial.ts'
 
 const store = useGameStore()
 const router = useRouter()
@@ -24,13 +15,7 @@ const replay = ref(false)
 /** 当前开场步骤（4 = 开场已完成） */
 const step = computed(() => openingStepOf(store.save))
 
-/**
- * 每一步是否已经走完。
- *
- * ⚠ **口径**：`openingStep` 是「**当前**该做的那一步」（1 = 还在第 1 步）。
- *   所以第 i 步（i 从 0 起）走完的条件是 `openingStep >= i + 2`
- *   —— 站在第 1 步时，第 1 步**还没**完成。
- */
+/** openingStep 是当前该做的那一步，所以第 i 步（从 0 起）做完时它至少是 i + 2 */
 function doneOf(index: number): boolean {
   return step.value >= index + 2
 }
@@ -61,15 +46,7 @@ function replayFilm() {
     <OpeningFilm v-if="replay" replay @finish="replay = false" />
 
     <section class="panel">
-      <p class="tiny muted" style="margin: 0; line-height: 1.8">
-        开场三步：招募 → 编队 → 打通营地外沿。每一步都由实际的操作推进，这里只是回看。
-      </p>
-      <p v-if="currentStep" class="tiny" style="margin: 8px 0 0; line-height: 1.8">
-        当前进度：<b>{{ currentStep.title }}</b>
-      </p>
-      <p v-else class="tiny ok-text" style="margin: 8px 0 0; line-height: 1.8">
-        开场已完成，常规功能全部开放。
-      </p>
+      <p class="guide-now">{{ currentStep ? `下一步：${currentStep.title}` : '开场已完成' }}</p>
       <button
         v-if="currentStep"
         class="btn btn-primary btn-block"
@@ -93,30 +70,24 @@ function replayFilm() {
         <span class="tiny muted">{{ doneOf(i) ? '已完成' : '未完成' }}</span>
       </div>
       <p class="guide-narrative">{{ s.narrative }}</p>
-      <p class="tiny muted" style="margin: 0; line-height: 1.8">{{ s.instruction }}</p>
+    </section>
+
+    <section class="panel" data-testid="guide-notes">
+      <div class="panel-title">营地手记</div>
+      <div v-for="m in TUTORIAL_MODULES" :key="m.id" class="guide-note" :class="{ done: moduleProgressOf(store.save, m.id).done }">
+        <b>{{ m.title }}</b>
+        <p>{{ m.narrative }}</p>
+      </div>
     </section>
   </div>
 </template>
 
 <style scoped>
 .film-link { margin-bottom: 10px; color: var(--c-gold-2); }
-.guide-step {
-  opacity: 0.62;
-}
-
-.guide-step.done {
-  opacity: 1;
-}
-
-.guide-step-title {
-  color: var(--c-gold-2);
-  font-size: 15px;
-}
-
-.guide-narrative {
-  margin: 8px 0 6px;
-  font-size: 13px;
-  line-height: 1.8;
-  color: var(--c-text);
-}
+.guide-now { margin: 0; font-size: 14px; }
+.guide-step, .guide-note { opacity: 0.62; }
+.guide-step.done, .guide-note.done { opacity: 1; }
+.guide-step-title, .guide-note b { color: var(--c-gold-2); font-size: 15px; }
+.guide-narrative, .guide-note p { margin: 6px 0 0; font-size: 14px; line-height: 1.7; }
+.guide-note + .guide-note { margin-top: 14px; }
 </style>

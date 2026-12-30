@@ -134,7 +134,7 @@ import {
   type ChannelSettlement,
 } from './idle.ts'
 import { advanceTasks, rollTasks, taskRewardBundle, taskView } from './tasks.ts'
-import { ackTutorialModule, advanceTutorial, eventForAction, isActionRestricted, openingFinished } from './tutorial.ts'
+import { ackTutorialModule, actionLockHint, advanceTutorial, eventForAction, openingFinished } from './tutorial.ts'
 import {
   emptyOverflow,
   enforceInventoryCap,
@@ -273,15 +273,6 @@ export type GameAction =
       type: 'tutorial.ack'
       /** 被确认的教学模块 id */
       moduleId: string
-      /** 确认时指明的目标（队员 id / 物资 id；不需要目标时可省略） */
-      targetId?: string
-      /**
-       * **是否「跳过」这条教学**（评审 §14 · B8）。
-       *
-       * ⚠ 只对**被标记为可跳过**的纯查看型教学有效；
-       *   服务端会校验这个标记 ⇒ 客户端传了也跳不了一条没标记的教学。
-       */
-      skipped?: boolean
     }
 
 export type GameActionType = GameAction['type']
@@ -2221,29 +2212,13 @@ function actionImport(
   return ok<true>(true, '存档已导入')
 }
 
-/**
- * **教学确认**（纯查看型教学的完成凭证）。
- *
- * ⚠ 服务端**没有**「玩家看了某个界面」这种凭证 ⇒ 这条通道是
- *   「客户端声明 + 服务端校验归属」：模块存在、有确认通道、前置条件成立、
- *   目标确实属于玩家 —— 四条都过才放行。
- *
- * ⚠ 本函数**不写教学进度**：进度由动作层统一出口推进
- *   （`applyAction` → `eventForAction` → `advanceTutorial`），
- *   与其它动作走同一条路 ⇒ 「业务结果与教学进度同一事务落库」（铁律 #11）。
- */
+/** 玩家点了「看过了」。这里只校验，进度由 `applyAction` 的统一出口推进。 */
 function actionTutorialAck(
   save: SaveData,
   payload: Extract<GameAction, { type: 'tutorial.ack' }>,
   ctx: ActionContext,
 ): ActionOutcome<TutorialAckResult> {
-  const outcome = ackTutorialModule(
-    save,
-    payload.moduleId,
-    payload.targetId ?? null,
-    ctx.now,
-    payload.skipped === true,
-  )
+  const outcome = ackTutorialModule(save, payload.moduleId, ctx.now)
   if (!outcome.ok) return fail(outcome.code, outcome.message)
   return ok<TutorialAckResult>({ moduleId: payload.moduleId, completed: outcome.completed })
 }
@@ -2434,14 +2409,9 @@ export function applyAction<T extends GameActionType>(
   action: Extract<GameAction, { type: T }>,
   ctx: ActionContext,
 ): ActionOutcome<ActionResultMap[T]> {
-  // ⚠ **教学限制闸门**（细化稿 §6.3 / §6.4）：
-  //   教学未完成时，该模块**自身**的常规功能被限制；其它模块照常可用。
-  //   ⚠ **服务端是唯一能真的拦住的地方**——界面置灰只是第一层，
-  //     深链 / 旧客户端 / 脚本都能绕过界面 ⇒ 这一层必须真的拒收。
-  //   ⚠ **绝不静默拒绝**：失败带一句解释（玩家点了要知道先做什么）。
-  if (isActionRestricted(save, action.type, ctx.now)) {
-    return fail(GAME_ERROR_CODES.TUTORIAL_RESTRICTED, '先完成这一步的引导')
-  }
+  // 引导没做完时，先拦住不可逆的动作
+  const lockHint = actionLockHint(save, action.type, ctx.now)
+  if (lockHint) return fail(GAME_ERROR_CODES.TUTORIAL_RESTRICTED, lockHint)
   const handler = HANDLERS[action.type]
   const outcome = handler(save, action, ctx)
   if (outcome.ok) {
