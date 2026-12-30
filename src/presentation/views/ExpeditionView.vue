@@ -1,27 +1,11 @@
 <script setup lang="ts">
 /**
- * 推征（L1 主循环页）：**一屏**跑完「看当前关卡 → 挑战 → 领挂机」。
+ * 远征：第一屏只有场景、当前关卡、挑战，以及三个副本和补给的入口。
  *
- * ## 为什么是「一屏」
+ * 规则和明细点开再看：战力差距在弹窗里，四条补给通道在底部抽屉里，
+ * 关卡列表和路线图是二级页。整页在 360×640 上不滚动（铁律 #68）。
  *
- * 旧版是 7 块纵向堆叠（主线面板 / 四张通道卡 / 副本入口 / 31 格关卡网格 /
- * 编队概览），实测约 1490px —— 而 360×640 机型的可视内容区只有 534px，
- * 于是「全部领取」这个每日高频按钮落在**第 2 屏中部**。
- *
- * 现在（L1 一屏化）：
- * 1. **主卡**：当前章节 / 关卡名 / 队伍战力 / 战力条 / 「挑战此关」；
- * 2. 可暂缓的成长建议 + 三个带产出说明的资源副本入口；
- * 3. 挂机通道摘要、目标、次数与「全部领取」。
- *
- * 低频信息全部下沉到**带返回按钮的二级页**（页面深度 ≤ 3 级）：
- * - 本章关卡网格 → `/stages`（新增二级页）；
- * - 通道明细（每次产出 / 未开启原因）→ **底部抽屉**（不跳页、不加深度）；
- * - 副本关卡 → `/dungeon?kind=…`（既有二级页）；
- * - 编队 → 底栏「阵位」（既有标签页）。
- *
- * ⚠ **表现层不自推导战斗事实 / 掉落口径 / 通道状态**：一律取 core 与服务端回包。
- * ⚠ 「可结算 N 次」一律取**服务端口径** `store.idlePending`（铁律 #62：
- *   界面写的次数只能少写，绝不能多写）。
+ * 掉落、战力门槛和可领次数都取 core 与服务端，页面不自己推算（铁律 #62）。
  */
 import { relicIconPath, resourceIconPath } from '../../core/config/art.ts'
 import { FIRST_RELIC_STAGE } from '../../core/systems/dungeons.ts'
@@ -29,7 +13,7 @@ import { canFindFirstRelic, recommendRelic } from '../../core/systems/expedition
 import { firstRelicRoute } from '../utils/guide-entry'
 import ExpeditionTip from '../components/ExpeditionTip.vue'
 import GameIcon from '../components/GameIcon.vue'
-import { expeditionArt } from '../../core/config/art.ts'
+import { CAMP_ART, expeditionArt } from '../../core/config/art.ts'
 import { getChapter, stageEncounter } from '../../core/config/stages.ts'
 import { stageCounter } from '../../core/systems/mechanics.ts'
 import { computed, ref } from 'vue'
@@ -50,8 +34,6 @@ import type { IdleChannelKind } from '../../core/model/types.ts'
 const store = useGameStore()
 const router = useRouter()
 
-// ⚠ 「主线补给」教学由**远征页承载**（入口路由 `expedition`）。
-useGuideModule('main_idle')
 
 /** 关卡详情弹窗（就地打开，URL 不变） */
 const detailStageId = ref<number | null>(null)
@@ -65,7 +47,12 @@ const counter = computed(() => stageCounter(stageEncounter(stage.value).enemies)
 const chapter = computed(() => stage.value.chapter)
 const chapterName = computed(() => getChapter(chapter.value).name)
 const stageName = computed(() => stage.value.name.replace(chapterName.value + '·', ''))
-const scene = computed(() => ({ '--scene': 'url(' + expeditionArt(stage.value.id) + ')' }))
+/** 首章是横幅，城关在右侧。其余章节是竖图，居中即可 */
+const scene = computed(() => {
+  const art = expeditionArt(stage.value.id)
+  return { backgroundImage: 'url(' + art + ')', backgroundPositionX: art === CAMP_ART ? '90%' : '50%' }
+})
+const chapterLabel = computed(() => '第' + '一二三四五六七八九十'[chapter.value - 1] + '章')
 const loading = ref<'claim' | 'battle' | null>(null)
 async function perform(kind: 'claim' | 'battle') {
   if (loading.value) return
@@ -137,7 +124,7 @@ const channels = computed<ChannelCard[]>(() => {
       targetName: skillName,
       rolls: store.idlePending.skill,
       perRoll: '对应五行的技能材料',
-      hint: skillName ? null : `通关一个${DUNGEON_LABELS.skill}关卡后即可开启`,
+      hint: skillName ? null : `通关${DUNGEON_LABELS.skill}后开启`,
       enabled: skill.target !== null,
     },
     {
@@ -145,15 +132,15 @@ const channels = computed<ChannelCard[]>(() => {
       targetName: enhanceName,
       rolls: store.idlePending.enhance,
       perRoll: '对应档位的强化石',
-      hint: enhanceName ? null : `通关一个${DUNGEON_LABELS.enhance}关卡后即可开启`,
+      hint: enhanceName ? null : `通关${DUNGEON_LABELS.enhance}后开启`,
       enabled: enhance.target !== null,
     },
     {
       kind: 'relic',
       targetName: relicName,
       rolls: store.idlePending.relic,
-      perRoll: '遗物实例',
-      hint: relicName ? null : `通关一个${DUNGEON_LABELS.relic}关卡后即可开启`,
+      perRoll: '遗物',
+      hint: relicName ? null : `通关${DUNGEON_LABELS.relic}后开启`,
       enabled: relic.target !== null,
     },
   ]
@@ -161,6 +148,12 @@ const channels = computed<ChannelCard[]>(() => {
 
 /** 全部可结算次数（四通道相加） */
 const totalRolls = computed(() => channels.value.reduce((sum, c) => sum + c.rolls, 0))
+
+/** 没开的通道数，写在补给条上 */
+const closedCount = computed(() => channels.value.filter((c) => !c.enabled).length)
+
+// 有补给可领时才提示去领，避免气泡指着一个领不到东西的按钮。
+useGuideModule(computed(() => (totalRolls.value > 0 ? 'main_idle' : '')))
 
 /**
  * **一键领取**（四通道同时结算）。
@@ -188,11 +181,10 @@ async function claimAll() {
 }
 
 const dungeons = [
-  { kind: 'relic', icon: relicIconPath(FIRST_RELIC_STAGE.relicPool![0]!), reward: '获得遗物' },
-  { kind: 'skill', icon: resourceIconPath('skillMatWater'), reward: '技能材料' },
-  { kind: 'enhance', icon: resourceIconPath('relicStoneTier1'), reward: '强化石' },
+  { kind: 'relic', icon: relicIconPath(FIRST_RELIC_STAGE.relicPool![0]!) },
+  { kind: 'skill', icon: resourceIconPath('skillMatWater') },
+  { kind: 'enhance', icon: resourceIconPath('relicStoneTier1') },
 ] as const
-const enabledCount = computed(() => channels.value.filter(ch => ch.enabled).length)
 
 /** 跳到某个副本种类的 tab */
 function gotoDungeon(kind: DungeonKind) {
@@ -257,72 +249,61 @@ async function challenge() {
 
 <template>
   <div class="page expedition">
-    <section class="stage" :style="scene">
-      <div class="routes">
-        <span>第 {{ chapter }} 章　{{ chapterName }}</span>
-        <div class="stage-links">
-          <button v-if="openingDone" data-testid="chapter-route-entry" @click="goRouteMap"><GameIcon name="map" :size="16" />路线图</button>
-          <button data-testid="stage-stage-list" @click="goStages">关卡 <GameIcon name="next" :size="13" /></button>
-        </div>
-      </div>
-      <div>
-        <button class="stage-name" data-testid="stage-detail-open" :aria-label="stage.name" @click="detailStageId = stage.id">
-          <span class="seal"><span>第</span>{{ stage.index }}<span>关</span></span>
-          <strong><span class="sr-only">{{ chapterName }}·</span>{{ stageName }}</strong>
-          <GameIcon name="next" :size="17" />
+    <div class="art" :style="scene" aria-hidden="true"></div>
+
+    <section class="stage">
+      <h1 class="chapter">{{ chapterLabel }}　{{ chapterName }}</h1>
+      <nav v-if="openingDone" class="rail" aria-label="远征入口">
+        <button data-testid="daily-entry" @click="router.push('/daily')">
+          <i><GameIcon name="calendar" /><b v-if="!store.dailyStatus.signedToday" class="alert-dot" data-testid="daily-dot"></b></i>
+          <span>签到</span>
         </button>
-        <div class="team">出战队伍　{{ teamCount }}/{{ TEAM_SIZE }}<span v-if="counter" data-testid="stage-counter-tag">　{{ counter.name }}流克制首领</span></div>
-      </div>
-      <div class="stage-actions">
-        <button class="gauge" @click="guidance?.showModal()" title="查看战力与成长建议" data-testid="power-guidance">
-          队伍战力<span v-if="!powerGap.enough" class="hint">{{ powerGap.empty ? '去编队' : '战力不足' }} ›</span>
-          <span class="numbers"><b>{{ formatPower(powerGap.have) }}</b> / {{ formatPower(powerGap.need) }}</span>
-          <div class="bar"><i :style="{ width: Math.min(100, powerGap.ratio * 100) + '%' }"></i></div>
-        </button>
-        <button class="btn btn-primary challenge" data-testid="campaign-challenge" data-guide-anchor="campaign-challenge"
-          :disabled="store.offline || !!loading" :aria-busy="loading === 'battle'" @click="perform('battle')">
-          <GameIcon v-if="!store.teamEmpty" name="expedition" :size="19" />
-          {{ loading === 'battle' ? '出战中…' : store.teamEmpty ? '先在阵位编队' : '挑战此关' }}
-        </button>
-      </div>
+        <button data-testid="chapter-route-entry" @click="goRouteMap"><i><GameIcon name="map" /></i><span>路线</span></button>
+        <button data-testid="stage-stage-list" @click="goStages"><i><GameIcon name="list" /></i><span>关卡</span></button>
+      </nav>
+
+      <button class="stage-name" data-testid="stage-detail-open" :aria-label="stage.name + '，查看关卡详情'" @click="detailStageId = stage.id">
+        <span class="seal"><i>第</i><i>{{ stage.index }}</i><i>关</i></span>
+        <strong><span class="sr-only">{{ chapterName }}·</span>{{ stageName }}</strong>
+      </button>
+      <div v-if="counter" class="counter" data-testid="stage-counter-tag">{{ counter.name }}流克制首领</div>
+      <button class="state" :class="{ low: !powerGap.enough }" data-testid="power-guidance" @click="guidance?.showModal()">
+        {{ powerGap.empty ? '还没有编队' : powerGap.enough ? '战力充足' : '还差 ' + formatPower(powerGap.need - powerGap.have) + ' 战力' }}
+        <GameIcon name="next" :size="13" />
+      </button>
+      <button class="btn btn-primary challenge" data-testid="campaign-challenge" data-guide-anchor="campaign-challenge"
+        :disabled="store.offline || !!loading" :aria-busy="loading === 'battle'" @click="perform('battle')">
+        <GameIcon v-if="!store.teamEmpty" name="expedition" :size="21" />
+        {{ loading === 'battle' ? '出战中…' : store.teamEmpty ? '去编队' : '挑战' }}
+      </button>
     </section>
 
     <ExpeditionTip v-if="!store.challengeReplay" />
+
     <section class="dungeons" aria-label="资源副本">
       <button v-for="d in dungeons" :key="d.kind" class="dungeon" :class="d.kind"
         :data-testid="'dungeon-entry-' + d.kind" @click="gotoDungeon(d.kind)">
-        <img :src="d.icon" alt="" width="42" height="42" />
+        <img :src="d.icon" alt="" width="62" height="62" />
         <b>{{ DUNGEON_LABELS[d.kind] }}</b>
-        <span class="tiny">{{ d.reward }}</span>
         <span v-if="d.kind === 'relic' && recommendRelic(store.save)" class="recommend">推荐</span>
       </button>
     </section>
 
-    <section class="panel supply">
-      <div class="panel-title">
-        <h2><GameIcon name="gift" :size="18" /><span>挂机补给</span></h2>
-        <span class="muted enabled">已开启 {{ enabledCount }}/{{ channels.length }}</span>
-        <button data-testid="idle-detail-open" @click="idleSheet = true">详情 <GameIcon name="next" :size="14" /></button>
-      </div>
-      <button v-for="ch in channels" :key="ch.kind" class="chan-row" :title="ch.targetName ?? ch.hint ?? ''"
-        :data-testid="'idle-channel-' + ch.kind" :data-enabled="ch.enabled ? 'true' : 'false'" @click="gotoChannel(ch.kind)">
-        <span class="chan-dot" :class="{ on: ch.enabled }"></span>
-        <span class="chan-left">
-          <b>{{ IDLE_CHANNEL_LABELS[ch.kind] }}</b>
-          <span class="tiny muted">{{ ch.targetName ?? '去设置' }}</span>
-        </span>
-        <span class="chan-right">
-          <span v-if="!ch.enabled">未开启</span>
-          <span v-else class="sr-only">已开启</span>
-          <span :class="{ 'sr-only': !ch.enabled }"><span class="sr-only">可结算 </span><b>{{ ch.rolls }}</b> 次</span>
-          <GameIcon class="chan-arrow" :data-testid="'idle-channel-' + ch.kind + '-pick'" name="next" :size="13" />
+    <section class="supply" aria-label="挂机补给">
+      <button class="supply-info" data-testid="idle-detail-open" @click="idleSheet = true">
+        <GameIcon name="gift" :size="28" />
+        <span>
+          <b data-testid="idle-total" :data-rolls="totalRolls">
+            <template v-if="totalRolls > 0">补给可领 <em>{{ formatNumber(totalRolls) }}</em> 次</template>
+            <template v-else>暂无补给</template>
+          </b>
+          <small>{{ closedCount > 0 ? '还有 ' + closedCount + ' 条可开启' : '查看补给来源' }} ›</small>
         </span>
       </button>
-      <button class="btn btn-block collect" data-testid="idle-claim-all" :disabled="store.offline || !!loading"
+      <button class="btn collect" :class="{ empty: totalRolls === 0 }" data-testid="idle-claim-all" :disabled="store.offline || !!loading"
         :aria-busy="loading === 'claim'" @click="perform('claim')">
-        {{ loading === 'claim' ? '正在领取…' : '全部领取（' + totalRolls + ' 次）' }}
+        {{ loading === 'claim' ? '领取中…' : '领取' }}
       </button>
-      <div class="tiny muted quota">遗物今日额度 {{ relicQuotaLeftNow }} 件 · 手动挑战不受额度限制</div>
     </section>
 
     <dialog ref="guidance" class="dialog guidance" aria-label="队伍战力与成长建议">
@@ -337,45 +318,27 @@ async function challenge() {
       </div>
     </dialog>
 
-    <!-- 挂机通道明细（底部抽屉：不跳页、不加页面深度） -->
+    <!-- 四条补给通道：目标、次数和去处 -->
     <div v-if="idleSheet" class="sheet-mask" @click.self="idleSheet = false">
       <div class="sheet" data-testid="idle-detail">
         <div class="panel-title">
-          <span>补给通道</span>
+          <span>挂机补给</span>
           <button class="btn btn-sm btn-ghost" data-testid="idle-detail-close" @click="idleSheet = false">关闭</button>
         </div>
-
-        <div
-          v-for="ch in channels"
-          :key="ch.kind"
-          class="chan-detail"
-          :data-testid="`idle-detail-${ch.kind}`"
-        >
-          <div class="row-between">
-            <b class="tiny">{{ IDLE_CHANNEL_LABELS[ch.kind] }}</b>
-            <span class="tag" :class="ch.enabled ? 'tag-sr' : ''">{{ ch.enabled ? '已开启' : '未开启' }}</span>
-          </div>
-          <div class="tiny" style="margin-top: 4px">{{ ch.targetName ?? '未设置目标' }}</div>
-          <div class="tiny muted" style="margin-top: 2px">
-            可结算 {{ ch.rolls }} 次 · 每次产出 {{ ch.perRoll }}
-          </div>
-          <div v-if="ch.kind === 'relic'" class="tiny muted" style="margin-top: 2px">
-            今日剩余额度 {{ relicQuotaLeftNow }} 件 · 手动挑战不受额度限制
-          </div>
-          <div v-if="ch.hint" class="tiny warn-text" style="margin-top: 2px">{{ ch.hint }}</div>
-          <button
-            class="btn btn-sm btn-ghost btn-block"
-            style="margin-top: 6px"
-            :data-testid="`idle-detail-${ch.kind}-pick`"
-            @click="gotoChannel(ch.kind)"
-          >
-            {{ ch.enabled ? '更换目标' : '去设置' }}
-          </button>
-        </div>
-
-        <p class="tiny muted" style="margin: 8px 0 0">
-          挂机<b>不跑战斗</b>：按掉落表逐次掷奖直接入库，只挂已通关的内容，永不卡关。
-        </p>
+        <button v-for="ch in channels" :key="ch.kind" class="chan-row" :data-testid="'idle-channel-' + ch.kind"
+          :data-enabled="ch.enabled ? 'true' : 'false'" @click="gotoChannel(ch.kind)">
+          <span class="chan-dot" :class="{ on: ch.enabled }"></span>
+          <span class="chan-name">
+            <b>{{ IDLE_CHANNEL_LABELS[ch.kind] }}<i class="muted">{{ ch.perRoll }}</i></b>
+            <span class="muted">{{ ch.hint ?? ch.targetName ?? '还没选目标' }}</span>
+          </span>
+          <span class="chan-right">
+            <span v-if="ch.enabled" :data-rolls="ch.rolls"><b>{{ formatNumber(ch.rolls) }}</b> 次</span>
+            <span v-else>去开启</span>
+            <GameIcon class="chan-arrow" name="next" :size="13" />
+          </span>
+        </button>
+        <p v-if="store.save.idle.channels.relic.target" class="muted chan-note" data-testid="idle-quota">今天还能补给 {{ relicQuotaLeftNow }} 件遗物，手动挑战不限。</p>
       </div>
     </div>
 

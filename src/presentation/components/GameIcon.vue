@@ -27,6 +27,15 @@ const paths = {
   sound: 'M3 9h4l6-5v16l-6-5H3zM16 9q3 3 0 6M18 5q7 7 0 14',
   mute: 'M3 9h4l6-5v16l-6-5H3zM16 9l6 6M22 9l-6 6',
   star: 'M12 1l3 7 8 .8-6 5.4 1.8 8L12 18l-6.8 4.2L7 14.2 1 8.8 9 8z',
+  calendar: 'M3 5h18v16H3zM3 10h18M8 2v5m8-5v5M8 15l3 3 5-5',
+  list: 'M4 4h16v5H4zM4 13h16v5H4zM8 6.5h.01M8 15.5h.01',
+  more: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  save: 'M4 3h13l4 4v14H4zM8 3v6h8V3M8 21v-8h9v8',
+  order: 'M4 5h9M4 12h13M4 19h17M17 3l3 2-3 2',
+  pixel: 'M8 2h8v6H8zM5 10h14v7H5zM8 17v5m8-5v5',
+  broom: 'M14 2l-3 9M6 11h11l2 10H4zM9 21l1-5m4 5-1-5',
+  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v3',
+  check: 'M3 3h18v18H3zM7 12l4 4 7-8',
   bond: 'M10 7l3-3a5 5 0 0 1 7 7l-3 3M14 17l-3 3a5 5 0 0 1-7-7l3-3m1 6 8-8',
 }
 defineProps<{ name: keyof typeof paths; size?: number }>()

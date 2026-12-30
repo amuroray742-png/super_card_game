@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
-import { dismissOfflineReport, giveTeam, importFixture, uniqueUsername } from './helpers'
+import { claimableRolls, dismissOfflineReport, giveTeam, importFixture } from './helpers'
 
 /**
- * **挂机通道的「全部领取（N 次）」**（回归用例）。
+ * **远征页的「补给可领 N 次」**（回归用例）。
  *
  * ## 这次修的是什么
  *
@@ -30,18 +30,12 @@ test.setTimeout(180_000)
 /** 一支能打的队伍（等级只影响能否打赢，挂机产出不依赖战斗） */
 const TEAM = ['hanxin', 'luban', 'zhugeliang', 'libai', 'xiangyu', 'chengjisihan'] as const
 
-/** 从按钮文案里解析出次数：「全部领取（12 次）」→ 12 */
-async function claimCountOf(page: Page): Promise<number> {
-  const text = (await page.getByTestId('idle-claim-all').innerText()).trim()
-  const matched = /(\d+)\s*次/.exec(text)
-  return matched ? Number(matched[1]) : -1
-}
-
-/** 通道卡里「可结算 N 次」里的 N */
-async function channelCountOf(page: Page, kind: 'main' | 'skill' | 'enhance'): Promise<number> {
-  const text = await page.getByTestId(`idle-channel-${kind}`).innerText()
-  const matched = /可结算\s*(\d+)\s*次/.exec(text)
-  return matched ? Number(matched[1]) : -1
+/** 一次读出补给条和抽屉里主线那一行的次数，避免两次读取之间又攒出一次 */
+async function shownCounts(page: Page): Promise<{ total: number; main: number }> {
+  return page.evaluate(() => ({
+    total: Number(document.querySelector<HTMLElement>('[data-testid="idle-total"]')?.dataset.rolls),
+    main: Number(document.querySelector<HTMLElement>('[data-testid="idle-channel-main"] [data-rolls]')?.dataset.rolls),
+  }))
 }
 
 test.describe('挂机通道：全部领取的次数显示', () => {
@@ -59,12 +53,16 @@ test.describe('挂机通道：全部领取的次数显示', () => {
     // ① 挂一会儿（心跳每 5 秒一次，在线时长按 3 倍倍率计量），
     //    按钮上的次数**必须变成非 0** —— 老 bug 是恒为 0。
     await expect
-      .poll(() => claimCountOf(page), { timeout: 60_000, intervals: [500, 1000, 2000] })
+      .poll(() => claimableRolls(page), { timeout: 60_000, intervals: [500, 1000, 2000] })
       .toBeGreaterThan(0)
 
-    // ② 按钮上的次数与通道卡「可结算 N 次」是**同一份数**
-    const shown = await claimCountOf(page)
-    expect(await channelCountOf(page, 'main')).toBe(shown)
+    // ② 补给条上的次数与抽屉里主线那一行是**同一份数**
+    await page.getByTestId('idle-detail-open').click()
+    await expect(page.getByTestId('idle-channel-main')).toBeVisible()
+    const shown = await shownCounts(page)
+    expect(shown.main).toBeGreaterThan(0)
+    expect(shown.main).toBe(shown.total)
+    await page.getByTestId('idle-detail-close').click()
 
     // ③ 点「全部领取」→ 服务端真的发放了对应次数（回包为准，不看界面自说自话）
     const [response] = await Promise.all([
@@ -86,11 +84,11 @@ test.describe('挂机通道：全部领取的次数显示', () => {
 
     // ④ 领完之后按钮归零（不多发、也不挂账）
     await expect
-      .poll(() => claimCountOf(page), { timeout: 20_000, intervals: [500, 1000, 2000] })
+      .poll(() => claimableRolls(page), { timeout: 20_000, intervals: [500, 1000, 2000] })
       .toBe(0)
   })
 
-  test('未通关时主线通道没有目标，按钮显示 0 次', async ({ page }) => {
+  test('未通关时主线通道没有目标，写「暂无补给」', async ({ page }) => {
     // 新号：主线通道跟随模式，但 `clearedStage = 0` ⇒ 没有可挂的关卡
     //
     // ⚠ `openingDone: false`：这份存档**故意一个关都没通**，
@@ -111,6 +109,7 @@ test.describe('挂机通道：全部领取的次数显示', () => {
     await dismissOfflineReport(page)
     // 没有目标 ⇒ 永远攒不出次数
     await page.waitForTimeout(12_000)
-    expect(await claimCountOf(page)).toBe(0)
+    expect(await claimableRolls(page)).toBe(0)
+    await expect(page.getByTestId('idle-total')).toHaveText('暂无补给')
   })
 })

@@ -107,11 +107,9 @@ test.describe('服务端权威', () => {
     const session = await registerAccount(uniqueUsername('auth'))
     await seedSession(page, session)
     await page.goto('/#/gacha')
-    await page.waitForLoadState('networkidle')
-
-    const before = await cachedSaveOf(page, session.user.id)
-    // ⚠ 资源/背包版本 v10：新号起始结晶 6,000（＝ 20 抽），钱包只有银两 + 圣杯结晶。
-    expect(before?.player?.crystals).toBe(START_CRYSTALS)
+    // 新号会在后台加载片头，网络不会空闲，所以等缓存写好
+    const crystals = async () => (await cachedSaveOf(page, session.user.id))?.player?.crystals
+    await expect.poll(crystals).toBe(START_CRYSTALS)
 
     // 篡改本地缓存（模拟玩家手动改 / 另一个标签页写坏）
     await page.evaluate((key) => {
@@ -122,9 +120,7 @@ test.describe('服务端权威', () => {
 
     // 重新载入 → 服务端版本覆盖本地缓存
     await page.reload()
-    await page.waitForLoadState('networkidle')
-    const after = await cachedSaveOf(page, session.user.id)
-    expect(after?.player?.crystals).toBe(START_CRYSTALS)
+    await expect.poll(crystals).toBe(START_CRYSTALS)
   })
 
   test('客户端改本地缓存的挂机通道不生效：下一个服务端回包覆盖它', async ({ page }) => {

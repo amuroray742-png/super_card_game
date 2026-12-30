@@ -54,14 +54,8 @@ async function toastLog(page: Page): Promise<string> {
     .catch(() => '')
 }
 
-/**
- * 推征页的**主 CTA**（用来判断「页面是活的」而不是停在上一页）。
- *
- * ⚠ 推征页一屏化 v13：挂机面板的标题从「挂机通道」改成了「挂机」，
- *   而「已通关 N 关」那行字随关卡网格下沉到了 `/stages`
- *   ⇒ 这里改用**必定存在且唯一**的主按钮「挑战此关」作为探针。
- */
-const EXPEDITION_HEADING = '挑战此关'
+/** 远征页的挑战按钮露出来，说明页面是活的 */
+const challenge = (page: Page) => page.getByTestId('campaign-challenge')
 
 test.describe('路由 chunk 拉取失败的兜底', () => {
   test('点背包时 chunk 拉不到 → 兜底生效，不会停在死页面', async ({ page }) => {
@@ -71,7 +65,7 @@ test.describe('路由 chunk 拉取失败的兜底', () => {
     await captureToasts(page)
     await page.goto('/#/expedition')
     await page.waitForLoadState('networkidle')
-    await expect(page.getByText(EXPEDITION_HEADING).first()).toBeVisible()
+    await expect(challenge(page)).toBeVisible()
 
     await breakBackpackChunk(page)
     await page.getByRole('button', { name: '背包' }).first().click()
@@ -80,7 +74,7 @@ test.describe('路由 chunk 拉取失败的兜底', () => {
     await expect.poll(() => toastLog(page), { timeout: 20_000 }).toContain('页面加载失败')
     await expect(page).toHaveURL(/#\/expedition/, { timeout: 20_000 })
     // 关键：**页面是活的**（内容真的渲染出来了），不是「点了没反应」
-    await expect(page.getByText(EXPEDITION_HEADING).first()).toBeVisible()
+    await expect(challenge(page)).toBeVisible()
     await expect(page.getByRole('button', { name: '背包' }).first()).toBeVisible()
   })
 
@@ -104,6 +98,6 @@ test.describe('路由 chunk 拉取失败的兜底', () => {
     await expect.poll(() => toastLog(page), { timeout: 20_000 }).toContain('页面加载失败')
     // 没被留在拉不到的页面上
     await expect(page).not.toHaveURL(/#\/forge/, { timeout: 20_000 })
-    await expect(page.getByText(EXPEDITION_HEADING).first()).toBeVisible()
+    await expect(challenge(page)).toBeVisible()
   })
 })

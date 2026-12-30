@@ -1,20 +1,17 @@
 import { equipRelic } from '../../src/core/systems/loadout.ts'
 import { nextRelicUid } from '../../src/core/systems/relic.ts'
+import { RELIC_DROP } from '../../src/core/config/economy.ts'
 import { FIRST_RELIC_STAGE } from '../../src/core/systems/dungeons.ts'
 import { test, expect, type Page } from '@playwright/test'
-import { dismissOfflineReport, dismissReplay, giveTeam, importFixture, markModulesDone, postAction, waitForAction } from './helpers'
+import { dismissOfflineReport, dismissReplay, giveTeam, importFixture, markModulesDone, openDungeonChannel, postAction, waitForAction } from './helpers'
 
 /**
  * **推征页「一屏可达」**（AGENTS.md 铁律 #68）。
  *
  * ## 这条用例守什么
  *
- * 旧版推征页是 7 块纵向堆叠（主线面板 / 四张通道卡 / 副本入口 / 31 格关卡网格 /
- * 编队概览），实测约 1490px —— 而 360×640 机型的可视内容区只有 534px，
- * 于是「全部领取」这个每日高频按钮落在**第 2 屏中部**。
- *
- * 现在 L1 是**一屏**：当前关卡主卡 + 成长建议 + 副本入口行 + 挂机四行摘要；
- * 低频信息下沉到带返回按钮的二级页（页面深度 ≤ 3 级）。
+ * 第一屏只有场景、当前关卡、挑战、成长建议、三个副本和一条补给。
+ * 通道明细在底部抽屉里，关卡列表和路线图是二级页。
  *
  * ## 为什么用 360×640 这个最窄最矮的视口
  *
@@ -118,7 +115,7 @@ test.describe('推征页：一屏可达', () => {
     expect(overflow, `推征页在 360×640 下出现了 ${overflow}px 的纵向滚动`).toBeLessThanOrEqual(4)
 
     // ② 关键操作必须都在首屏内
-    for (const id of ['campaign-challenge', 'idle-claim-all', 'stage-stage-list', 'dungeon-entry-relic', 'dungeon-entry-skill', 'dungeon-entry-enhance', 'tip-go']) {
+    for (const id of ['campaign-challenge', 'idle-claim-all', 'stage-stage-list', 'daily-entry', 'dungeon-entry-relic', 'dungeon-entry-skill', 'dungeon-entry-enhance', 'tip-go']) {
       await expect(page.getByTestId(id), `${id} 不可见`).toBeVisible()
       expect(await bottomInFirstScreen(page, id), `${id} 落在首屏之外`).toBe(true)
     }
@@ -146,14 +143,10 @@ test.describe('推征页：一屏可达', () => {
     await page.goto('/#/expedition')
     await expect(page.getByTestId('expedition-tip')).toHaveAttribute('data-tip', 'train')
     await page.getByTestId('tip-go').click()
-    await expect(page.getByTestId('backpack-feed')).toContainText('进阶训练手册')
-    const book = page.locator('[data-guide-anchor="backpack-item"]')
-    await expect(book).toContainText('进阶训练手册')
-    await book.click()
-    await waitForAction(page, 'tutorial.ack', { trigger: () => page.getByTestId('guide-ack-backpack_items').click() })
-    await page.getByTestId('backpack-item-info-ok').click()
-    await expect(page.getByTestId('backpack-feed')).toBeEnabled()
-    await waitForAction(page, 'hero.feedBooks', { trigger: () => page.getByTestId('backpack-feed').click() })
+    const feed = page.getByTestId('feed-books')
+    await expect(page).toHaveURL(new RegExp('/hero/' + TEAM[0]))
+    await expect(feed).toContainText('进阶训练手册')
+    await waitForAction(page, 'hero.feedBooks', { trigger: () => feed.click() })
     await page.goto('/#/expedition')
     await expect(page.getByTestId('campaign-challenge')).toBeVisible()
     await expect(page.getByTestId('expedition-tip')).toHaveCount(0)
@@ -167,8 +160,6 @@ test.describe('推征页：一屏可达', () => {
     }, { tutorialDone: false })
     await page.goto('/#/expedition')
     await expect(page.getByTestId('expedition-tip')).toHaveAttribute('data-tip', 'relic')
-    // 未领过挂机收益时，原有挂机教学和新建议同时出现，仍要能操作。
-    await expect(page.getByTestId('guide-card')).toBeVisible()
     expect(await bodyOverflow(page)).toBe(0)
     for (const id of ['tip-go', 'campaign-challenge', 'dungeon-entry-relic', 'dungeon-entry-skill', 'dungeon-entry-enhance', 'idle-claim-all']) {
       await page.getByTestId(id).click({ trial: true, timeout: 3000 })
@@ -271,13 +262,13 @@ test.describe('推征页：一屏可达', () => {
     await expect(page.getByTestId(`dungeon-challenge-${FIRST_RELIC_STAGE.id}`)).toBeInViewport({ ratio: 1 })
   })
 
-  test('通道行点得动：主线 → 选关模式，三个副本 → 副本页', async ({ page }) => {
+  test('补给抽屉里的通道点得动：主线 → 选关模式，三个副本 → 副本页', async ({ page }) => {
     await importFixture(page, 'onechan', (save) => {
       giveTeam(save, TEAM, 60)
       save.campaign.clearedStage = 5
     })
     await page.goto('/#/expedition')
-    await expect(page.getByTestId('idle-channel-main')).toBeVisible()
+    await page.getByTestId('idle-detail-open').click()
 
     // ① 主线通道 → 关卡一览的「选关模式」
     await page.getByTestId('idle-channel-main').click()
@@ -289,7 +280,8 @@ test.describe('推征页：一屏可达', () => {
 
     // ② 技能副本通道 → 副本页对应 tab
     await page.goto('/#/expedition')
-    await expect(page.getByTestId('idle-channel-skill')).toBeVisible()
+    await page.getByTestId('idle-detail-open').click()
+    await expect(page.getByTestId('idle-channel-skill')).toHaveAttribute('data-enabled', 'false')
     await page.getByTestId('idle-channel-skill').click()
     await expect(page).toHaveURL(/kind=skill/)
     await expect(page.getByTestId('dungeon-kind-skill')).toBeVisible()
@@ -317,24 +309,24 @@ test.describe('推征页：一屏可达', () => {
     await expect(page.getByTestId('campaign-challenge')).toBeVisible()
   })
 
-  test('挂机「详情 ›」开抽屉：四条通道的明细与规则都在里面', async ({ page }) => {
-    await importFixture(page, 'onesheet', (save) => {
+  test('点补给条开抽屉：四条通道的产出和今日额度都在里面', async ({ page }) => {
+    const { token } = await importFixture(page, 'onesheet', (save) => {
       giveTeam(save, TEAM, 60)
       save.campaign.clearedStage = 5
     })
+    await openDungeonChannel(token, 'relic', 'relicZhanTan')
     await page.goto('/#/expedition')
+    await page.reload()
     await expect(page.getByTestId('idle-detail-open')).toBeVisible()
 
     await page.getByTestId('idle-detail-open').click()
     const sheet = page.getByTestId('idle-detail')
     await expect(sheet).toBeVisible()
 
-    // 四条通道的明细都在抽屉里（「每次产出」是一屏化时被挤掉的那部分信息）
-    for (const kind of ['main', 'skill', 'enhance', 'relic']) {
-      await expect(page.getByTestId(`idle-detail-${kind}`)).toContainText('每次产出')
+    for (const [kind, gain] of [['main', '银两'], ['skill', '技能材料'], ['enhance', '强化石'], ['relic', '遗物']] as const) {
+      await expect(page.getByTestId(`idle-channel-${kind}`)).toContainText(gain)
     }
-    // 挂机规则也在
-    await expect(sheet).toContainText('不跑战斗')
+    await expect(page.getByTestId('idle-quota')).toContainText(String(RELIC_DROP.DAILY_CAP))
 
     await page.getByTestId('idle-detail-close').click()
     await expect(sheet).toHaveCount(0)

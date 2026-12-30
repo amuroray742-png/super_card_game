@@ -23,7 +23,7 @@ const messages = computed(() => {
   const book = choice ? ITEM_DEFS[choice.bookId].name : ''
   const count = RELIC_DROP.COUNT[FIRST_RELIC_STAGE.difficulty].min
   return {
-    train: [`用${book}提升队员等级`, '前往训练', '/forge?tab=expBook&train=1'],
+    train: [`用${book}提升队员等级`, '前往训练', choice ? `/hero/${choice.heroId}?train=${choice.bookId}` : ''],
     relic: [`通关遗窟可获得 ${count} 件遗物`, '前往挑战', firstRelicRoute],
     remind: ['给队员装备遗物，提升战力', '获取遗物', firstRelicRoute],
     equip: ['遗物已入库，给出战队员装备', '前往装备', '/forge?tab=relics'],
@@ -51,10 +51,10 @@ const message = computed(() => tip.value && key.value !== guide.deferredTip ? me
   flex: 0 0 auto;
   align-items: center;
   padding-left: 10px;
-  border: 1px solid #5f4b29;
+  border: 1px solid #a48552;
   border-radius: 8px;
-  background: linear-gradient(100deg, #372d1b, #282319);
-  font-size: 12px;
+  background: linear-gradient(120deg, #382f24, #22292e);
+  font-size: 13px;
 }
 .tip span { flex: 1; line-height: 1.35; }
 .tip button { padding: 0 6px; min-height: 38px; color: var(--c-gold-2); font-weight: bold; }
