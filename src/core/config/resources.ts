@@ -31,7 +31,7 @@
  *   也不要显示成空白或 0）——`tests/unit/resources.test.ts` 会拦下这种漏配。
  */
 import type { ResourceIconKey } from './art.ts'
-import { GACHA } from './economy.ts'
+import { CAMP, GACHA } from './economy.ts'
 import { ITEM_DEFS, ITEM_IDS, ITEM_TEXT_VARS } from './items.ts'
 
 export interface ResourceDef {
@@ -70,7 +70,8 @@ export const RESOURCE_DEFS: Record<ResourceIconKey, ResourceDef> = {
   crystals: {
     name: '裂隙结晶',
     desc: '从裂隙带回的物质，用于给召唤装置供能。购买并开启招募卡包时，每次联络消耗 {gachaCost} 点，十连联络 {tenPullCount} 次。'
-      + '主线各关**首次通关**可获得裂隙结晶。',
+      + '**每日签到**和主线各关**首次通关**可获得裂隙结晶。'
+      + '通关第 {campUnlockChapter} 章后，每周前 {campCrystalOrders} 份**营地委托**也会给。',
     gachaEntry: true,
   },
   shards: {
@@ -120,6 +121,8 @@ export type TopBarResourceKey = (typeof TOP_BAR_RESOURCE_KEYS)[number]
 export const RESOURCE_TEXT_VARS = {
   gachaCost: GACHA.COST_SINGLE,
   tenPullCount: GACHA.TEN_PULL_COUNT,
+  campUnlockChapter: CAMP.UNLOCK_CHAPTER,
+  campCrystalOrders: CAMP.WEEKLY_CRYSTAL_ORDERS,
   ...ITEM_TEXT_VARS,
 } as const
 
