@@ -163,7 +163,9 @@
   .hero-detail .stat-row {
     padding: 8px;
   }
-  .hero-detail .hero-progress .tiny {
-    font-size: 11px;
-  }
+}
+.hero-detail .btn.picked {
+  border-color: #c69d58;
+  background: linear-gradient(120deg, #564129, #332c24);
+  color: var(--c-gold-2);
 }

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>待旦 · 页面精简效果图</title>
+<!-- 效果图，不是游戏代码。用 ?f=expedition|roster|formation|bag|guide|more|item|relics 切换画面 -->
+<style>
+:root{--text:#f3eee1;--dim:#bbc4c7;--gold:#ebc47f;--gold2:#ffe0a1;--ssr:#ffcd69;--sr:#b7acff;--r:#85d9df;--n:#c7c7bd;--serif:'STSong','Songti SC','SimSun','Noto Serif SC',serif;--paper:linear-gradient(108deg,#d8a258,#ffe1a0 50%,#e5b463);--pass:url(../../public/expedition-pass.webp)}
+*{box-sizing:border-box;margin:0;min-width:0}html,body{height:100%}
+body{background:#0e161e;color:var(--text);font:14px/1.4 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0}
+svg{fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.shell{height:100%;display:flex;flex-direction:column;position:relative;background:radial-gradient(ellipse at 50% 0,#24323d,#121c25 59%,#0e161e)}
+.top{height:48px;flex:none;display:flex;align-items:center;gap:14px;padding:0 10px;background:linear-gradient(#222c34,#121b22);border-bottom:1px solid #766349;z-index:2}
+.res{display:flex;align-items:center;gap:5px;font-weight:700;color:#fff1d6}.res img{width:22px;height:22px;border-radius:3px}
+.top .sp{flex:1}.top svg{color:var(--gold2)}
+.body{flex:1;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.nav{height:58px;flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:linear-gradient(#222c34,#121b22);border-top:1px solid #766349;z-index:2}
+.nav div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;color:#b7c1c3;position:relative}
+.nav .on{color:#ffe098;font-weight:700;background:radial-gradient(ellipse at top,#a36b2857,transparent 72%)}
+.nav .on::before{content:'';position:absolute;top:-4px;width:7px;height:7px;transform:rotate(45deg);background:#ffde8f;box-shadow:0 0 9px #ffb036}
+.gold{background:var(--paper);color:#33200b;font-weight:700;border:1px solid #ffe1a1;border-radius:6px;box-shadow:inset 0 0 0 2px #9c602838,0 3px 10px #0007;display:flex;align-items:center;justify-content:center;gap:8px}
+.line{border:1px solid #b08a52;color:var(--gold2);background:#141f28d9;border-radius:6px;display:flex;align-items:center;justify-content:center;gap:6px}
+.dot{position:absolute;top:-1px;right:-1px;width:9px;height:9px;border-radius:50%;background:#e8604a;box-shadow:0 0 0 2px #101820}
+
+/* 远征 */
+.exp .art{position:absolute;inset:0 0 auto;height:min(76%,540px);background:var(--pass) 90% 0/auto 100%;-webkit-mask:linear-gradient(#000 72%,transparent);mask:linear-gradient(#000 72%,transparent)}
+.exp .art::after{content:'';position:absolute;inset:0;background:linear-gradient(#0b1520a6,transparent 24%,transparent 46%,#0c1620b3 82%)}
+.exp .hero{flex:1;position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:18px;text-shadow:0 2px 8px #000}
+.chapter{position:absolute;left:16px;top:14px;font:700 17px var(--serif);letter-spacing:.08em;color:#ffe6b4}
+.rail{position:absolute;right:10px;top:12px;display:grid;gap:12px}
+.rail div{position:relative;width:48px;display:grid;justify-items:center;font-size:12px;line-height:18px;color:#ffeccb}.rail span{margin-top:-5px;padding:0 6px;border-radius:9px;background:#0f1922e6;position:relative;text-shadow:none}
+.rail i{position:relative;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#101a23cc;border:1px solid #b79562;color:var(--gold2)}
+.stage{display:flex;align-items:center;gap:12px}
+.stage .seal{display:grid;justify-items:center;font:700 13px/1.2 var(--serif);padding:5px 5px;background:linear-gradient(#a64d30,#6e2818);border:1px solid #e8b766;border-radius:3px;text-shadow:none}.seal i{font-style:normal}
+.stage strong{font:700 46px/1.1 var(--serif);letter-spacing:.1em;color:#fff3d1}
+.state{display:flex;align-items:center;gap:6px;margin:10px 0 14px;font-size:14px;color:#d9f3e4}
+.state::before{content:'';width:8px;height:8px;transform:rotate(45deg);background:#7ed8b7;box-shadow:0 0 8px #7ed8b7}
+.exp .go{width:min(66%,280px);height:54px;font-size:19px;letter-spacing:.06em}
+.dun{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 12px}
+.dun div{height:88px;border-radius:8px;border:1px solid var(--e);background:radial-gradient(circle at 50% 34%,var(--g),#131e27 78%);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:8px;font-weight:600;font-size:14px;position:relative}
+.dun img{position:absolute;top:1px;width:62px;height:62px;mix-blend-mode:screen}
+.supply{position:relative;margin:10px 12px 12px;height:62px;border-radius:8px;border:1px solid #67593f;background:linear-gradient(118deg,#2a3841,#19252d 85%);display:flex;align-items:center;gap:11px;padding:0 10px 0 13px}
+.supply>svg{color:var(--gold)}.supply div{flex:1}.supply b{display:block;font-size:15px}.supply b em{font-style:normal;color:var(--gold2)}.supply small{font-size:12px;color:var(--dim)}
+.supply .line{width:84px;height:40px;font-weight:700;font-size:15px;background:linear-gradient(115deg,#5a462d,#352d24)}
+
+/* 卡牌 */
+.rhead{height:64px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;background:linear-gradient(90deg,#0b1825e6,#0d182a40),var(--pass) 70% 38%/cover;border-bottom:1px solid #9b7443}
+.rhead h1{font:700 24px var(--serif);letter-spacing:.1em;color:#fff1ce;text-shadow:0 1px 5px #000}
+.rhead span{flex:1;color:#ffdc9c;font-weight:600;text-shadow:0 1px 4px #000}
+.ib{width:40px;height:40px}.rhead .gold{height:40px;padding:0 17px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 10px 0}
+.card{position:relative;aspect-ratio:3/4.35;border-radius:8px;overflow:hidden;border:1px solid var(--q);background:#101921}
+.card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.card::after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 60%,#0a1017e0 90%)}
+.card .q{position:absolute;z-index:1;left:0;top:0;font:italic 700 15px/23px Georgia,serif;color:var(--q);background:#0a131bd9;padding:0 7px;border-radius:0 0 8px}
+.card .up{position:absolute;z-index:1;right:0;top:0;font-size:12px;line-height:20px;padding:0 6px;background:#973d24;color:#fff1d4;border-radius:0 0 0 7px}
+.card .nm{position:absolute;z-index:1;left:0;right:0;bottom:7px;text-align:center;text-shadow:0 1px 3px #000}
+.card .nm b{display:block;font:700 18px/1.2 var(--serif);color:#ffeed1}
+.card .nm span{display:flex;justify-content:center;align-items:center;gap:6px;font-size:12px;color:#eee9dc}
+.stars{display:inline-flex;color:#ffd778}.stars svg{fill:currentColor;stroke:none}
+
+/* 阵位 */
+.form{background:linear-gradient(#0d1a26b8,#0d1922d9 45%,#0d1922f2),var(--pass) 84% 0/auto 100%}
+.fhead{flex:none;display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px;gap:12px}
+.pw{line-height:1.1}.pw small{display:block;font-size:12px;color:var(--dim);margin-bottom:2px}.pw b{font:700 27px Georgia,serif;color:var(--gold2);text-shadow:0 2px 6px #000}
+.tip1{height:38px;padding:0 8px 0 13px;border-radius:19px;font-weight:600}
+.rows{flex:1;display:flex;flex-direction:column;padding:0 12px;gap:7px}
+.rowt{display:flex;align-items:center;gap:10px;font:700 14px var(--serif);letter-spacing:.3em;color:#ffe3a8;text-indent:.3em}.rowt::before,.rowt::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,#a9814a)}.rowt::after{transform:scaleX(-1)}
+.slots{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;min-height:0}
+.slots .card{aspect-ratio:auto;height:100%}.slots .card img{object-position:50% 12%}
+.slots .card .nm b{font-size:17px}
+.acts{flex:none;display:flex;gap:9px;padding:11px 12px 12px}.acts .line{width:92px}.acts button{height:50px;font-size:15px}.acts .gold{flex:1;font-size:18px;letter-spacing:.06em}
+
+/* 背包 */
+.btabs{flex:none;display:grid;grid-template-columns:repeat(3,1fr);background:#14202a;border-bottom:1px solid #6b5a3e}
+.btabs div{height:50px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:15px;color:#b7c1c3;position:relative}
+.btabs .on{color:var(--gold2);font-weight:700;background:linear-gradient(transparent,#a36b2838)}.btabs .on::after{content:'';position:absolute;bottom:-1px;inset-inline:18%;height:2px;background:#ffdb87}
+.bag{flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:max-content;gap:9px;padding:12px;overflow:hidden}
+.cell{aspect-ratio:1;border-radius:9px;border:1px solid var(--q,#4a5358);background:radial-gradient(circle at 50% 42%,#2a3a45,#101920 82%);position:relative;overflow:hidden;box-shadow:inset 0 0 14px #0007}
+.cell img{position:absolute;inset:4%;width:92%;height:92%;mix-blend-mode:screen}
+.cell b{position:absolute;right:7px;bottom:4px;font-size:15px;color:#fff4dc;text-shadow:0 0 3px #000,0 1px 3px #000}
+.cell.off{border-color:#3b474e}.cell.off img{opacity:.55;filter:grayscale(.35)}
+.cell.void{border-color:#26323a;background:#0f181f;box-shadow:none}
+.cell .use{position:absolute;left:6px;top:6px;width:18px;height:18px;border-radius:50%;background:#973d24;display:grid;place-items:center;color:#fff1d4}
+.cell.pick{border-color:#ffe0a1;box-shadow:0 0 0 2px #ffe0a166}
+.tools{flex:none;display:flex;align-items:center;gap:8px;padding:11px 12px 0}.tools .set{flex:1;height:40px;justify-content:space-between;padding:0 10px 0 13px;font-weight:600}
+.foot{flex:none;padding:10px 12px 12px}.foot .gold{width:100%;height:50px;font-size:17px}
+
+/* 引导气泡 */
+.ring{position:absolute;z-index:6;border:2px solid #ffe0a1;border-radius:9px;box-shadow:0 0 0 4px #ffe0a13d,0 0 22px #ffc95d99}
+.bubble{position:absolute;z-index:6;background:linear-gradient(#fff5dc,#f3dfb4);color:#3a2510;border-radius:12px;padding:12px 10px 12px 15px;font-size:16px;font-weight:700;box-shadow:0 8px 24px #000a;display:flex;align-items:center;gap:10px}
+.bubble::after{content:'';position:absolute;bottom:-7px;right:44px;width:15px;height:15px;transform:rotate(45deg);background:#f3dfb4}
+.bubble svg{color:#8a6a3c;stroke-width:2.2}
+
+/* 抽屉 */
+.mask{position:absolute;inset:0;background:#050b11a8;z-index:4}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:5;border-radius:16px 16px 0 0;border:1px solid #a18456;border-bottom:0;background:linear-gradient(118deg,#26363f,#19252d 85%);padding:22px 16px 18px;box-shadow:0 -10px 40px #000a}
+.sheet::before{content:'';position:absolute;top:8px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:#8c7b5c}
+.menu{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.menu div{display:grid;justify-items:center;gap:8px;font-size:14px}.menu i{width:56px;height:56px;border-radius:14px;display:grid;place-items:center;border:1px solid #8c7048;background:#121d26;color:var(--gold2)}
+.it{display:flex;gap:14px;align-items:center}.it .cell{width:84px;flex:none}.it h2{font:700 21px var(--serif);color:#fff1ce;margin-bottom:5px}.it p{font-size:15px}.it small{font-size:13px;color:var(--dim);display:block;margin-top:3px}
+.two{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:18px}.two button{height:50px;font-size:16px}
+@media(max-height:700px){.stage strong{font-size:36px}.state{margin:6px 0 10px}.exp .go{height:46px;font-size:17px}.dun div{height:74px}.dun img{width:50px;height:50px}.supply{height:56px;margin:8px 12px 9px}.rail{gap:7px}.rail i{width:36px;height:36px}.exp .hero{padding-bottom:12px}.fhead{padding:8px 14px 7px}.acts{padding:8px 12px 9px}.acts button{height:44px}.pw b{font-size:23px}}
+</style></head><body><script>
+const P={relics:'M12 2l7 5v9l-7 6-7-6V7zM5 7l7 4 7-4m-7 4v11M9 5l6 4',skillMat:'M5 21C1 13 9 10 8 4l4 4 3-6c2 5 10 14 2 19M9 21c-2-4 3-6 3-9 2 2 6 6 3 9z',shards:'M3 9l8-7-1 11zM4 13l6 4-6 4zM14 3l7 6-8 11 3-10z',expedition:'M2 2l5 1 12 14-2 2L3 7z M14 19l5-5m-1 4 4 4M13 8l4-5 5-1-1 5-5 5M9 15l-4 4-2-2 4-4m-4 1 7 7m-4-3-4 4',temple:'M9 4h11a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 6L4 7a1 1 0 0 0-1 1l3 12 2-.5M14.5 8.5l1.2 2.6 2.8.3-2.1 1.9.6 2.8-2.5-1.4-2.5 1.4.6-2.8-2.1-1.9 2.8-.3z',formation:'M12 1l5 5-5 5-5-5zM6 8l5 5-5 5-5-5zM18 8l5 5-5 5-5-5zM12 15l4 4-4 4-4-4z',forge:'M8 5V3h8v2M4 10l2-5h12l2 5v10l-8 2-8-2zM4 10l8 2 8-2M9 16h6M12 12v2',legacy:'M12 2l4 6-4 11-4-11z M10 19C4 16 2 11 2 7l5 4m7 8c6-3 8-8 8-12l-5 4M3 19l9 3 9-3',next:'M9 4l8 8-8 8',settings:'M10 2h4l.7 3 2 .9 2.7-1.3 2 3.6-2.1 2.1v3.4l2.1 2.1-2 3.6-2.7-1.3-2 .9-.7 3h-4l-.7-3-2-.9-2.7 1.3-2-3.6 2.1-2.1v-3.4L2.6 8.2l2-3.6 2.7 1.3 2-.9zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0',map:'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17',gift:'M2 8h20v4H2zM4 12v9h16v-9M12 8v13m0-13C2 8 4 0 8 3q2 1 4 5 2-4 4-5c4-3 6 5-4 5z',search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l7 7',filter:'M2 6h5m5 0h10M2 17h10m5 0h5M7 4h5v4H7zM12 15h5v4h-5z',close:'M5 5l14 14M19 5 5 19',star:'M12 1l3 7 8 .8-6 5.4 1.8 8L12 18l-6.8 4.2L7 14.2 1 8.8 9 8z',bond:'M10 7l3-3a5 5 0 0 1 7 7l-3 3M14 17l-3 3a5 5 0 0 1-7-7l3-3m1 6 8-8',mail:'M2 5h20v14H2zM2 5l10 8L22 5M2 19l7-8m13 8-7-8',cal:'M3 5h18v16H3zM3 10h18M8 2v5m8-5v5M8 15l3 3 5-5',list:'M4 4h16v5H4zM4 13h16v5H4zM8 6.5h.01M8 15.5h.01',more:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',save:'M4 3h13l4 4v14H4zM8 3v6h8V3M8 21v-8h9v8',order:'M4 5h9M4 12h13M4 19h17M17 3l3 2-3 2',pixel:'M8 2h8v6H8zM5 10h14v7H5zM8 17v5m8-5v5',broom:'M14 2l-3 9M6 11h11l2 10H4zM9 21l1-5m4 5-1-5'};
+const I=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`;
+const A='../../public/',res=k=>`${A}resources/${k}.webp`,Q={SSR:'--ssr',SR:'--sr',R:'--r',N:'--n'};
+const top_=`<header class="top"><span class="res"><img src="${res('silver')}">5.0万</span><span class="res"><img src="${res('rift-crystal')}">6,000</span><i class="sp"></i>${I('mail',22)}${I('settings',22)}</header>`;
+const nav=on=>`<nav class="nav">${[['expedition','远征'],['temple','卡牌'],['formation','阵位'],['forge','背包'],['legacy','传承']].map(([k,l])=>`<div class="${k===on?'on':''}">${I(k,23)}${l}</div>`).join('')}</nav>`;
+const heroes=[['xiangyu','项羽','SSR',1],['hanxin','韩信','SSR',1],['huatuo','华佗','SR',1],['caocao','曹操','R',1],['zhaoyun','赵云','R',1],['zhangfei','张飞','R',1],['fuhao','妇好','N'],['caiwenji','蔡文姬','N'],['taoyuanming','陶渊明','N'],['lishizhen','李时珍','N']];
+const card=([id,n,q,up],full)=>`<div class="card" style="--q:var(${Q[q]})"><img src="${A}portraits/${id}.webp">${full?`<span class="q">${q}</span>${up?'<span class="up">上阵</span>':''}`:''}<div class="nm"><b>${n}</b><span>${full?`<i class="stars">${I('star',12)}</i>`:''}Lv5</span></div></div>`;
+const H=id=>heroes.find(h=>h[0]===id);
+const exp=()=>`<main class="body exp"><div class="art"></div><section class="hero"><div class="chapter">第一章　荒原之息</div><div class="rail">${[['cal','签到',1],['map','路线'],['list','关卡']].map(([i,l,d])=>`<div><i>${I(i,20)}${d?'<b class="dot"></b>':''}</i><span>${l}</span></div>`).join('')}</div><div class="stage"><span class="seal"><i>第</i><i>5</i><i>关</i></span><strong>荒垒</strong></div><div class="state">战力充足${I('next',13)}</div><button class="gold go">${I('expedition',21)}挑战</button></section><section class="dun">${[['relics/set_zhanshen_1','遗物副本','#947044','#5d472b'],['resources/skillMatWater','技能副本','#52788d','#2a5470'],['resources/relicStoneTier1','强化副本','#4f795f','#355a45']].map(([i,l,e,g])=>`<div style="--e:${e};--g:${g}"><img src="${A}${i}.webp">${l}</div>`).join('')}</section><section class="supply">${I('gift',28)}<div><b>补给可领 <em>12</em> 次</b><small>还有 3 条可开启 ›</small></div><button class="line" id="claim">领取</button></section></main>`;
+const roster=()=>`<main class="body"><header class="rhead"><h1>卡牌</h1><span>10 / 72</span><button class="line ib">${I('search',19)}</button><button class="line ib">${I('filter',19)}</button><button class="gold">招募</button></header><div class="grid">${heroes.map(h=>card(h,1)).join('')}</div></main>`;
+const form=()=>`<main class="body form"><header class="fhead"><div class="pw"><small>编队战力</small><b>5,539</b></div><button class="line tip1">${I('bond',17)}护盾流已成型${I('next',14)}</button></header><section class="rows"><div class="rowt">前排</div><div class="slots">${['xiangyu','hanxin','zhangfei'].map(i=>card(H(i))).join('')}</div><div class="rowt">后排</div><div class="slots">${['huatuo','zhaoyun','caocao'].map(i=>card(H(i))).join('')}</div></section><footer class="acts"><button class="line">${I('more',18)}更多</button><button class="gold">一键编队</button></footer></main>`;
+const btabs=on=>`<div class="btabs">${[['relics','遗物'],['skillMat','材料'],['shards','碎片']].map(([k,l])=>`<div class="${k===on?'on':''}">${I(k,19)}${l}</div>`).join('')}</div>`;
+const fill=n=>'<div class="cell void"></div>'.repeat(n);
+const mats=[['expBookSmall',10,'--r'],['expBookLarge',2,'--sr'],['skillMatGold'],['skillMatWood'],['skillMatWater'],['skillMatFire'],['skillMatEarth'],['relicStoneTier1'],['relicStoneTier2'],['relicStoneTier3']];
+const bag=pick=>`<main class="body">${btabs('skillMat')}<div class="bag">${mats.map(([k,n,q],i)=>`<div class="cell ${n?'':'off'} ${pick&&!i?'pick':''}" ${q?`style="--q:var(${q})"`:''}><img src="${res(k)}">${n?`<b>${n}</b>`:''}</div>`).join('')}${fill(2)}</div></main>`;
+const rel=[['zhanshen_1','SSR',12,1],['bingjie_1','SSR',10,1],['qingming_1','SSR',8,1],['xuanwu_2','SR',9,1],['shangzhan_2','SR',6,1],['tanpo_1','SSR',3],['jixie_1','SSR',1],['zhanshen_2','SR',5,1],['huichun_2','SR',4],['lingqi_2','SR',1],['shengming_3','R',3],['jiangtun_3','R',2],['liuhe_3','R',1],['tanpo_4','R',1],['zhanshen_3','R',1],['xuanwu_5','N',1],['huichun_5','N',1],['lingqi_5','N',1],['bingjie_4','R',1],['qingming_4','R',1]];
+const relics=()=>`<main class="body">${btabs('relics')}<div class="tools"><button class="line set">套装已集齐 3 / 12${I('next',14)}</button><button class="line ib">${I('filter',19)}</button><button class="line ib">${I('broom',19)}</button></div><div class="bag">${rel.map(([k,q,l,u])=>`<div class="cell" style="--q:var(${Q[q]})"><img src="${A}relics/set_${k}.webp">${u?`<i class="use">${I('formation',12)}</i>`:''}<b>+${l}</b></div>`).join('')}</div><div class="foot"><button class="gold">获取遗物</button></div></main>`;
+const F={expedition:['expedition',exp],roster:['temple',roster],formation:['formation',form],bag:['forge',()=>bag()],relics:['forge',relics],
+guide:['expedition',exp,()=>{const b=document.querySelector('#claim').getBoundingClientRect(),W=innerWidth;return `<div class="ring" style="left:${b.left-5}px;top:${b.top-5}px;width:${b.width+10}px;height:${b.height+10}px"></div><div class="bubble" style="right:12px;bottom:${innerHeight-b.top+18}px">点「领取」收下补给${I('close',15)}</div>`}],
+more:['formation',form,()=>`<div class="mask"></div><section class="sheet"><div class="menu">${[['save','预设'],['order','出手顺序'],['bond','羁绊'],['pixel','像素小人']].map(([i,l])=>`<div><i>${I(i,25)}</i>${l}</div>`).join('')}</div></section>`],
+item:['forge',()=>bag(1),()=>`<div class="mask"></div><section class="sheet"><div class="it"><div class="cell" style="--q:var(--r)"><img src="${res('expBookSmall')}"><b>10</b></div><div><h2>基础训练手册</h2><p>给一名队员 1,000 经验</p><small>主线关卡掉落</small></div></div><div class="two"><button class="line">去获取</button><button class="gold">使用</button></div></section>`]};
+const [n,f,after]=F[new URLSearchParams(location.search).get('f')]||F.expedition;
+document.body.innerHTML=`<div class="shell">${top_}${f()}${nav(n)}</div>`;
+if(after)document.querySelector('.shell').insertAdjacentHTML('beforeend',after());
+</script></body></html>

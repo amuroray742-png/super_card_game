@@ -128,9 +128,6 @@ body {
   border-color: #a18456;
   box-shadow: 0 12px 40px #0007;
 }
-.shell .sticky-top {
-  background: #14202af7;
-}
 .shell .panel-title,
 .shell .page-title {
   color: #f2d49c;
@@ -213,7 +210,7 @@ body {
 }
 @media (max-width: 380px) {
   .shell .top:has(.top-back) .res-bar .res-item {
-    font-size: 11.5px;
+    font-size: 12px;
     gap: 2px;
   }
   .shell .top:has(.top-back) .res-bar {
