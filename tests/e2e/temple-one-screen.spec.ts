@@ -1,28 +1,11 @@
 import { test, expect, type Page } from '@playwright/test'
 import { dismissOfflineReport, importFixture } from './helpers'
+import { getHero } from '../../src/core/config/heroes/index.ts'
 import { applyTempleFixture } from '../../tools/capture/temple-fixture.ts'
 
 /**
- * **圣殿页「主操作在首屏」**（AGENTS.md 铁律 #70）。
- *
- * ## 这条用例守什么
- *
- * 圣殿是**列表型**页面（英灵随拥有量线性变长），口径同铁律 #69：
- * 列表可以滚，但**主操作必须在首屏**。
- *
- * 旧版圣殿页是「收藏概览 / 每日 / 筛选」三块面板纵向堆叠在英灵网格上方
- * ⇒ 页面叫「圣殿」，**首屏却看不到英灵**。
- *
- * 另外三条是本轮顺手修掉的缺陷：
- * - 「已收藏」旁的稀有度数字写的是**名册规模**（SSR 12）而不是**已拥有数**（数据说谎）；
- * - 从英灵详情页返回，列表滚回顶部；
- * - 搜索只认中文名，`pinyin`（无调 id）搜不了。
- *
- * ## 首屏判定口径
- *
- * 视口 360×640 − 顶栏 48 − 底栏 58 = **内容区 534px**；
- * 底栏是 `.body` 的 flex 兄弟节点（**不叠内容**）⇒ 首屏底边 = **582px**。
- * 断言「在首屏内」= `boundingBox().y + height ≤ 582`。
+ * 卡牌页：第一屏就要看到队员，招募、搜索和筛选不用滚动就能点到。
+ * 视口 360×640，底栏 58px，首屏底边在 582px。
  */
 test.use({ viewport: { width: 360, height: 640 } })
 
@@ -62,39 +45,22 @@ async function gotoTemple(page: Page): Promise<void> {
   await expect(page.locator('.hero-cell').first()).toBeVisible()
 }
 
-test.describe('营地页：首屏可达 + 速览抽屉', () => {
-  test('首屏：概览行 / 筛选行 / 队员网格都在，主操作都在首屏内', async ({ page }) => {
+test.describe('卡牌页：首屏可达 + 速览抽屉', () => {
+  test('首屏：招募、搜索、筛选和至少 6 张卡', async ({ page }) => {
     await importTempleFixture(page, 'tmpfirst')
     await gotoTemple(page)
 
-    // 主操作：召唤入口（核心循环，铁律 #10）+ 每日入口 + 筛选按钮
-    const gacha = page.getByRole('button', { name: '前往招募', exact: true })
-    await expect(gacha).toBeVisible()
-    const gachaBox = await gacha.boundingBox()
-    expect(gachaBox!.y + gachaBox!.height, '「前往招募」落在首屏之外').toBeLessThanOrEqual(
-      FIRST_SCREEN_BOTTOM,
-    )
-    expect(await inFirstScreen(page, 'daily-entry'), '「每日」入口落在首屏之外').toBe(true)
-    expect(await inFirstScreen(page, 'temple-filter-open'), '「筛选」按钮落在首屏之外').toBe(true)
-
-    // 首屏至少 6 位英灵完整可见（列表可滚，但首屏必须看得到东西）
+    for (const id of ['temple-gacha', 'temple-search-open', 'temple-filter-open']) {
+      expect(await inFirstScreen(page, id), `${id} 落在首屏之外`).toBe(true)
+    }
     expect(await countInFirstScreen(page, '.hero-cell')).toBeGreaterThanOrEqual(6)
-  })
+    await expect(page.getByTestId('temple-owned-count')).toHaveText('24 / 72')
 
-  test('收藏分布写的是**已拥有**数，不是名册规模（数据不许说谎）', async ({ page }) => {
-    await importTempleFixture(page, 'tmpdist')
-    await gotoTemple(page)
+    // 卡面只留稀有度、名字、星级、等级和上阵标记
+    await expect(page.locator('.hero-cell').first()).toHaveText(/^\s*SSR\s*上阵\s*项羽\s*\d\s*Lv\d+\s*$/)
 
-    const dist = page.getByTestId('temple-distribution')
-    await expect(dist).toBeVisible()
-    // 前置存档：SSR / SR / R / N 各 6 位
-    await expect(dist).toContainText('SSR 6')
-    await expect(dist).toContainText('SR 6')
-    // ⚠ 名册规模是 SSR 12 / SR 24 / R 24 / N 12 ⇒ 出现即说明写错了口径
-    await expect(dist).not.toContainText('SSR 12')
-    await expect(dist).not.toContainText('SR 24')
-    // 上阵人数也要写出来
-    await expect(dist).toContainText('上阵 6/6')
+    await page.getByTestId('temple-gacha').click()
+    await expect(page).toHaveURL(/#\/gacha/)
   })
 
   test('点队员 → 速览抽屉（**不跳页**），「查看详情」才进详情页', async ({ page }) => {
@@ -164,10 +130,14 @@ test.describe('营地页：首屏可达 + 速览抽屉', () => {
     // 条件写进 URL（返回时条件还在 ⇒ 组件重建也不丢）
     await expect(page).toHaveURL(/role=/)
 
-    // 网格里全是猛将
-    const lines = await page.locator('.hero-cell .hero-line').allInnerTexts()
-    expect(lines.length).toBeGreaterThan(0)
-    for (const line of lines) expect(line).toContain('猛将')
+    // 网格里全是猛将，筛选图标上有角标
+    const cells = await page.locator('.hero-cell').all()
+    expect(cells.length).toBeGreaterThan(0)
+    for (const cell of cells) {
+      const id = (await cell.getAttribute('data-testid'))!.replace('temple-hero-', '')
+      expect(getHero(id).role).toBe('猛将')
+    }
+    await expect(page.getByTestId('temple-filter-badge')).toHaveText('1')
 
     // 再开抽屉 → 清除全部 → 恢复全量
     await page.getByTestId('temple-filter-open').click()
@@ -181,6 +151,9 @@ test.describe('营地页：首屏可达 + 速览抽屉', () => {
     await importTempleFixture(page, 'tmpsearch')
     await gotoTemple(page)
 
+    await expect(page.getByTestId('temple-search')).toHaveCount(0)
+    await page.getByTestId('temple-search-open').click()
+    await expect(page.getByTestId('temple-search')).toBeFocused()
     await page.getByTestId('temple-search').fill('xiangyu')
     await expect(page.locator('.hero-cell')).toHaveCount(1)
     await expect(page.locator('.hero-cell').first()).toContainText('项羽')
@@ -188,6 +161,11 @@ test.describe('营地页：首屏可达 + 速览抽屉', () => {
     await page.getByTestId('temple-search').fill('孙武')
     await expect(page.locator('.hero-cell')).toHaveCount(1)
     await expect(page.locator('.hero-cell').first()).toContainText('孙武')
+
+    // 再点一次图标收起搜索框，恢复全部队员
+    await page.getByTestId('temple-search-open').click()
+    await expect(page.getByTestId('temple-search')).toHaveCount(0)
+    await expect(page.locator('.hero-cell')).toHaveCount(24)
   })
 
   test('排序：默认首位是稀有度最高的，等级排序首位是等级最高的', async ({ page }) => {

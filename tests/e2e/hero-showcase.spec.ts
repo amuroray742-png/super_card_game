@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { importFixture, dismissOfflineReport } from './helpers'
+import { openFormationMore, importFixture, dismissOfflineReport, pickRelics } from './helpers'
 import { applyTempleFixture } from '../../tools/capture/temple-fixture.ts'
 import { buildBackpackFixture } from '../../tools/capture/relic-fixture.ts'
 import { EXP_BOOK } from '../../src/core/config/economy.ts'
@@ -66,7 +66,7 @@ test('小屏六个像素阵位和卡面对应相同的队员，切换后仍能�
   await expect(slots.locator('.formation-slot-portrait')).toHaveCount(6)
   await dismissOfflineReport(page)
   const names = await slots.allTextContents()
-  await page.getByTestId('formation-view').click()
+  await openFormationMore(page, 'view')
   await expect(slots.locator('.hero-pixel')).toHaveCount(6)
   expect(await slots.allTextContents()).toEqual(names)
   await expect(slots.last()).toBeInViewport({ ratio: 1 })
@@ -105,13 +105,11 @@ test('训练前显示的预计战力与服务端结算一致', async ({ page }) 
 test('遗物推荐展示个人和编队试算，勾选批量条完整显示', async ({ page }) => {
   await importFixture(page, 'p21bag', (save) => Object.assign(save, buildBackpackFixture()))
   await page.goto('/#/forge?tab=relics')
-  const check = page.getByTestId('relic-check').first()
-  await expect(check).toBeVisible()
+  await expect(page.getByTestId('relic-open').first()).toBeVisible()
   await dismissOfflineReport(page)
-  await check.check()
-  await expect(page.locator('.relic-cell.checked')).toHaveCount(1)
+  await pickRelics(page, 1)
   await expect(page.getByTestId('relic-batch-decompose')).toBeInViewport({ ratio: 1 })
-  await check.uncheck()
+  await page.getByTestId('relic-select').click()
   await page.getByTestId('relic-open').first().click()
   await page.getByTestId('relic-equip').click()
   const best = page.locator('.picker-row.suggested')

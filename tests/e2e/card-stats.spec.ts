@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test'
-import { giveTeam, importFixture } from './helpers'
+import { openFormationMore, giveTeam, importFixture } from './helpers'
 
 /**
  * **卡牌功能优化**（2026-12-01）：两项玩家可见的改动。
@@ -188,7 +188,7 @@ test.describe('英灵详情的主线搭档', () => {
     }
 
     await page.goto('/#/formation')
-    await page.getByTestId('formation-bond-open').click()
+    await openFormationMore(page, 'bond-open')
     const sheet = page.getByTestId('team-bond-sheet')
     for (const c of cases) {
       await expect(sheet.getByTestId('team-bond-progress-' + c.pair)).toHaveText(c.tag)

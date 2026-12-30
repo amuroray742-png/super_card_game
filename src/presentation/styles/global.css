@@ -162,21 +162,13 @@ select {
   cursor: not-allowed;
 }
 
-/**
- * **教学限制中的控件**（置灰 + 一句解释；不隐藏、不静默拒绝）。
- *
- * ⚠ 配 `aria-disabled="true"` 而不是 `disabled`：
- *   按钮**仍可点**，点一下要给出解释（玩家要知道先做什么），
- *   真正拦住动作的是**服务端**（core 在动作层拒收，铁律 #11）。
- *   ⇒ `disabled` 会让点击直接被浏览器吞掉 ⇒ 那就是「静默拒绝」。
- */
+/* 引导没做完时先拦住的按钮。仍然能点，点了会说明要先做什么。 */
 .is-restricted {
   opacity: 0.45;
   cursor: not-allowed;
   filter: grayscale(0.55);
 }
 
-/** 受限控件旁边那一句解释（文案只有一份：错误码表） */
 .guide-lock-hint {
   font-size: 12px;
   color: #e0a06a;
@@ -246,7 +238,7 @@ select {
   display: inline-block;
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   border: 1px solid var(--c-line-2);
   color: var(--c-text-dim);
   line-height: 1.6;
@@ -524,13 +516,32 @@ select {
   border: 1px solid var(--c-line-2);
   background: var(--c-panel-2);
   color: var(--c-text-dim);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .chip-sm.on {
   border-color: var(--c-gold);
   color: var(--c-gold-2);
   background: #2a2419;
+}
+
+.filter-seg {
+  padding: 6px 0;
+}
+
+.filter-seg + .filter-seg {
+  border-top: 1px solid var(--c-line);
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+@media (max-height: 700px) {
+  .filter-chips { margin-top: 3px; }
 }
 
 /* ── 通道行（挂机四通道的紧凑摘要） ───────────────────────── */
@@ -616,21 +627,9 @@ select {
   align-items: flex-end;
 }
 
-/**
- * ⚠ **抽屉给引导说明卡让位**（`--guide-card-h` = 说明卡占位高度，由引导层写入）。
- *
- * **为什么**：引导说明卡贴底（z-index 145）且抽屉也贴底（z-index 140）
- *   ⇒ 两者**必然重叠**；卡片虽然不吃点击，卡片里的**按钮**却会吃
- *   ⇒ 抽屉底栏的「保存当前编队」「看过了」被卡片按钮**截走**（点不动）。
- *
- * **怎么让**：把抽屉底边**抬起来** `--guide-card-h`（= 卡片高度 + 8px 间隙），
- *   卡片就落在抽屉**下面**，两者不再重叠。
- *   变量不存在时（没有教学在提示）⇒ `0px` ⇒ 布局与从前**一模一样**。
- */
 .sheet {
   width: 100%;
-  max-height: calc(76vh - var(--guide-card-h, 0px));
-  margin-bottom: var(--guide-card-h, 0px);
+  max-height: 76vh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   background: var(--c-panel);
@@ -662,66 +661,9 @@ select {
   padding: 16px;
 }
 
-/* ── 吸顶 / 吸底工具条 ───────────────────────────────────── */
-
-/**
- * **吸顶条**：内容滚动时钉在可视区顶部（仓库的容量条 + 筛选）。
- *
- * ⚠ z-index 取 4：**低于** `.offline-bar`（5）——
- *   离线提示条也钉在 `top: 0`，两者同位时离线提示必须压住工具条
- *   （否则离线提示被半截盖住，看不清「只能看不能改」）。
- * ⚠ 用负 margin 抵消 `.page` 的 12px 内边距 ⇒ 条是**通栏**的，
- *   不会在左右各留一道缝。
- */
-.sticky-top {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: -12px -12px 8px;
-  padding: 8px 12px;
-  background: rgba(20, 18, 15, 0.96);
-  border-bottom: 1px solid var(--c-line);
-  backdrop-filter: blur(8px);
-}
-
-/**
- * **吸底条**：勾选后出现的批量操作条（钉在可视区底部）。
- *
- * ⚠ 只在「有选中项」时渲染 —— 平时不渲染就**不占首屏空间**
- *   （AGENTS.md 铁律 #69：主操作必须在首屏，别让工具占位）。
- * ⚠ `bottom: 0` + 负 margin ⇒ 贴住内容区底部；底栏（`.tabs`）是
- *   `.body` 的 flex 兄弟节点，**不叠内容**，所以这里不需要再留 `--tab-h`。
- */
-.sticky-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 8px -12px -12px;
-  padding: 8px 12px;
-  background: rgba(20, 18, 15, 0.96);
-  border-top: 1px solid var(--c-line-2);
-  backdrop-filter: blur(8px);
-}
-
-.sticky-bar .sticky-left {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 /* ── 抽屉里的选择行 ───────────────────────────────────────── */
 
-/**
- * 抽屉内的「挑一个」列表行（选英灵 / 选关卡）。
- *
- * ⚠ 抽屉里不要再套一层 `.mask` 弹窗（双层遮罩会把人困住）——
- *   需要切换内容时，在**同一个抽屉内**换视图。
- */
+/** 抽屉里「挑一个」的列表行。换内容时在同一个抽屉里换，不叠第二层。 */
 .picker-row {
   display: flex;
   align-items: center;
@@ -734,28 +676,6 @@ select {
 
 .picker-row:last-child {
   border-bottom: none;
-}
-
-/**
- * **横向滚动的筛选行**（套装筛选 13 个 chip、五行筛选等）。
- *
- * ⚠ 固定单行 + 横向滚动：套装筛选 wrap 成 3 行会**吃掉 3 行首屏**
- *   （360×640 的内容区只有 534px）。
- */
-.scroll-row {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-
-.scroll-row::-webkit-scrollbar {
-  display: none;
-}
-
-.scroll-row > * {
-  flex: 0 0 auto;
 }
 
 /* ── 关卡网格 ─────────────────────────────────────────── */
@@ -817,15 +737,10 @@ select {
  * ⚠ **不要改 `.sheet` 本身**：遗物详情抽屉（`RelicDetailSheet`）依赖它
  *   「整体滚动」的行为，改了会回归。要固定底栏就另起一个类（列变体）。
  * ⚠ 主体滚动 + 底栏固定 ⇒ 底栏的操作键**永远不会被内容顶出可视区**。
- *
- * ⚠ **同样要让位给引导说明卡**（口径与 `.sheet` 一致）：
- *   底栏固定在抽屉底部 ⇒ 说明卡贴底时正好压在底栏上
- *   ⇒ 底栏的按钮点不动（这是「战术偏好」这条教学卡住的真实原因）。
  */
 .sheet-col {
   width: 100%;
-  max-height: calc(76vh - var(--guide-card-h, 0px));
-  margin-bottom: var(--guide-card-h, 0px);
+  max-height: 76vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -855,317 +770,44 @@ select {
   background: var(--c-panel);
 }
 
-/* ── 圣殿页（列表型：概览 + 筛选吸顶，卡片 3 列） ───────────────── */
-
-/**
- * 圣殿页顶部的**概览行**。
- *
- * ⚠ 这一行里必须有「前往召唤」与「每日」两个核心入口（铁律 #10）：
- *   召唤是核心循环，入口不许只剩一句纯文案。
- */
-.temple-overview {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.temple-count {
-  flex: 0 0 auto;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-/** 概览行里的进度条（吃掉剩余宽度） */
-.temple-bar {
-  flex: 1 1 auto;
-  min-width: 36px;
-}
-
-.temple-daily {
-  flex: 0 0 auto;
-  gap: 4px;
-}
-
-/** 收藏分布行（**已拥有**口径，不是名册规模） */
-.temple-dist {
-  display: flex;
-  gap: 6px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/** 筛选行（搜索框 + 筛选按钮，360px 下排成一行） */
-.temple-filter-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
+/* ── 队员搜索、筛选角标与星级（卡牌页、选人抽屉和速览共用） ──── */
 
 .temple-search {
   flex: 1 1 auto;
   min-width: 0;
-  height: 30px;
+  height: 36px;
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--c-line);
   background: var(--c-bg-2);
   outline: none;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .temple-search:focus {
   border-color: var(--c-line-2);
 }
 
-.temple-filter-btn {
-  flex: 0 0 auto;
-  gap: 4px;
-}
-
 /** 筛选按钮上的角标（有几个条件生效） */
 .temple-badge {
   display: inline-block;
-  min-width: 14px;
+  min-width: 17px;
   padding: 0 4px;
-  border-radius: 7px;
+  border-radius: 9px;
   background: var(--c-gold);
   color: #1a160f;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  line-height: 14px;
+  line-height: 17px;
   text-align: center;
 }
 
-/* ── 英灵网格（3 列紧凑卡片） ────────────────────────────────────── */
-
-/**
- * 圣殿页的英灵网格（紧凑 3 列）。
- *
- * ⚠ **不复用 `.tabs`**：底部导航栏也叫 `.tabs` —— v14 的量测脚本用 `.tabs`
- *   选到了背包分类行，首屏底边虚高 26px。
- * ⚠ 格子压到 3 行（头像 / 名字+星级 / 等级+定位）⇒ 首屏能放下 3 行 9 件。
- */
-.hero-grid-tight {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-  gap: 6px;
-}
-
-.hero-cell-tight {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 4px;
-  border-radius: 10px;
-  border: 1px solid var(--c-line);
-  background: var(--c-panel);
-  text-align: center;
-}
-
-.hero-cell-tight .portrait {
-  width: 72px;
-  height: 72px;
-}
-
-/** 稀有度角标（贴图标右上角，不单独占一行） */
-.hero-rarity {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  padding: 0 4px;
-  border-radius: 3px;
-  font-size: 9px;
-  line-height: 14px;
-}
-
-/** 「上阵中」徽标（贴图标左上角） */
-.hero-team {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  padding: 0 4px;
-  border-radius: 3px;
-  border: 1px solid var(--c-gold);
-  background: #2a2419;
-  color: var(--c-gold-2);
-  font-size: 9px;
-  line-height: 14px;
-}
-
-.hero-cell-tight .hero-name {
-  max-width: 100%;
-  font-size: 13px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/** 卡片副行（等级 / 定位 / 五行） */
-.hero-line {
-  max-width: 100%;
-  font-size: 11px;
-  line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/** 星级（跟名字同行） */
 .hero-stars {
   color: var(--c-gold);
-  font-size: 10px;
-  letter-spacing: -1px;
+  font-size: 14px;
 }
 
-/* ── 阵位页（决策型：整页零滚动，6 槽 + 概览占满首屏） ───────────── */
-
-/**
- * 阵位页的**概览行**（编队战力 + 上阵人数 + 羁绊入口）。
- *
- * ⚠ 阵位页是**决策型**页面（内容固定）⇒ 整页不许有纵向滚动（铁律 #68），
- *   所以每一行的高度都要省：这里只有一行，不堆面板。
- */
-.formation-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 0 8px;
-}
-
-.formation-power {
-  flex: 0 0 auto;
-  line-height: 1.2;
-}
-
-.formation-power b {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--c-gold-2);
-}
-
-.formation-count {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/** 操作行（主操作都在这一行，不许沉到第二屏） */
-.formation-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-bottom: 6px;
-}
-
-/**
- * 羁绊提示行：**离激活最近的那条 + 还差几个**。
- *
- * ⚠ 铁律 #27：养成规则必须在玩家眼前 —— 只写个数字玩家不知道要几个。
- */
-.formation-hint {
-  padding-bottom: 6px;
-  color: var(--c-text-dim);
-  line-height: 1.5;
-}
-
-.formation-hint b {
-  color: var(--c-gold-2);
-}
-
-/** 一排槽位（前排 3 / 后排 3） */
-.formation-row {
-  margin-bottom: 8px;
-}
-
-.formation-row-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 4px;
-  color: var(--c-gold);
-}
-
-/** 3 列槽位网格 */
-.formation-slots {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-
-/**
- * 槽位格（3:4 卡面）。
- *
- * ⚠ 用 3:4 而不是方形缩略：阵位页是「看我的队伍」的主视觉页，
- *   卡面完整比密度重要。
- */
-.formation-slot {
-  position: relative;
-  aspect-ratio: 3 / 4;
-  border-radius: 8px;
-  border: 1px dashed var(--c-line-2);
-  background: var(--c-bg-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  padding: 0;
-}
-
-.formation-slot.filled {
-  border-style: solid;
-  border-color: var(--c-gold);
-}
-
-.formation-slot-portrait {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border: none;
-  border-radius: 0;
-}
-
-.formation-slot-empty {
-  font-size: 12px;
-  color: var(--c-text-mute);
-}
-
-/** 槽位名牌条（压在卡面底部） */
-.formation-slot-name {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 3px 5px;
-  font-size: 11px;
-  color: #fdf4dd;
-  background: rgba(20, 18, 15, 0.78);
-}
-
-.formation-slot-name-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.formation-slot-meta {
-  flex: 0 0 auto;
-  font-size: 10px;
-  opacity: 0.8;
-}
-
-/** 空态（一个英灵都没有） */
-.formation-empty {
-  padding: 24px 0;
-}
+/* ── 阵位页选人抽屉 ─────────────────────────────────── */
 
 /**
  * 选人抽屉里的**一行英灵**（立绘 + 信息 + 战力）。

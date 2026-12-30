@@ -1,24 +1,9 @@
 <script setup lang="ts">
 /**
- * 圣殿页的**筛选 / 排序抽屉**（v15）。
+ * 卡牌页的筛选与排序抽屉。
  *
- * ## 为什么收进抽屉
- *
- * 旧版把 17 个筛选 chip（定位 6 / 五行 6 / 稀有度 5）分 3 行铺在页面上，
- * 直接把英灵网格挤到首屏之外 ⇒ 页面叫「圣殿」，首屏却看不到英灵。
- * 现在页面上只留一行（搜索框 + 筛选按钮），筛选维度全部收进这个抽屉，
- * 首屏留给英灵网格（AGENTS.md 铁律 #69：列表型页面的主操作必须在首屏）。
- *
- * ## 交互约定
- *
- * - **搜索词即时生效**（页面上的搜索框与这里共用同一个词），
- *   玩家打字时网格实时收敛；
- * - 其余维度是**草稿**：改完点「查看 N 位英灵」才写回 URL（`router.replace`），
- *   底栏的 N 是**草稿下的结果数**，玩家看得见「改了会剩多少」；
- * - 「清除全部」把草稿恢复成默认（不写回，点确认才生效）。
- *
- * ⚠ 口径全在 `presentation/utils/temple-filter.ts`（纯函数，可单测）——
- *   组件只负责摆 chip 与回传条件，**不自己写过滤逻辑**。
+ * 改动先存草稿，底栏实时显示会剩多少位，点确认才生效。
+ * 过滤和排序规则都在 `utils/temple-filter.ts`。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
@@ -40,13 +25,12 @@ const props = defineProps<{
   rows: TempleRow[]
   /** 当前已生效的条件（进抽屉时的快照） */
   filters: TempleFilters
-  /** 实时搜索词（与页面上的搜索框共用） */
+  /** 页面搜索框里的词，用来算结果数 */
   keyword: string
 }>()
 
 const emit = defineEmits<{
   (e: 'update', filters: TempleFilters): void
-  (e: 'update-keyword', keyword: string): void
   (e: 'close'): void
 }>()
 
@@ -125,18 +109,6 @@ onBeforeUnmount(() => unlockBodyScroll())
       </div>
 
       <div class="sheet-body">
-        <!-- 搜索（与页面上的搜索框共用同一个词，即时生效） -->
-        <div class="filter-seg">
-          <div class="tiny muted">搜索</div>
-          <input
-            :value="keyword"
-            class="temple-search"
-            placeholder="中文名或拼音，如 xiangyu"
-            data-testid="temple-filter-search"
-            @input="emit('update-keyword', ($event.target as HTMLInputElement).value)"
-          />
-        </div>
-
         <!-- 定位 -->
         <div class="filter-seg">
           <div class="tiny muted">定位</div>
@@ -264,25 +236,3 @@ onBeforeUnmount(() => unlockBodyScroll())
     </div>
   </div>
 </template>
-
-<style scoped>
-.filter-seg {
-  padding: 8px 0;
-  border-top: 1px solid var(--c-line);
-}
-
-.filter-seg:first-child {
-  border-top: none;
-}
-
-.filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 5px;
-}
-@media (max-height: 700px) {
-  .filter-seg { padding: 5px 0; }
-  .filter-chips { margin-top: 3px; }
-}
-</style>
