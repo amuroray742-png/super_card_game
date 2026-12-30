@@ -398,7 +398,7 @@ async function setupAccount(context: BrowserContext, page: Page, opts: Options):
   await injectSession(context, opts)
 
   const base = opts.url.replace(/\/$/, '')
-  await page.goto(`${base}/#/gacha`, { waitUntil: 'networkidle' })
+  await page.goto(`${base}/#/gacha`) // 新号会一直加载片头，等不到 networkidle
   await page.getByTestId('opening-skip').click()
   await page.getByTestId('gacha-buy-pack_newbie_ten').click()
   // ⚠ 抽卡演出会**停在 SSR 爆点等玩家点击**（不会自己演完），
@@ -426,7 +426,7 @@ async function runGachaShelfScenario(
 ): Promise<string> {
   await injectSession(context, opts)
   const base = opts.url.replace(/\/$/, '')
-  await page.goto(`${base}/#/gacha`, { waitUntil: 'networkidle' })
+  await page.goto(`${base}/#/gacha`) // 新号会一直加载片头，等不到 networkidle
   await page.getByTestId('opening-skip').click()
   await page.getByTestId('gacha-shelf').waitFor({ state: 'visible', timeout: 15_000 })
   await page.waitForTimeout(600)
@@ -462,7 +462,7 @@ async function runGachaRevealScenario(
 ): Promise<string> {
   await injectSession(context, opts)
   const base = opts.url.replace(/\/$/, '')
-  await page.goto(`${base}/#/gacha`, { waitUntil: 'networkidle' })
+  await page.goto(`${base}/#/gacha`) // 新号会一直加载片头，等不到 networkidle
   await page.getByTestId('opening-skip').click()
 
   // ⚠ **在点开之前**就把阶段记录器装上：
@@ -2527,6 +2527,8 @@ async function runTutorialScenario(
         await injectSession(ctx, opts, session)
 
         await p.goto(`${base}/#${shot.entry}`, { waitUntil: 'networkidle' })
+        // 竞技场的按钮在小屏首屏之外，滚到了才会提示
+        await p.locator(`[data-guide-anchor="${shot.anchor}"], [data-testid="${shot.anchor}"]`).first().scrollIntoViewIfNeeded()
         // 主线补给要攒够一次挂机才会提示
         await p.getByTestId('guide-card').waitFor({ state: 'visible', timeout: 20_000 }).catch(() => {
           throw new Error(`${tag} 20 秒内没等到引导气泡`)
