@@ -27,8 +27,8 @@ const messages = computed(() => {
     relic: [`通关遗窟可获得 ${count} 件遗物`, '前往挑战', firstRelicRoute],
     remind: ['给队员装备遗物，提升战力', '获取遗物', firstRelicRoute],
     equip: ['遗物已入库，给出战队员装备', '前往装备', '/forge?tab=relics'],
-    enhance: ['收集强化石，强化已装备的遗物', `去${DUNGEON_LABELS.enhance}`, '/dungeon?kind=enhance&suggest=1'],
-    skill: ['收集五行材料，提升队员技能', `去${DUNGEON_LABELS.skill}`, '/dungeon?kind=skill&suggest=1'],
+    enhance: ['收集强化石，强化已装备的遗物', `去${DUNGEON_LABELS.enhance}`, '/dungeon?kind=enhance'],
+    skill: ['收集五行材料，提升队员技能', `去${DUNGEON_LABELS.skill}`, '/dungeon?kind=skill'],
     sets: ['搭配同套遗物，激活套装效果', '查看套装', '/forge/sets'],
   } satisfies Record<ExpeditionTip, [string, string, string | typeof firstRelicRoute]>
 })

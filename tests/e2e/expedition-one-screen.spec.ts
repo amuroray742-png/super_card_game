@@ -167,7 +167,7 @@ test.describe('推征页：一屏可达', () => {
     await page.getByTestId('tip-go').click()
     const challenge = page.getByTestId(`dungeon-challenge-${FIRST_RELIC_STAGE.id}`)
     await expect(challenge).toBeInViewport({ ratio: 1 })
-    await expect(challenge).toHaveAttribute('data-intro-challenge', '')
+    await expect(page.getByTestId(`dungeon-stage-${FIRST_RELIC_STAGE.id}`)).toContainText('首件优待')
     const response = await waitForAction(page, 'dungeon.challenge', { trigger: () => challenge.click() })
     const { firstRelic } = response.result as { firstRelic: { uid: string } }
     // 重放玩家刚刚发出的挑战，确认结算仍指向同一件，且没有重复入库。

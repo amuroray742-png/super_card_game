@@ -1,0 +1,278 @@
+/* 副本页：场景图铺满，远景上选副本和难度，地面上看掉落和出战 */
+.dungeon-page.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding-top: 0;
+  overflow-x: clip;
+}
+.scene {
+  position: absolute;
+  inset: 48px 0 0;
+  background: no-repeat 50% 0 / cover;
+}
+.scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0a1119b8, #0a111959 21%, transparent 34%, #0b121a8c 52%, #0b121ae6 78%);
+}
+.kind-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  flex: none;
+  margin: 0 -12px;
+  border-bottom: 1px solid #a98349;
+  background: linear-gradient(#141f2b, #0e1720);
+}
+.kind-tabs button {
+  height: 48px;
+  border-bottom: 3px solid transparent;
+  color: var(--c-text-dim);
+  font-size: 15px;
+}
+.kind-tabs button[aria-pressed='true'] {
+  border-color: #ffdc95;
+  background: linear-gradient(transparent, #e8a34a33);
+  color: #ffe6b0;
+  font-weight: 700;
+}
+
+.variants {
+  position: relative;
+  display: flex;
+  justify-content: space-around;
+  flex: none;
+  gap: 4px;
+  margin-top: 10px;
+}
+.variants button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 52px;
+  color: #e9e4d6;
+  font-size: 14px;
+  text-shadow: 0 1px 4px #000;
+}
+.variants i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border: 1px solid #94754c;
+  border-radius: 50%;
+  background: #0f1922e6;
+}
+.variants img {
+  border-radius: 50%;
+  mix-blend-mode: screen;
+}
+.variants .locked img {
+  opacity: 0.32;
+  filter: grayscale(1);
+}
+.variants .game-icon {
+  position: absolute;
+  color: #e6d3ac;
+}
+.variants em {
+  position: absolute;
+  bottom: -5px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #2c6a57;
+  color: #dcfff1;
+  font-size: 12px;
+  font-style: normal;
+  line-height: 17px;
+}
+.variants button[aria-pressed='true'] {
+  color: #ffe6b0;
+  font-weight: 700;
+}
+.variants button[aria-pressed='true'] i {
+  border-color: #ffe08d;
+  box-shadow:
+    0 0 0 2px #ffe08d,
+    0 0 16px #ffb03699;
+}
+
+.stage-card {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+}
+.stage-card h2 {
+  margin: auto 0 12px;
+  padding-top: 12px;
+  color: #fff3d1;
+  font: 700 34px/1.2 var(--display-font);
+  letter-spacing: 0.1em;
+  text-shadow:
+    0 2px 10px #000,
+    0 0 3px #000;
+}
+.levels {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid #94754c;
+  border-radius: 8px;
+  background: #0f1922e6;
+}
+.levels button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 84px;
+  height: 40px;
+  color: var(--c-text-dim);
+  font-size: 15px;
+}
+.levels button + button {
+  border-left: 1px solid #5c4c35;
+}
+.levels button[aria-pressed='true'] {
+  background: linear-gradient(120deg, #6b4e2b, #3e3021);
+  color: #ffe6b0;
+  font-weight: 700;
+}
+.levels .game-icon {
+  color: #7ed8b7;
+}
+
+.ground {
+  width: 100%;
+  margin-top: auto;
+  padding-top: 14px;
+}
+.loot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 96px;
+}
+.loot img {
+  border: 1px solid #94754c;
+  border-radius: 10px;
+}
+.loot b,
+.loot span {
+  display: block;
+}
+.loot b {
+  margin-bottom: 2px;
+  color: #fff1ce;
+  font: 700 19px var(--display-font);
+}
+.loot span {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.set-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  margin-bottom: 7px;
+}
+.set-row b {
+  width: 42px;
+  color: #fff1ce;
+  font: 700 17px var(--display-font);
+  text-align: left;
+}
+.set-row img {
+  border: 1px solid var(--quality);
+  border-radius: 8px;
+}
+.set-row .off {
+  border-color: #4a545a;
+  opacity: 0.5;
+  filter: grayscale(0.7);
+}
+.relic-facts {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  font-size: 14px;
+}
+.state-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  margin: 4px 2px;
+  font-size: 14px;
+}
+.state-row button {
+  flex: none;
+  min-height: 34px;
+  padding: 0 4px;
+  color: var(--c-text-dim);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.good {
+  color: #a5ecd1;
+}
+.low {
+  color: #ffc49a;
+}
+.actions {
+  display: flex;
+  gap: 10px;
+}
+.actions .btn {
+  flex: 1;
+  height: 52px;
+  padding: 0;
+  font-size: 16px;
+}
+.actions .btn-primary {
+  flex: 1.5;
+  font-size: 18px;
+}
+
+.rates {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: center;
+}
+.rates th {
+  padding: 6px;
+  color: var(--c-text-dim);
+  font-weight: 500;
+}
+.rates td {
+  padding: 7px 6px;
+  border-top: 1px solid var(--c-line);
+}
+.rates .tag {
+  font-size: 13px;
+}
+.quota {
+  margin: 14px 0 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.quota b {
+  color: #ffe6b0;
+  font-size: 18px;
+}
+.sheet ul {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  color: var(--c-text-dim);
+  font-size: 14px;
+  line-height: 1.8;
+}

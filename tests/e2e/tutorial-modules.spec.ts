@@ -309,7 +309,7 @@ test.describe('引导 · 补给线（评审 §14 · B6：三条副本教学合�
       giveTeam(save, STRONG_TEAM, 60)
     })
 
-    await page.goto('/#/dungeon?kind=skill')
+    await page.goto('/#/dungeon?kind=skill&element=火')
     await expect(page.getByTestId('dungeon-kind-skill')).toBeVisible()
     await expectTeaching(page, 'dungeon_supply')
 

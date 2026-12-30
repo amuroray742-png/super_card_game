@@ -1976,9 +1976,7 @@ async function runBackpackScenario(
   await shoot('-dungeon.png')
 
   // ⑦ 强化副本页（三档石 + 每胜产量 + 设为挂机通道）
-  //    ⚠ 挂机改版 v11：副本页是「独立关卡」（存档 v12 共 42 关）平铺，
-  //    **变体不再是独立分组**，
-  //    断言落在关卡行上（关卡 id 唯一出处是 core 的 `dungeonStageId`）。
+  //    副本页一次显示一关，关卡 id 取 core 的 `dungeonStageId`。
   await page.goto(`${base}/#/dungeon?kind=enhance&tier=relicStoneTier1&difficulty=easy`, {
     waitUntil: 'networkidle',
   })
@@ -2379,23 +2377,18 @@ async function runDungeonChallengeScenario(
   await page.locator('[data-testid="dungeon-kind-skill"]').waitFor({ state: 'visible' })
   await page.waitForTimeout(opts.waitMs)
 
-  // ③ 列表完整性：副本页按 tab 分成**技能 15 关**（5 变体 × 3 难度）、
-  //    **强化 9 关**（3 变体 × 3 难度）与**遗物 18 关**（6 变体 × 3 难度），
-  //    合计 42 关（存档 v12）。
-  //    ⚠ 断言的数量走 core 的 `dungeonStagesOf`（关卡表的唯一出处），
-  //    不在脚本里另写一份「15 / 9 / 18」。
-  const skillCount = dungeonStagesOf('skill').length
-  const enhanceCount = dungeonStagesOf('enhance').length
-  const relicCount = dungeonStagesOf('relic').length
-  const rows = page.locator('[data-testid^="dungeon-stage-"]')
-  const rowCount = await rows.count()
-  if (rowCount !== skillCount) {
-    throw new Error(`技能副本页应有 ${skillCount} 行，实际 ${rowCount} 行`)
+  // ③ 每个副本都有入口，数量取 core 的关卡表
+  const expectVariants = async (kind: 'skill' | 'enhance' | 'relic') => {
+    const want = new Set(dungeonStagesOf(kind).map((s) => s.variantId)).size
+    const got = await page.locator('[data-testid^="dungeon-variant-"]').count()
+    if (got !== want) throw new Error(`${kind} 应有 ${want} 个副本，实际 ${got} 个`)
   }
+  await expectVariants('skill')
 
   // ④ 首关未通关 ⇒ 「挑战」可点、「设为挂机通道」被拒（目标必须已通关）
   const firstStageId = dungeonStageId('skillGold', 'easy')
   const firstRow = page.locator(`[data-testid="dungeon-stage-${firstStageId}"]`)
+  await page.getByTestId('dungeon-variant-skillGold').click()
   await firstRow.waitFor({ state: 'visible' })
   const setChannel = firstRow.locator(`[data-testid="dungeon-set-channel-${firstStageId}"]`)
   const setDisabled = await setChannel.isDisabled()
@@ -2423,26 +2416,19 @@ async function runDungeonChallengeScenario(
   await page.getByTestId('challenge-replay-close').click()
   await page.waitForTimeout(300)
 
-  // ⑥ 打赢一次即通关 ⇒ 「已通关」+「设为挂机通道」变为可用（这是副本的核心契约）
+  // ⑥ 打赢一次即通关 ⇒ 「设为挂机」变为可用（这是副本的核心契约）
   await expectEnabled(firstRow.locator(`[data-testid="dungeon-set-channel-${firstStageId}"]`), '设为挂机通道')
 
-  // ⑦ 强化副本 tab：另有 enhanceCount 关
+  // ⑦ 强化副本
   await page.locator('[data-testid="dungeon-kind-enhance"]').click()
   await page.waitForTimeout(opts.waitMs)
-  const enhanceRows = await page.locator('[data-testid^="dungeon-stage-"]').count()
-  if (enhanceRows !== enhanceCount) {
-    throw new Error(`强化副本页应有 ${enhanceCount} 行，实际 ${enhanceRows} 行`)
-  }
+  await expectVariants('enhance')
   await page.screenshot({ path: outPath.replace(/\.png$/, '') + '-enhance.png' })
 
-  // ⑧ 遗物副本 tab（存档 v12）：遗物的唯一来源 ⇒ 第三个 tab 必须真的有内容
-  //    ⚠ 断言的数量同样走 core 的 `dungeonStagesOf('relic')`，不在脚本里写死 18。
+  // ⑧ 遗物副本
   await page.locator('[data-testid="dungeon-kind-relic"]').click()
   await page.waitForTimeout(opts.waitMs)
-  const relicRows = await page.locator('[data-testid^="dungeon-stage-"]').count()
-  if (relicRows !== relicCount) {
-    throw new Error(`遗物副本页应有 ${relicCount} 行，实际 ${relicRows} 行`)
-  }
+  await expectVariants('relic')
   await page.screenshot({ path: outPath.replace(/\.png$/, '') + '-relic.png' })
 
   // ⚠ 返回空串：本场景自己拍完三张（列表 / 结算 / 强化 tab / 遗物 tab），

@@ -1,8 +1,7 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import type { SaveData } from '../../src/core/model/types.ts'
-import { DUNGEON_STAGES, dungeonStageId, dungeonStagesOf } from '../../src/core/config/dungeons.ts'
-import { ITEM_BY_ELEMENT } from '../../src/core/config/items.ts'
-import { DUNGEON_DIFFICULTY_ORDER } from '../../src/core/config/economy.ts'
+import { DUNGEON_INDEX, dungeonStageById, dungeonStageId, dungeonStagesOf } from '../../src/core/config/dungeons.ts'
+import { ITEM_BY_ELEMENT, ITEM_DEFS } from '../../src/core/config/items.ts'
 import { getStage } from '../../src/core/config/stages.ts'
 import { GAME_ERROR_CODES } from '../../src/core/config/game-errors.ts'
 import {
@@ -24,8 +23,7 @@ import {
  *
  * ## 守的语义
  *
- * 1. **42 关都在页面上**，按难度段分组（简易 / 普通 / 困难），
- *    且遗物副本 18 关独立成组（`dungeon-kind-relic` tab）；
+ * 1. **42 关都点得到**，页面一次显示一关；
  * 2. **通关记录**：`dungeon.challenge` 胜利 → `dungeons.cleared[id] === true`，
  *    回包 `firstClear === true`，**奖励只有材料**（不发银两 / 经验书 / 遗物）；
  * 3. **战败不发奖**：不写通关记录、不发任何东西；
@@ -68,82 +66,75 @@ async function dungeonClearedOf(
   return (await cachedSaveOf(page, accountId))?.dungeons?.cleared?.[stageId] === true
 }
 
-/** 打开副本页（hash 路由深链，`kind` 是唯一的 tab 参数） */
-async function openDungeon(page: Page, kind: 'skill' | 'enhance'): Promise<void> {
-  await page.goto(`/#/dungeon?kind=${kind}`)
-  await page.waitForLoadState('networkidle')
-  // ⚠ 同文档导航不会重载：必须等页面**渲染出来**再断言
-  await expect(page.getByTestId(`dungeon-kind-${kind}`)).toBeVisible()
+/** 打开副本页并停在某一关 */
+async function openStage(page: Page, stageId: string): Promise<Locator> {
+  const kind = DUNGEON_INDEX.get(dungeonStageById(stageId)!.variantId)!.kind
+  await page.goto(`/#/dungeon?kind=${kind}&stage=${stageId}`)
+  const stage = page.getByTestId(`dungeon-stage-${stageId}`)
+  await expect(stage).toBeVisible()
+  return stage
 }
 
-test.describe('副本页（42 个独立关卡）', () => {
-  test('技能 15 关 + 强化 9 关 + 遗物 18 关 = 42 关，按难度段分组', async ({ page }) => {
+/** 某个难度按钮上的通关勾 */
+const clearedMark = (page: Page, difficulty: string) =>
+  page.getByTestId(`dungeon-difficulty-${difficulty}`).getByLabel('已通关')
+
+test.describe('副本页', () => {
+  test('三类副本共 42 关，换副本和难度都能点到', async ({ page }) => {
     await importFixture(page, 'dgpage', (save: SaveData) => {
       giveTeam(save, STRONG_TEAM, 60)
     })
-
-    // 配置侧：42 关是**唯一出处**（core 的关卡表）
-    expect(DUNGEON_STAGES).toHaveLength(42)
-    expect(dungeonStagesOf('skill')).toHaveLength(15)
-    expect(dungeonStagesOf('enhance')).toHaveLength(9)
-    // ⚠ 遗物副本（存档 v12）：6 个副本 × 3 难度 = 18 关
-    expect(dungeonStagesOf('relic')).toHaveLength(18)
-
-    // ── 技能副本 tab：15 关，3 个难度段各 5 关 ─────────────
-    await openDungeon(page, 'skill')
-    await expect(page.locator('.dgn-row')).toHaveCount(15)
-
-    const groups = page.locator('.page > .panel')
-    // 3 个难度段 + 1 个「规则」面板
-    await expect(groups).toHaveCount(4)
-    const difficultyNames = ['简易', '普通', '困难']
-    for (let i = 0; i < DUNGEON_DIFFICULTY_ORDER.length; i++) {
-      const group = groups.nth(i)
-      await expect(group).toContainText(difficultyNames[i])
-      // 段内关卡数 = 变体数（技能副本 5 个变体）
-      await expect(group.locator('.dgn-row')).toHaveCount(5)
+    await page.goto('/#/dungeon')
+    let seen = 0
+    for (const kind of ['skill', 'enhance', 'relic'] as const) {
+      await page.getByTestId(`dungeon-kind-${kind}`).click()
+      for (const stage of dungeonStagesOf(kind)) {
+        await page.getByTestId(`dungeon-variant-${stage.variantId}`).click()
+        await page.getByTestId(`dungeon-difficulty-${stage.difficulty}`).click()
+        await expect(page.getByTestId(`dungeon-stage-${stage.id}`)).toBeVisible()
+        seen++
+      }
     }
-
-    // 关卡按难度段**逐段排列**（顺序口径取 core）
-    const order = await page.locator('.dgn-row').evaluateAll((els) =>
-      els.map((el) => el.getAttribute('data-testid')),
-    )
-    const expected = DUNGEON_DIFFICULTY_ORDER.flatMap((difficulty) =>
-      dungeonStagesOf('skill')
-        .filter((s) => s.difficulty === difficulty)
-        .map((s) => `dungeon-stage-${s.id}`),
-    )
-    expect(order).toEqual(expected)
-
-    // ── 强化副本 tab：9 关，3 个难度段各 3 关 ───────────────
-    await page.getByTestId('dungeon-kind-enhance').click()
-    await expect(page.locator('.dgn-row')).toHaveCount(9)
-    const enhanceGroups = page.locator('.page > .panel')
-    for (let i = 0; i < 3; i++) {
-      await expect(enhanceGroups.nth(i).locator('.dgn-row')).toHaveCount(3)
-    }
+    expect(seen).toBe(42)
   })
 
-  test('每关都写着门槛、产量与通关状态', async ({ page }) => {
+  test('写清掉什么、掉多少、战力够不够', async ({ page }) => {
     await importFixture(page, 'dginfo', (save: SaveData) => {
       giveTeam(save, STRONG_TEAM, 60)
     })
+    const easy = await openStage(page, FIRE_EASY)
+    const { drop } = dungeonStageById(FIRE_EASY)!
+    await expect(easy).toContainText(ITEM_DEFS[drop!.itemId].name)
+    await expect(easy).toContainText(`每胜 ${drop!.min}~${drop!.max} 个`)
+    await expect(easy).toContainText('战力充足')
+    await expect(clearedMark(page, 'easy')).toHaveCount(0)
 
-    await openDungeon(page, 'skill')
-    const row = page.getByTestId(`dungeon-stage-${FIRE_EASY}`)
-    await expect(row).toBeVisible()
-    await expect(row).toContainText('门槛')
-    await expect(row).toContainText('每胜')
-    // 产量口径取 core，不写死数字
-    const stage = DUNGEON_STAGES.find((s) => s.id === FIRE_EASY)!
-    // ⚠ `drop` 现在**可空**（遗物副本只产遗物实例 ⇒ 没有堆叠材料）
-    expect(stage.drop, '技能副本必须有堆叠材料产出').not.toBeNull()
-    const amount = stage.drop!.min === stage.drop!.max
-      ? String(stage.drop!.min)
-      : `${stage.drop!.min}~${stage.drop!.max}`
-    await expect(row).toContainText(`每胜 ${amount}`)
-    // 未通关
-    await expect(row).toContainText('未通关')
+    const hard = await openStage(page, dungeonStageId('skillFire', 'hard'))
+    await expect(hard).toContainText(/还差 .+ 战力/)
+    // 内部数值不给玩家看
+    await expect(hard).not.toContainText('缩放')
+  })
+
+  test('没解锁的副本写明原因，只给一个去处', async ({ page }) => {
+    await importFixture(page, 'dgexit', (save: SaveData) => {
+      giveTeam(save, STRONG_TEAM, 60)
+      save.campaign.clearedStage = 5
+    })
+    const locked = await openStage(page, dungeonStageId('relicJunHeng', 'easy'))
+    await expect(locked).toContainText('需要主线通关第 70 关')
+    await expect(locked.locator('.btn-primary')).toHaveCount(1)
+    await page.getByTestId('dungeon-go-expedition').click()
+    await expect(page).toHaveURL(/#\/expedition/)
+  })
+
+  test('没有队伍时，按钮带去阵位', async ({ page }) => {
+    await importFixture(page, 'dgteam', (save: SaveData) => {
+      giveTeam(save, STRONG_TEAM, 60)
+      save.team.slots = save.team.slots.map(() => null)
+    })
+    const stage = await openStage(page, FIRE_EASY)
+    await stage.getByRole('button', { name: '去编队' }).click()
+    await expect(page).toHaveURL(/#\/formation/)
   })
 })
 
@@ -153,7 +144,7 @@ test.describe('副本挑战与通关记录', () => {
       giveTeam(save, STRONG_TEAM, 60)
     })
 
-    await openDungeon(page, 'skill')
+    await openStage(page, FIRE_EASY)
     const body = await waitForAction(page, 'dungeon.challenge', {
       trigger: async () => {
         await page.getByTestId(`dungeon-challenge-${FIRE_EASY}`).click()
@@ -193,8 +184,8 @@ test.describe('副本挑战与通关记录', () => {
     //   把它抬到了 1；副本挑战**不许**改动它）。
     expect(await clearedStageOf(page, accountId)).toBe(1)
 
-    // 页面上标成「已通关」
-    await expect(page.getByTestId(`dungeon-stage-${FIRE_EASY}`)).toContainText('已通关')
+    // 难度按钮上打勾
+    await expect(clearedMark(page, 'easy')).toHaveCount(1)
 
     // ⚠ **副本挑战也要演出来**：服务端执行 → 响应的一次性 `replay` → 页面级回放面板。
     //   （曾经的缺口：客户端只取 `result`，`battle` 恒为 undefined ⇒ 副本页挑战后毫无反馈。）
@@ -220,7 +211,7 @@ test.describe('副本挑战与通关记录', () => {
       giveTeam(save, [FIRE_HERO], 1)
     })
 
-    await openDungeon(page, 'skill')
+    await openStage(page, FIRE_EASY)
     const body = await waitForAction(page, 'dungeon.challenge', {
       trigger: async () => {
         await page.getByTestId(`dungeon-challenge-${FIRE_EASY}`).click()
@@ -246,8 +237,8 @@ test.describe('副本挑战与通关记录', () => {
     expect(await dungeonClearedOf(page, accountId, FIRE_EASY)).toBe(false)
     // 材料也没发
     expect(await itemCountOf(page, accountId, ITEM_BY_ELEMENT.火)).toBe(0)
-    // 界面仍然标成「未通关」
-    await expect(page.getByTestId(`dungeon-stage-${FIRE_EASY}`)).toContainText('未通关')
+    // 界面上没有通关勾
+    await expect(clearedMark(page, 'easy')).toHaveCount(0)
   })
 
   test('未通关的副本关卡不能设为挂机通道（界面禁用 + 服务端拒绝）', async ({ page }) => {
@@ -255,7 +246,7 @@ test.describe('副本挑战与通关记录', () => {
       giveTeam(save, STRONG_TEAM, 60)
     })
 
-    await openDungeon(page, 'skill')
+    await openStage(page, FIRE_EASY)
     // 界面：未通关 → 按钮禁用
     await expect(page.getByTestId(`dungeon-set-channel-${FIRE_EASY}`)).toBeDisabled()
 
@@ -278,7 +269,7 @@ test.describe('挂机通道（多通道并行）', () => {
     })
 
     // ── 1) 先真的打赢一次（导入给不了通关凭证）──────────────
-    await openDungeon(page, 'skill')
+    await openStage(page, FIRE_EASY)
     await waitForAction(page, 'dungeon.challenge', {
       trigger: async () => {
         await page.getByTestId(`dungeon-challenge-${FIRE_EASY}`).click()
@@ -305,6 +296,8 @@ test.describe('挂机通道（多通道并行）', () => {
     await expect
       .poll(async () => (await cachedSaveOf(page, accountId))?.idle?.channels?.skill?.target, { timeout: 10_000 })
       .toEqual({ kind: 'skill', dungeonStageId: FIRE_EASY })
+    await expect(page.getByTestId(`dungeon-set-channel-${FIRE_EASY}`)).toHaveText('挂机中')
+    await expect(page.getByTestId('dungeon-variant-skillFire')).toContainText('挂机')
 
     // 推征页看得到这条通道的目标
     await page.goto('/#/expedition')
@@ -329,7 +322,7 @@ test.describe('挂机通道（多通道并行）', () => {
     })
     expect(acquired.ok, '遗物副本挑战应当成功').toBe(true)
 
-    await openDungeon(page, 'enhance')
+    await openStage(page, TIER1_EASY)
     await waitForAction(page, 'dungeon.challenge', {
       trigger: async () => {
         await page.getByTestId(`dungeon-challenge-${TIER1_EASY}`).click()

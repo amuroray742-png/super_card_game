@@ -400,7 +400,7 @@ test.describe('遗物挂机通道', () => {
  *   玩家看不到 ⇒ 这条养成线等于隐形（历史上套装 2/4/6 加成就 invisible 过）。
  */
 test.describe('遗物副本页', () => {
-  test('第三个 tab 存在，概率公示 / 套装进度 / 每日额度 / 保底进度都在页面上', async ({ page }) => {
+  test('第三个 tab 存在，概率公示 / 套装进度 / 每日额度 / 保底进度都看得到', async ({ page }) => {
     await importFixture(page, 'rlcpage', (save: SaveData) => {
       giveTeam(save, STRONG_TEAM, 60)
       save.campaign.clearedStage = 5
@@ -414,7 +414,8 @@ test.describe('遗物副本页', () => {
     await tab.click()
     await expect(page).toHaveURL(/kind=relic/)
 
-    // 稀有度概率公示：四档都在，且数字与 core 的唯一口径一致
+    // 首屏就有「概率公示」，点开后四档都在，且数字与 core 的唯一口径一致
+    await page.getByRole('button', { name: '概率公示' }).click()
     const rates = relicDropRates('easy')
     for (const rate of rates) {
       const row = page.getByTestId(`relic-rate-easy-${rate.rarity}`)
@@ -425,6 +426,7 @@ test.describe('遗物副本页', () => {
 
     // 每日额度
     await expect(page.getByTestId('relic-daily-quota')).toBeVisible()
+    await page.getByTestId('dungeon-info-close').click()
 
     // 套装进度（第 1 个副本覆盖 set_zhanshen / set_tanpo）
     const variant = findRelicDungeonVariant('set_zhanshen')!
