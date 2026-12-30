@@ -17,8 +17,8 @@ const router = useRouter()
 
 interface Box { top: number; left: number; width: number; height: number }
 
-/** 正在显示的引导和它指着的目标。没有目标时只剩「前往」提示。 */
-const shown = ref<{ guide: ActiveGuide; anchor: string; box: Box | null } | null>(null)
+/** 正在显示的引导和它指着的目标。没有目标时只剩「前往」提示，停在 `dock` 高度。 */
+const shown = ref<{ guide: ActiveGuide; anchor: string; box: Box | null; dock?: string } | null>(null)
 
 /** 规则、公示和设置页不打扰 */
 const quiet = computed(() => (OPENING_WHITELIST_ROUTES as readonly string[]).includes(String(route.name ?? '')))
@@ -68,7 +68,14 @@ function measure(): void {
     }
   }
   const away = candidates.value.find((g) => g.kind === 'opening' && g.route !== route.name)
-  shown.value = away ? { guide: away, anchor: '', box: null } : null
+  shown.value = away ? { guide: away, anchor: '', box: null, dock: dockAt() } : null
+}
+
+/** 「前往」提示停在底栏上方，这一页的主按钮也在下半屏时停在它上方，不挡着点 */
+function dockAt(): string {
+  const main = [...document.querySelectorAll('.body .btn-primary')].find((el) => isExposed(el, el.getBoundingClientRect()))
+  const top = main?.getBoundingClientRect().top ?? 0
+  return top > window.innerHeight / 2 ? `${window.innerHeight - top + GAP}px` : 'calc(var(--tab-h) + 12px)'
 }
 
 let raf = 0
@@ -139,7 +146,7 @@ const MARGIN = 8
 /** 上方放得下就在上方，其次下方，都不行就压在目标里面。横向跟着目标中心，但不出屏幕。 */
 const place = computed(() => {
   const box = shown.value?.box
-  if (!box) return { side: 'dock', style: {}, arrow: '' }
+  if (!box) return { side: 'dock', style: { bottom: shown.value?.dock }, arrow: '' }
   const vw = window.innerWidth
   const vh = window.innerHeight
   const cx = Math.min(Math.max(box.left + box.width / 2, MARGIN + 16), vw - MARGIN - 16)
@@ -230,7 +237,6 @@ const place = computed(() => {
 
 .guide-bubble.dock {
   left: 50%;
-  bottom: calc(var(--tab-h) + 12px);
   transform: translateX(-50%);
 }
 

@@ -3,6 +3,7 @@ import { TUTORIAL_OPENING_STEPS } from '../../src/core/config/tutorial.ts'
 import {
   buyPackAndCollect,
   cachedSaveOf,
+  expectGuideNotCovering,
   giveTeam,
   importFixture,
   registerAccount,
@@ -179,6 +180,8 @@ test.describe('开场三步', () => {
     await expect(page.getByTestId('guide-go')).toBeVisible()
     await expect(page.getByTestId('guide-instruction')).toHaveText(OPENING[1])
     await expect(page.getByTestId('guide-highlight')).toHaveCount(0)
+    // 「前往」气泡不能挡住这一页的购买按钮
+    await expectGuideNotCovering(page, 'gacha-buy-pack_standard_ten')
 
     await page.getByTestId('guide-go').click()
     await expect(page).toHaveURL(/#\/formation/)
