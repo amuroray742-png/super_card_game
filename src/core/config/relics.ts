@@ -45,8 +45,8 @@ const SET_SPECS: SetSpec[] = [
     desc: '以锋锐破阵，攻击与暴击见长',
     bonuses: [
       { pieces: 2, desc: '攻击 +8%', mods: [['atk', 0.08]] },
-      { pieces: 4, desc: '攻击 +14%，暴击 +5%', mods: [['atk', 0.14], ['crit', 0.05]] },
-      { pieces: 6, desc: '攻击 +22%，暴伤 +20%', mods: [['atk', 0.22], ['cdmg', 0.2]] },
+      { pieces: 4, desc: '攻击 +14%，暴击率提高原值的 5%', mods: [['atk', 0.14], ['crit', 0.05]] },
+      { pieces: 6, desc: '攻击 +22%，暴伤提高原值的 20%', mods: [['atk', 0.22], ['cdmg', 0.2]] },
     ],
     relics: [
       { name: '破军战戟', rarity: 'SSR', main: [['atk', 0.12], ['crit', 0.06]], subPool: ['atk', 'crit', 'cdmg'] },
@@ -63,7 +63,7 @@ const SET_SPECS: SetSpec[] = [
     bonuses: [
       { pieces: 2, desc: '速度 +6%', mods: [['spd', 0.06]] },
       { pieces: 4, desc: '速度 +10%，闪避提升', mods: [['spd', 0.1]] },
-      { pieces: 6, desc: '速度 +16%，暴击 +8%', mods: [['spd', 0.16], ['crit', 0.08]] },
+      { pieces: 6, desc: '速度 +16%，暴击率提高原值的 8%', mods: [['spd', 0.16], ['crit', 0.08]] },
     ],
     relics: [
       { name: '寒霜之刃', rarity: 'SSR', main: [['spd', 0.1], ['crit', 0.05]], subPool: ['spd', 'crit', 'atk'] },
@@ -96,7 +96,7 @@ const SET_SPECS: SetSpec[] = [
     desc: '攻守均衡的通用套装',
     bonuses: [
       { pieces: 2, desc: '全属性 +4%', mods: [['atk', 0.04], ['def', 0.04], ['hp', 0.04]] },
-      { pieces: 4, desc: '全属性 +7%，暴击 +4%', mods: [['atk', 0.07], ['def', 0.07], ['hp', 0.07], ['crit', 0.04]] },
+      { pieces: 4, desc: '全属性 +7%，暴击率提高原值的 4%', mods: [['atk', 0.07], ['def', 0.07], ['hp', 0.07], ['crit', 0.04]] },
       { pieces: 6, desc: '全属性 +11%，速度 +8%', mods: [['atk', 0.11], ['def', 0.11], ['hp', 0.11], ['spd', 0.08]] },
     ],
     relics: [
@@ -112,9 +112,9 @@ const SET_SPECS: SetSpec[] = [
     name: '探破',
     desc: '洞察先机，暴击与暴伤见长',
     bonuses: [
-      { pieces: 2, desc: '暴击 +5%', mods: [['crit', 0.05]] },
-      { pieces: 4, desc: '暴击 +8%，暴伤 +15%', mods: [['crit', 0.08], ['cdmg', 0.15]] },
-      { pieces: 6, desc: '暴击 +12%，暴伤 +25%，速度 +6%', mods: [['crit', 0.12], ['cdmg', 0.25], ['spd', 0.06]] },
+      { pieces: 2, desc: '暴击率提高原值的 5%', mods: [['crit', 0.05]] },
+      { pieces: 4, desc: '暴击率提高原值的 8%，暴伤提高原值的 15%', mods: [['crit', 0.08], ['cdmg', 0.15]] },
+      { pieces: 6, desc: '暴击率提高原值的 12%，暴伤提高原值的 25%，速度 +6%', mods: [['crit', 0.12], ['cdmg', 0.25], ['spd', 0.06]] },
     ],
     relics: [
       { name: '洞微之镜', rarity: 'SSR', main: [['crit', 0.1], ['cdmg', 0.12]], subPool: ['crit', 'cdmg', 'spd'] },
@@ -131,7 +131,7 @@ const SET_SPECS: SetSpec[] = [
     bonuses: [
       { pieces: 2, desc: '全属性 +4%', mods: [['atk', 0.04], ['def', 0.04], ['hp', 0.04], ['spd', 0.04]] },
       { pieces: 4, desc: '全属性 +7%', mods: [['atk', 0.07], ['def', 0.07], ['hp', 0.07], ['spd', 0.07]] },
-      { pieces: 6, desc: '全属性 +12%，暴击 +5%', mods: [['atk', 0.12], ['def', 0.12], ['hp', 0.12], ['spd', 0.12], ['crit', 0.05]] },
+      { pieces: 6, desc: '全属性 +12%，暴击率提高原值的 5%', mods: [['atk', 0.12], ['def', 0.12], ['hp', 0.12], ['spd', 0.12], ['crit', 0.05]] },
     ],
     relics: [
       { name: '六合玉衡', rarity: 'SSR', main: [['atk', 0.08], ['def', 0.08], ['hp', 0.08]], subPool: ['atk', 'def', 'hp', 'spd'] },
@@ -181,8 +181,8 @@ const SET_SPECS: SetSpec[] = [
     desc: '机关轮转，异常伤害见长',
     bonuses: [
       { pieces: 2, desc: '攻击 +7%', mods: [['atk', 0.07]] },
-      { pieces: 4, desc: '攻击 +12%，暴击 +5%', mods: [['atk', 0.12], ['crit', 0.05]] },
-      { pieces: 6, desc: '攻击 +18%，暴伤 +20%，速度 +6%', mods: [['atk', 0.18], ['cdmg', 0.2], ['spd', 0.06]] },
+      { pieces: 4, desc: '攻击 +12%，暴击率提高原值的 5%', mods: [['atk', 0.12], ['crit', 0.05]] },
+      { pieces: 6, desc: '攻击 +18%，暴伤提高原值的 20%，速度 +6%', mods: [['atk', 0.18], ['cdmg', 0.2], ['spd', 0.06]] },
     ],
     relics: [
       { name: '万机匣', rarity: 'SSR', main: [['atk', 0.11], ['cdmg', 0.1]], subPool: ['atk', 'cdmg', 'spd'] },
@@ -232,8 +232,8 @@ const SET_SPECS: SetSpec[] = [
     desc: '轻灵迅捷，速度与暴击见长',
     bonuses: [
       { pieces: 2, desc: '速度 +6%', mods: [['spd', 0.06]] },
-      { pieces: 4, desc: '速度 +11%，暴击 +6%', mods: [['spd', 0.11], ['crit', 0.06]] },
-      { pieces: 6, desc: '速度 +17%，暴伤 +18%，攻击 +8%', mods: [['spd', 0.17], ['cdmg', 0.18], ['atk', 0.08]] },
+      { pieces: 4, desc: '速度 +11%，暴击率提高原值的 6%', mods: [['spd', 0.11], ['crit', 0.06]] },
+      { pieces: 6, desc: '速度 +17%，暴伤提高原值的 18%，攻击 +8%', mods: [['spd', 0.17], ['cdmg', 0.18], ['atk', 0.08]] },
     ],
     relics: [
       { name: '青冥羽衣', rarity: 'SSR', main: [['spd', 0.11], ['crit', 0.05]], subPool: ['spd', 'crit', 'cdmg'] },

@@ -221,6 +221,15 @@ select {
   gap: 8px;
 }
 
+/* 遗物套装档位：说明太长时只让右边换行，「6 件」不拆开 */
+.bonus-row > :first-child {
+  flex: none;
+}
+
+.bonus-row > :last-child {
+  text-align: right;
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;

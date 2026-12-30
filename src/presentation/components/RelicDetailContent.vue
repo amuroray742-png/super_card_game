@@ -40,7 +40,7 @@ import { RELIC } from '../../core/config/economy.ts'
 import { ITEM_DEFS, type ItemId } from '../../core/config/items.ts'
 import { parseEquipKey } from '../../core/systems/loadout.ts'
 import { formatNumber } from '../utils/format'
-import { statName, statText } from '../utils/relic-stat'
+import { relicStatName, statText } from '../utils/relic-stat'
 import { relicTemperRuleHint } from '../utils/relic-hint.ts'
 import { useGuideModule } from '../utils/useGuideModule'
 import { useGuideRestriction } from '../utils/useGuideRestriction'
@@ -200,7 +200,7 @@ const upgradePreview = computed(() => {
     const c = cur[i]
     const n = next[i]
     if (!c || !n || c.value === n.value) continue
-    rows.push({ label: statName(n.stat), from: statText(c), to: statText(n) })
+    rows.push({ label: relicStatName(n), from: statText(c), to: statText(n) })
   }
   return rows
 })
@@ -394,7 +394,7 @@ async function unequipFrom(heroId: string) {
       主词条 · 每级 +{{ (RELIC.PCT_PER_LEVEL * 100).toFixed(0) }}%
     </div>
     <div v-for="(mod, i) in mainMods" :key="i" class="row-between tiny stat-row">
-      <span class="muted">{{ statName(mod.stat) }}</span>
+      <span class="muted">{{ relicStatName(mod) }}</span>
       <span>
         <b>{{ statText(mod) }}</b>
         <span v-if="nextMainMods[i]" class="tiny muted"> → {{ statText(nextMainMods[i]) }}</span>
@@ -452,7 +452,7 @@ async function unequipFrom(heroId: string) {
     <div class="tiny muted" style="margin-top: 10px">副词条</div>
     <div v-if="subMods.length === 0" class="tiny muted">该遗物没有副词条</div>
     <div v-for="(mod, i) in subMods" :key="i" class="row-between tiny stat-row">
-      <span class="muted">{{ statName(mod.stat) }}</span>
+      <span class="muted">{{ relicStatName(mod) }}</span>
       <b>{{ statText(mod) }}</b>
     </div>
 

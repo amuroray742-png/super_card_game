@@ -248,7 +248,7 @@ onMounted(() => {
           <span class="tiny muted">{{ relicsOfSet(set.id).length }} 件</span>
         </div>
         <div class="tiny muted" style="margin-bottom: 6px">{{ set.desc }}</div>
-        <div v-for="bonus in set.bonuses" :key="bonus.pieces" class="row-between tiny">
+        <div v-for="bonus in set.bonuses" :key="bonus.pieces" class="row-between tiny bonus-row">
           <span class="muted">{{ bonus.pieces }} 件</span>
           <span>{{ bonus.desc }}</span>
         </div>

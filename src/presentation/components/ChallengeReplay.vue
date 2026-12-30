@@ -36,7 +36,7 @@ import { dungeonStageById } from '../../core/config/dungeons.ts'
 import ExpeditionTip from './ExpeditionTip.vue'
 import { getRelicMods, RELIC_DEFS } from '../../core/systems/relic.ts'
 import { FIRST_RELIC_STAGE } from '../../core/systems/dungeons.ts'
-import { statName, statText } from '../utils/relic-stat'
+import { relicStatLine } from '../utils/relic-stat'
 import { resourceIconPath, relicIconPath } from '../../core/config/art.ts'
 import { openingStepOf } from '../../core/systems/tutorial.ts'
 import { formatNumber } from '../utils/format'
@@ -89,7 +89,7 @@ const firstRelic = computed(() => {
   const def = RELIC_DEFS.get(item.defId)
   if (!def) return null
   const stats = getRelicMods(item).slice(0, def.mainStats.length)
-    .map(mod => statName(mod.stat) + ' +' + statText(mod)).join(' · ')
+    .map(relicStatLine).join(' · ')
   return { item, def, stats }
 })
 
