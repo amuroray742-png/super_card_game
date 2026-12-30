@@ -2307,7 +2307,7 @@ async function runCompatScenario(opts: Options): Promise<void> {
  * 每日任务场景：登录 → 十连 → 每日页。
  *
  * 截图用于验收「每日任务 / 周目标看得到、点得动、知道还差多少」：
- * 任务条目、进度、奖励、领取与前往按钮都要在同一屏里。
+ * 签到、今日任务的进度、奖励和按钮都要在同一屏里。
  */
 async function runDailyScenario(
   context: BrowserContext,

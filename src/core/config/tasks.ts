@@ -95,12 +95,12 @@ export interface TaskDef {
  *
  * ⚠ **实施修正（挂机改版 v11）**：「推征」口径改为**主线挂机结算次数**
  *   （副本场次与手动挑战都不计入——那是另一种活动）。
- *   文案同步改成「主线挂机结算」，让玩家知道自己在数什么。
+ *   文案写作「远征挂机」。
  */
 export const DAILY_TASKS: readonly TaskDef[] = [
   {
     id: 'd_battle',
-    title: '主线补给结算 30 次',
+    title: '远征挂机 30 次',
     metric: 'battle',
     period: 'daily',
     target: 30,
@@ -109,7 +109,7 @@ export const DAILY_TASKS: readonly TaskDef[] = [
   },
   {
     id: 'd_pull',
-    title: '完成 1 次招募',
+    title: '招募 1 次',
     metric: 'pull',
     period: 'daily',
     target: 1,
@@ -147,7 +147,7 @@ export const DAILY_TASKS: readonly TaskDef[] = [
 export const WEEKLY_TASKS: readonly TaskDef[] = [
   {
     id: 'w_battle',
-    title: '累计主线补给结算 200 次',
+    title: '远征挂机 200 次',
     metric: 'battle',
     period: 'weekly',
     target: 200,
@@ -156,7 +156,7 @@ export const WEEKLY_TASKS: readonly TaskDef[] = [
   },
   {
     id: 'w_pull',
-    title: '累计招募 5 次',
+    title: '招募 5 次',
     metric: 'pull',
     period: 'weekly',
     target: 5,
@@ -165,7 +165,7 @@ export const WEEKLY_TASKS: readonly TaskDef[] = [
   },
   {
     id: 'w_relic',
-    title: '累计强化遗物 15 件',
+    title: '强化遗物 15 件',
     metric: 'relicUpgrade',
     period: 'weekly',
     target: 15,

@@ -1,0 +1,196 @@
+/* 每日页：七天一排，任务一行一条 */
+.daily.page {
+  position: relative;
+  padding-top: 0;
+}
+.art {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 210px;
+  background: no-repeat 50% 32% / cover;
+  mask: linear-gradient(#000 30%, transparent);
+  opacity: 0.62;
+  pointer-events: none;
+}
+.sign {
+  position: relative;
+}
+.sign h1 {
+  margin: 0;
+  padding: 12px 0 10px;
+  color: #ffe6b4;
+  font: 700 21px var(--display-font);
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 8px #000;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.days button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  height: 84px;
+  border: 1px solid #6a5a40;
+  border-radius: 8px;
+  background: #15202ae6;
+  color: var(--c-text-dim);
+}
+.days img {
+  border-radius: 50%;
+}
+.days b {
+  color: #fff4dc;
+  font-size: 14px;
+}
+.days span {
+  font-size: 12px;
+}
+.days .signed {
+  border-color: #4c7d69;
+  background: #18302be6;
+}
+.days .signed img {
+  opacity: 0.45;
+}
+.days .signed .game-icon {
+  color: #8fe0c1;
+}
+.days .next {
+  border-color: #ffe08d;
+  background: linear-gradient(#5a4327f2, #2b251ff2);
+  box-shadow: 0 0 12px #ffb0365c;
+}
+.days .next span {
+  color: #ffe6b0;
+}
+.days button[aria-pressed='true'] {
+  outline: 2px solid #ffe08d;
+  outline-offset: -1px;
+}
+.sign-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 66px;
+}
+.gifts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.gifts span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.gifts img {
+  border-radius: 6px;
+}
+.sign-foot .btn {
+  flex: none;
+  width: 104px;
+  height: 46px;
+  padding: 0;
+  font-size: 17px;
+}
+
+.periods {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0 -12px;
+  border-block: 1px solid #6a5a40;
+  background: linear-gradient(#141f2b, #0e1720);
+}
+.periods button {
+  position: relative;
+  height: 44px;
+  border-bottom: 3px solid transparent;
+  color: var(--c-text-dim);
+  font-size: 15px;
+}
+.periods button[aria-pressed='true'] {
+  border-color: #ffdc95;
+  background: linear-gradient(transparent, #e8a34a33);
+  color: #ffe6b0;
+  font-weight: 700;
+}
+.periods .alert-dot {
+  right: 24%;
+  top: 9px;
+}
+
+.task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 66px;
+  border-bottom: 1px solid var(--c-line);
+}
+.task .what {
+  flex: 1;
+  min-width: 0;
+}
+.task .what b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.task.claimed .what,
+.task.claimed .books {
+  opacity: 0.5;
+}
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  color: var(--c-text-dim);
+  font-size: 13px;
+}
+.meter .bar {
+  flex: 1;
+  max-width: 84px;
+}
+.books {
+  display: flex;
+  gap: 6px;
+}
+.books span {
+  position: relative;
+  height: 34px;
+}
+.books img {
+  border-radius: 6px;
+}
+.books em {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: #0b131be6;
+  color: #fff4dc;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 16px;
+}
+.task .btn {
+  flex: none;
+  width: 72px;
+  height: 40px;
+  padding: 0;
+  font-size: 15px;
+}
+.task .ready:not(.btn-primary) {
+  border-color: #b08a52;
+  background: linear-gradient(115deg, #5a462d, #352d24);
+  color: var(--c-gold-2);
+}

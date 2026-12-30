@@ -70,28 +70,20 @@ test.describe('每日任务与周目标', () => {
     await expect(page.getByTestId('task-d_pull')).toBeVisible()
     await expect(page.getByTestId('task-d_relic')).toBeVisible()
     await expect(page.getByTestId('task-d_signin')).toBeVisible()
+    await page.getByTestId('daily-period-weekly').click()
     await expect(page.getByTestId('task-w_battle')).toBeVisible()
     await expect(page.getByTestId('task-w_pull')).toBeVisible()
     await expect(page.getByTestId('task-w_relic')).toBeVisible()
+    await page.getByTestId('daily-period-daily').click()
 
     // 目标数与奖励写在页面上（玩家看得见「还差多少、给什么」）
-    // ⚠ **挂机改版 v11**：「推征」口径改为**主线挂机结算次数**，
-    //   文案随之改成「主线挂机结算」（副本场次与手动挑战都不计入）。
-    await expect(page.getByTestId('task-d_battle')).toContainText('主线补给结算 30 次')
+    await expect(page.getByTestId('task-d_battle')).toContainText('远征挂机 30 次')
     await expect(page.getByTestId('task-d_battle')).toContainText('0 / 30')
   })
 
   test('「前往」真的把玩家带到对应玩法', async ({ page }) => {
     // ⚠ 已过开场：`/daily` `/forge` 在开场期间都被门禁挡住（细化稿 §5.0）
     await importFixture(page, 'daily', () => {})
-
-    // 先抽一次：新账号**没有英灵**时进 /expedition 会被首启引导接管
-    //   （router 守卫：从主入口落地 ⇒ 送到当前步骤的目标路由）。
-    await page.goto('/#/gacha')
-    await page.waitForLoadState('networkidle')
-    await buyPack(page)
-    await skipGachaReveal(page)
-    await page.getByRole('button', { name: '收下' }).click()
 
     await page.goto('/#/daily')
     await page.waitForLoadState('networkidle')
@@ -115,7 +107,7 @@ test.describe('每日任务与周目标', () => {
     await expect(page.getByTestId('task-d_signin')).toContainText('0 / 1')
     await expect(page.getByTestId('task-claim-d_signin')).toBeDisabled()
 
-    await page.getByRole('button', { name: '领取今日奖励' }).click()
+    await page.getByTestId('daily-signin').click()
     await expect(page.getByTestId('task-d_signin')).toContainText('1 / 1')
     await expect(page.getByTestId('task-claim-d_signin')).toBeEnabled()
 
