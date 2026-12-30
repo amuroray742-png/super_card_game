@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { TRIOS } from '../../src/core/config/trios.ts'
 import type { BattleResult } from '../../src/core/model/types.ts'
-import { giveTeam, importFixture, waitForAction } from './helpers'
+import { giveTeam, importFixture, openFormationMore, waitForAction } from './helpers'
 
 /** 群英合击从阵位页、英灵页到战斗的完整链路。规则见 artifacts/archetype-design.md。 */
 test.setTimeout(120_000)
@@ -16,23 +16,23 @@ async function watchTrio(page: Page) {
     )
 }
 
-test('阵位页写明还差谁，补上后说明可放合击，英灵页列出同组的人', async ({ page }) => {
+test('选人列表标出合击，羁绊抽屉写明是否凑齐，队员页列出同组的人', async ({ page }) => {
   await importFixture(page, 'trioui', (save) => {
     giveTeam(save, ['fankuai', 'zhangliang', 'xiangyu', 'libai'])
     save.team.slots[2] = null
   })
   await page.goto('/#/formation')
-  const hint = page.getByTestId('formation-trio-hint')
-  await expect(hint).toContainText('合击「鸿门宴」还差一位')
-  await expect(hint).toContainText('可以换上项羽')
+  const trio = page.getByTestId('trio-hongmen')
+  await openFormationMore(page, 'bond-open')
+  await expect(trio.getByTestId('trio-status')).toHaveText('还差 1 位')
+  await page.getByTestId('team-bond-close').click()
   await page.getByTestId('formation-slot-2').click()
   await expect(page.getByTestId('team-pick-row-libai')).not.toContainText('合击')
   await expect(page.getByTestId('team-pick-row-xiangyu')).toContainText('合击 鸿门宴')
   await page.getByTestId('team-pick-row-xiangyu').click()
-  await expect(hint).toContainText('可放合击「鸿门宴」')
+  await expect(page.getByTestId('team-picker-sheet')).toHaveCount(0)
 
-  await hint.click()
-  const trio = page.getByTestId('trio-hongmen')
+  await openFormationMore(page, 'bond-open')
   await expect(trio.getByTestId('trio-status')).toHaveText('已凑齐')
   await expect(trio.locator('[data-member="xiangyu"]')).toHaveClass('team')
   await expect(page.getByTestId('trio-chibi').getByTestId('trio-status')).toHaveText('还差 3 位')

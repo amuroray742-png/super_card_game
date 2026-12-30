@@ -68,20 +68,6 @@ test.describe('技能说明里的蓄力口径', () => {
   })
 })
 
-test.describe('阵位页的蓄力规则', () => {
-  test('阵位页有一行规则摘要（终结技要几格、什么行动产格）', async ({ page }) => {
-    await importFixture(page, 'formhint', (save) => {
-      giveTeam60(save)
-    })
-
-    await page.goto('/#/formation')
-    const hint = page.getByTestId('formation-charge-hint')
-    await expect(hint).toBeVisible()
-    await expect(hint).toContainText('蓄满 3 格')
-    await expect(hint).toContainText('+1 格')
-  })
-})
-
 test.describe('战报里的蓄力进度', () => {
   test('技能条目带「蓄力 x/3」角标，释放终结技的那条不带', async ({ page }) => {
     await importFixture(page, 'logcharge', (save) => {

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { giveTeam, importFixture, E2E_API_BASE } from './helpers'
+import { openFormationMore, giveTeam, importFixture, E2E_API_BASE } from './helpers'
 
 /**
  * **战斗重设计的四个玩家可见入口**（设计稿 §6「玩家应能看到的内容」）。
@@ -56,7 +56,7 @@ test.describe('入口一：编队与预设（战术偏好 + 出手顺序）', ()
     })
     await gotoFormation(page)
 
-    await page.getByTestId('formation-preset-open').click()
+    await openFormationMore(page, 'preset-open')
     const sheet = page.getByTestId('team-preset-sheet')
     await expect(sheet).toBeVisible()
 
@@ -83,7 +83,7 @@ test.describe('入口一：编队与预设（战术偏好 + 出手顺序）', ()
     })
     await gotoFormation(page)
 
-    await page.getByTestId('formation-order-open').click()
+    await openFormationMore(page, 'order-open')
     const sheet = page.getByTestId('team-order-sheet')
     await expect(sheet).toBeVisible()
 

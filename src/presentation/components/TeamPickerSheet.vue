@@ -507,17 +507,6 @@ onBeforeUnmount(() => unlockBodyScroll())
   border-bottom: 1px solid var(--c-line);
 }
 
-.filter-seg {
-  padding: 6px 0;
-}
-
-.filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 5px;
-}
-
 .picker-count {
   padding: 8px 0 4px;
 }

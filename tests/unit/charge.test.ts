@@ -21,7 +21,6 @@ import {
   chargeHintOf,
   chargeProduceOf,
   chargeProgressText,
-  chargeRuleText,
 } from '../../src/core/utils/charge.ts'
 import { forbiddenHits } from './forbidden-words.ts'
 
@@ -53,7 +52,6 @@ describe('终结技蓄力 · 文案口径', () => {
   it('说明里的数字 === 配置值（防漂移闸门）', () => {
     // 改 BATTLE.ULTIMATE_CHARGE_MAX ⇒ 文案必须跟着变，而不是各写一套
     expect(chargeHintOf('ultimate')).toContain(String(BATTLE.ULTIMATE_CHARGE_MAX))
-    expect(chargeRuleText()).toContain(String(BATTLE.ULTIMATE_CHARGE_MAX))
     expect(chargeHintOf('normal')).toContain(String(BATTLE.SKILL_CHARGE_PRODUCE.normal))
   })
 
@@ -63,20 +61,12 @@ describe('终结技蓄力 · 文案口径', () => {
     expect(chargeProgressText(3, 3)).toBe('蓄力 3/3')
   })
 
-  it('阵位页规则摘要含上限与两种产格', () => {
-    const text = chargeRuleText()
-    expect(text).toContain(`蓄满 ${BATTLE.ULTIMATE_CHARGE_MAX} 格`)
-    expect(text).toContain(`+${BATTLE.SKILL_CHARGE_PRODUCE.normal} 格`)
-    expect(text).toContain(`+${BATTLE.SKILL_CHARGE_PRODUCE.battle} 格`)
-  })
-
   it('全部文案不含禁用词', () => {
     for (const text of [
       chargeHintOf('normal'),
       chargeHintOf('battle'),
       chargeHintOf('ultimate'),
       chargeProgressText(2, 3),
-      chargeRuleText(),
     ]) {
       expect(forbiddenHits(text), `文案命中禁用词：${text}`).toEqual([])
     }

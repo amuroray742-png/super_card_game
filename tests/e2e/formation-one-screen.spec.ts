@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { dismissOfflineReport, importFixture, E2E_API_BASE } from './helpers'
+import { openFormationMore, dismissOfflineReport, importFixture, E2E_API_BASE } from './helpers'
 import { applyFormationFixture } from '../../tools/capture/formation-fixture.ts'
 import { HERO_INDEX } from '../../src/core/config/heroes/index.ts'
 import { preferredSlotForRole } from '../../src/core/systems/team.ts'
@@ -85,19 +85,15 @@ test.describe('阵位页：整页零滚动 + 三个抽屉', () => {
     ).toBeLessThanOrEqual(box!.client + 1)
   })
 
-  test('概览行 / 操作行 / 6 个槽位都在首屏内', async ({ page }) => {
+  test('战力、提示、两个按钮和 6 个槽位都在首屏内', async ({ page }) => {
     await importFormationFixture(page, 'tmpfirst')
     await gotoFormation(page)
 
     for (const id of [
       'formation-power',
-      'formation-team-count',
-      'formation-bond-open',
-      'formation-charge-hint',
+      'formation-hint',
+      'formation-more',
       'formation-autofill',
-      'formation-preset-open',
-      'formation-order-open',
-      'formation-expedition',
     ]) {
       expect(await inFirstScreen(page, id), `「${id}」落在首屏之外`).toBe(true)
     }
@@ -147,7 +143,7 @@ test.describe('阵位页：整页零滚动 + 三个抽屉', () => {
     const { token } = await importFormationFixture(page, 'tmpauto', 0)
     await gotoFormation(page)
 
-    await expect(page.getByTestId('formation-team-count')).toContainText('上阵 0 / 6')
+    await expect(page.getByTestId('formation-hint')).toHaveText('还有 6 个空位')
 
     await page.getByTestId('formation-autofill').click()
     await expect(page.getByTestId('formation-autofill-dialog')).toBeVisible()
@@ -171,16 +167,11 @@ test.describe('阵位页：整页零滚动 + 三个抽屉', () => {
     }
   })
 
-  test('羁绊写清「还差几个」（铁律 #27：养成规则必须在玩家眼前）', async ({ page }) => {
+  test('羁绊抽屉写清「还差几个」', async ({ page }) => {
     await importFormationFixture(page, 'tmpbond')
     await gotoFormation(page)
 
-    // 页面上就有一条提示
-    const hint = page.getByTestId('formation-bond-hint')
-    await expect(hint).toBeVisible()
-    await expect(hint).toContainText('还差')
-
-    await page.getByTestId('formation-bond-open').click()
+    await openFormationMore(page, 'bond-open')
     const sheet = page.getByTestId('team-bond-sheet')
     await expect(sheet).toBeVisible()
     await expect(sheet).toContainText('还差')
@@ -192,7 +183,7 @@ test.describe('阵位页：整页零滚动 + 三个抽屉', () => {
     const { token } = await importFormationFixture(page, 'tmppreset', 2)
     await gotoFormation(page)
 
-    await page.getByTestId('formation-preset-open').click()
+    await openFormationMore(page, 'preset-open')
     const sheet = page.getByTestId('team-preset-sheet')
     await expect(sheet).toBeVisible()
     // 预设要写出战力（旧版只有「N/6 槽」）

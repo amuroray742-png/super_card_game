@@ -7,8 +7,9 @@ test.setTimeout(120_000)
 
 test('英灵页写明分工和能配合的人，阵位页写明还差谁', async ({ page }) => {
   await importFixture(page, 'archetype-ui', (save) => {
-    giveTeam(save, ['suqin', 'zhangfei', 'libai'])
-    save.team.slots[1] = null
+    // 除了苏秦，场上五人都不属于任何流派
+    giveTeam(save, ['suqin', 'huatuo', 'nangdengel', 'xuanzang', 'elizabeth', 'likui', 'zhangfei', 'libai'])
+    save.team.slots.length = 6
   })
 
   await page.goto('/#/hero/suqin')
@@ -25,14 +26,14 @@ test('英灵页写明分工和能配合的人，阵位页写明还差谁', async
   await expect(maker).toHaveCount(0)
 
   await page.goto('/#/formation')
-  const hint = page.getByTestId('formation-archetype-hint')
+  const hint = page.getByTestId('formation-hint')
   await expect(hint).toContainText('标定流还差一名利用者')
-  await expect(hint).toContainText('可以换上张飞')
   await page.getByTestId('formation-slot-1').click()
   await expect(page.getByTestId('team-pick-row-zhangfei')).toContainText('标定利用')
   await page.getByTestId('team-pick-row-zhangfei').click()
   await expect(hint).toContainText('已成标定流')
 
+  await expect(hint).toHaveAttribute('data-kind', 'archetype')
   await hint.click()
   const sheet = page.getByTestId('team-bond-sheet')
   await expect(sheet.getByTestId('archetype-designate').getByTestId('archetype-status')).toHaveText('已成型，再上一人可连携')
@@ -52,7 +53,7 @@ test('一键编队先凑流派核心，确认框写明凑成了哪一套', async
   await page.getByTestId('formation-autofill').click()
   await expect(page.getByTestId('formation-autofill-archetype')).toContainText('已成标定流')
   await page.getByTestId('formation-autofill-apply').click()
-  await expect(page.getByTestId('formation-archetype-hint')).toContainText('已成标定流')
+  await expect(page.getByTestId('formation-hint')).toContainText('已成标定流')
 })
 
 /** 两名制造者加两名利用者，凑得出连携 */

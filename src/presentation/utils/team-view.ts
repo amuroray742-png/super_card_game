@@ -192,7 +192,7 @@ export function trioProgressList(save: SaveData): TrioProgress[] {
   return TRIO_LIST.map((trio) => trioProgress(save, trio)).sort((a, b) => a.missing - b.missing)
 }
 
-/** 阵位页那一行：能放哪组合击，或者只差一位的那组差谁。离得远时不提。 */
+/** 能放哪组合击，或者只差一位的那组差谁。离得远时不提。 */
 export function trioHint(save: SaveData): { title: string; detail: string } | undefined {
   const list = trioProgressList(save)
   const ready = list.filter((t) => !t.missing)
@@ -235,7 +235,7 @@ export function archetypeNeed(team: TeamArchetype): string {
 const names = (heroes: { name: string }[], max = 3) =>
   heroes.slice(0, max).map((h) => h.name).join('、') + (heroes.length > max ? '等' : '')
 
-/** 阵位页那一行：已成哪一套，或者差哪种人、手上谁能补。 */
+/** 已成哪一套，或者差哪种人、手上谁能补。 */
 export function archetypeHint(save: SaveData, teams: TeamArchetype[]): { title: string; detail: string } {
   const [best] = teams
   const flow = best.name + '流'
@@ -252,6 +252,38 @@ export function archetypeHint(save: SaveData, teams: TeamArchetype[]): { title: 
     title: `${flow}还差一名${best.need === 'user' ? '利用者' : '制造者'}`,
     detail: owned.length ? `可以换上${names(owned)}` : `可以招募${names(pool)}`,
   }
+}
+
+export interface FormationHint {
+  kind: 'placement' | 'archetype' | 'trio' | 'bond'
+  text: string
+  /** 点开后直接去调整的槽位，没有就看羁绊抽屉 */
+  slot?: number
+}
+
+/**
+ * 阵位页顶上唯一的一行提示，只说最要紧的一件事：
+ * 站位问题 > 流派 > 合击 > 搭档羁绊。其余在羁绊抽屉里。
+ */
+export function formationHint(save: SaveData, teams: TeamArchetype[], bonds: BondProgress[]): FormationHint {
+  const rows = formationSlotRows(save)
+  const empty = rows.filter((r) => !r.heroId)
+  if (empty.length && Object.keys(save.heroes).length > TEAM_SIZE - empty.length) {
+    return { kind: 'placement', text: `还有 ${empty.length} 个空位`, slot: empty[0].index }
+  }
+  // 前后排各有一人站反时才提，能换才算问题
+  const wrong = (kind: 'front' | 'back') => rows.find((r) => r.heroId && r.kind === kind && r.recommended !== kind)
+  const front = wrong('front')
+  const back = wrong('back')
+  if (front && back) return { kind: 'placement', text: `${front.name}和${back.name}该换位`, slot: front.index }
+
+  if (teams[0].formed || teams[0].need) return { kind: 'archetype', text: archetypeHint(save, teams).title }
+  const trio = trioHint(save)
+  if (trio) return { kind: 'trio', text: trio.title }
+  const near = nearestBond(bonds)
+  return near
+    ? { kind: 'bond', text: `羁绊「${near.name}」${near.missingText}` }
+    : { kind: 'bond', text: '羁绊已全部激活' }
 }
 
 /** 关卡页那一行：当前队伍能不能用这个流派克制首领。 */
@@ -318,9 +350,4 @@ export function formationSlotRows(save: SaveData): FormationSlotRow[] {
     })
   }
   return out
-}
-
-/** 已上阵人数 */
-export function filledSlotCount(save: SaveData): number {
-  return save.team.slots.filter(Boolean).length
 }

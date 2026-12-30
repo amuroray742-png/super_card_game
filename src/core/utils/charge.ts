@@ -57,17 +57,3 @@ export function chargeHintOf(kind: SkillKind): string {
 export function chargeProgressText(cur: number, max: number): string {
   return `蓄力 ${cur}/${max}`
 }
-
-/**
- * **阵位页那一行规则摘要**。
- *
- * ⚠ 阵位页是**开战前**的页面，蓄力是**每场战斗内**的状态（每场从 0 开始），
- *   所以阵位页**没有真实进度可显示**，只能显示这条**全局规则**
- *   （规则对全部英灵都一样，显示一次即可）。
- */
-export function chargeRuleText(): string {
-  const max = BATTLE.ULTIMATE_CHARGE_MAX
-  const normal = chargeProduceOf('normal')
-  const battle = chargeProduceOf('battle')
-  return `终结技：蓄满 ${max} 格后释放 · 普攻 +${normal} 格 · 战技 +${battle} 格`
-}
