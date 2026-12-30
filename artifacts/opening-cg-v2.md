@@ -1,10 +1,10 @@
 # 《待旦》首登开场 CG 第二稿 · 门又开了
 
-**480p 样片已接入首登与回看**　｜　45 秒　｜　9∶16 竖屏　｜　写实电影 CG　｜　无旁白、无人声
+**第二稿存档**　｜　45 秒　｜　9∶16 竖屏　｜　写实电影 CG　｜　无旁白、无人声
 
-[游戏内样片](../public/opening/daidan-hero-preview.mp4) · [首登衔接实录](opening-cg-v2-hero/pickup/game-handoff.mp4) · [补拍前样片](opening-cg-v2-kling-480p-clean.mp4)
+[现行版本《收帆》](opening-cg-v3.md) · [第二稿首登衔接实录](opening-cg-v2-hero/pickup/game-handoff.mp4) · [补拍前样片](opening-cg-v2-kling-480p-clean.mp4)
 
-当前样片保留原声轨，第 35–41 秒换成[项羽正面接爪与反挑](opening-cg-v2-hero/pickup/hero-6s.mp4)。[动作预演](opening-cg-v2-hero/notes.md)和[十个机位的写实分镜](opening-cg-v2-frames/index.html)供复核。下文字幕为设计稿，游戏内使用无字幕版。
+第二稿保留原声轨，第 35–41 秒换成[项羽正面接爪与反挑](opening-cg-v2-hero/pickup/hero-6s.mp4)。[动作预演](opening-cg-v2-hero/notes.md)和[十个机位的写实分镜](opening-cg-v2-frames/index.html)供复核。下文字幕为设计稿，第二稿上线时使用无字幕版。
 
 [观看预演 MP4](opening-cg-v2-previs.mp4) · [打开 Blender 工程](opening-cg-v2-previs.blend) · [查看分镜总览](opening-cg-v2-shots.jpg) · [查看镜头帧号](#预演镜头表)
 

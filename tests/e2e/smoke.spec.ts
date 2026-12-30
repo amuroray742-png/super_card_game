@@ -35,7 +35,8 @@ async function gotoNewAccount(page: Page, hash = '#/expedition') {
   const session = await registerAccount(uniqueUsername('smoke'))
   await seedSession(page, session)
   await page.goto(`/${hash}`)
-  await page.waitForLoadState('networkidle')
+  // 开场影片会持续分段加载，跳过按钮可见时玩家就能操作。
+  await expect(page.getByTestId('opening-skip')).toBeVisible()
 }
 
 test.describe('《待旦》核心链路', () => {
@@ -193,7 +194,7 @@ test.describe('抽卡入口可达（核心闭环）', () => {
     await expect(page).toHaveURL(/#\/gacha/)
     await page.getByTestId('opening-skip').click()
     await expect(page.getByTestId('guide-card')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('向别的时代求援')
+    await expect(page.getByTestId('guide-narrative')).toContainText('招募远征队')
     // 引导层指向「购买并开包」按钮
     await expect(page.getByTestId('guide-highlight')).toBeVisible()
   })

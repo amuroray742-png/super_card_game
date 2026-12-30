@@ -12,7 +12,7 @@ export type StrikeSound = 'blade' | 'pole' | 'bow' | 'blunt' | 'magic'
 export const SFX_PATH = '/audio/battle-sfx.mp3'
 export const UI_SFX_PATH = '/audio/ui-sfx.mp3'
 export const GACHA_SFX_PATH = '/audio/gacha-sfx.mp3'
-export const OPENING_AUDIO = { music: '/audio/opening-music.mp3', sfx: '/audio/opening-sfx.mp3' } as const
+export const OPENING_AUDIO = { music: '/audio/opening-v3-music.mp3', sfx: '/audio/opening-v3-sfx.mp3' } as const
 export function bgmPath(track: BgmTrack) {
   return `/audio/bgm-${track}.mp3`
 }

@@ -8,7 +8,8 @@ from scipy.signal import butter, sosfilt, fftconvolve
 from imageio_ffmpeg import get_ffmpeg_exe
 
 SR = 32000
-OUT = Path(__file__).resolve().parents[2] / "public/audio"
+OUT = Path(__file__).resolve().parents[2] / "artifacts/opening-cg-v1-audio"
+OUT.mkdir(parents=True, exist_ok=True)
 rng = np.random.default_rng(4472)
 music = np.zeros(SR * 45)
 sfx = np.zeros_like(music)

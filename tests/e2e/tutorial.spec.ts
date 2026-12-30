@@ -52,7 +52,7 @@ test.describe('开场三步', () => {
     // 落地就是招募页（**不是**远征页：守卫按开场步骤重定向）
     await expect(page).toHaveURL(/#\/gacha/)
     await expect(page.getByTestId('guide-card')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('向别的时代求援')
+    await expect(page.getByTestId('guide-narrative')).toContainText('招募远征队')
 
     // 高亮框压在「购买并开包」按钮上
     await expect(page.getByTestId('guide-highlight')).toBeVisible()
@@ -176,7 +176,7 @@ test.describe('开场三步', () => {
 
     // 招募完成 ⇒ 开场进入第 2 步；玩家还在招募页 ⇒ 说明卡给「前往阵位」
     await expect(page.getByTestId('guide-go')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('信号发出去了')
+    await expect(page.getByTestId('guide-narrative')).toContainText('护送闸板出发')
 
     await page.getByTestId('guide-go').click()
     await expect(page).toHaveURL(/#\/formation/)

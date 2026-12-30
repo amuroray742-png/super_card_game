@@ -586,7 +586,7 @@ export function resolveTutorialModuleId(rawId: string): TutorialModuleId | null 
 // ─────────────────────────── 开场任务「荒原之息」 ───────────────────────────
 
 export interface TutorialOpeningStepDef {
-  /** 步骤号（1 = 发出求援 / 2 = 编队出发 / 3 = 打通营地外沿） */
+  /** 步骤号（1 = 招募远征队 / 2 = 编队出发 / 3 = 打通营地外沿） */
   step: Exclude<OpeningStep, 0 | 4>
   /** 展示名 */
   title: string
@@ -637,8 +637,8 @@ const OPENING_STEP_1_INSTRUCTION =
 export const TUTORIAL_OPENING_STEPS: readonly TutorialOpeningStepDef[] = [
   {
     step: 1,
-    title: '发出求援',
-    narrative: '村井快见底了。领队，向别的时代求援吧。',
+    title: '招募远征队',
+    narrative: '城里快断水了。跨越时代的援军守住了车。领队，招募远征队，把闸板送到上游！',
     instruction: OPENING_STEP_1_INSTRUCTION,
     anchor: 'gacha-buy-pack_newbie_ten',
     route: 'gacha',
@@ -650,7 +650,7 @@ export const TUTORIAL_OPENING_STEPS: readonly TutorialOpeningStepDef[] = [
   {
     step: 2,
     title: '编队出发',
-    narrative: '信号发出去了，回音比预想的快。可闸口那头的东西不会等我们慢慢挑人。',
+    narrative: '人到齐了。桥上的援军还在替我们挡着兽潮，趁现在护送闸板出发！',
     instruction: '点「一键编队」把队伍排好；前排挡敌、后排支援。',
     anchor: 'formation-autofill',
     route: 'formation',

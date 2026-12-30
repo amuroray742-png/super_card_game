@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { actionSound, ambientTrack, bgmPath, bgmTrack, SFX_PATH, UI_SFX_PATH } from '../../src/core/config/audio.ts'
+import { actionSound, ambientTrack, bgmPath, bgmTrack, OPENING_AUDIO, SFX_PATH, UI_SFX_PATH } from '../../src/core/config/audio.ts'
 import { BGM_LOOP, SFX_SPRITE, UI_SPRITE } from '../../src/core/config/audio-sprite.ts'
 import { GATE_SHOWCASE_STAGE } from '../../src/core/config/art.ts'
 import { DUNGEON_STAGES } from '../../src/core/config/dungeons.ts'
@@ -30,7 +30,7 @@ function whole(plan: GatePlan, speed: number, win = true) {
 
 describe('战斗音频', () => {
   it('素材齐全，总大小不超过 6 MB', () => {
-    for (const path of [SFX_PATH, UI_SFX_PATH, ...(Object.keys(BGM_LOOP) as (keyof typeof BGM_LOOP)[]).map(bgmPath)]) {
+    for (const path of [SFX_PATH, UI_SFX_PATH, ...Object.values(OPENING_AUDIO), ...(Object.keys(BGM_LOOP) as (keyof typeof BGM_LOOP)[]).map(bgmPath)]) {
       expect(existsSync('public' + path), path).toBe(true)
     }
     const bytes = readdirSync('public/audio').reduce((sum, f) => sum + statSync('public/audio/' + f).size, 0)

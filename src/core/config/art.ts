@@ -21,7 +21,7 @@ export const AI_CARD_EXT = '.webp'
 export const MAIL_BANNER = '/mail-pigeon.webp'
 export const CAMP_ART = '/expedition-pass.webp'
 /** 首登与引导回看使用同一份本地样片，不依赖可灵的临时链接。 */
-export const OPENING_VIDEO = '/opening/daidan-hero-preview.mp4'
+export const OPENING_VIDEO = '/opening/daidan-v3-60s.mp4'
 /** 开场用三幅三联画，每幅从左到右是三个独立场景。人物沿用已有卡面。 */
 export const OPENING_ART = {
   well: '/opening/well.webp',

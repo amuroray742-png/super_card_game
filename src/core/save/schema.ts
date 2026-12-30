@@ -378,7 +378,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   //   - 已有主线首胜 ⇒ 开场直接完成，玩家不再被开场拦住；
   //   - 已有编队成果 ⇒ 从「打通营地外沿」接续；
   //   - 已有招募成果 ⇒ 从「编队出发」接续；
-  //   - 其余 ⇒ 从「发出求援」接续。
+  //   - 其余 ⇒ 从「招募远征队」接续。
   //
   // 迁移**只算教学进度，不补发任何玩法奖励**（`plan.md` 行 2626）。
   14: (save) => {
@@ -515,7 +515,7 @@ export function createNewSave(now: number, seed = 0): SaveData {
       taskDay: 0,
       taskWeek: 0,
     },
-    // ⚠ 新手引导状态（存档 v15）：开场从第 1 步「发出求援」起，
+    // ⚠ 新手引导状态（存档 v15）：开场从第 1 步「招募远征队」起，
     //   20 条模块教学全部待触发（新建档没有任何「已做过」的凭证）。
     tutorial: { openingStep: 1, modules: {} },
     camp: emptyCamp(),
@@ -531,7 +531,7 @@ export function createNewSave(now: number, seed = 0): SaveData {
  *
  * ⚠ 未知模块 id 一律丢弃：`modules` 是按 id 索引的记录表，
  *   放任未知 id 会让它变成一个「可以随便塞东西」的黑洞。
- * ⚠ `openingStep` 越界时回落到 1（= 发出求援）：宁可从头走一遍开场，
+ * ⚠ `openingStep` 越界时回落到 1（= 招募远征队）：宁可从头走一遍开场，
  *   也不能落在一个「哪一步都不是」的非法状态上。
  */
 function normalizeTutorial(raw: unknown): SaveData['tutorial'] {

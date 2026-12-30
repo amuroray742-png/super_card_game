@@ -11,7 +11,7 @@
  */
 import { computed, ref } from 'vue'
 import OpeningFilm from '../components/OpeningFilm.vue'
-import { OPENING_TITLE } from '../utils/opening-preview.ts'
+import { OPENING_DURATION_SECONDS, OPENING_TITLE } from '../utils/opening-preview.ts'
 import { useRouter } from 'vue-router'
 import { useGameStore } from '../stores/game'
 import { TUTORIAL_OPENING_STEPS } from '../../core/config/tutorial.ts'
@@ -56,7 +56,7 @@ function replayFilm() {
   <div class="page">
     <div class="page-title">新手引导</div>
     <button class="btn btn-block btn-ghost film-link" data-testid="opening-replay" @click="replayFilm">
-      ▶　回看开场《{{ OPENING_TITLE }}》 · 45 秒
+      ▶　回看开场《{{ OPENING_TITLE }}》 · {{ OPENING_DURATION_SECONDS }} 秒
     </button>
     <OpeningFilm v-if="replay" replay @finish="replay = false" />
 

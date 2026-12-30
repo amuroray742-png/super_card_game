@@ -2,7 +2,7 @@
 
 **初稿存档｜45 秒｜9∶16 竖屏｜国风手绘电影｜无旁白、无人声｜全程可跳过**
 
-首登与回看现已改用[第二稿《门又开了》](opening-cg-v2.md)。以下保留初稿的设计和实现记录。
+首登与回看现已改用[第三稿《收帆》](opening-cg-v3.md)。以下保留初稿的设计和实现记录。
 
 [观看 MP4](opening-cg.mp4) · [游戏内播放器](../src/presentation/components/OpeningFilm.vue) · [镜头及时间轴](../src/presentation/utils/opening-film.ts) · [声音来源](audio-credits.md)
 

@@ -2816,7 +2816,7 @@ async function assertSkipButton(page: Page, expectPresent: boolean, tag: string)
 const TUTORIAL_SHOTS: readonly TutorialShot[] = [
   {
     id: 'opening-1',
-    label: '开场第 1 步 · 发出求援',
+    label: '开场第 1 步 · 招募远征队',
     build: buildOpeningStep1Fixture,
     entry: '/',
     landed: /#\/gacha/,
@@ -3225,16 +3225,19 @@ async function main(): Promise<void> {
     if (process.argv.includes('--opening-film')) {
       if (!opts.api) throw new Error('--opening-film 需要 --api 隔离后端地址')
       assertSafeOrigin(opts.api)
-      const { PREVIEW_SHOTS } = await import('../../src/presentation/utils/opening-preview.ts')
+      const { PREVIEW_SHOTS, OPENING_DURATION_SECONDS } = await import('../../src/presentation/utils/opening-preview.ts')
       await injectSession(context, opts)
       await page.goto(opts.url + '/#/')
-      for (const [start, shot] of PREVIEW_SHOTS) {
+      for (const [index, [start, shot]] of PREVIEW_SHOTS.entries()) {
+        const end = PREVIEW_SHOTS[index + 1]?.[0] ?? OPENING_DURATION_SECONDS
+        // 绞盘等短镜头不足一秒，在镜头中段取帧，避免等到下一剪才截图。
+        const at = start + Math.min((end - start) / 2, shot === 'hero' ? 1.4 : 0.9)
         const frame = page.locator(`[data-testid="opening-film"][data-shot="${shot}"]`)
         await frame.waitFor({ state: 'visible', timeout: 12000 })
         await page.waitForFunction(time => {
           const video = document.querySelector<HTMLVideoElement>('[data-testid="opening-film"] video')
           return video && video.currentTime >= time
-        }, start + (shot === 'hero' ? 2.4 : 0.9), { timeout: 8000 })
+        }, at, { timeout: 8000 })
         if (!(await frame.isVisible())) throw new Error(`错过开场镜头 ${shot}`)
         await page.screenshot({ path: outPath.replace(/\.png$/, '-' + shot + '.png') })
       }

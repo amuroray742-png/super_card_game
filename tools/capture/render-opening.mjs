@@ -8,13 +8,13 @@ import { once } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { OPENING_AUDIO } from '../../src/core/config/audio.ts'
 import { FILM_LENGTH, OPENING_STILLS, paintFilm } from '../../src/presentation/utils/opening-film.ts'
 
 const { createCanvas, loadImage, GlobalFonts } = createRequire(import.meta.url)('@napi-rs/canvas')
 const font = process.env.OPENING_FONT ?? 'C:/Windows/Fonts/simkai.ttf'
 if (existsSync(font)) GlobalFonts.registerFromPath(font, 'KaiTi')
 const publicFile = name => fileURLToPath(new URL('../../public' + name, import.meta.url))
+const originalStem = name => fileURLToPath(new URL(`../../artifacts/opening-cg-v1-audio/opening-${name}.mp3`, import.meta.url))
 const art = {}
 for (const [key, src] of Object.entries(OPENING_STILLS)) {
   art[key] = await loadImage(readFileSync(publicFile(src)))
@@ -26,7 +26,7 @@ const output = process.argv[3] ?? fileURLToPath(new URL('../../artifacts/opening
 const encoder = spawn(process.argv[2] ?? 'ffmpeg', [
   '-hide_banner', '-loglevel', 'error', '-y',
   '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', '720x1280', '-r', String(fps), '-i', 'pipe:0',
-  '-i', publicFile(OPENING_AUDIO.music), '-i', publicFile(OPENING_AUDIO.sfx),
+  '-i', originalStem('music'), '-i', originalStem('sfx'),
   '-filter_complex', '[1:a][2:a]amix=inputs=2:normalize=0[a]',
   '-map', '0:v', '-map', '[a]', '-t', String(FILM_LENGTH),
   '-c:v', 'libx264', '-threads', '6', '-crf', '18', '-preset', 'fast', '-pix_fmt', 'yuv420p',

@@ -45,7 +45,7 @@ function giveTeam(save: SaveData): void {
   })
 }
 
-/** 开场第 1 步「发出求援」：全新存档（一个队员都没有） */
+/** 开场第 1 步「招募远征队」：全新存档（一个队员都没有） */
 export function buildOpeningStep1Fixture(now = Date.now()): SaveData {
   return createNewSave(now)
 }

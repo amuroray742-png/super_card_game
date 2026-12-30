@@ -35,10 +35,10 @@ test.describe('登录系统', () => {
     await registerViaUi(page, uniqueUsername('reg'))
     // 新号 ⇒ 开场第 1 步 ⇒ 主入口落地直接送到招募页（细化稿 §5.0）
     await page.waitForURL(/#\/gacha/)
-    await expect(page.getByTestId('opening-film')).toHaveAttribute('data-shot', 'convoy')
+    await expect(page.getByTestId('opening-film')).toHaveAttribute('data-shot', 'ladder')
     await page.getByTestId('opening-skip').click()
     await expect(page.getByTestId('guide-card')).toBeVisible()
-    await expect(page.getByTestId('guide-narrative')).toContainText('向别的时代求援')
+    await expect(page.getByTestId('guide-narrative')).toContainText('招募远征队')
     // 进入游戏后才有资源条与标签栏
     await expect(page.locator('.res-bar')).toBeVisible()
   })

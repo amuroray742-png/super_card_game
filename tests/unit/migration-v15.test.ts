@@ -48,7 +48,7 @@ describe('v14 → v15 迁移', () => {
     expect(migrate(legacyV14Save()).version).toBe(16)
   })
 
-  it('全新旧档 ⇒ 从「发出求援」接续（步骤 1）', () => {
+  it('全新旧档 ⇒ 从「招募远征队」接续（步骤 1）', () => {
     const save = migrate(legacyV14Save())
     expect(save.tutorial.openingStep).toBe(1)
   })

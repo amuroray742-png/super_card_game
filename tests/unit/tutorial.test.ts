@@ -87,7 +87,7 @@ function makeCtx(save: SaveData) {
 // ─────────────────────────── 推导 ───────────────────────────
 
 describe('教程状态 · 推导（deriveTutorialState）', () => {
-  it('新号：开场停在第 1 步「发出求援」，19 条模块全部未完成', () => {
+  it('新号：开场停在第 1 步「招募远征队」，19 条模块全部未完成', () => {
     const save = makeSave()
     const state = deriveTutorialState(save)
     expect(state.openingStep).toBe(1)
@@ -797,7 +797,7 @@ describe('模块教学 · 叙事引子（评审 §14 · B7：补机制收益锚�
     for (const step of TUTORIAL_OPENING_STEPS) {
       expect(step.narrative.length, `开场第 ${step.step} 步的引子被改动了`).toBeGreaterThan(0)
     }
-    expect(TUTORIAL_OPENING_STEPS[0].narrative).toMatch(/村井快见底.*向别的时代求援/)
+    expect(TUTORIAL_OPENING_STEPS[0].narrative).toMatch(/断水.*跨越时代的援军.*招募远征队.*闸板送到上游/)
   })
 })
 

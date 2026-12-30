@@ -1,6 +1,8 @@
 # 《待旦》门又开了 · 可灵 45 秒拍摄稿
 
-**[样片已完成](../public/opening/daidan-hero-preview.mp4)**　｜　竖屏 9∶16　｜　45 秒　｜　写实电影 CG　｜　无对白、旁白或人声
+**第二稿存档**　｜　竖屏 9∶16　｜　45 秒　｜　写实电影 CG　｜　无对白、旁白或人声
+
+首登与回看已切换到[《收帆》](opening-cg-v3.md)。
 
 [Blender 预演](opening-cg-v2-previs.mp4) · [机位与时间码](opening-cg-v2.md#预演镜头表) · [分镜图](opening-cg-v2-shots.jpg) · [摄影机关键帧](../tools/previs/opening.py)
 
