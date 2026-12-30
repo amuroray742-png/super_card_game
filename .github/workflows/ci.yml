@@ -96,7 +96,7 @@ jobs:
           origin="https://$SGW_PUBLIC_HOST"
           tls=(--noproxy '*' --resolve "$SGW_PUBLIC_HOST:443:127.0.0.1" --cacert "$SGW_CERT_DIR/fullchain.pem")
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1/)" = 308
-          curl -fsS "${tls[@]}" "$origin/" | grep -q '待旦'
+          bash deploy/check-entry.sh "$origin" "${tls[@]}"
           curl -fsS "${tls[@]}" "$origin/api/health" | jq -e '.ok'
           curl -fsS "${tls[@]}" "$origin/api/auth/policy" | jq -e '.registration == "invite" and .allowLegacyImport == false'
           test "$(curl -sS "${tls[@]}" -o /dev/null -w '%{http_code}' "$origin/admin")" = 404

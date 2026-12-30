@@ -18,7 +18,10 @@ location ~* \.(svg|png|webp|jpg|jpeg|gif|ico|mp3)$ {
 }
 
 location = /index.html {
-    add_header Cache-Control "no-cache, must-revalidate";
+    # 离线镜像里不同版本的入口可能同长度、同修改时间，不能据此返回 304。
+    etag off;
+    if_modified_since off;
+    add_header Cache-Control "no-store" always;
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy no-referrer always;
     add_header Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" always;
