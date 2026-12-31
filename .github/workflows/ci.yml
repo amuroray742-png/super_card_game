@@ -98,7 +98,10 @@ jobs:
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1/)" = 308
           bash deploy/check-entry.sh "$origin" "${tls[@]}"
           curl -fsS "${tls[@]}" "$origin/api/health" | jq -e '.ok'
-          curl -fsS "${tls[@]}" "$origin/api/auth/policy" | jq -e '.registration == "invite" and .allowLegacyImport == false'
+          curl -fsS "${tls[@]}" "$origin/api/auth/policy" | jq -e '.registration == "open" and .allowLegacyImport == false'
+          curl -fsS "${tls[@]}" -H 'content-type: application/json' \
+            -d '{"username":"public_test","password":"ci-local-test"}' "$origin/api/auth/register" | \
+            jq -e '.policy.registration == "open" and .policy.allowLegacyImport == false and .user.username == "public_test"'
           test "$(curl -sS "${tls[@]}" -o /dev/null -w '%{http_code}' "$origin/admin")" = 404
           test "$(curl -sS "${tls[@]}" -o /dev/null -w '%{http_code}' "$origin/api/admin/overview")" = 404
           test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/admin/overview)" = 401

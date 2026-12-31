@@ -129,6 +129,7 @@ async function submit() {
       <div class="login-title">{{ GAME_TITLE }}</div>
       <p v-if="registration === 'invite'" class="login-sub tiny muted">邀请测试 · 每个邀请码限注册一个账号，首次登录从新档开始</p>
       <p v-else-if="registration === 'closed'" class="login-sub tiny muted">本轮注册已关闭，已有账号仍可登录</p>
+      <p v-else-if="registration === 'open' && !account.allowLegacyImport" class="login-sub tiny muted">公开测试 · 新玩家可直接注册，已有账号登录后继续游戏</p>
       <p v-else class="login-sub tiny muted">登录后进度随账号保存，可在其他设备继续</p>
 
       <div class="mode">

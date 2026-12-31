@@ -1,4 +1,4 @@
-# 单实例邀请测试。默认只在本机预检，公网 HTTPS 使用 docker-compose.https.yml 叠加。
+# 单实例公开测试。默认只在本机预检，公网 HTTPS 使用 docker-compose.https.yml 叠加。
 # 独立项目名分隔旧部署的数据卷。已有试玩服应先查阅 artifacts/deploy.md。
 name: daidan-playtest
 
@@ -27,7 +27,7 @@ services:
       SGW_ACCESS_TOKEN_TTL: ${SGW_ACCESS_TOKEN_TTL:-900}
       SGW_REFRESH_TOKEN_TTL: ${SGW_REFRESH_TOKEN_TTL:-2592000}
       SGW_BEHIND_PROXY: "1"
-      SGW_REGISTRATION: ${SGW_REGISTRATION:-invite}
+      SGW_REGISTRATION: ${SGW_REGISTRATION:-open}
       SGW_ENABLE_ADMIN: "${SGW_ENABLE_ADMIN:-0}"
     volumes:
       - sgw-data:/data

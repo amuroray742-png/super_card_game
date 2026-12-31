@@ -1,6 +1,6 @@
-# 《待旦》邀请测试服部署与运维
+# 《待旦》公开测试服部署与运维
 
-本手册面向负责发版和发放测试名额的同学。默认编排只发布本机端口，公网入口需显式叠加 HTTPS 配置。**本轮仅完成工程准备，尚未开服。**
+本手册供发版和运营使用。测试服默认允许直接注册，已有账号和存档继续保留。默认编排只发布本机端口，公网入口需显式叠加 HTTPS 配置。
 
 ## 1. 交付形态
 
@@ -19,7 +19,7 @@
 - [数据库调度](../tools/db-schedule.mjs)、[快照](../tools/db-backup.mjs) 和 [恢复](../tools/db-restore.mjs) 负责备份。发码入口见 [invite-cli.ts](../server/src/invite-cli.ts)。
 - [工作流](../.github/workflows/ci.yml) 在独立执行机上检查源码、运行浏览器测试，并使用临时证书验证容器联调。构建分支需要包含新增源码及测试，不要仅复制已跟踪文件的差异。
 
-## 3. 本机预检与发码
+## 3. 本机预检与注册管理
 
 目标环境建议使用 Docker Engine 25+ 和 Compose v2.24+。下列 shell 命令用于日后预检。首次创建环境文件后先填写独立的 `SGW_JWT_SECRET` 和可收信的 `VITE_CONTACT_EMAIL`。不要把密钥、证书、邀请码或数据库提交到 Git。
 
@@ -37,9 +37,13 @@ curl -fsS http://127.0.0.1:8080/api/health
 curl -fsS http://127.0.0.1:8080/api/auth/policy
 ```
 
-健康检查需返回 `ok=true`，注册策略需返回 `registration=invite` 和 `allowLegacyImport=false`。先用一个名额走完注册、建档、首包、编队、首战、换设备登录和注销。已有玩家可直接登录。邀请码只控制注册，登录页面、公开条款和静态素材可公开访问。如果素材也需保密，另设整站访问网关。
+健康检查需返回 `ok=true`。公开测试的注册策略应为 `registration=open` 和 `allowLegacyImport=false`。在隔离测试环境用用户名和口令走完注册、建档、首包、编队、首战、换设备登录和注销。旧账号直接登录，核对原存档仍可读取。
 
-### 发码、关停与运营
+### 切换注册方式与运营
+
+从邀请制升级时，请在部署新版 API 的同时将 `.env` 中的 `SGW_REGISTRATION` 显式改为 `open`。保留原密钥、项目名和数据卷。公开注册期间不校验或消耗邀请码，既有未使用码按原有效期过期。
+
+如需暂停新注册，设置 `SGW_REGISTRATION=closed`。恢复公开注册用 `open`，恢复邀请制用 `invite`。每次修改后运行 `docker compose up -d --no-build --wait api` 并重新检查 `/api/auth/policy`。已注册玩家在三种模式下均可登录。以下发码命令仅供邀请制使用。
 
 ```bash
 # 发出 5 个名额。仅在交互终端显示一次，不要重定向到日志
@@ -49,7 +53,7 @@ docker compose exec api npm run invites -- count
 ```
 
 - 数量按发码批次控制。每批 1 到 500 个，默认有效期 7 天。每码可成功注册一次，失败回滚，注销不返还。存储中仅保存摘要。每次发码前先核对余量。
-- 暂停新注册时设置 `SGW_REGISTRATION=closed`，运行 `docker compose up -d --no-build --wait api`。已有玩家可登录，未使用的码仍按原时间过期。恢复时改回 `invite` 并重复该命令。需要永久撤销全部剩余码时才执行 `docker compose exec api npm run invites -- revoke-all`。
+- 需要永久撤销全部剩余码时才执行 `docker compose exec api npm run invites -- revoke-all`。
 - 查看首胜、首件遗物、次日回访和近 30 天前端错误用 `docker compose exec api npm run metrics`，加 `-- --stack` 显示堆栈。指标只含升级到本版本后新建的存档，次日按北京时间计，心跳不算回访。
 - 管理 API 默认未注册。需要发奖时才设置 `SGW_ENABLE_ADMIN=1` 并重新创建 API 容器，执行 `docker compose exec api npm run admin:setup -- operator` 交互初始化。通过 SSH 隧道转发宿主机回环 8081，访问 `http://127.0.0.1:8081/admin`。禁止将这个端口映射到公网。操作说明见[运营邮件](../docs/reward-mail.md)。
 - 分发前说明开放日期、是否删档、数据保留、反馈渠道和关服规则。测试服拒绝旧档和灰盒起始资源覆盖。测试服存档与其他环境不互通。实名、防沉迷、个人信息与发行要求由运营按实际测试范围核实。
@@ -61,13 +65,13 @@ docker compose exec api npm run invites -- count
 | `SGW_JWT_SECRET` | 至少 32 位独立随机密钥，重启保留。只给 API 服务 |
 | `VITE_CONTACT_EMAIL` | 必填，进入可公开读取的前端包。调整后重建 web 并验证客服页 |
 | `SGW_RELEASE` | 本机默认 local。发版使用唯一版本号，如提交号，保留上一版两种镜像 |
-| `SGW_REGISTRATION` | 试玩仅支持 invite 或 closed。常规开发环境默认 open |
+| `SGW_REGISTRATION` | 默认 `open` 直接注册。`closed` 暂停注册，`invite` 仅限凭码注册 |
 | `SGW_ENABLE_ADMIN` | 默认 0。容器设为 1 时允许启用管理 API，玩家入口仍拦截管理路径 |
 | `SGW_HTTP_PORT`、`SGW_ADMIN_PORT` | 默认 8080 和 8081，只绑定 127.0.0.1 |
 | `SGW_PUBLIC_HOST`、`SGW_CERT_DIR` | 仅 HTTPS 叠加配置需要，见第 8 节 |
 | `SGW_ACCESS_TOKEN_TTL`、`SGW_REFRESH_TOKEN_TTL` | 秒，默认 900 和 2592000 |
 
-Compose 固定 `NODE_ENV=production`，服务端自动进入邀请测试模式。单独启动 API 时也可用 `SGW_PUBLIC_TEST=1`，需显式指定独立的 `SGW_DB_PATH`。生产拒绝旧档，开发灰盒的 `SGW_NO_LEGACY_IMPORT` 仍保留其建新档语义。测试端每个来源每分钟最多 30 次注册与登录尝试，另有账号失败限制。仅当 API 只可经受控 Nginx 访问且入口会重写转发头时使用 `SGW_BEHIND_PROXY=1`。默认按直连 Nginx 设计，上游另有负载均衡时须配置可信来源并重新验证限流。
+Compose 固定 `NODE_ENV=production`，服务端保留生产环境的同源限制和限流。单独启动 API 时也可用 `SGW_PUBLIC_TEST=1`，需显式指定独立的 `SGW_DB_PATH`。生产拒绝旧档，开发灰盒的 `SGW_NO_LEGACY_IMPORT` 仍保留其建新档语义。测试端每个来源每分钟最多 30 次注册与登录尝试，另有账号失败限制。仅当 API 只可经受控 Nginx 访问且入口会重写转发头时使用 `SGW_BEHIND_PROXY=1`。默认按直连 Nginx 设计，上游另有负载均衡时须配置可信来源并重新验证限流。
 
 Docker 前端使用 `VITE_PUBLIC_TEST=1`，忽略本地服务地址覆盖，`VITE_API_BASE` 留空。测试服使用同源策略。开发版可在登录页和设置页选择后端 origin，地址不含 `/api`。
 
@@ -166,7 +170,7 @@ docker compose start backup web
 
 ## 7. 回滚
 
-每版将 `SGW_RELEASE` 设为独立标签，保留前一版镜像和对应 Compose 文件。先核实旧版兼容当前数据库版本与邀请策略。确认兼容后，用旧版编排和镜像标签执行 `docker compose up -d --no-build --wait`。切回旧代码不自动回退数据。恢复数据库将丢失选定时间点之后的账号和进度，需要单独决定。恢复会回退邀请码、会话与运营记录，恢复后先闭服核对，再重新发码并开放入口。
+每版将 `SGW_RELEASE` 设为独立标签，保留前一版镜像和对应 Compose 文件。先核实旧版兼容当前数据库版本与注册策略。回滚到不支持公开注册的旧版时，将 `SGW_REGISTRATION` 一并恢复为原来的 `invite` 或 `closed`，再用旧版编排和镜像标签执行 `docker compose up -d --no-build --wait`。切回旧代码不自动回退数据。恢复数据库将丢失选定时间点之后的账号和进度，需要单独决定。恢复会回退邀请码、会话与运营记录，恢复后先闭服核对再开放入口。
 
 ## 8. HTTPS
 
@@ -182,7 +186,7 @@ docker compose exec web nginx -t
 docker compose exec web nginx -t && docker compose exec web nginx -s reload
 ```
 
-只对玩家开放 80 和 443，80 返回 308。核实 HTTPS 的首页、登录和读写链路，玩家侧 `/admin` 与 `/api/admin/overview` 均应为 404。8080、8081、8787 以及开发端口均不可从外网访问。验证注册、登录、邮件和存档后再分批邀请。
+只对玩家开放 80 和 443，80 返回 308。核实 HTTPS 的首页、登录和读写链路，玩家侧 `/admin` 与 `/api/admin/overview` 均应为 404。8080、8081、8787 以及开发端口均不可从外网访问。验证注册、登录、邮件和存档后再扩大测试范围。
 
 发版后执行 `bash deploy/check-entry.sh https://你的测试域名` 验证已有浏览器的刷新路径。离线打包可能保留相同的文件时间，两版首页也可能恰好一样长。首页应始终返回 `200` 和 `no-store`，带内容哈希的脚本仍应长期缓存。再对照新构建的 `dist/index.html` 核实脚本文件名。
 
@@ -196,7 +200,7 @@ docker compose exec web nginx -t && docker compose exec web nginx -s reload
 | 写吞吐 | 单进程串行处理写入 | 发版前测注册、首战、领奖和备份并行时的 p95 耗时与错误率 |
 | 多实例 | 当前架构不支持 | 扩容前需处理共享锁、限频与持久化一致性 |
 
-首轮先邀请少量账号。重点关注登录失败、动作重复结算、存档错误、异常掉线、磁盘和备份年龄，出现连续写入失败时暂停发码并排查。
+公开测试期间重点关注注册量、登录失败、动作重复结算、存档错误、异常掉线、磁盘和备份年龄。出现连续写入失败时暂停注册并排查。
 
 ---
 
@@ -252,7 +256,7 @@ npx tsx tools/capture/screenshot.ts --compat --api http://127.0.0.1:8791 \
 ## 11. 上线前人工验证清单
 
 - [ ] 容器联调通过，HTTPS 证书和续期正常，公网访问管理页面和管理 API 均返回 404
-- [ ] 邀请码验证完成，暂停注册模式不影响已注册玩家登录
+- [ ] 新玩家无需邀请码可注册，老玩家能继续原存档，暂停注册不影响登录
 - [ ] 备份超期告警可达，独立环境恢复异地副本后能登录、读档
 - [ ] 压测覆盖实际峰值并发和冷启动，记录目标机上接口延迟和失败率
 

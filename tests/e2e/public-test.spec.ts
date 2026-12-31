@@ -9,11 +9,11 @@ import { serializePublicSave } from '../../src/core/save/serialize.ts'
 import { assertSafeOrigin } from '../../tools/capture/origin-guard.ts'
 
 // 与邮件用例一致，页面仍走同源 API，只有隔离测试的请求转入本轮专用内存库。
-for (const closed of [false, true]) {
-  test(closed ? '测试服暂停注册，已有账号仍能登录' : '邀请码注册不读、不覆盖、不标记本地旧档，刷新后仍无导入入口', async ({ page, baseURL }) => {
+for (const registration of ['open', 'invite', 'closed'] as const) {
+  test(registration === 'closed' ? '测试服暂停注册，已有账号仍能登录' : registration + ' 注册不读、不覆盖、不标记本地旧档，刷新后仍无导入入口', async ({ page, baseURL }) => {
     assertSafeOrigin(baseURL!)
     const config = loadConfig({ NODE_ENV: 'production', SGW_DB_PATH: ':memory:', SGW_JWT_SECRET: randomUUID(),
-      SGW_REGISTRATION: closed ? 'closed' : 'invite' }, [])
+      SGW_REGISTRATION: registration }, [])
     const bundle = buildApp(config)
     try {
       const api = await bundle.app.listen({ host: '127.0.0.1', port: 0 })
@@ -34,7 +34,7 @@ for (const closed of [false, true]) {
         await expect(page.locator('.login-title')).toBeVisible()
         await expect(page.locator('.addr-edit-toggle')).toHaveCount(0)
       }
-      if (closed) {
+      if (registration === 'closed') {
         await expect(page.getByText(/本轮注册已关闭/)).toBeVisible()
         await expect(page.getByRole('button', { name: '注册', exact: true })).toBeDisabled()
         await expect(page.getByRole('button', { name: '登录', exact: true }).last()).toBeEnabled()
@@ -45,11 +45,19 @@ for (const closed of [false, true]) {
       await page.getByLabel('用户名').fill('participant')
       await page.getByLabel('口令').fill(randomUUID())
       const input = page.getByLabel('邀请码')
-      await input.fill('invalid')
+      if (registration === 'invite') {
+        await input.fill('invalid')
+        await page.getByRole('button', { name: '注册并进入' }).click()
+        await expect(page.getByText(/邀请码无效/)).toBeVisible()
+        await input.fill(issueInvites(bundle.db, 1, Date.now()).codes[0])
+      } else {
+        await expect(page.getByText(/公开测试/)).toBeVisible()
+        await expect(input).toHaveCount(0)
+      }
+      const register = page.waitForRequest(req => new URL(req.url()).pathname === '/api/auth/register')
       await page.getByRole('button', { name: '注册并进入' }).click()
-      await expect(page.getByText(/邀请码无效/)).toBeVisible()
-      await input.fill(issueInvites(bundle.db, 1, Date.now()).codes[0])
-      await page.getByRole('button', { name: '注册并进入' }).click()
+      const payload = (await register).postDataJSON()
+      if (registration === 'open') expect(payload).not.toHaveProperty('inviteCode')
       await expect(page).toHaveURL(/#\/gacha/)
       expect(requests).toContain('save.create')
       expect(requests).not.toContain('save.import')

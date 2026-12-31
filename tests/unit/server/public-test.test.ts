@@ -7,7 +7,7 @@ import { hashPassword } from '../../../server/src/password.ts'
 import { ACCOUNT } from '../../../src/core/config/account.ts'
 
 const env = { NODE_ENV: 'production', SGW_JWT_SECRET: randomUUID(), SGW_DB_PATH: ':memory:' }
-const config = loadConfig(env, [])
+const config = loadConfig({ ...env, SGW_REGISTRATION: 'invite' }, [])
 let bundle: AppBundle
 beforeEach(() => { bundle = buildApp(config) })
 afterEach(async () => { await bundle.close() })
@@ -16,11 +16,12 @@ const signup = (username: string, inviteCode?: string) => bundle.app.inject({
   method: 'POST', url: '/api/auth/register', payload: { username, password, inviteCode },
 })
 
-it('生产配置拒绝弱密钥、开放注册、起始资源覆盖，开发不受影响', () => {
+it('生产默认公开注册，拒绝弱密钥、无效策略和起始资源覆盖', () => {
   expect(loadConfig({}, []).publicTest).toBe(false)
+  expect(loadConfig(env, []).registration).toBe('open')
   expect(() => loadConfig({ NODE_ENV: 'production' }, [])).toThrow('SGW_JWT_SECRET')
   expect(() => loadConfig({ ...env, SGW_JWT_SECRET: 'short' }, [])).toThrow('SGW_JWT_SECRET')
-  expect(() => loadConfig({ ...env, SGW_REGISTRATION: 'open' }, [])).toThrow('SGW_REGISTRATION')
+  expect(() => loadConfig({ ...env, SGW_REGISTRATION: 'opne' }, [])).toThrow('SGW_REGISTRATION')
   expect(() => loadConfig({ ...env, SGW_START_CRYSTALS: '20' }, [])).toThrow('起始资源')
   expect(config.corsOrigins).toEqual([])
   expect(config.enableAdmin).toBe(false)
@@ -68,9 +69,23 @@ it('同名冲突及事务失败都不耗码', async () => {
   expect((await signup('retry', remaining)).statusCode).toBe(201)
 })
 
+it('公开注册无需邀请码，兼容旧客户端且不消耗剩余码', async () => {
+  await bundle.close()
+  bundle = buildApp(loadConfig({ ...env, SGW_REGISTRATION: 'open' }, []))
+  const policy = { registration: 'open', allowLegacyImport: false }
+  expect((await bundle.app.inject('/api/auth/policy')).json()).toEqual(policy)
+  const [code] = issueInvites(bundle.db, 1, Date.now()).codes
+  const created = await signup('tester')
+  expect(created.statusCode).toBe(201)
+  expect(created.json().policy).toEqual(policy)
+  expect((await signup('another', code)).statusCode).toBe(201)
+  expect(bundle.db.prepare('SELECT COUNT(*) AS n FROM registration_invites').get()?.n).toBe(1)
+  expect((await signup('TESTER')).statusCode).toBe(409)
+})
+
 it('关闭注册不影响登录', async () => {
   await bundle.close()
-  bundle = buildApp({ ...config, registrationClosed: true })
+  bundle = buildApp(loadConfig({ ...env, SGW_REGISTRATION: 'closed' }, []))
   bundle.db.prepare('INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)')
     .run('alice', await hashPassword(password), Date.now())
   const [code] = issueInvites(bundle.db, 1, Date.now()).codes
@@ -81,8 +96,10 @@ it('关闭注册不影响登录', async () => {
   expect(login.json().policy.registration).toBe('closed')
 })
 
-it('禁止首次导入且不写入假迁移记录，仍可正常新建', async () => {
-  const [code] = issueInvites(bundle.db, 1, Date.now()).codes
+it.each(['invite', 'open'])('%s 禁止首次导入且不写入假迁移记录，仍可正常新建', async registration => {
+  await bundle.close()
+  bundle = buildApp(loadConfig({ ...env, SGW_REGISTRATION: registration }, []))
+  const code = registration === 'invite' ? issueInvites(bundle.db, 1, Date.now()).codes[0] : undefined
   const auth = (await signup('player', code)).json()
   const headers = { authorization: 'Bearer ' + auth.accessToken }
   const action = (action: object) => bundle.app.inject({ method: 'POST', url: '/api/action', headers,
@@ -94,14 +111,14 @@ it('禁止首次导入且不写入假迁移记录，仍可正常新建', async (
   expect(refresh.json().policy).toEqual(auth.policy)
 })
 
-it('仅在受控反代后按最近一跳区分来源，跨用户名限流', async () => {
+it.each(['invite', 'open'])('%s 仅在受控反代后按最近一跳区分来源，跨用户名限流', async registration => {
   await bundle.close()
-  bundle = buildApp({ ...config, behindProxy: true })
+  bundle = buildApp(loadConfig({ ...env, SGW_REGISTRATION: registration, SGW_BEHIND_PROXY: '1' }, []))
   const request = (last: number, index: number) => bundle.app.inject({
     method: 'POST', url: '/api/auth/register', headers: { 'x-forwarded-for': '192.0.2.' + index + ', 192.0.2.' + last },
-    payload: { username: 'guest' + index, password },
+    payload: { username: 'guest' + index, password: 'short' },
   })
-  for (let i = 0; i < ACCOUNT.AUTH_MAX_PER_IP; i++) expect((await request(1, i)).statusCode).toBe(403)
+  for (let i = 0; i < ACCOUNT.AUTH_MAX_PER_IP; i++) expect((await request(1, i)).statusCode).toBe(400)
   expect((await request(1, 99)).statusCode).toBe(429)
-  expect((await request(2, 99)).statusCode).toBe(403)
+  expect((await request(2, 99)).statusCode).toBe(400)
 })

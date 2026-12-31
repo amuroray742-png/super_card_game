@@ -22,12 +22,12 @@ import { GameService } from './game/service.ts'
 import { UserLock } from './game/lock.ts'
 import { WindowLimiter } from './rateLimit.ts'
 import { ApiError, ERROR_CODES } from './errors.ts'
-import { ACCOUNT } from '../../src/core/config/account.ts'
+import { ACCOUNT, type AccessPolicy } from '../../src/core/config/account.ts'
 
 export interface AppOptions {
   publicTest?: boolean
   enableAdmin?: boolean
-  registrationClosed?: boolean
+  registration?: AccessPolicy['registration']
   behindProxy?: boolean
   dbPath: string
   jwtSecret: string
@@ -96,7 +96,7 @@ export function buildApp(options: AppOptions): AppBundle {
   registerMailRoutes(app, db, authGuard)
   registerAuthRoutes(app, {
     policy: {
-      registration: options.registrationClosed ? 'closed' : options.publicTest ? 'invite' : 'open',
+      registration: options.registration ?? 'open',
       allowLegacyImport: !options.publicTest && !options.noLegacyImport,
     },
     limitByIp: !!options.publicTest,

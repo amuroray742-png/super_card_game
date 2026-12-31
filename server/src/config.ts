@@ -5,12 +5,12 @@
  * 命令行参数让 Playwright 的 webServer 能跨平台地指定临时 DB 与端口
  * （npm script 里设置环境变量在 Windows 上需要额外的 cross-env 依赖）。
  */
-import { ACCOUNT } from '../../src/core/config/account.ts'
+import { ACCOUNT, type AccessPolicy } from '../../src/core/config/account.ts'
 
 export interface ServerConfig {
   publicTest: boolean
   enableAdmin: boolean
-  registrationClosed: boolean
+  registration: AccessPolicy['registration']
   behindProxy: boolean
   host: string
   port: number
@@ -78,8 +78,9 @@ export function loadConfig(
   if (publicTest && (env.SGW_START_CRYSTALS || argv.includes('--start-crystals'))) {
     throw new Error('测试服不允许覆盖新号的起始资源')
   }
-  const registration = env.SGW_REGISTRATION || (publicTest ? 'invite' : 'open')
-  if (registration !== 'closed' && registration !== (publicTest ? 'invite' : 'open')) {
+  // 注册方式独立于生产保护。公开注册仍禁止导档并按来源限流。
+  const registration = env.SGW_REGISTRATION ?? 'open'
+  if (registration !== 'open' && registration !== 'closed' && (registration !== 'invite' || !publicTest)) {
     throw new Error('SGW_REGISTRATION 配置与服务模式不匹配')
   }
   const origins = (env.SGW_CORS_ORIGINS ?? '')
@@ -103,7 +104,7 @@ export function loadConfig(
   return {
     publicTest,
     enableAdmin: env.SGW_ENABLE_ADMIN === '1' && env.SGW_BEHIND_PROXY === '1',
-    registrationClosed: registration === 'closed',
+    registration,
     behindProxy: env.SGW_BEHIND_PROXY === '1',
     host: argValue(argv, '--host') ?? env.SGW_HOST ?? '127.0.0.1',
     port: intOf(argValue(argv, '--port') ?? env.SGW_PORT, 8787),
