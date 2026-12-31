@@ -184,6 +184,8 @@ docker compose exec web nginx -t && docker compose exec web nginx -s reload
 
 只对玩家开放 80 和 443，80 返回 308。核实 HTTPS 的首页、登录和读写链路，玩家侧 `/admin` 与 `/api/admin/overview` 均应为 404。8080、8081、8787 以及开发端口均不可从外网访问。验证注册、登录、邮件和存档后再分批邀请。
 
+发版后执行 `bash deploy/check-entry.sh https://你的测试域名` 验证已有浏览器的刷新路径。离线打包可能保留相同的文件时间，两版首页也可能恰好一样长。首页应始终返回 `200` 和 `no-store`，带内容哈希的脚本仍应长期缓存。再对照新构建的 `dist/index.html` 核实脚本文件名。
+
 ## 9. 扩容边界
 
 当前形态（单实例 + SQLite）的硬边界：
